@@ -190,6 +190,38 @@ func TestFCAFRoleOutcomesOfASingleActionAndAnUnlabeledFlow(t *testing.T) {
 	assert.Nil(t, FCAFRoleOutcomesOf(&pipeline.WorkflowDefinition{}, nil, nil, nil))
 }
 
+// TestFCAFRoleOutcomesOfARunnerFlowFailure pins the shape the runner reports
+// a failed Maestro flow in: CRE301 with Maestro's output. The action whose
+// label failed is failing; a CRE301 without a FAILED Maestro command (the
+// runner could not run the flow at all) is not the action's.
+func TestFCAFRoleOutcomesOfARunnerFlowFailure(t *testing.T) {
+	definition := &pipeline.WorkflowDefinition{Steps: []pipeline.StepDefinition{
+		fcafRunStep("present", "", composed("fcaf-issue-pid", "fcaf-share")),
+		fcafRunStep("unreachable", "", map[string]any{"action_id": fcafRunPrefix + "fcaf-share"}),
+	}}
+	stdout := "action " + fcafRunPrefix + "fcaf-issue-pid... COMPLETED\n" +
+		"  Assert that \"Closed and archived\" is visible... FAILED\n" +
+		"action " + fcafRunPrefix + "fcaf-share... FAILED\n"
+	outcomes := FCAFRoleOutcomesOf(
+		definition,
+		map[string]FCAFStepResult{
+			"present": {Failed: true, Code: errorcodes.CommandExecutionFailed, Stdout: stdout},
+			"unreachable": {
+				Failed: true,
+				Code:   errorcodes.CommandExecutionFailed,
+				Stdout: "adb: device offline\n",
+			},
+		},
+		nil,
+		nil,
+	)
+	require.Len(t, outcomes.Steps, 3)
+	assert.Equal(t, FCAFRunOK, outcomes.Steps[0].Status)
+	assert.Equal(t, FCAFRunFailing, outcomes.Steps[1].Status)
+	assert.Equal(t, `Assert that "Closed and archived" is visible`, outcomes.Steps[1].FailedCommand)
+	assert.Equal(t, FCAFRunNotRun, outcomes.Steps[2].Status)
+}
+
 // TestFCAFRoleOutcomesOfARepeatedAction pins that a composed flow running an
 // action twice blames the run of it that failed: the labels completed before
 // the failed one count the actions that ran.
