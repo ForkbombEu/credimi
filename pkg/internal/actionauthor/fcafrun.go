@@ -30,7 +30,8 @@ const (
 	// FCAFRunOK: the step running the action completed, or failed in a later
 	// action of its flow.
 	FCAFRunOK = "ok"
-	// FCAFRunFailing: the step failed (CRE315) inside this action.
+	// FCAFRunFailing: the step failed in a Maestro flow (maestroFlowFailed)
+	// inside this action.
 	FCAFRunFailing = "failing"
 	// FCAFRunNotRun: the step did not run, failed before or after this
 	// action, or failed for another reason than its Maestro flow.
@@ -325,8 +326,8 @@ func actionStatuses(ids []string, result FCAFStepResult) ([]string, string) {
 
 // maestroFlowFailed reports whether a failed mobile step stopped in a Maestro
 // command: the runner reports a failed flow as CRE301 with Maestro's output,
-// whose FAILED line names the command; CRE315 is the mobile workflow's own
-// code for a failure without one.
+// whose FAILED line names the command. CRE315, the mobile workflow's code for
+// a failure without its own code, always counts (as before).
 func maestroFlowFailed(code, stdout string) bool {
 	if code == errorcodes.MobileAutomationStepError {
 		return true
