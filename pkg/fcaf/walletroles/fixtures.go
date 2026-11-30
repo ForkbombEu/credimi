@@ -94,11 +94,17 @@ type Fixture struct {
 	// PIDFormat is "sd-jwt", "mdoc" or "".
 	PIDFormat string
 	// PIDIssuer is one of PIDIssuers for issuance fixtures, "" otherwise.
-	PIDIssuer       string
-	Parameter       string
-	Request         FixtureRequest
-	ValuePath       string
-	Fetches         []FixtureFetch
+	PIDIssuer string
+	Parameter string
+	Request   FixtureRequest
+	ValuePath string
+	Fetches   []FixtureFetch
+	// CreateStepID is the step that creates the request (its response holds
+	// the parameter's value), and CreateFields the top-level fields of that
+	// response body the fixture's tests read: authoring captures them when it
+	// generates the parameter, since a replay creates its own request.
+	CreateStepID    string
+	CreateFields    []string
 	TestIDs         []string
 	PipelineOutputs map[string]any
 	// Setup lists what the start state must hold beyond the role's starting actions, in order:
@@ -329,9 +335,10 @@ func (c *Contract) Fixtures(fcafRoot, suite, roleName string) ([]Fixture, error)
 
 // RoleTests maps each role of the suite to its tests: the sorted union of
 // the TestIDs of all its fixtures, that is the tests whose evidence resolves
-// only through that role's wallet step and its fetches. A test reachable
+// only through that role's wallet step, its fetches and top-level fields of
+// its create step's response (Fixture.CreateFields). A test reachable
 // through the fixtures of two roles belongs to both; a test whose evidence
-// combines several steps belongs to none. A role without tests is absent.
+// reads any other step belongs to none. A role without tests is absent.
 // The contract computes it once per (fcafRoot, suite); callers must not
 // modify the map.
 func (c *Contract) RoleTests(fcafRoot, suite string) (map[string][]string, error) {
@@ -630,6 +637,8 @@ func stepFixture(
 		Request:      request,
 		ValuePath:    valuePath,
 		Fetches:      sessionFetches(createID, steps),
+		CreateStepID: createID,
+		CreateFields: []string{},
 		TestIDs:      []string{},
 		Setup:        []FixtureSetup{},
 	}, true
@@ -785,11 +794,16 @@ func requestPIDFormat(body any) string {
 }
 
 // scenarioTests keeps the scenario's tests whose evidence comes only from the
-// fixture's mobile step and fetches, with the pipeline outputs they read.
+// fixture's mobile step, fetches and top-level fields of the response of the
+// step that creates its request, with the pipeline outputs they read and
+// those fields.
 func scenarioTests(fixture *Fixture, steps []map[string]any, loader *testLoader) error {
-	allowed := map[string]struct{}{fixture.MobileStepID: {}}
+	refs := fixtureRefs{
+		steps:  map[string]struct{}{fixture.MobileStepID: {}},
+		create: fixture.CreateStepID,
+	}
 	for _, fetch := range fixture.Fetches {
-		allowed[fetch.StepID] = struct{}{}
+		refs.steps[fetch.StepID] = struct{}{}
 	}
 	fixture.PipelineOutputs = map[string]any{}
 	for _, step := range steps {
@@ -814,7 +828,7 @@ func scenarioTests(fixture *Fixture, steps []map[string]any, loader *testLoader)
 			if !known {
 				continue
 			}
-			sources, ok := testSources(test, outputs, allowed)
+			sources, fields, ok := testSources(test, outputs, refs)
 			if !ok {
 				continue
 			}
@@ -822,55 +836,85 @@ func scenarioTests(fixture *Fixture, steps []map[string]any, loader *testLoader)
 			for _, source := range sources {
 				fixture.PipelineOutputs[source] = OptionalizeExpressions(outputs[source])
 			}
+			for _, field := range fields {
+				if !slices.Contains(fixture.CreateFields, field) {
+					fixture.CreateFields = append(fixture.CreateFields, field)
+				}
+			}
 		}
 	}
+	slices.Sort(fixture.CreateFields)
 	return nil
 }
 
-// testSources returns the pipeline output sources a test reads, when every
-// evidence binding resolves only through allowed steps.
+// fixtureRefs are the steps a fixture's test evidence may read whole, and the
+// step that creates its request, whose response body it may read only by
+// top-level field.
+type fixtureRefs struct {
+	steps  map[string]struct{}
+	create string
+}
+
+// createBodyField matches the part of a reference after its step id that
+// reads one top-level field of the step's response body, named as an action
+// author capture may be.
+var createBodyField = regexp.MustCompile(
+	`^` + regexp.QuoteMeta(outputsMarker) + `\.body\.([A-Za-z][A-Za-z0-9_]{0,63})$`,
+)
+
+// testSources returns the pipeline output sources a test reads and the
+// create-step fields they reference, when every evidence binding resolves
+// only through refs.
 func testSources(
 	test dsl.TestDefinition,
 	outputs map[string]any,
-	allowed map[string]struct{},
-) ([]string, bool) {
+	refs fixtureRefs,
+) ([]string, []string, bool) {
 	sources := make([]string, 0, len(test.Evidence))
+	var fields []string
 	for _, binding := range test.Evidence {
 		source, key, found := strings.Cut(strings.TrimSpace(binding.From), outputsMarker+".")
 		if !found {
-			return nil, false
+			return nil, nil, false
 		}
 		entry, _ := outputs[source].(map[string]any)
 		output, _ := entry["output"].(map[string]any)
 		value, exists := output[key]
-		if !exists || !refsAllowed(value, allowed) {
-			return nil, false
+		if !exists || !refsAllowed(value, refs, &fields) {
+			return nil, nil, false
 		}
 		sources = append(sources, source)
 	}
-	return sources, true
+	return sources, fields, true
 }
 
-func refsAllowed(value any, allowed map[string]struct{}) bool {
+func refsAllowed(value any, refs fixtureRefs, fields *[]string) bool {
 	switch typed := value.(type) {
 	case map[string]any:
 		for _, child := range typed {
-			if !refsAllowed(child, allowed) {
+			if !refsAllowed(child, refs, fields) {
 				return false
 			}
 		}
 	case []any:
 		for _, child := range typed {
-			if !refsAllowed(child, allowed) {
+			if !refsAllowed(child, refs, fields) {
 				return false
 			}
 		}
 	case string:
 		for _, ref := range pipelineexpr.ExpressionRefs(typed) {
-			stepID, _, _ := strings.Cut(ref, outputsMarker)
-			if _, ok := allowed[stepID]; !ok {
+			expression, _, _ := strings.Cut(ref, "|")
+			expression = strings.TrimSpace(expression)
+			stepID, rest, _ := strings.Cut(expression, outputsMarker)
+			if _, ok := refs.steps[stepID]; ok {
+				continue
+			}
+			match := createBodyField.FindStringSubmatch(outputsMarker + rest)
+			if refs.create == "" || stepID != refs.create || match == nil {
 				return false
 			}
+			*fields = append(*fields, match[1])
 		}
 	}
 	return true

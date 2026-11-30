@@ -448,7 +448,7 @@ steps:
 - id: validate
   use: fcaf-validation
   with:
-    test_ids: [T_OK, T_FOREIGN, T_UNKNOWN]
+    test_ids: [T_OK, T_FOREIGN, T_UNKNOWN, T_CREATE, T_CREATE_WHOLE, T_CREATE_NESTED, T_CREATE_FOREIGN]
     test_id: T_OK
     pipeline_outputs:
       pipeline.synthetic:
@@ -458,6 +458,18 @@ steps:
       pipeline.foreign:
         output:
           did: ${{ fetch-other.outputs.body }}
+      pipeline.create:
+        output:
+          redirect: ${{ create-ok.outputs.body.redirect_uri | optional }}
+      pipeline.create-whole:
+        output:
+          body: ${{ create-ok.outputs.body }}
+      pipeline.create-nested:
+        output:
+          nested: ${{ create-ok.outputs.body.request.uri }}
+      pipeline.create-other:
+        output:
+          state: ${{ create-ok.outputs.body.state }}
 `
 
 func fixtureTestYAML(id string, from ...string) string {
@@ -497,6 +509,27 @@ func TestFixturesQualifyOnlySelfContainedSteps(t *testing.T) {
 	write("tests/T_FOREIGN.yaml", fixtureTestYAML(
 		"T_FOREIGN",
 		"pipeline.synthetic.outputs.session",
+		"pipeline.foreign.outputs.did",
+	))
+	// The create step's response counts only by top-level field, which
+	// authoring captures: not whole, not nested.
+	write("tests/T_CREATE.yaml", fixtureTestYAML(
+		"T_CREATE",
+		"pipeline.synthetic.outputs.session",
+		"pipeline.create.outputs.redirect",
+	))
+	write("tests/T_CREATE_WHOLE.yaml", fixtureTestYAML(
+		"T_CREATE_WHOLE",
+		"pipeline.create-whole.outputs.body",
+	))
+	write("tests/T_CREATE_NESTED.yaml", fixtureTestYAML(
+		"T_CREATE_NESTED",
+		"pipeline.create-nested.outputs.nested",
+	))
+	// Rejected for its foreign evidence: its create field is not captured.
+	write("tests/T_CREATE_FOREIGN.yaml", fixtureTestYAML(
+		"T_CREATE_FOREIGN",
+		"pipeline.create-other.outputs.state",
 		"pipeline.foreign.outputs.did",
 	))
 
@@ -549,13 +582,18 @@ func TestFixturesQualifyOnlySelfContainedSteps(t *testing.T) {
 					StepID: "fetch-ok",
 					URL:    "https://verifier.example/openid4vp/sessions/${session_id}",
 				}},
-				TestIDs: []string{"T_OK"},
-				PipelineOutputs: map[string]any{"pipeline.synthetic": map[string]any{
-					"output": map[string]any{
+				CreateStepID: "create-ok",
+				CreateFields: []string{"redirect_uri"},
+				TestIDs:      []string{"T_OK", "T_CREATE"},
+				PipelineOutputs: map[string]any{
+					"pipeline.synthetic": map[string]any{"output": map[string]any{
 						"session": "${{ fetch-ok.outputs.body | optional }}",
 						"shots":   "${{ run-ok.outputs.flow_output.maestro_screenshot_urls | optional }}",
-					},
-				}},
+					}},
+					"pipeline.create": map[string]any{"output": map[string]any{
+						"redirect": "${{ create-ok.outputs.body.redirect_uri | optional }}",
+					}},
+				},
 				Setup:    []FixtureSetup{{Role: "fcaf-issue-pid", PIDFormat: "sd-jwt"}},
 				Complete: true,
 				Class:    "dc+sd-jwt + mso_mdoc, openid4vp://",
@@ -576,6 +614,8 @@ func TestFixturesQualifyOnlySelfContainedSteps(t *testing.T) {
 				},
 				ValuePath:       "credential_offer.uri",
 				Fetches:         []FixtureFetch{},
+				CreateStepID:    "create-later",
+				CreateFields:    []string{},
 				TestIDs:         []string{},
 				PipelineOutputs: map[string]any{},
 				Setup:           []FixtureSetup{},
