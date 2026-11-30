@@ -1451,13 +1451,14 @@ credential-request-denied session was status `400` with media type
 `application/json` and `error: credential_request_denied`, and
 `WS_AP_IA_MainInteraction_031b_UF` passed.
 
-## RI-WALLET-032: A claims-path no-match is not returned to the verifier
+## RI-WALLET-032: A DCQL no-match is not returned to the verifier
 
 ### Summary
 
-When a DCQL query asks for a claim no held credential has, the reference
-Android wallet shows its no-match notice but never answers the verifier: it
-posts no `access_denied` Authorization Error Response.
+When a DCQL query asks for a credential or a claim no held credential has, the
+reference Android wallet shows its no-match notice but never answers the
+verifier: it posts neither an `access_denied` Authorization Error Response nor
+an Authorization Response without credentials.
 
 ### Reproduction
 
@@ -1467,6 +1468,13 @@ on the `claims-path-no-match` request of
 `scenarios/fcaf-wallet-solution-relying-party-dcql-claims-path-no-match.yaml`
 (credential query for `claim_that_does_not_exist`, with `claim_sets:
 [[missing_claim]]`) after a PID issuance.
+
+Also seen on the `create-presentation` request of
+`scenarios/fcaf-wallet-solution-relying-party-dcql-no-matching-credentials.yaml`
+(one `dc+sd-jwt` query with `vct_values:
+[urn:credimi:fcaf:no-matching-test-credential]`, a type the wallet cannot hold),
+replayed by the same role in the 25/11/2026 local campaign and in the
+28/11/2026 production session (Pixel 6, wallet 2026.09.42-demo).
 
 ### Observed
 
@@ -1491,6 +1499,17 @@ access_denied (with the description that no credentials match)."
   (`dcql.response_satisfies_constraints` mode `access_denied_required`); the
   no-match notice screenshot is captured.
 - Same behaviour class as RI-WALLET-006 (no error returned to the verifier).
+- On the `no-matching-credentials` request the same silence fails:
+  - `WS_RP_MS_ProtocolMessages__014` (`dcql.response_satisfies_constraints`
+    mode `access_denied_required`): the source expects `access_denied` when no
+    credential matches;
+  - `WS_RP_DM_CredentialMetadata_CredentialStructure_009`
+    (`wallet_sent_one_authorization_response`,
+    `oid4vp.session_event_count` of `vp_presentation_response_received`): the
+    source expects an `invalid_request` error or an empty VP token, and the
+    wallet sends neither;
+  - `WS_RP_MS_ProtocolMessages__147` on its own request (RI-WALLET-001, added
+    14/10/2026).
 
 ## RI-WALLET-033: A plain request with the `redirect_uri` Client Identifier is refused
 
