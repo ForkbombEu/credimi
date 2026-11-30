@@ -227,7 +227,6 @@ func ValidateCode(code string, scope CodeScope) []string {
 		}
 		v.fcafStart(commands, scope.FCAF.Role)
 		v.fcafTapAnchors(commands, scope.FCAF.Role)
-		v.fcafStateChange(commands, scope.FCAF.Role)
 	}
 
 	v.final(code, commands, scope)
@@ -1212,127 +1211,6 @@ func codeAnchor(name string, arg *yaml.Node) *yaml.Node {
 		}
 	}
 	return nil
-}
-
-// fcafStateChangeProblem refuses an action that does not prove the claim's
-// control changes state.
-func fcafStateChangeProblem(claim string) string {
-	return "this role must prove the " + claim + " control changes state: assert it checked " +
-		"before the tap and unchecked after, on the same element (a row that only expands " +
-		"has no such control)"
-}
-
-// fcafStateChange requires, for a role with proves_state_change, a strict
-// `checked: true` assertion on a selector naming the claim, then a tap naming
-// the claim, then a strict `checked: false` assertion on the same selector
-// (codeElementKey). A selector names the claim when its text or id, or the
-// text or id of one of its relative selectors (codeRelativeKeys), contains it
-// case-insensitively. Commands are read in run order with the bodies of
-// `retry` and of `runFlow` without `when` inlined: a conditional body may
-// never run.
-func (v *codeValidator) fcafStateChange(commands *yaml.Node, role walletroles.Role) {
-	claim := strings.ToLower(role.ProvesStateChange)
-	if claim == "" || commands == nil {
-		return
-	}
-	checked := map[string]bool{}
-	tapped := map[string]bool{}
-	for _, item := range codeFlattenInto(commands, codeUnconditionalBody) {
-		name, arg, ok := codeCommand(item)
-		if !ok {
-			continue
-		}
-		if name == "tapOn" {
-			if codeNamesClaim(arg, claim) {
-				for key := range checked {
-					tapped[key] = true
-				}
-			}
-			continue
-		}
-		key, state, ok := codeCheckedAssertion(name, arg)
-		switch {
-		case !ok || !codeNamesClaim(codeAnchor(name, arg), claim):
-		case state:
-			checked[key] = true
-		case tapped[key]:
-			return
-		}
-	}
-	v.add(fcafStateChangeProblem(role.ProvesStateChange))
-}
-
-// codeRelativeKeys are the selector keys that place an element relative to another.
-var codeRelativeKeys = []string{"rightOf", "leftOf", "above", "below", "childOf", "containsChild"}
-
-// codeNamesClaim reports whether a selector names the lowercase claim: its
-// text or id contains it, or one of its relative selectors names it.
-func codeNamesClaim(selector *yaml.Node, claim string) bool {
-	selector = codeResolve(selector)
-	if codeIsString(selector) {
-		return strings.Contains(strings.ToLower(selector.Value), claim)
-	}
-	if selector == nil || selector.Kind != yaml.MappingNode {
-		return false
-	}
-	for _, key := range []string{"text", "id"} {
-		if value := codeLookup(selector, key); codeIsString(value) &&
-			strings.Contains(strings.ToLower(value.Value), claim) {
-			return true
-		}
-	}
-	return slices.ContainsFunc(codeRelativeKeys, func(key string) bool {
-		return codeNamesClaim(codeLookup(selector, key), claim)
-	})
-}
-
-// codeCheckedAssertion returns the element key (codeElementKey) and the
-// `checked` state (a plain boolean) of a strict assertVisible or
-// extendedWaitUntil visible on a selector mapping.
-func codeCheckedAssertion(name string, arg *yaml.Node) (string, bool, bool) {
-	target := codeAnchor(name, arg)
-	if name == "scrollUntilVisible" || target == nil || target.Kind != yaml.MappingNode {
-		return "", false, false
-	}
-	state, ok := codePlainScalar(codeLookup(target, "checked"), "!!bool")
-	if !ok {
-		return "", false, false
-	}
-	return codeElementKey(target), state == "true", true
-}
-
-// codeElementKey renders a selector mapping without its `checked` and
-// `optional` keys, keys sorted, so two assertions on the same element compare
-// equal.
-func codeElementKey(selector *yaml.Node) string {
-	parts := []string{}
-	for i := 0; i+1 < len(selector.Content); i += 2 {
-		key := codeResolve(selector.Content[i])
-		if key.Value == "checked" || key.Value == "optional" {
-			continue
-		}
-		parts = append(parts, codeCanonical(key)+"="+codeCanonical(selector.Content[i+1]))
-	}
-	sort.Strings(parts)
-	return "{" + strings.Join(parts, ",") + "}"
-}
-
-// codeCanonical renders a YAML node with its tags and sorted mapping keys.
-func codeCanonical(node *yaml.Node) string {
-	node = codeResolve(node)
-	switch {
-	case node == nil:
-		return "null"
-	case node.Kind == yaml.MappingNode:
-		return codeElementKey(node)
-	case node.Kind == yaml.SequenceNode:
-		items := make([]string, 0, len(node.Content))
-		for _, item := range node.Content {
-			items = append(items, codeCanonical(item))
-		}
-		return "[" + strings.Join(items, ",") + "]"
-	}
-	return node.Tag + ":" + strconv.Quote(node.Value)
 }
 
 // fcafScreenshotPhrases says where each contract screenshot condition is taken.

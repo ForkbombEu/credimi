@@ -695,15 +695,10 @@ func TestValidateCodeAcceptsFCAFReferences(t *testing.T) {
 		},
 		"fcaf-exercise-http-error-redirect-response": {"http-error-redirect-wallet-error"},
 	}
-	// The reference wallet offers no control that deselects a claim (its row
-	// only expands), so its flow cannot prove the state change.
-	toleratedProblems := map[string][]string{
-		"fcaf-present-unchecked-claim": {fcafStateChangeProblem("address")},
-	}
 	scope := fcafTestScope(t)
 	for _, role := range scope.Contract.Roles {
 		t.Run(role.Name, func(t *testing.T) {
-			want := append([]string{}, toleratedProblems[role.Name]...)
+			want := []string{}
 			for _, name := range tolerated[role.Name] {
 				want = append(want, fmt.Sprintf("screenshot %s is longer than %d characters, "+
 					"the room the FCAF pipeline step ids leave", name, role.DiagnosticNameBudget))
@@ -1195,116 +1190,6 @@ func TestValidateCodeFCAFStart(t *testing.T) {
 			)
 		})
 	}
-}
-
-func TestValidateCodeFCAFStateChange(t *testing.T) {
-	const head = "appId: eu.europa.ec.euidi\n---\n- launchApp:\n    stopApp: true\n" +
-		"- openLink: ${deeplink}\n- assertVisible: \"Requested data\"\n"
-	const tail = "- tapOn: \"Share\"\n- assertVisible: \".*successfully shared.*\"\n" +
-		"- takeScreenshot: shared\n"
-	const checkedID = "- assertVisible:\n    id: \"eu.europa.ec.euidi:id/address_switch\"\n" +
-		"    checked: %s\n"
-	const tapID = "- tapOn:\n    id: \"eu.europa.ec.euidi:id/address_switch\"\n"
-	problem := fcafStateChangeProblem("address")
-	assert.Equal(t, "this role must prove the address control changes state: assert it "+
-		"checked before the tap and unchecked after, on the same element (a row that only "+
-		"expands has no such control)", problem)
-	for _, tc := range []struct {
-		name    string
-		code    string
-		refused bool
-	}{
-		{
-			name: "checked before and unchecked after on the same id",
-			code: head + fmt.Sprintf(checkedID, "true") + tapID + fmt.Sprintf(checkedID, "false") + tail,
-		},
-		{
-			name: "checked before and unchecked after on the same text",
-			code: head + "- extendedWaitUntil:\n    visible:\n      text: \"Address\"\n" +
-				"      checked: true\n    timeout: 5000\n- tapOn: \"Address\"\n" +
-				"- assertVisible:\n    text: \"Address\"\n    checked: false\n" + tail,
-		},
-		{
-			name:    "unchecked after only",
-			code:    head + tapID + fmt.Sprintf(checkedID, "false") + tail,
-			refused: true,
-		},
-		{
-			name:    "row that only expands",
-			code:    head + "- tapOn: \"address\"\n- assertVisible: \"Street\"\n" + tail,
-			refused: true,
-		},
-		{
-			name: "checked and unchecked on different elements",
-			code: head + "- assertVisible:\n    text: \"Address\"\n    checked: true\n" + tapID +
-				fmt.Sprintf(checkedID, "false") + tail,
-			refused: true,
-		},
-		{
-			name: "no tap between the assertions",
-			code: head + fmt.Sprintf(checkedID, "true") + fmt.Sprintf(checkedID, "false") +
-				tapID + tail,
-			refused: true,
-		},
-		{
-			name: "optional unchecked wait",
-			code: head + fmt.Sprintf(checkedID, "true") + tapID +
-				"- extendedWaitUntil:\n    visible:\n      id: \"eu.europa.ec.euidi:id/address_switch\"\n" +
-				"      checked: false\n    timeout: 5000\n    optional: true\n" + tail,
-			refused: true,
-		},
-		{
-			name: "proof after expanding the document card",
-			code: head + "- tapOn: \"PID\"\n" +
-				"- assertVisible:\n    text: \"Address\"\n    checked: true\n- tapOn: \"Address\"\n" +
-				"- assertVisible:\n    text: \"Address\"\n    checked: false\n" + tail,
-		},
-		{
-			name: "proof inside retry",
-			code: head + fmt.Sprintf(checkedID, "true") + "- retry:\n    maxRetries: 2\n" +
-				"    commands:\n      - tapOn:\n          id: \"eu.europa.ec.euidi:id/address_switch\"\n" +
-				"      - assertVisible:\n          id: \"eu.europa.ec.euidi:id/address_switch\"\n" +
-				"          checked: false\n" + tail,
-		},
-		{
-			name: "proof inside a conditional runFlow",
-			code: head + "- runFlow:\n    when:\n      visible:\n" +
-				"        id: \"eu.europa.ec.euidi:id/address_switch\"\n    commands:\n" +
-				"      - assertVisible:\n          id: \"eu.europa.ec.euidi:id/address_switch\"\n" +
-				"          checked: true\n      - tapOn: \"Address\"\n" +
-				"      - assertVisible:\n          id: \"eu.europa.ec.euidi:id/address_switch\"\n" +
-				"          checked: false\n" + tail,
-			refused: true,
-		},
-		{
-			name: "switch found right of its label",
-			code: head + "- assertVisible:\n    id: \"eu.europa.ec.euidi:id/switch\"\n" +
-				"    rightOf: \"Address\"\n    checked: true\n- tapOn: \"Address\"\n" +
-				"- assertVisible:\n    rightOf: \"Address\"\n    checked: false\n" +
-				"    id: \"eu.europa.ec.euidi:id/switch\"\n" + tail,
-		},
-		{
-			name: "switch right of another label after the tap",
-			code: head + "- assertVisible:\n    id: \"eu.europa.ec.euidi:id/switch\"\n" +
-				"    rightOf: \"Address\"\n    checked: true\n- tapOn: \"Address\"\n" +
-				"- assertVisible:\n    id: \"eu.europa.ec.euidi:id/switch\"\n" +
-				"    rightOf: \"Address country\"\n    checked: false\n" + tail,
-			refused: true,
-		},
-	} {
-		t.Run(tc.name, func(t *testing.T) {
-			problems := fcafProblems(t, "fcaf-present-unchecked-claim", tc.code)
-			assert.Equal(t, tc.refused, slices.Contains(problems, problem), problems)
-			if !tc.refused {
-				for _, p := range problems {
-					assert.NotContains(t, p, "the screen before tapping")
-				}
-			}
-		})
-	}
-	// Another role proves nothing.
-	assert.NotContains(t, fcafProblems(t, "fcaf-engagement-haip-vp",
-		"appId: eu.europa.ec.euidi\n---\n- openLink: ${deeplink}\n- takeScreenshot: x\n"), problem)
 }
 
 func TestValidateCodeChatRefusesFCAFCommands(t *testing.T) {
