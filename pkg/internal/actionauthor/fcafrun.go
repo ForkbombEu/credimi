@@ -270,12 +270,12 @@ func stepActionIDs(step pipeline.StepDefinition) []string {
 
 // actionStatuses returns the status of each of a step's actions and the
 // Maestro command the failing one stopped at. A completed step ran every
-// action; a Maestro flow failure (CRE315) of a single action is that
-// action's, and in a composed flow it is the one whose label Maestro reports
-// as FAILED, at the index of the labels reported COMPLETED before it (so an
-// action the flow runs twice is told apart; the first entry of the failed
-// action when that index names another): the actions before it ran, those
-// after it did not. Any other end leaves every action not run.
+// action; a Maestro flow failure (maestroFlowFailed) of a single action is
+// that action's, and in a composed flow it is the one whose label Maestro
+// reports as FAILED, at the index of the labels reported COMPLETED before it
+// (so an action the flow runs twice is told apart; the first entry of the
+// failed action when that index names another): the actions before it ran,
+// those after it did not. Any other end leaves every action not run.
 func actionStatuses(ids []string, result FCAFStepResult) ([]string, string) {
 	statuses := make([]string, len(ids))
 	fill := func(status string) {
@@ -287,7 +287,7 @@ func actionStatuses(ids []string, result FCAFStepResult) ([]string, string) {
 	case result.Completed:
 		fill(FCAFRunOK)
 		return statuses, ""
-	case !result.Failed || result.Code != errorcodes.MobileAutomationStepError:
+	case !result.Failed || !maestroFlowFailed(result.Code, result.Stdout):
 		fill(FCAFRunNotRun)
 		return statuses, ""
 	}
@@ -321,6 +321,25 @@ func actionStatuses(ids []string, result FCAFStepResult) ([]string, string) {
 	}
 	statuses[index] = FCAFRunFailing
 	return statuses, command
+}
+
+// maestroFlowFailed reports whether a failed mobile step stopped in a Maestro
+// command: the runner reports a failed flow as CRE301 with Maestro's output,
+// whose FAILED line names the command; CRE315 is the mobile workflow's own
+// code for a failure without one.
+func maestroFlowFailed(code, stdout string) bool {
+	if code == errorcodes.MobileAutomationStepError {
+		return true
+	}
+	if code != errorcodes.CommandExecutionFailed {
+		return false
+	}
+	for _, line := range strings.Split(stdout, "\n") {
+		if maestroFailedLine.MatchString(strings.TrimRight(line, "\r")) {
+			return true
+		}
+	}
+	return false
 }
 
 // failedMaestroCommand is the first command Maestro reports as FAILED that
@@ -766,7 +785,7 @@ func (r fcafFinishedRun) apply(
 	}
 	if failure, failed := r.state.Failures[aggregate.PreludeStepID]; failed && resetAction != "" {
 		failing := FCAFRoleRun{Status: FCAFRunFailing, FailedSteps: 1, RunURL: r.url}
-		if failure.Code == errorcodes.MobileAutomationStepError {
+		if maestroFlowFailed(failure.Code, failure.Stdout) {
 			failing.FailedCommand = failedMaestroCommand(failure.Stdout)
 		}
 		last.Actions[resetAction] = failing
