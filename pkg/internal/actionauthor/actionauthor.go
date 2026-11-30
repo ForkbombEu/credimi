@@ -556,24 +556,27 @@ type ProvenanceParameter struct {
 // that validated an action. Store builds have no version or installer digest:
 // InstalledVersion is the store app version the session reported.
 type Provenance struct {
-	WalletVersionID         string                `json:"wallet_version_id"`
-	WalletVersionIdentifier string                `json:"wallet_version_identifier"`
-	Platform                string                `json:"platform"`
-	Source                  string                `json:"source"`
-	InstallerSHA256         string                `json:"installer_sha256"`
-	PackageID               string                `json:"package_id"`
-	InstalledVersion        string                `json:"installed_version,omitempty"`
-	YAMLSHA256              string                `json:"yaml_sha256"`
-	WorkflowID              string                `json:"workflow_id"`
-	RunID                   string                `json:"run_id"`
-	ReplayCount             int                   `json:"replay_count"`
-	Slot                    string                `json:"slot"`
-	Outcome                 string                `json:"outcome"`
-	WaitSeconds             int                   `json:"wait_seconds,omitempty"`
-	Prerequisites           []string              `json:"prerequisites"`
-	Parameters              []ProvenanceParameter `json:"parameters"`
-	ApproverID              string                `json:"approver_id"`
-	ApprovedAt              string                `json:"approved_at"`
+	WalletVersionID         string   `json:"wallet_version_id"`
+	WalletVersionIdentifier string   `json:"wallet_version_identifier"`
+	Platform                string   `json:"platform"`
+	Source                  string   `json:"source"`
+	InstallerSHA256         string   `json:"installer_sha256"`
+	PackageID               string   `json:"package_id"`
+	InstalledVersion        string   `json:"installed_version,omitempty"`
+	YAMLSHA256              string   `json:"yaml_sha256"`
+	WorkflowID              string   `json:"workflow_id"`
+	RunID                   string   `json:"run_id"`
+	ReplayCount             int      `json:"replay_count"`
+	Slot                    string   `json:"slot"`
+	Outcome                 string   `json:"outcome"`
+	WaitSeconds             int      `json:"wait_seconds,omitempty"`
+	Prerequisites           []string `json:"prerequisites"`
+	// PrerequisiteIDs are the record IDs of Prerequisites, in the same order:
+	// paths change when the wallet or an action is renamed.
+	PrerequisiteIDs []string              `json:"prerequisite_ids,omitempty"`
+	Parameters      []ProvenanceParameter `json:"parameters"`
+	ApproverID      string                `json:"approver_id"`
+	ApprovedAt      string                `json:"approved_at"`
 	// ReplacedCodeSHA256 is the hash of the code a replacing save overwrote.
 	ReplacedCodeSHA256 string `json:"replaced_code_sha256,omitempty"`
 	// BatchKey is the candidate key the session gave the action.
@@ -812,14 +815,19 @@ func setFCAFTags(record *core.Record, role *walletroles.Role) {
 	}
 }
 
-// provenanceSpec records the session spec without parameter values.
-func provenanceSpec(provenance *Provenance, spec Spec) {
+// provenanceSpec records the session spec without parameter values;
+// prerequisites are the records of its prerequisites, in order.
+func provenanceSpec(provenance *Provenance, spec Spec, prerequisites []*core.Record) {
 	provenance.Slot = spec.Slot
 	provenance.Outcome = spec.Outcome
 	provenance.WaitSeconds = spec.WaitSeconds
 	provenance.Prerequisites = make([]string, 0, len(spec.Prerequisites))
 	for _, prerequisite := range spec.Prerequisites {
 		provenance.Prerequisites = append(provenance.Prerequisites, prerequisite.Action)
+	}
+	provenance.PrerequisiteIDs = nil
+	for _, prerequisite := range prerequisites {
+		provenance.PrerequisiteIDs = append(provenance.PrerequisiteIDs, prerequisite.Id)
 	}
 	provenance.Parameters = make([]ProvenanceParameter, 0, len(spec.Parameters))
 	for _, parameter := range spec.Parameters {
@@ -833,13 +841,15 @@ func provenanceSpec(provenance *Provenance, spec Spec) {
 
 // resolveCandidates sets each candidate prerequisite's Action to the path of
 // the record this session saved for it, keeping its key, then checks the
-// resolved prerequisites, including their starting actions.
+// resolved prerequisites, including their starting actions, and returns the
+// prerequisite records in order. A plan without candidates was checked
+// whole by the plan check: only its prerequisite records are looked up.
 func resolveCandidates(
 	app core.App,
 	selection Selection,
 	workflowID string,
 	in *SaveRequest,
-) error {
+) ([]*core.Record, error) {
 	resolved := false
 	for i := range in.Spec.Prerequisites {
 		prerequisite := &in.Spec.Prerequisites[i]
@@ -849,19 +859,31 @@ func resolveCandidates(
 		}
 		record, err := sessionCandidate(app, selection, workflowID, key, in.Candidates[key])
 		if err != nil {
-			return err
+			return nil, err
 		}
 		prerequisite.Action, err = walletActionPath(app, record)
 		if err != nil {
-			return err
+			return nil, err
 		}
 		resolved = true
 	}
-	if !resolved {
-		return nil
+	if resolved {
+		return resolvePrerequisiteRecords(app, selection, &in.Spec)
 	}
-	_, err := ResolvePrerequisites(app, selection, &in.Spec)
-	return err
+	records := make([]*core.Record, 0, len(in.Spec.Prerequisites))
+	for _, prerequisite := range in.Spec.Prerequisites {
+		record, err := CheckRecordAccess(
+			app,
+			"wallet_actions",
+			prerequisite.Action,
+			selection.Organization.Id,
+		)
+		if err != nil {
+			return nil, err
+		}
+		records = append(records, record)
+	}
+	return records, nil
 }
 
 // sessionCandidate returns the wallet_actions record id, which this
@@ -979,10 +1001,11 @@ func Save(
 		provenance.WalletVersionID = selection.Version.Id
 		provenance.InstallerSHA256 = digest
 	}
-	if err := resolveCandidates(app, selection, workflowID, &in); err != nil {
+	prerequisites, err := resolveCandidates(app, selection, workflowID, &in)
+	if err != nil {
 		return receipt, err
 	}
-	provenanceSpec(&provenance, in.Spec)
+	provenanceSpec(&provenance, in.Spec, prerequisites)
 	if role != nil {
 		if err := fcafProvenance(&provenance, &in, *role); err != nil {
 			return receipt, err

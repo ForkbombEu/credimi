@@ -382,6 +382,7 @@ func TestAuthoringSaveResolvesCandidatePrerequisites(t *testing.T) {
 	require.NoError(t, err)
 	assert.True(t, receipt.Created)
 	assert.Equal(t, []string{path}, receipt.Provenance.Prerequisites)
+	assert.Equal(t, []string{saved.RecordID}, receipt.Provenance.PrerequisiteIDs)
 	assert.Equal(t, "a2", receipt.Provenance.BatchKey)
 	retried, err := Save(app, namespace, "workflow", "run", in, testApproval)
 	require.NoError(t, err)
@@ -557,6 +558,18 @@ func TestAuthoringSaveRecordsSpecAndApproval(t *testing.T) {
 	build, err := Resolve(app, namespace, request)
 	require.NoError(t, err)
 	in := acceptedRequest(request, build.InstallerSHA256)
+	selection, err := Select(app, namespace, request)
+	require.NoError(t, err)
+	onboarding, onboardingPath := seedWalletAction(
+		t,
+		app,
+		selection.Organization.Id,
+		selection.Wallet,
+		"Recorded onboarding",
+		"onboarding",
+		"appId: x\n---\n- launchApp\n",
+		false,
+	)
 	in.Name = "Reviewed verification"
 	in.Code = "appId: eu.europa.ec.euidi\n---\n- launchApp\n- openLink: ${deeplink}\n" +
 		"- tapOn: Share\n- assertVisible: Shared\n- takeScreenshot: shared\n"
@@ -564,7 +577,7 @@ func TestAuthoringSaveRecordsSpecAndApproval(t *testing.T) {
 	in.Spec = Spec{
 		Slot:          "verify-credential",
 		Outcome:       OutcomeRejection,
-		Prerequisites: []PrerequisiteSpec{{Action: "org/wallet/onboarding"}},
+		Prerequisites: []PrerequisiteSpec{{Action: onboardingPath}},
 		Parameters: []ParameterSpec{{
 			Name:   "deeplink",
 			Source: SourceSpec{Kind: SourceLiteral, Value: "secret test value"},
@@ -580,7 +593,8 @@ func TestAuthoringSaveRecordsSpecAndApproval(t *testing.T) {
 	assert.NotContains(t, record.GetString("authoring_provenance"), "secret test value")
 	assert.Equal(t, "verify-credential", receipt.Provenance.Slot)
 	assert.Equal(t, OutcomeRejection, receipt.Provenance.Outcome)
-	assert.Equal(t, []string{"org/wallet/onboarding"}, receipt.Provenance.Prerequisites)
+	assert.Equal(t, []string{onboardingPath}, receipt.Provenance.Prerequisites)
+	assert.Equal(t, []string{onboarding.Id}, receipt.Provenance.PrerequisiteIDs)
 	assert.Equal(t, []ProvenanceParameter{{Name: "deeplink", Kind: SourceLiteral}},
 		receipt.Provenance.Parameters)
 	assert.Equal(t, "approver", receipt.Provenance.ApproverID)
