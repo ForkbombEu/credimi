@@ -51,16 +51,6 @@ func savedProvenance(record *core.Record) Provenance {
 	return provenance
 }
 
-// startsFrom returns the stored paths of the actions a wallet action was
-// saved to start from, in order. It is empty, never nil.
-func startsFrom(provenance Provenance) []string {
-	paths := make([]string, 0, len(provenance.Prerequisites))
-	for _, path := range provenance.Prerequisites {
-		paths = append(paths, canonify.NormalizePath(path))
-	}
-	return paths
-}
-
 // savedStart is one action a wallet action was saved to start from: its
 // record ID, empty for provenance saved without prerequisite_ids, and its
 // path at that save.
@@ -70,13 +60,13 @@ type savedStart struct {
 }
 
 // savedStarts returns the actions a wallet action was saved to start from,
-// in order. The IDs are used only when the provenance has one for each path.
+// in order, with their stored paths normalized. The IDs are used only when
+// the provenance has one for each path. It is empty, never nil.
 func savedStarts(provenance Provenance) []savedStart {
-	paths := startsFrom(provenance)
-	withIDs := len(provenance.PrerequisiteIDs) == len(paths)
-	starts := make([]savedStart, len(paths))
-	for i, path := range paths {
-		starts[i].Path = path
+	withIDs := len(provenance.PrerequisiteIDs) == len(provenance.Prerequisites)
+	starts := make([]savedStart, len(provenance.Prerequisites))
+	for i, path := range provenance.Prerequisites {
+		starts[i].Path = canonify.NormalizePath(path)
 		if withIDs {
 			starts[i].ID = provenance.PrerequisiteIDs[i]
 		}
@@ -84,29 +74,46 @@ func savedStarts(provenance Provenance) []savedStart {
 	return starts
 }
 
-// matches reports whether the start is record, whose current path is
-// current; nil (an unsaved candidate) never matches. A start with an ID
+// liveStarts clears the ID of each start whose record is gone, so a starting
+// action deleted and saved again under the same name falls back to the path
+// rule of matches.
+func liveStarts(app core.App, starts []savedStart) ([]savedStart, error) {
+	for i := range starts {
+		if starts[i].ID == "" {
+			continue
+		}
+		_, err := app.FindRecordById("wallet_actions", starts[i].ID)
+		if errors.Is(err, sql.ErrNoRows) {
+			starts[i].ID = ""
+			continue
+		}
+		if err != nil {
+			return nil, fmt.Errorf("find wallet action %s: %w", starts[i].ID, err)
+		}
+	}
+	return starts, nil
+}
+
+// matches reports whether the start is record, an action of the selected
+// wallet; nil (an unsaved candidate) never matches. A start with an ID
 // matches only that record. One without (provenance saved before
-// prerequisite_ids) matches by its stored path, or by the organization and
-// action segments of it: starting actions belong to the same wallet, so a
-// renamed wallet changes only the middle segment.
-func (s savedStart) matches(record *core.Record, current string) bool {
+// prerequisite_ids, or whose record is gone) matches by the action segment
+// of its stored path, so a renamed wallet or organization keeps it.
+func (s savedStart) matches(record *core.Record) bool {
 	if record == nil {
 		return false
 	}
 	if s.ID != "" {
 		return s.ID == record.Id
 	}
-	if s.Path == current {
-		return true
-	}
-	stored, now := strings.Split(s.Path, "/"), strings.Split(current, "/")
-	return len(stored) == 3 && len(now) == 3 && stored[0] == now[0] && stored[2] == now[2]
+	stored := strings.Split(s.Path, "/")
+	return len(stored) == 3 && stored[2] == record.GetString("canonified_name")
 }
 
 // savedStartPath returns the current path of the record a start's ID
-// resolves to, else its stored path.
-func savedStartPath(app core.App, start savedStart) (string, error) {
+// resolves to when that record is published or owned by orgID, else its
+// stored path.
+func savedStartPath(app core.App, orgID string, start savedStart) (string, error) {
 	if start.ID == "" {
 		return start.Path, nil
 	}
@@ -117,17 +124,20 @@ func savedStartPath(app core.App, start savedStart) (string, error) {
 	if err != nil {
 		return "", fmt.Errorf("find wallet action %s: %w", start.ID, err)
 	}
+	if !record.GetBool("published") && record.GetString("owner") != orgID {
+		return start.Path, nil
+	}
 	return walletActionPath(app, record)
 }
 
-// currentStartsFrom returns the current paths of the actions a wallet
-// action was saved to start from, in order (savedStartPath). It is empty,
-// never nil.
-func currentStartsFrom(app core.App, provenance Provenance) ([]string, error) {
+// currentStartsFrom returns the paths of the actions a wallet action was
+// saved to start from, in order, as savedStartPath shows them to orgID. It
+// is empty, never nil.
+func currentStartsFrom(app core.App, orgID string, provenance Provenance) ([]string, error) {
 	starts := savedStarts(provenance)
 	paths := make([]string, 0, len(starts))
 	for _, start := range starts {
-		path, err := savedStartPath(app, start)
+		path, err := savedStartPath(app, orgID, start)
 		if err != nil {
 			return nil, err
 		}
@@ -170,7 +180,7 @@ func ListWalletActions(app core.App, selection Selection, category string) ([]Wa
 			return nil, err
 		}
 		provenance := savedProvenance(record)
-		starts, err := currentStartsFrom(app, provenance)
+		starts, err := currentStartsFrom(app, selection.Organization.Id, provenance)
 		if err != nil {
 			return nil, err
 		}

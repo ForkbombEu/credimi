@@ -327,12 +327,15 @@ func resolvePrerequisiteRecords(
 		if record == nil {
 			continue
 		}
-		starts := savedStarts(savedProvenance(record))
-		missing, ok := missingStart(starts, records[:i], paths[:i])
+		starts, err := liveStarts(app, savedStarts(savedProvenance(record)))
+		if err != nil {
+			return nil, err
+		}
+		missing, ok := missingStart(starts, records[:i])
 		if !ok {
 			continue
 		}
-		start, err := missingStartPath(app, missing, records, paths)
+		start, err := missingStartPath(app, selection.Organization.Id, missing, records, paths)
 		if err != nil {
 			return nil, err
 		}
@@ -344,16 +347,12 @@ func resolvePrerequisiteRecords(
 }
 
 // missingStart returns the first of starts that the earlier prerequisite
-// records (nil for an unsaved candidate), whose current paths are paths,
-// don't list in the same relative order; ok is false when none is missing.
-func missingStart(
-	starts []savedStart,
-	earlier []*core.Record,
-	paths []string,
-) (missing savedStart, ok bool) {
+// records (nil for an unsaved candidate) don't list in the same relative
+// order; ok is false when none is missing.
+func missingStart(starts []savedStart, earlier []*core.Record) (missing savedStart, ok bool) {
 	next := 0
 	for _, start := range starts {
-		for next < len(earlier) && !start.matches(earlier[next], paths[next]) {
+		for next < len(earlier) && !start.matches(earlier[next]) {
 			next++
 		}
 		if next == len(earlier) {
@@ -364,20 +363,22 @@ func missingStart(
 	return savedStart{}, false
 }
 
-// missingStartPath names a missing starting action by its current path: the
-// path of the record its ID resolves to, or of the spec's record its stored
-// path matches, else its stored path.
+// missingStartPath names a missing starting action by its current path, as
+// the caller organization orgID may see it: the path of the record its ID
+// resolves to (savedStartPath), or of the spec's record (whose current
+// paths are paths) its stored path matches, else its stored path.
 func missingStartPath(
 	app core.App,
+	orgID string,
 	start savedStart,
 	records []*core.Record,
 	paths []string,
 ) (string, error) {
 	if start.ID != "" {
-		return savedStartPath(app, start)
+		return savedStartPath(app, orgID, start)
 	}
 	for i, record := range records {
-		if start.matches(record, paths[i]) {
+		if start.matches(record) {
 			return paths[i], nil
 		}
 	}
