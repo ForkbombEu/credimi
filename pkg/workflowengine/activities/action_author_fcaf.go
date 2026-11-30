@@ -377,7 +377,8 @@ func fcafRolePlan(role walletroles.Role) actionauthor.Spec {
 }
 
 // fixturePlan is the role's plan whose parameter the fixture's request
-// generates, capturing the protocol session its fetches read.
+// generates, capturing the protocol session its fetches read and the fields of
+// the request's response its tests read.
 func fixturePlan(role walletroles.Role, fixture walletroles.Fixture) actionauthor.Spec {
 	plan := fcafRolePlan(role)
 	if fixture.Request.Method == "" {
@@ -388,8 +389,15 @@ func fixturePlan(role walletroles.Role, fixture walletroles.Fixture) actionautho
 		Request:   httpSourceRequest(fixture.Request),
 		ValuePath: fixture.ValuePath,
 	}
+	captures := map[string]string{}
 	if len(fixture.Fetches) > 0 {
-		source.Captures = map[string]string{"session_id": "session_id"}
+		captures["session_id"] = "session_id"
+	}
+	for _, field := range fixture.CreateFields {
+		captures[field] = field
+	}
+	if len(captures) > 0 {
+		source.Captures = captures
 	}
 	plan.Parameters = []actionauthor.ParameterSpec{{Name: fixture.Parameter, Source: source}}
 	return plan
@@ -441,9 +449,10 @@ type FCAFEvidenceAssertion struct {
 
 // CheckActionAuthorFCAFEvidenceActivity runs the FCAF validators of a
 // fixture on a candidate's replay: the protocol session the fixture's
-// fetches read and the screenshots the replay stored. The screenshot names
-// come from the agent: this is an authoring aid that the reviewing user
-// confirms, not a security boundary.
+// fetches read, the create-step fields captured when the parameter was
+// generated and the screenshots the replay stored. The screenshot names and
+// captures come from the agent: this is an authoring aid that the reviewing
+// user confirms, not a security boundary.
 type CheckActionAuthorFCAFEvidenceActivity struct {
 	workflowengine.BaseActivity
 	authorSessionLookup
@@ -585,7 +594,7 @@ func fcafEvidenceFixture(
 }
 
 // checkEvidenceInput checks the screenshot names and the captures the
-// fixture's fetches need.
+// fixture's fetches and create-step fields need.
 func checkEvidenceInput(
 	fixture walletroles.Fixture,
 	payload CheckActionAuthorFCAFEvidenceInput,
@@ -602,6 +611,11 @@ func checkEvidenceInput(
 					"(1-64 letters, digits, '-' or '_')",
 				actionauthor.ErrInvalid, name,
 			)
+		}
+	}
+	for _, field := range fixture.CreateFields {
+		if payload.Captures[field] == "" {
+			return fmt.Errorf("%w: captures.%s is required", actionauthor.ErrInvalid, field)
 		}
 	}
 	if len(fixture.Fetches) == 0 {
@@ -622,14 +636,23 @@ func checkEvidenceInput(
 }
 
 // evidenceContext is the data context the fixture's pipeline outputs resolve
-// against: the outputs of its fetches of the protocol session, and the
-// mobile step's screenshot URLs, named as Credimi stores them.
+// against: the outputs of its fetches of the protocol session, the fields of
+// the create step's response body its tests read (as captured when the
+// parameter was generated), and the mobile step's screenshot URLs, named as
+// Credimi stores them.
 func (a *CheckActionAuthorFCAFEvidenceActivity) evidenceContext(
 	ctx context.Context,
 	fixture walletroles.Fixture,
 	payload CheckActionAuthorFCAFEvidenceInput,
 ) (map[string]any, error) {
-	dataCtx := make(map[string]any, len(fixture.Fetches)+1)
+	dataCtx := make(map[string]any, len(fixture.Fetches)+2)
+	if len(fixture.CreateFields) > 0 {
+		body := make(map[string]any, len(fixture.CreateFields))
+		for _, field := range fixture.CreateFields {
+			body[field] = payload.Captures[field]
+		}
+		dataCtx[fixture.CreateStepID] = map[string]any{"outputs": map[string]any{"body": body}}
+	}
 	for _, fetch := range fixture.Fetches {
 		result, err := executeHTTPRequest(ctx, HTTPActivityPayload{
 			Method: http.MethodGet,

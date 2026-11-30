@@ -21,6 +21,7 @@ import (
 	"github.com/forkbombeu/credimi/pkg/fcaf/walletroles"
 	"github.com/forkbombeu/credimi/pkg/internal/actionauthor"
 	"github.com/forkbombeu/credimi/pkg/internal/errorcodes"
+	pipelineinternal "github.com/forkbombeu/credimi/pkg/internal/pipeline"
 	"github.com/forkbombeu/credimi/pkg/workflowengine"
 	"github.com/pocketbase/pocketbase/core"
 	"github.com/stretchr/testify/require"
@@ -467,6 +468,78 @@ func TestCheckActionAuthorFCAFEvidence(t *testing.T) {
 			require.ErrorContains(t, err, tc.want)
 		})
 	}
+}
+
+// A test reading a field of the response that created the request (test 064
+// reads the configured redirect_uri) belongs to the role: Describe captures
+// the field, and the evidence check needs and resolves it.
+func TestCheckActionAuthorFCAFEvidenceReadsTheCreateStepFields(t *testing.T) {
+	setFCAFTestEnv(t)
+	app, session, _ := authorSaveFixture(t)
+	scope := testFCAFScope(t)
+	const role = "fcaf-exercise-http-error-redirect-response"
+	described, err := describeFCAFRole(scope, role)
+	require.NoError(t, err)
+	require.NotEmpty(t, described.Fixtures)
+	fixture := described.Fixtures[0]
+	require.Contains(t, fixture.TestIDs, "WS_RP_IA_MainInteraction__064")
+	require.Equal(t, map[string]string{
+		"session_id":   "session_id",
+		"redirect_uri": "redirect_uri",
+	}, fixture.Plan.Parameters[0].Source.Captures)
+
+	server := httptest.NewTLSServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		w.Header().Set("Content-Type", "application/json")
+		_ = json.NewEncoder(w).Encode(map[string]any{"session_id": "s1", "status": "created"})
+	}))
+	t.Cleanup(server.Close)
+	serverURL, err := url.Parse(server.URL)
+	require.NoError(t, err)
+	check := func(captures map[string]string) (CheckActionAuthorFCAFEvidenceOutput, error) {
+		a := NewCheckActionAuthorFCAFEvidenceActivity(app)
+		a.authorSessionLookup = fcafSessionLookup(t, app, session).lookup()
+		a.transport = hostRewrite{host: serverURL.Host, next: server.Client().Transport}
+		return a.check(t.Context(), authorTestCaller(), CheckActionAuthorFCAFEvidenceInput{
+			Plan:        withStarts(fixture.Plan, described.StartsFrom),
+			Fixture:     fixture.ID,
+			Captures:    captures,
+			Screenshots: []string{"fcaf-supportive-redirect-uri-opened"},
+		})
+	}
+
+	const redirect = "https://verifier.example/openid4vp/redirect"
+	output, err := check(map[string]string{"session_id": "s1", "redirect_uri": redirect})
+	require.NoError(t, err)
+	ids := make([]string, 0, len(output.Tests))
+	for _, test := range output.Tests {
+		ids = append(ids, test.ID)
+	}
+	require.Contains(t, ids, "WS_RP_IA_MainInteraction__064")
+
+	// The engine gets the captured redirect_uri as test 064's callback evidence.
+	contractFixture, err := fcafEvidenceFixture(scope, role, fixture.ID)
+	require.NoError(t, err)
+	a := NewCheckActionAuthorFCAFEvidenceActivity(app)
+	a.transport = hostRewrite{host: serverURL.Host, next: server.Client().Transport}
+	dataCtx, err := a.evidenceContext(
+		t.Context(),
+		contractFixture,
+		CheckActionAuthorFCAFEvidenceInput{
+			Captures: map[string]string{"session_id": "s1", "redirect_uri": redirect},
+		},
+	)
+	require.NoError(t, err)
+	resolved, err := pipelineinternal.ResolveExpressions(contractFixture.PipelineOutputs, dataCtx)
+	require.NoError(t, err)
+	outputs, _ := resolved.(map[string]any)
+	source, _ := outputs["pipeline.protocol.verifier-response-controls"].(map[string]any)
+	values, _ := source["output"].(map[string]any)
+	callback, _ := values["http_error_redirect_callback"].(map[string]any)
+	require.Equal(t, redirect, callback["configured_redirect_uri"])
+
+	_, err = check(map[string]string{"session_id": "s1"})
+	requireActivityError(t, err, errorcodes.MissingOrInvalidPayload, true)
+	require.ErrorContains(t, err, "captures.redirect_uri is required")
 }
 
 // Save refuses an FCAF profile or result other than the one the user approved.
