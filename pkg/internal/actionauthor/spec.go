@@ -265,30 +265,17 @@ type ResolvedPrerequisite struct {
 }
 
 // ResolvePrerequisites checks the spec's records like CheckSpecRecords,
-// requires each saved prerequisite's own starting actions (its recorded
-// starts_from) before it, in the same order, and returns its prerequisite
+// requires each saved prerequisite's own starting actions before it, in the
+// same order (see resolvePrerequisiteRecords), and returns its prerequisite
 // actions in order, with their code; an unsaved candidate has no code yet.
-// Only direct chains are checked: each prerequisite's own chain was checked
-// when it was saved.
 func ResolvePrerequisites(
 	app core.App,
 	selection Selection,
 	spec *Spec,
 ) ([]ResolvedPrerequisite, error) {
-	records, err := CheckSpecRecords(app, selection, spec)
+	records, err := resolvePrerequisiteRecords(app, selection, spec)
 	if err != nil {
 		return nil, err
-	}
-	for i, record := range records {
-		if record == nil {
-			continue
-		}
-		starts := startsFrom(savedProvenance(record))
-		if missing := missingStart(starts, spec.Prerequisites[:i]); missing != "" {
-			action := spec.Prerequisites[i].Action
-			return nil, invalidf("prerequisite %s starts from %s: list it before %s",
-				action, missing, action)
-		}
 	}
 	resolved := make([]ResolvedPrerequisite, 0, len(records))
 	for i, record := range records {
@@ -311,20 +298,91 @@ func ResolvePrerequisites(
 	return resolved, nil
 }
 
-// missingStart returns the first path of starts that the earlier
-// prerequisites don't list in the same relative order, or "".
-func missingStart(starts []string, earlier []PrerequisiteSpec) string {
+// resolvePrerequisiteRecords checks the spec's records like CheckSpecRecords
+// and requires each saved prerequisite's own starting actions (its recorded
+// starts) among the prerequisites listed before it, in the same order,
+// matched by record (savedStart.matches), so renaming the wallet or a
+// starting action keeps the chain. It returns the prerequisite records in
+// order, nil for an unsaved candidate. Only direct chains are checked: each
+// prerequisite's own chain was checked when it was saved.
+func resolvePrerequisiteRecords(
+	app core.App,
+	selection Selection,
+	spec *Spec,
+) ([]*core.Record, error) {
+	records, err := CheckSpecRecords(app, selection, spec)
+	if err != nil {
+		return nil, err
+	}
+	paths := make([]string, len(records))
+	for i, record := range records {
+		if record == nil {
+			continue
+		}
+		if paths[i], err = walletActionPath(app, record); err != nil {
+			return nil, err
+		}
+	}
+	for i, record := range records {
+		if record == nil {
+			continue
+		}
+		starts, err := liveStarts(app, savedStarts(savedProvenance(record)))
+		if err != nil {
+			return nil, err
+		}
+		missing, ok := missingStart(starts, records[:i])
+		if !ok {
+			continue
+		}
+		start, err := missingStartPath(app, selection.Organization.Id, missing, records, paths)
+		if err != nil {
+			return nil, err
+		}
+		action := spec.Prerequisites[i].Action
+		return nil, invalidf("prerequisite %s starts from %s: list it before %s",
+			action, start, action)
+	}
+	return records, nil
+}
+
+// missingStart returns the first of starts that the earlier prerequisite
+// records (nil for an unsaved candidate) don't list in the same relative
+// order; ok is false when none is missing.
+func missingStart(starts []savedStart, earlier []*core.Record) (missing savedStart, ok bool) {
 	next := 0
 	for _, start := range starts {
-		for next < len(earlier) && earlier[next].Action != start {
+		for next < len(earlier) && !start.matches(earlier[next]) {
 			next++
 		}
 		if next == len(earlier) {
-			return start
+			return start, true
 		}
 		next++
 	}
-	return ""
+	return savedStart{}, false
+}
+
+// missingStartPath names a missing starting action by its current path, as
+// the caller organization orgID may see it: the path of the record its ID
+// resolves to (savedStartPath), or of the spec's record (whose current
+// paths are paths) its stored path matches, else its stored path.
+func missingStartPath(
+	app core.App,
+	orgID string,
+	start savedStart,
+	records []*core.Record,
+	paths []string,
+) (string, error) {
+	if start.ID != "" {
+		return savedStartPath(app, orgID, start)
+	}
+	for i, record := range records {
+		if start.matches(record) {
+			return paths[i], nil
+		}
+	}
+	return start.Path, nil
 }
 
 func invalidf(format string, args ...any) error {

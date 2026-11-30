@@ -6,6 +6,7 @@ package actionauthor
 
 import (
 	"encoding/json"
+	"path"
 	"strings"
 	"testing"
 
@@ -745,16 +746,160 @@ func TestResolvePrerequisitesRequiresStartingActions(t *testing.T) {
 	assert.Contains(t, err.Error(), "prerequisite "+getPID+" starts from "+onboarding)
 }
 
+func TestResolvePrerequisitesMatchesStartsByRecord(t *testing.T) {
+	app, request, namespace := authoringFixture(t)
+	selection, err := Select(app, namespace, request)
+	require.NoError(t, err)
+	actions, err := app.FindCollectionByNameOrId("wallet_actions")
+	require.NoError(t, err)
+	seed := func(name string, provenance *Provenance) *core.Record {
+		action := core.NewRecord(actions)
+		action.Set("owner", selection.Organization.Id)
+		action.Set("wallet", selection.Wallet.Id)
+		action.Set("name", name)
+		action.Set("code", "appId: x\n---\n- launchApp\n")
+		action.Set("category", "other")
+		if provenance != nil {
+			encoded, err := json.Marshal(provenance)
+			require.NoError(t, err)
+			action.Set("authoring_provenance", string(encoded))
+		}
+		require.NoError(t, app.Save(action))
+		return action
+	}
+	pathOf := func(record *core.Record) string {
+		path, err := walletActionPath(app, record)
+		require.NoError(t, err)
+		return path
+	}
+	resolve := func(prerequisites ...*core.Record) error {
+		spec := Spec{Slot: "other"}
+		for _, prerequisite := range prerequisites {
+			spec.Prerequisites = append(spec.Prerequisites,
+				PrerequisiteSpec{Action: pathOf(prerequisite)})
+		}
+		require.NoError(t, spec.Normalize())
+		_, err := ResolvePrerequisites(app, selection, &spec)
+		return err
+	}
+	refused := func(err error, action *core.Record, start string) {
+		t.Helper()
+		require.ErrorIs(t, err, ErrInvalid)
+		assert.Equal(t, "invalid authoring request: prerequisite "+pathOf(action)+
+			" starts from "+start+": list it before "+pathOf(action), err.Error())
+	}
+	onboarding := seed("Record onboarding", nil)
+	handWritten := seed("Record hand written", nil)
+	savedOnboarding := pathOf(onboarding)
+	getPID := seed("Record get PID", &Provenance{
+		Prerequisites:   []string{savedOnboarding},
+		PrerequisiteIDs: []string{onboarding.Id},
+	})
+	present := seed("Record present", &Provenance{
+		Prerequisites:   []string{savedOnboarding, pathOf(handWritten)},
+		PrerequisiteIDs: []string{onboarding.Id, handWritten.Id},
+	})
+	legacy := seed("Record legacy get PID", &Provenance{Prerequisites: []string{savedOnboarding}})
+
+	selection.Wallet.Set("name", "Renamed record wallet")
+	require.NoError(t, app.Save(selection.Wallet))
+	require.NotEqual(t, savedOnboarding, pathOf(onboarding))
+	require.NoError(t, resolve(onboarding, getPID))
+	require.NoError(t, resolve(onboarding, handWritten, getPID, present))
+	// Provenance saved without prerequisite_ids matches by the action segment,
+	// also after the organization is renamed.
+	require.NoError(t, resolve(onboarding, legacy))
+	selection.Organization.Set("name", "Renamed record organization")
+	require.NoError(t, app.Save(selection.Organization))
+	require.NotEqual(t, strings.Split(savedOnboarding, "/")[0],
+		selection.Organization.GetString("canonified_name"))
+	require.NoError(t, resolve(onboarding, legacy))
+	refused(resolve(getPID), getPID, pathOf(onboarding))
+	refused(resolve(handWritten, onboarding, present), present, pathOf(handWritten))
+	refused(resolve(legacy), legacy, savedOnboarding)
+	refused(resolve(legacy, onboarding), legacy, pathOf(onboarding))
+
+	listedStarts := func(name string) []string {
+		t.Helper()
+		listed, err := ListWalletActions(app, selection, "other")
+		require.NoError(t, err)
+		for _, action := range listed {
+			if action.Name == name {
+				return action.StartsFrom
+			}
+		}
+		require.Failf(t, "action not listed", "%s", name)
+		return nil
+	}
+	assert.Equal(t, []string{pathOf(onboarding)}, listedStarts("Record get PID"))
+	assert.Equal(t, []string{savedOnboarding}, listedStarts("Record legacy get PID"))
+
+	// The current path of another organization's unpublished action is not shown.
+	otherOrg, err := app.FindFirstRecordByData("organizations", "name", "userB's organization")
+	require.NoError(t, err)
+	private := seed("Record private start", nil)
+	savedPrivate := pathOf(private)
+	usesPrivate := seed("Record uses private", &Provenance{
+		Prerequisites:   []string{savedPrivate},
+		PrerequisiteIDs: []string{private.Id},
+	})
+	private.Set("owner", otherOrg.Id)
+	private.Set("name", "Record private start renamed")
+	require.NoError(t, app.Save(private))
+	require.NotEqual(t, savedPrivate, pathOf(private))
+	assert.Equal(t, []string{savedPrivate}, listedStarts("Record uses private"))
+	refused(resolve(usesPrivate), usesPrivate, savedPrivate)
+	private.Set("published", true)
+	require.NoError(t, app.Save(private))
+	assert.Equal(t, []string{pathOf(private)}, listedStarts("Record uses private"))
+	refused(resolve(usesPrivate), usesPrivate, pathOf(private))
+
+	onboarding.Set("name", "Record renamed onboarding")
+	require.NoError(t, app.Save(onboarding))
+	require.NoError(t, resolve(onboarding, getPID))
+	refused(resolve(getPID), getPID, pathOf(onboarding))
+	// Without IDs a renamed starting action can't be recognized.
+	refused(resolve(onboarding, legacy), legacy, savedOnboarding)
+
+	// An unsaved candidate never matches a saved ID.
+	spec := Spec{Slot: "other", Prerequisites: []PrerequisiteSpec{
+		{Candidate: "a1"}, {Action: pathOf(getPID)},
+	}}
+	require.NoError(t, spec.Normalize())
+	_, err = ResolvePrerequisites(app, selection, &spec)
+	refused(err, getPID, pathOf(onboarding))
+	spec = Spec{Slot: "other", Prerequisites: []PrerequisiteSpec{
+		{Action: pathOf(onboarding)}, {Candidate: "a1"}, {Action: pathOf(getPID)},
+	}}
+	require.NoError(t, spec.Normalize())
+	_, err = ResolvePrerequisites(app, selection, &spec)
+	require.NoError(t, err)
+
+	// A starting action deleted and saved again has a new ID: the path rule
+	// applies to the gone one.
+	require.NoError(t, app.Delete(onboarding))
+	recreated := seed("Record onboarding", nil)
+	require.Equal(t, path.Base(savedOnboarding), recreated.GetString("canonified_name"))
+	require.NoError(t, resolve(recreated, getPID))
+	refused(resolve(getPID), getPID, savedOnboarding)
+}
+
 func TestSavedProvenanceIgnoresUndecodableProvenance(t *testing.T) {
 	actions := core.NewBaseCollection("wallet_actions")
 	actions.Fields.Add(&core.JSONField{Name: "authoring_provenance"})
 	record := core.NewRecord(actions)
-	assert.Equal(t, []string{}, startsFrom(savedProvenance(record)))
+	assert.Equal(t, []savedStart{}, savedStarts(savedProvenance(record)))
 	assert.Equal(t, []ParameterSource{}, parameterSources(savedProvenance(record)))
 	record.Set("authoring_provenance", `{"prerequisites": "not a list", "parameters": `+
 		`[{"name": "deeplink", "kind": "credential_offer", "source": "org/creds/x"}]}`)
-	assert.Equal(t, []string{}, startsFrom(savedProvenance(record)))
+	assert.Equal(t, []savedStart{}, savedStarts(savedProvenance(record)))
 	assert.Equal(t, []ParameterSource{}, parameterSources(savedProvenance(record)))
-	record.Set("authoring_provenance", `{"prerequisites": ["/org/wallet/onboarding"]}`)
-	assert.Equal(t, []string{"org/wallet/onboarding"}, startsFrom(savedProvenance(record)))
+	record.Set("authoring_provenance", `{"prerequisites": ["/org/wallet/onboarding"], `+
+		`"prerequisite_ids": ["a", "b"]}`)
+	assert.Equal(t, []savedStart{{Path: "org/wallet/onboarding"}},
+		savedStarts(savedProvenance(record)))
+	record.Set("authoring_provenance", `{"prerequisites": ["/org/wallet/onboarding"], `+
+		`"prerequisite_ids": ["a"]}`)
+	assert.Equal(t, []savedStart{{ID: "a", Path: "org/wallet/onboarding"}},
+		savedStarts(savedProvenance(record)))
 }

@@ -5,8 +5,11 @@
 package actionauthor
 
 import (
+	"database/sql"
 	"encoding/json"
+	"errors"
 	"fmt"
+	"strings"
 
 	"github.com/forkbombeu/credimi/pkg/internal/canonify"
 	"github.com/pocketbase/dbx"
@@ -14,7 +17,8 @@ import (
 )
 
 // WalletAction is one action a session can run as a prerequisite. StartsFrom
-// lists the actions it was saved to start from, in order, and
+// lists the actions it was saved to start from, in order, by their current
+// paths (their saved paths when their records are gone), and
 // ParameterSources the record sources its parameters were saved with. Owned
 // actions belong to the caller's organization: only they can be replaced.
 type WalletAction struct {
@@ -47,14 +51,99 @@ func savedProvenance(record *core.Record) Provenance {
 	return provenance
 }
 
-// startsFrom returns the action paths a wallet action was saved to start
-// from, in order. It is empty, never nil.
-func startsFrom(provenance Provenance) []string {
-	paths := make([]string, 0, len(provenance.Prerequisites))
-	for _, path := range provenance.Prerequisites {
-		paths = append(paths, canonify.NormalizePath(path))
+// savedStart is one action a wallet action was saved to start from: its
+// record ID, empty for provenance saved without prerequisite_ids, and its
+// path at that save.
+type savedStart struct {
+	ID   string
+	Path string
+}
+
+// savedStarts returns the actions a wallet action was saved to start from,
+// in order, with their stored paths normalized. The IDs are used only when
+// the provenance has one for each path. It is empty, never nil.
+func savedStarts(provenance Provenance) []savedStart {
+	withIDs := len(provenance.PrerequisiteIDs) == len(provenance.Prerequisites)
+	starts := make([]savedStart, len(provenance.Prerequisites))
+	for i, path := range provenance.Prerequisites {
+		starts[i].Path = canonify.NormalizePath(path)
+		if withIDs {
+			starts[i].ID = provenance.PrerequisiteIDs[i]
+		}
 	}
-	return paths
+	return starts
+}
+
+// liveStarts clears the ID of each start whose record is gone, so a starting
+// action deleted and saved again under the same name falls back to the path
+// rule of matches.
+func liveStarts(app core.App, starts []savedStart) ([]savedStart, error) {
+	for i := range starts {
+		if starts[i].ID == "" {
+			continue
+		}
+		_, err := app.FindRecordById("wallet_actions", starts[i].ID)
+		if errors.Is(err, sql.ErrNoRows) {
+			starts[i].ID = ""
+			continue
+		}
+		if err != nil {
+			return nil, fmt.Errorf("find wallet action %s: %w", starts[i].ID, err)
+		}
+	}
+	return starts, nil
+}
+
+// matches reports whether the start is record, an action of the selected
+// wallet; nil (an unsaved candidate) never matches. A start with an ID
+// matches only that record. One without (provenance saved before
+// prerequisite_ids, or whose record is gone) matches by the action segment
+// of its stored path, so a renamed wallet or organization keeps it.
+func (s savedStart) matches(record *core.Record) bool {
+	if record == nil {
+		return false
+	}
+	if s.ID != "" {
+		return s.ID == record.Id
+	}
+	stored := strings.Split(s.Path, "/")
+	return len(stored) == 3 && stored[2] == record.GetString("canonified_name")
+}
+
+// savedStartPath returns the current path of the record a start's ID
+// resolves to when that record is published or owned by orgID, else its
+// stored path.
+func savedStartPath(app core.App, orgID string, start savedStart) (string, error) {
+	if start.ID == "" {
+		return start.Path, nil
+	}
+	record, err := app.FindRecordById("wallet_actions", start.ID)
+	if errors.Is(err, sql.ErrNoRows) {
+		return start.Path, nil
+	}
+	if err != nil {
+		return "", fmt.Errorf("find wallet action %s: %w", start.ID, err)
+	}
+	if !record.GetBool("published") && record.GetString("owner") != orgID {
+		return start.Path, nil
+	}
+	return walletActionPath(app, record)
+}
+
+// currentStartsFrom returns the paths of the actions a wallet action was
+// saved to start from, in order, as savedStartPath shows them to orgID. It
+// is empty, never nil.
+func currentStartsFrom(app core.App, orgID string, provenance Provenance) ([]string, error) {
+	starts := savedStarts(provenance)
+	paths := make([]string, 0, len(starts))
+	for _, start := range starts {
+		path, err := savedStartPath(app, orgID, start)
+		if err != nil {
+			return nil, err
+		}
+		paths = append(paths, path)
+	}
+	return paths, nil
 }
 
 // parameterSources returns the provenance parameters that have a source, in
@@ -91,6 +180,10 @@ func ListWalletActions(app core.App, selection Selection, category string) ([]Wa
 			return nil, err
 		}
 		provenance := savedProvenance(record)
+		starts, err := currentStartsFrom(app, selection.Organization.Id, provenance)
+		if err != nil {
+			return nil, err
+		}
 		actions = append(actions, WalletAction{
 			Path:             path,
 			Name:             record.GetString("name"),
@@ -98,7 +191,7 @@ func ListWalletActions(app core.App, selection Selection, category string) ([]Wa
 			Published:        record.GetBool("published"),
 			Owned:            record.GetString("owner") == selection.Organization.Id,
 			Parameters:       ActionParameters(record.GetString("code")),
-			StartsFrom:       startsFrom(provenance),
+			StartsFrom:       starts,
 			ParameterSources: parameterSources(provenance),
 		})
 	}
