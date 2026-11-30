@@ -1508,8 +1508,8 @@ access_denied (with the description that no credentials match)."
     `oid4vp.session_event_count` of `vp_presentation_response_received`): the
     source expects an `invalid_request` error or an empty VP token, and the
     wallet sends neither;
-  - `WS_RP_MS_ProtocolMessages__147` on its own request (RI-WALLET-001, added
-    14/10/2026).
+  - `WS_RP_MS_ProtocolMessages__147` (`access_denied_required`) on the same
+    exchange, already listed under RI-WALLET-001 since 14/10/2026.
 
 ## RI-WALLET-033: A plain request with the `redirect_uri` Client Identifier is refused
 
