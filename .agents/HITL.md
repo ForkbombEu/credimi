@@ -1000,3 +1000,14 @@ Do not treat an entry here as approved policy until a human maintainer resolves 
   - Approved plan, 20/11/2026: child pipelines borrow the parent's prepared devices (`PrepareInput.Device`, `parent_device`); the parent owns their cleanup. Accepted risk: a cancellation policy that skips the parent's cleanup also leaves the child's installs on the device.
 - default risk: the action author agent shares `runner-<id>` with pipeline device work, so a compromised agent can read the device-step histories of every organization that used that runner. Accepted.
 - follow-up: none.
+
+### 2026-11-30 - FCAF sessions that save actions without a human review
+
+- status: decided
+- owner: human maintainer (decided by the user)
+- context: FCAF authoring sessions run unattended for hours, then wait up to 6 hours for a review in which nothing is discussed with the agent. The approved plan "FCAF authoring: keep correct actions when the wallet or browser fails them, and save FCAF sessions automatically" adds `fcaf_auto_save` at session start, signed by Credimi in the session grant: the `Save authored wallet action` activity then saves without an approval, the action's provenance is marked `unreviewed` (approved by the session's actor) and keeps the version it replaced (`previous`), and owners keep or discard it from the FCAF coverage (`POST /api/action-author/fcaf-actions/keep` and `/discard`).
+- question: may FCAF sessions save actions without human review, and on which runners?
+- options considered: review every FCAF session as today; allow auto-save only on runners the organization owns; allow it on every runner the user can use, shared ones included.
+- decision: yes, opt-in at session start, on any runner the user can use, shared ones included.
+- default risk: a shared runner's owner controls the agent and can save valid but unwanted actions on the wallet; they appear as "not reviewed" in the FCAF coverage for an owner of the organization to keep or discard. An action whose replaced version is too large to keep with it (provenance over 60000 bytes) cannot be restored by discarding it.
+- follow-up: none.

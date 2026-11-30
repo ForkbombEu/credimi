@@ -159,6 +159,11 @@ type FCAFRoleCoverage struct {
 	Fix           bool     `json:"fix,omitempty"`
 	FixFixtures   []string `json:"fix_fixtures,omitempty"`
 	FailedCommand string   `json:"failed_command,omitempty"`
+	// Unreviewed is set when the role's action was saved automatically and
+	// no owner kept it yet; DiscardRestores when discarding it restores the
+	// version it replaced instead of deleting it.
+	Unreviewed      bool `json:"unreviewed"`
+	DiscardRestores bool `json:"discard_restores"`
 }
 
 // Where FCAFRoleCoverage.Verdict comes from.
@@ -231,6 +236,8 @@ func fcafCoverage(
 			}
 			updated[entry.Action] = record.GetDateTime("updated")
 			provenance := savedProvenance(record)
+			entry.Unreviewed = provenance.Unreviewed
+			entry.DiscardRestores = provenance.Previous != nil
 			switch {
 			case provenance.FCAFRole != role.Name:
 				entry.Status = FCAFUnmanaged

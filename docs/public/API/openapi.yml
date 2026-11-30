@@ -55,13 +55,104 @@ paths:
                 $ref: '#/components/schemas/ApierrorResponse'
           description: An unexpected error occurred.
       summary: List devices available for authoring
+  /api/action-author/fcaf-actions/discard:
+    post:
+      description: 'Undo the automatic save of an FCAF action of the caller''s organization
+        (unreviewed in the FCAF coverage): an action the save created is deleted (result
+        deleted); an action that replaced an earlier version gets that version''s
+        name, code, category, tags and provenance back, keeping its id and published
+        flag (result restored; discard_restores in the coverage). action is the action''s
+        path, organization/wallet/action, as the coverage reports it. Only an owner
+        of the caller''s organization may (403 forbidden otherwise); an action of
+        another organization or no action answers 404 action_not_found, an action
+        not waiting for review 409 action_reviewed, and 409 conflict when another
+        action has the earlier version''s name or the earlier version was too large
+        to keep.'
+      operationId: actionAuthor.discardFCAFAction
+      parameters:
+      - description: Bearer token for authentication.
+        in: header
+        name: Authorization
+        schema:
+          description: Bearer token for authentication.
+          type: string
+      - description: User API key or internal admin API key, depending on the endpoint.
+        in: header
+        name: Credimi-Api-Key
+        schema:
+          description: User API key or internal admin API key, depending on the endpoint.
+          type: string
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/HandlersActionAuthorFCAFActionRequest'
+        required: true
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/HandlersActionAuthorFCAFActionResponse'
+          description: Successful response
+        default:
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ApierrorResponse'
+          description: An unexpected error occurred.
+      summary: Discard an FCAF action saved automatically
+  /api/action-author/fcaf-actions/keep:
+    post:
+      description: Mark an FCAF action of the caller's organization that an FCAF session
+        saved automatically (unreviewed in the FCAF coverage) as reviewed, keeping
+        its code. action is the action's path, organization/wallet/action, as the
+        coverage reports it. Only an owner of the caller's organization may (403 forbidden
+        otherwise); an action of another organization or no action answers 404 action_not_found,
+        an action not waiting for review 409 action_reviewed. result is kept.
+      operationId: actionAuthor.keepFCAFAction
+      parameters:
+      - description: Bearer token for authentication.
+        in: header
+        name: Authorization
+        schema:
+          description: Bearer token for authentication.
+          type: string
+      - description: User API key or internal admin API key, depending on the endpoint.
+        in: header
+        name: Credimi-Api-Key
+        schema:
+          description: User API key or internal admin API key, depending on the endpoint.
+          type: string
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/HandlersActionAuthorFCAFActionRequest'
+        required: true
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/HandlersActionAuthorFCAFActionResponse'
+          description: Successful response
+        default:
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ApierrorResponse'
+          description: An unexpected error occurred.
+      summary: Keep an FCAF action saved automatically
   /api/action-author/fcaf-coverage:
     get:
       description: 'Lists the FCAF relying-party roles and, for each, the caller organization''s
         action on the wallet: missing, current, incomplete, stale or unmanaged, and
         for a saved FCAF action the agent''s verdict (passed, unsupported or finding)
-        and note, with the warnings about the wallet. run_summary (null without one)
-        and run_url are the test summary and link of the latest finished complete
+        and note, with the warnings about the wallet. unreviewed marks an action an
+        FCAF session saved automatically that no owner kept yet, and discard_restores
+        one whose discard restores the version it replaced. run_summary (null without
+        one) and run_url are the test summary and link of the latest finished complete
         run of the wallet''s FCAF pipelines (POST /api/action-author/fcaf-pipeline),
         else of its latest finished subset run, and each role''s run how its action
         did in the latest finished run that ran it (the complete run, or a newer subset
@@ -294,15 +385,19 @@ paths:
         400 invalid_request) the session fixes only the roles whose action failed
         in the wallet''s last FCAF pipeline run (their coverage verdict is failing),
         starting from their saved actions and replaying them on the requests they
-        failed on, and answers 422 fcaf_nothing_to_fix when no role failed. The runner
-        owner sets two daily limits of model tokens (UTC day) in the runner''s configuration:
-        one for sessions of the runner''s own organization (0: no limit) and one shared
-        by every other organization (0: the agent is not offered to them). A start
-        after the day''s tokens of the caller''s pool reach its limit answers 429
-        quota_exceeded. Poll GET /api/pipeline/queue/{ticket_id}?device_ids=<device_id>:
-        once running, its workflow_id is the session and <workflow_id>-author is the
-        chat workflow. This endpoint does not save an action: the session''s user
-        accepts or refuses each candidate through POST /api/action-author/reviews.'
+        failed on, and answers 422 fcaf_nothing_to_fix when no role failed. With fcaf_auto_save
+        true (only with mode fcaf, else 400 invalid_request) the session saves its
+        actions at the end without a review, marked unreviewed in the FCAF coverage
+        for an owner to keep or discard (POST /api/action-author/fcaf-actions/keep
+        and /discard), and closes after saving. The runner owner sets two daily limits
+        of model tokens (UTC day) in the runner''s configuration: one for sessions
+        of the runner''s own organization (0: no limit) and one shared by every other
+        organization (0: the agent is not offered to them). A start after the day''s
+        tokens of the caller''s pool reach its limit answers 429 quota_exceeded. Poll
+        GET /api/pipeline/queue/{ticket_id}?device_ids=<device_id>: once running,
+        its workflow_id is the session and <workflow_id>-author is the chat workflow.
+        This endpoint does not save an action: the session''s user accepts or refuses
+        each candidate through POST /api/action-author/reviews.'
       operationId: actionAuthor.startSession
       parameters:
       - description: Bearer token for authentication.
@@ -1071,6 +1166,8 @@ components:
           type: string
         category:
           type: string
+        discard_restores:
+          type: boolean
         failed_command:
           type: string
         fcaf_replays:
@@ -1110,6 +1207,8 @@ components:
           type: string
         summary:
           type: string
+        unreviewed:
+          type: boolean
         verdict:
           type: string
         verdict_source:
@@ -1343,6 +1442,18 @@ components:
             $ref: '#/components/schemas/HandlersActionAuthorDevice'
           nullable: true
           type: array
+      type: object
+    HandlersActionAuthorFCAFActionRequest:
+      properties:
+        action:
+          type: string
+      type: object
+    HandlersActionAuthorFCAFActionResponse:
+      properties:
+        action:
+          type: string
+        result:
+          type: string
       type: object
     HandlersActionAuthorFCAFCoverageResponse:
       properties:
@@ -1616,6 +1727,8 @@ components:
       properties:
         device_id:
           type: string
+        fcaf_auto_save:
+          type: boolean
         fcaf_fix:
           type: boolean
         mode:

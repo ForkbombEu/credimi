@@ -68,7 +68,9 @@ function coverage(
 		fcaf_replays: [],
 		run,
 		verdict: verified ? (run.verdict as FcafPipelineVerdict) : written ? result : '',
-		verdict_source: verified ? 'pipeline' : written && result ? 'authoring' : ''
+		verdict_source: verified ? 'pipeline' : written && result ? 'authoring' : '',
+		unreviewed: false,
+		discard_restores: false
 	};
 }
 
@@ -376,7 +378,8 @@ describe('coverageCounts', () => {
 			recorded: 2,
 			supported: 1,
 			verified: 0,
-			verdicts: none
+			verdicts: none,
+			unreviewed: 0
 		});
 	});
 
@@ -389,7 +392,8 @@ describe('coverageCounts', () => {
 			recorded: 2,
 			supported: 1,
 			verified: 0,
-			verdicts: none
+			verdicts: none,
+			unreviewed: 0
 		});
 	});
 
@@ -402,7 +406,8 @@ describe('coverageCounts', () => {
 			recorded: 1,
 			supported: 1,
 			verified: 0,
-			verdicts: none
+			verdicts: none,
+			unreviewed: 0
 		});
 	});
 
@@ -418,6 +423,15 @@ describe('coverageCounts', () => {
 		expect(counts.written).toBe(4);
 		expect(counts.verified).toBe(3);
 		expect(counts.verdicts).toEqual({ passed: 1, finding: 1, failing: 1, blocked: 0 });
+	});
+
+	it('counts the actions saved without a review', () => {
+		const roles = [
+			{ ...coverage('a', 'current', 'passed'), unreviewed: true },
+			{ ...coverage('b', 'current', 'finding'), unreviewed: true, discard_restores: true },
+			coverage('c', 'current', 'passed')
+		];
+		expect(coverageCounts(roles).unreviewed).toBe(2);
 	});
 });
 

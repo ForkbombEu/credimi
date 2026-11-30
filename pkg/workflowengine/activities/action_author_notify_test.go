@@ -1,0 +1,73 @@
+// SPDX-FileCopyrightText: 2026 Forkbomb BV
+//
+// SPDX-License-Identifier: AGPL-3.0-or-later
+
+package activities
+
+import (
+	"crypto/ecdh"
+	"crypto/rand"
+	"encoding/base64"
+	"net/http"
+	"net/http/httptest"
+	"sync"
+	"testing"
+
+	"github.com/forkbombeu/credimi/pkg/internal/errorcodes"
+	"github.com/forkbombeu/credimi/pkg/internal/webpush"
+	"github.com/pocketbase/pocketbase/core"
+	"github.com/stretchr/testify/require"
+)
+
+// savePushSubscription subscribes userID to Web Push at endpoint.
+func savePushSubscription(t *testing.T, app core.App, userID, endpoint string) {
+	t.Helper()
+	key, err := ecdh.P256().GenerateKey(rand.Reader)
+	require.NoError(t, err)
+	collection, err := app.FindCollectionByNameOrId("push_subscriptions")
+	require.NoError(t, err)
+	record := core.NewRecord(collection)
+	record.Set("user", userID)
+	record.Set("endpoint", endpoint)
+	record.Set("keys", map[string]any{
+		"p256dh": base64.RawURLEncoding.EncodeToString(key.PublicKey().Bytes()),
+		"auth":   base64.RawURLEncoding.EncodeToString([]byte("test-auth-16byte")),
+	})
+	require.NoError(t, app.Save(record))
+}
+
+func TestNotifyActionAuthorCampaignNotifiesTheSessionStarter(t *testing.T) {
+	setFCAFTestEnv(t)
+	t.Setenv(webpush.EnvVAPIDPublicKey, "")
+	t.Setenv(webpush.EnvVAPIDPrivateKey, "")
+	app, session, _ := authorSaveFixture(t)
+
+	var mu sync.Mutex
+	var paths []string
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		mu.Lock()
+		paths = append(paths, r.URL.Path)
+		mu.Unlock()
+		w.WriteHeader(http.StatusCreated)
+	}))
+	t.Cleanup(server.Close)
+	savePushSubscription(t, app, session.ActorID, server.URL+"/starter")
+	other, err := app.FindAuthRecordByEmail("users", "userB@example.org")
+	require.NoError(t, err)
+	savePushSubscription(t, app, other.Id, server.URL+"/other")
+
+	a := NewNotifyActionAuthorCampaignActivity(app)
+	a.authorSessionLookup = fcafSessionLookup(t, app, session).lookup()
+	output, err := a.notify(t.Context(), authorTestCaller(), NotifyActionAuthorCampaignInput{
+		Saved: 2, Blocked: 1, Skipped: 0,
+	})
+	require.NoError(t, err)
+	require.Equal(t, NotifyActionAuthorCampaignOutput{Sent: 1}, output)
+	require.Equal(t, []string{"/starter"}, paths)
+
+	chat := NewNotifyActionAuthorCampaignActivity(app)
+	chat.authorSessionLookup = buildSessionLookup(t, app, session).lookup()
+	_, err = chat.notify(t.Context(), authorTestCaller(), NotifyActionAuthorCampaignInput{})
+	requireActivityError(t, err, errorcodes.RecordNotAccessible, true)
+	require.ErrorContains(t, err, "this session does not author FCAF actions")
+}

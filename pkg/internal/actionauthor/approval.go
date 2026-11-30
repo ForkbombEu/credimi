@@ -139,6 +139,9 @@ type SessionGrant struct {
 	// FCAFFix is set for an FCAF session that fixes the roles failing in the
 	// wallet's last FCAF pipeline run.
 	FCAFFix bool `json:"fcaf_fix,omitempty"`
+	// FCAFAutoSave is set for an FCAF session that saves its actions without
+	// a review, marked not reviewed.
+	FCAFAutoSave bool `json:"fcaf_auto_save,omitempty"`
 }
 
 // SignSession returns the token base64url(json).base64url(hmac) of g.

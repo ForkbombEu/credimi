@@ -135,7 +135,8 @@ export function verifiedByPipeline(role: FcafRoleCoverage): boolean {
  * The roles with a current or incomplete action (written), those with an incomplete one
  * (incomplete: written, not replayed on every request), those whose current action has a
  * recorded verdict (recorded), those whose recorded verdict passed (supported), those the
- * pipeline verified (verified) and how many of those got each pipeline verdict (verdicts).
+ * pipeline verified (verified), how many of those got each pipeline verdict (verdicts) and those
+ * whose action an FCAF session saved without a review (unreviewed).
  */
 export function coverageCounts(roles: FcafRoleCoverage[]): {
 	total: number;
@@ -145,6 +146,7 @@ export function coverageCounts(roles: FcafRoleCoverage[]): {
 	supported: number;
 	verified: number;
 	verdicts: Record<FcafPipelineVerdict, number>;
+	unreviewed: number;
 } {
 	const current = roles.filter((r) => r.status === 'current');
 	const incomplete = roles.filter((r) => r.status === 'incomplete').length;
@@ -169,7 +171,8 @@ export function coverageCounts(roles: FcafRoleCoverage[]): {
 		recorded: recorded.length,
 		supported: recorded.filter((r) => r.result === 'passed').length,
 		verified: verified.length,
-		verdicts
+		verdicts,
+		unreviewed: roles.filter((r) => r.unreviewed).length
 	};
 }
 

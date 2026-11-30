@@ -225,6 +225,9 @@ func (a *SaveAuthoredWalletActionActivity) save(
 	payload.BuildRequest = session
 	payload.Spec = plan
 	payload.FCAF = scope
+	if payload.Approval == "" && ref.FCAFAutoSave && ref.Mode == actionauthor.SessionModeFCAF {
+		return a.autoSave(ref, caller, payload)
+	}
 	approval, err := actionauthor.VerifyApproval(
 		a.app,
 		payload.Approval,
@@ -271,6 +274,60 @@ func (a *SaveAuthoredWalletActionActivity) save(
 			"%w: approval is for another action", actionauthor.ErrForbidden,
 		))
 	}
+	receipt, err := actionauthor.Save(
+		a.app,
+		ref.Organization,
+		caller.WorkflowID,
+		caller.RunID,
+		payload,
+		approval,
+	)
+	if err != nil {
+		return actionauthor.Receipt{}, actionAuthorError(&a.BaseActivity, err)
+	}
+	return receipt, nil
+}
+
+// autoSave saves, without a human approval, an action of an FCAF session
+// started with fcaf_auto_save, after the checks a review's approval runs on
+// its profile, result and replays (signReviewApproval). The action is marked
+// not reviewed, approved by the session's actor, for the organization's
+// owners to keep or discard.
+func (a *SaveAuthoredWalletActionActivity) autoSave(
+	ref ActionAuthorSessionRef,
+	caller authorCaller,
+	payload actionauthor.SaveRequest,
+) (actionauthor.Receipt, error) {
+	if len(payload.FCAFProfile) > 0 && payload.Spec.FCAFRole == "" {
+		return actionauthor.Receipt{}, actionAuthorError(&a.BaseActivity, fmt.Errorf(
+			"%w: profile: only FCAF actions carry a profile", actionauthor.ErrInvalid,
+		))
+	}
+	if err := actionauthor.CheckFCAFProfile(
+		payload.FCAFProfile,
+		payload.Spec.FCAFRole,
+	); err != nil {
+		return actionauthor.Receipt{}, actionAuthorError(&a.BaseActivity, err)
+	}
+	if err := actionauthor.CheckFCAFResult(payload.FCAFResult, payload.Spec.FCAFRole); err != nil {
+		return actionauthor.Receipt{}, actionAuthorError(&a.BaseActivity, err)
+	}
+	if err := actionauthor.CheckFCAFReplays(
+		payload.FCAF,
+		payload.FCAFReplays,
+		payload.Spec.FCAFRole,
+	); err != nil {
+		return actionauthor.Receipt{}, actionAuthorError(&a.BaseActivity, err)
+	}
+	approval := actionauthor.Approval{
+		AuthorWorkflowID: caller.WorkflowID,
+		CandidateSHA256:  payload.CandidateSHA256,
+		ApproverID:       ref.Session.ActorID,
+		ApprovedAt:       time.Now().Unix(),
+		PlanSHA256:       actionauthor.PlanSHA256(payload.Spec),
+		Key:              payload.BatchKey,
+	}
+	payload.AutoSaved = true
 	receipt, err := actionauthor.Save(
 		a.app,
 		ref.Organization,
@@ -390,10 +447,12 @@ type ActionAuthorSessionRef struct {
 	// Mode is actionauthor.SessionModeFCAF for an FCAF authoring session,
 	// empty for chat; FCAFSuite is the suite an FCAF session authors;
 	// FCAFFix is set for an FCAF session that fixes the roles failing in the
-	// wallet's last FCAF pipeline run.
-	Mode      string
-	FCAFSuite string
-	FCAFFix   bool
+	// wallet's last FCAF pipeline run; FCAFAutoSave is set for an FCAF
+	// session that saves its actions without a review.
+	Mode         string
+	FCAFSuite    string
+	FCAFFix      bool
+	FCAFAutoSave bool
 	// Started is when the session's run started.
 	Started time.Time
 }
@@ -450,6 +509,7 @@ type sessionStart struct {
 	Mode                    string `json:"mode"`
 	FCAFSuite               string `json:"fcaf_suite"`
 	FCAFFix                 bool   `json:"fcaf_fix"`
+	FCAFAutoSave            bool   `json:"fcaf_auto_save"`
 }
 
 // grant is what Credimi signs for the session workflowID in namespace that
@@ -466,6 +526,7 @@ func (s sessionStart) grant(namespace, workflowID string) actionauthor.SessionGr
 		Mode:                    s.Mode,
 		FCAFSuite:               s.FCAFSuite,
 		FCAFFix:                 s.FCAFFix,
+		FCAFAutoSave:            s.FCAFAutoSave,
 	}
 }
 
@@ -774,6 +835,7 @@ func readSessionStart(
 		Mode:              start.Mode,
 		FCAFSuite:         start.FCAFSuite,
 		FCAFFix:           start.FCAFFix,
+		FCAFAutoSave:      start.FCAFAutoSave,
 	}, nil
 }
 

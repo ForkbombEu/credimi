@@ -1,0 +1,108 @@
+// SPDX-FileCopyrightText: 2026 Forkbomb BV
+//
+// SPDX-License-Identifier: AGPL-3.0-or-later
+
+package activities
+
+import (
+	"context"
+	"fmt"
+
+	"github.com/forkbombeu/credimi/pkg/internal/errorcodes"
+	"github.com/forkbombeu/credimi/pkg/internal/webpush"
+	"github.com/forkbombeu/credimi/pkg/workflowengine"
+	"github.com/pocketbase/pocketbase/core"
+)
+
+// NotifyActionAuthorCampaignActivityName is the action author activity the
+// Python agent calls when an FCAF campaign that saved its actions
+// automatically ends.
+const NotifyActionAuthorCampaignActivityName = "Notify action author campaign"
+
+// NotifyActionAuthorCampaignInput counts the campaign's roles by how they
+// ended. The counts come from the agent and are only displayed.
+type NotifyActionAuthorCampaignInput struct {
+	Saved   int `json:"saved"`
+	Blocked int `json:"blocked"`
+	Skipped int `json:"skipped"`
+}
+
+// NotifyActionAuthorCampaignOutput reports how many Web Push notifications
+// were delivered.
+type NotifyActionAuthorCampaignOutput struct {
+	Sent int `json:"sent"`
+}
+
+// NotifyActionAuthorCampaignActivity tells the user who started the caller's
+// FCAF session, through Web Push, that its campaign ended. Nothing is stored.
+type NotifyActionAuthorCampaignActivity struct {
+	workflowengine.BaseActivity
+	authorSessionLookup
+	app core.App
+}
+
+// NewNotifyActionAuthorCampaignActivity binds the campaign notification to
+// the application.
+func NewNotifyActionAuthorCampaignActivity(app core.App) *NotifyActionAuthorCampaignActivity {
+	return &NotifyActionAuthorCampaignActivity{
+		BaseActivity: workflowengine.BaseActivity{
+			Name: NotifyActionAuthorCampaignActivityName,
+		},
+		authorSessionLookup: newAuthorSessionLookup(app),
+		app:                 app,
+	}
+}
+
+// Name returns the registered Temporal activity name.
+func (a *NotifyActionAuthorCampaignActivity) Name() string { return a.BaseActivity.Name }
+
+// Execute notifies the session starter of the activity's actual caller.
+func (a *NotifyActionAuthorCampaignActivity) Execute(
+	ctx context.Context,
+	in workflowengine.ActivityInput,
+) (workflowengine.ActivityResult, error) {
+	var result workflowengine.ActivityResult
+	payload, err := workflowengine.DecodePayload[NotifyActionAuthorCampaignInput](in.Payload)
+	if err != nil {
+		return result, a.NewMissingOrInvalidPayloadError(err)
+	}
+	output, err := a.notify(ctx, activityCaller(ctx), payload)
+	if err != nil {
+		return result, err
+	}
+	result.Output = output
+	return result, nil
+}
+
+func (a *NotifyActionAuthorCampaignActivity) notify(
+	ctx context.Context,
+	caller authorCaller,
+	payload NotifyActionAuthorCampaignInput,
+) (NotifyActionAuthorCampaignOutput, error) {
+	ref, selection, _, err := a.fcafSession(ctx, &a.BaseActivity, a.app, caller)
+	if err != nil {
+		return NotifyActionAuthorCampaignOutput{}, err
+	}
+	walletName := ""
+	if selection.Wallet != nil {
+		walletName = selection.Wallet.GetString("name")
+	}
+	sent, err := webpush.NotifyActionAuthorCampaign(ctx, a.app, webpush.CampaignRequest{
+		UserID:     ref.Session.ActorID,
+		WalletName: walletName,
+		SessionID:  ref.SessionWorkflowID,
+		Summary: fmt.Sprintf(
+			"%d saved, %d blocked, %d skipped",
+			payload.Saved, payload.Blocked, payload.Skipped,
+		),
+		AppURL: workflowengine.AppURL(a.app),
+	})
+	if err != nil {
+		return NotifyActionAuthorCampaignOutput{}, a.NewCodedError(
+			errorcodes.ExecuteHTTPRequestFailed,
+			true,
+			fmt.Errorf("send action author campaign notifications: %w", err),
+		)
+	}
+	return NotifyActionAuthorCampaignOutput{Sent: sent}, nil
+}
