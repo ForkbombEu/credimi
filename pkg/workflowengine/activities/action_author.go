@@ -288,19 +288,22 @@ func (a *SaveAuthoredWalletActionActivity) save(
 	return receipt, nil
 }
 
-// autoSave saves, without a human approval, an action of an FCAF session
-// started with fcaf_auto_save, after the checks a review's approval runs on
-// its profile, result and replays (signReviewApproval). The action is marked
-// not reviewed, approved by the session's actor, for the organization's
-// owners to keep or discard.
+// autoSave saves, without a human approval, an action of an FCAF role in an
+// FCAF session started with fcaf_auto_save, after the checks a review's
+// approval runs on its profile, result and replays (signReviewApproval). The
+// action is marked not reviewed, approved by the session's actor, for the
+// organization's owners to keep or discard; Save refuses to replace a
+// published action this way.
 func (a *SaveAuthoredWalletActionActivity) autoSave(
 	ref ActionAuthorSessionRef,
 	caller authorCaller,
 	payload actionauthor.SaveRequest,
 ) (actionauthor.Receipt, error) {
-	if len(payload.FCAFProfile) > 0 && payload.Spec.FCAFRole == "" {
+	// Only role actions show in the FCAF coverage, where owners keep or
+	// discard them.
+	if payload.Spec.FCAFRole == "" {
 		return actionauthor.Receipt{}, actionAuthorError(&a.BaseActivity, fmt.Errorf(
-			"%w: profile: only FCAF actions carry a profile", actionauthor.ErrInvalid,
+			"%w: an automatic save is only for FCAF actions", actionauthor.ErrForbidden,
 		))
 	}
 	if err := actionauthor.CheckFCAFProfile(

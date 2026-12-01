@@ -8,6 +8,7 @@ import (
 	"context"
 	"fmt"
 
+	"github.com/forkbombeu/credimi/pkg/internal/actionauthor"
 	"github.com/forkbombeu/credimi/pkg/internal/errorcodes"
 	"github.com/forkbombeu/credimi/pkg/internal/webpush"
 	"github.com/forkbombeu/credimi/pkg/workflowengine"
@@ -34,7 +35,8 @@ type NotifyActionAuthorCampaignOutput struct {
 }
 
 // NotifyActionAuthorCampaignActivity tells the user who started the caller's
-// FCAF session, through Web Push, that its campaign ended. Nothing is stored.
+// FCAF session with fcaf_auto_save, through Web Push, that its campaign
+// ended. Nothing is stored.
 type NotifyActionAuthorCampaignActivity struct {
 	workflowengine.BaseActivity
 	authorSessionLookup
@@ -82,6 +84,12 @@ func (a *NotifyActionAuthorCampaignActivity) notify(
 	ref, selection, _, err := a.fcafSession(ctx, &a.BaseActivity, a.app, caller)
 	if err != nil {
 		return NotifyActionAuthorCampaignOutput{}, err
+	}
+	if !ref.FCAFAutoSave {
+		return NotifyActionAuthorCampaignOutput{}, actionAuthorError(&a.BaseActivity, fmt.Errorf(
+			"%w: only a session started with fcaf_auto_save notifies its campaign",
+			actionauthor.ErrForbidden,
+		))
 	}
 	walletName := ""
 	if selection.Wallet != nil {

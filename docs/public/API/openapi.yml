@@ -396,8 +396,8 @@ paths:
         tokens of the caller''s pool reach its limit answers 429 quota_exceeded. Poll
         GET /api/pipeline/queue/{ticket_id}?device_ids=<device_id>: once running,
         its workflow_id is the session and <workflow_id>-author is the chat workflow.
-        This endpoint does not save an action: the session''s user accepts or refuses
-        each candidate through POST /api/action-author/reviews.'
+        Unless fcaf_auto_save, this endpoint does not save an action: the session''s
+        user accepts or refuses each candidate through POST /api/action-author/reviews.'
       operationId: actionAuthor.startSession
       parameters:
       - description: Bearer token for authentication.

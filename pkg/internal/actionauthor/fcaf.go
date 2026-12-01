@@ -177,7 +177,8 @@ const (
 // state of the caller organization's action of the same name for the
 // selected wallet, without reading any run (every Run is nil; see
 // FCAFCoverageWithRun). The second value is the FCAF profile of the newest
-// FCAF action that saved one, nil when none did.
+// reviewed FCAF action that saved one, nil when none did: an automatically
+// saved profile counts once an owner keeps its action.
 func FCAFCoverage(
 	app core.App,
 	selection Selection,
@@ -208,7 +209,7 @@ func fcafCoverage(
 	for _, record := range records {
 		byName[record.GetString("name")] = record
 		provenance := savedProvenance(record)
-		if provenance.FCAFRole == "" || provenance.FCAFProfile == nil {
+		if provenance.FCAFRole == "" || provenance.FCAFProfile == nil || provenance.Unreviewed {
 			continue
 		}
 		if newest == nil ||
@@ -570,9 +571,8 @@ func fcafTags(role walletroles.Role) []string {
 // keeping its items, trimmed and without duplicates, and joins them with ", ".
 func mergeTags(tags string, add []string) string {
 	merged := []string{}
-	for _, tag := range append(strings.Split(tags, ","), add...) {
-		tag = strings.TrimSpace(tag)
-		if tag != "" && !slices.Contains(merged, tag) {
+	for _, tag := range append(splitTags(tags), add...) {
+		if tag = strings.TrimSpace(tag); tag != "" && !slices.Contains(merged, tag) {
 			merged = append(merged, tag)
 		}
 	}

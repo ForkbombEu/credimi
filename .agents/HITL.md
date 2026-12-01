@@ -1003,11 +1003,11 @@ Do not treat an entry here as approved policy until a human maintainer resolves 
 
 ### 2026-11-30 - FCAF sessions that save actions without a human review
 
-- status: decided
+- status: resolved
 - owner: human maintainer (decided by the user)
 - context: FCAF authoring sessions run unattended for hours, then wait up to 6 hours for a review in which nothing is discussed with the agent. The approved plan "FCAF authoring: keep correct actions when the wallet or browser fails them, and save FCAF sessions automatically" adds `fcaf_auto_save` at session start, signed by Credimi in the session grant: the `Save authored wallet action` activity then saves without an approval, the action's provenance is marked `unreviewed` (approved by the session's actor) and keeps the version it replaced (`previous`), and owners keep or discard it from the FCAF coverage (`POST /api/action-author/fcaf-actions/keep` and `/discard`).
 - question: may FCAF sessions save actions without human review, and on which runners?
 - options considered: review every FCAF session as today; allow auto-save only on runners the organization owns; allow it on every runner the user can use, shared ones included.
 - decision: yes, opt-in at session start, on any runner the user can use, shared ones included.
-- default risk: a shared runner's owner controls the agent and can save valid but unwanted actions on the wallet; they appear as "not reviewed" in the FCAF coverage for an owner of the organization to keep or discard. An action whose replaced version is too large to keep with it (provenance over 60000 bytes) cannot be restored by discarding it.
+- default risk: a shared runner's owner controls the agent and can save valid but unwanted FCAF role actions on the wallet; they appear as "not reviewed" in the FCAF coverage for an owner of the organization to keep or discard. An automatic save never saves an action without an FCAF role nor replaces a published action, and a not-reviewed profile is not given to later sessions. An action whose replaced version is too large to keep with it (provenance over 60000 bytes) cannot be restored by discarding it; the runner can make the new provenance large enough that only the replaced version's provenance is dropped: Discard restores the code; the old provenance comes back only when it fit.
 - follow-up: none.

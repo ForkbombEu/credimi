@@ -5,6 +5,7 @@
 package activities
 
 import (
+	"database/sql"
 	"encoding/json"
 	"strings"
 	"testing"
@@ -176,4 +177,54 @@ func TestFCAFAutoSaveKeepsTheReplacedVersion(t *testing.T) {
 	require.NoError(t, err)
 	require.Equal(t, seeded.Id, record.Id)
 	require.Equal(t, payload.Code, record.GetString("code"))
+}
+
+func TestFCAFAutoSaveRefusesActionsWithoutARole(t *testing.T) {
+	setFCAFTestEnv(t)
+	app, session, namespace := authorSaveFixture(t)
+	caller := authorTestCaller()
+	payload := fcafResetSave(t, app, session, namespace)
+	payload.Name = "Install helper"
+	payload.Spec.FCAFRole = ""
+	payload.FCAFResult = nil
+	oldCode := "appId: eu.wallet\n---\n- launchApp\n"
+	target := seedAuthorAction(t, app, session, "Onboard", oldCode)
+	replacing := payload
+	replacing.Spec.Replaces = &actionauthor.ReplaceSpec{Action: target}
+
+	for _, request := range []actionauthor.SaveRequest{payload, replacing} {
+		_, err := fcafAutoSaveSessionLookup(t, app, session).activity(t, app).
+			save(t.Context(), caller, request)
+		requireActivityError(t, err, errorcodes.RecordNotAccessible, true)
+		require.ErrorContains(t, err, "an automatic save is only for FCAF actions")
+	}
+	_, err := app.FindFirstRecordByData("wallet_actions", "name", payload.Name)
+	require.ErrorIs(t, err, sql.ErrNoRows)
+	record, err := app.FindFirstRecordByData("wallet_actions", "name", "Onboard")
+	require.NoError(t, err)
+	require.Equal(t, oldCode, record.GetString("code"))
+	require.False(t, record.GetDateTime("updated").After(record.GetDateTime("created")))
+}
+
+func TestFCAFAutoSaveRefusesToReplaceAPublishedAction(t *testing.T) {
+	setFCAFTestEnv(t)
+	app, session, namespace := authorSaveFixture(t)
+	caller := authorTestCaller()
+	payload := fcafResetSave(t, app, session, namespace)
+	oldCode := "appId: eu.wallet\n---\n- launchApp\n"
+	target := seedAuthorAction(t, app, session, payload.Name, oldCode)
+	seeded, err := app.FindFirstRecordByData("wallet_actions", "name", payload.Name)
+	require.NoError(t, err)
+	seeded.Set("published", true)
+	require.NoError(t, app.Save(seeded))
+	payload.Spec.Replaces = &actionauthor.ReplaceSpec{Action: target}
+
+	_, err = fcafAutoSaveSessionLookup(t, app, session).activity(t, app).
+		save(t.Context(), caller, payload)
+	requireActivityError(t, err, errorcodes.RecordNotAccessible, true)
+	require.ErrorContains(t, err, "a published action needs a review")
+	record, err := app.FindRecordById("wallet_actions", seeded.Id)
+	require.NoError(t, err)
+	require.Equal(t, oldCode, record.GetString("code"))
+	require.Equal(t, seeded.GetDateTime("updated").String(), record.GetDateTime("updated").String())
 }

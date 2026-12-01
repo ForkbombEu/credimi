@@ -1139,6 +1139,11 @@ func replaceAction(
 	if err != nil {
 		return Receipt{}, err
 	}
+	// Other organizations run a published action's code without seeing the
+	// not-reviewed mark.
+	if in.AutoSaved && record.GetBool("published") {
+		return Receipt{}, fmt.Errorf("%w: a published action needs a review", ErrForbidden)
+	}
 	if previous, ok := savedBy(record, workflowID, runID, in); ok {
 		return Receipt{
 			RecordID:   record.Id,

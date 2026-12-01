@@ -57,7 +57,7 @@ func TestNotifyActionAuthorCampaignNotifiesTheSessionStarter(t *testing.T) {
 	savePushSubscription(t, app, other.Id, server.URL+"/other")
 
 	a := NewNotifyActionAuthorCampaignActivity(app)
-	a.authorSessionLookup = fcafSessionLookup(t, app, session).lookup()
+	a.authorSessionLookup = fcafAutoSaveSessionLookup(t, app, session).lookup()
 	output, err := a.notify(t.Context(), authorTestCaller(), NotifyActionAuthorCampaignInput{
 		Saved: 2, Blocked: 1, Skipped: 0,
 	})
@@ -70,4 +70,11 @@ func TestNotifyActionAuthorCampaignNotifiesTheSessionStarter(t *testing.T) {
 	_, err = chat.notify(t.Context(), authorTestCaller(), NotifyActionAuthorCampaignInput{})
 	requireActivityError(t, err, errorcodes.RecordNotAccessible, true)
 	require.ErrorContains(t, err, "this session does not author FCAF actions")
+
+	reviewed := NewNotifyActionAuthorCampaignActivity(app)
+	reviewed.authorSessionLookup = fcafSessionLookup(t, app, session).lookup()
+	_, err = reviewed.notify(t.Context(), authorTestCaller(), NotifyActionAuthorCampaignInput{})
+	requireActivityError(t, err, errorcodes.RecordNotAccessible, true)
+	require.ErrorContains(t, err, "only a session started with fcaf_auto_save")
+	require.Equal(t, []string{"/starter"}, paths)
 }
