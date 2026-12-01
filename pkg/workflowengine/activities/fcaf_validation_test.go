@@ -13,8 +13,11 @@ import (
 	"errors"
 	"path/filepath"
 	"strings"
+	"sync/atomic"
 	"testing"
+	"time"
 
+	"github.com/forkbombeu/credimi/pkg/fcaf/catalog"
 	"github.com/forkbombeu/credimi/pkg/internal/errorcodes"
 	pipelineinternal "github.com/forkbombeu/credimi/pkg/internal/pipeline"
 	"github.com/forkbombeu/credimi/pkg/internal/temporalclient"
@@ -27,8 +30,10 @@ import (
 	"go.temporal.io/api/enums/v1"
 	historypb "go.temporal.io/api/history/v1"
 	"go.temporal.io/sdk/activity"
+	"go.temporal.io/sdk/interceptor"
 	temporalmocks "go.temporal.io/sdk/mocks"
 	"go.temporal.io/sdk/testsuite"
+	"go.temporal.io/sdk/worker"
 )
 
 const (
@@ -308,6 +313,83 @@ func TestFCAFValidationActivityRejectsSuitePaths(t *testing.T) {
 	})
 
 	require.ErrorContains(t, err, "is not a <sut>/<role> FCAF suite")
+}
+
+// fcafHeartbeatCounter counts the heartbeats an activity records.
+type fcafHeartbeatCounter struct {
+	interceptor.WorkerInterceptorBase
+	calls atomic.Int32
+}
+
+func (c *fcafHeartbeatCounter) InterceptActivity(
+	_ context.Context,
+	next interceptor.ActivityInboundInterceptor,
+) interceptor.ActivityInboundInterceptor {
+	return &fcafHeartbeatCounterInbound{
+		ActivityInboundInterceptorBase: interceptor.ActivityInboundInterceptorBase{Next: next},
+		counter:                        c,
+	}
+}
+
+type fcafHeartbeatCounterInbound struct {
+	interceptor.ActivityInboundInterceptorBase
+	counter *fcafHeartbeatCounter
+}
+
+func (i *fcafHeartbeatCounterInbound) Init(outbound interceptor.ActivityOutboundInterceptor) error {
+	return i.Next.Init(&fcafHeartbeatCounterOutbound{
+		ActivityOutboundInterceptorBase: interceptor.ActivityOutboundInterceptorBase{
+			Next: outbound,
+		},
+		counter: i.counter,
+	})
+}
+
+type fcafHeartbeatCounterOutbound struct {
+	interceptor.ActivityOutboundInterceptorBase
+	counter *fcafHeartbeatCounter
+}
+
+func (o *fcafHeartbeatCounterOutbound) RecordHeartbeat(ctx context.Context, details ...any) {
+	o.counter.calls.Add(1)
+	o.Next.RecordHeartbeat(ctx, details...)
+}
+
+func TestFCAFValidationActivityHeartbeatsUntilItReturns(t *testing.T) {
+	counter := &fcafHeartbeatCounter{}
+	act := NewFCAFValidationActivity(nil, fcafTestOutputKind)
+	act.heartbeatEvery = 5 * time.Millisecond
+	// The catalog load stands in for a long validation: it returns once the
+	// activity has heartbeated a few times, or fails after a deadline.
+	act.catalogLoader = func(string) (*catalog.Catalog, error) {
+		deadline := time.Now().Add(2 * time.Second)
+		for counter.calls.Load() < 3 {
+			if time.Now().After(deadline) {
+				return nil, errors.New("no heartbeat while validating")
+			}
+			time.Sleep(time.Millisecond)
+		}
+		return nil, errors.New("catalog unavailable")
+	}
+	env := (&testsuite.WorkflowTestSuite{}).NewTestActivityEnvironment()
+	env.SetWorkerOptions(worker.Options{
+		Interceptors: []interceptor.WorkerInterceptor{counter},
+	})
+	env.RegisterActivityWithOptions(act.Execute, activity.RegisterOptions{Name: act.Name()})
+
+	_, err := env.ExecuteActivity(act.Name(), workflowengine.ActivityInput{
+		Payload: FCAFValidationActivityInput{
+			TestID:   "test-one",
+			Pipeline: map[string]any{fcafTestSource: map[string]any{"output": map[string]any{}}},
+		},
+	})
+
+	require.ErrorContains(t, err, "catalog unavailable")
+	// Let a tick that raced with the return finish, then expect no more.
+	time.Sleep(20 * time.Millisecond)
+	returnedAt := counter.calls.Load()
+	time.Sleep(50 * time.Millisecond)
+	require.Equal(t, returnedAt, counter.calls.Load())
 }
 
 func testPIDSDJWTPresentation(t *testing.T) string {

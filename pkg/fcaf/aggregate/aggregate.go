@@ -50,10 +50,6 @@ var nonSlugCharacter = regexp.MustCompile(`[^a-z0-9]+`)
 // the role contract, fcaf-roles.yaml (walletRoles).
 const mobileAutomationTask = "mobile-automation"
 
-// walletStepHeartbeat bounds how long a wallet step's lost result goes
-// unnoticed: the runner heartbeats every 10 s while Maestro runs.
-const walletStepHeartbeat = "2m"
-
 // credentialFormat separates the credential instances the wallet holds: an
 // mdoc request cannot spend an SD-JWT VC instance, nor the other way round, and
 // an SD-JWT VC request names its type through vct, so a degree request cannot
@@ -208,7 +204,7 @@ func Build(root string, paths []string, opts Options) (Result, error) {
 				"activity_options": map[string]any{
 					"schedule_to_close_timeout": "50m",
 					"start_to_close_timeout":    "50m",
-					"heartbeat_timeout":         "10m",
+					"heartbeat_timeout":         "2m",
 					"retry_policy": map[string]any{
 						"maximum_attempts": 1,
 					},
@@ -331,7 +327,6 @@ func Build(root string, paths []string, opts Options) (Result, error) {
 		linkScenarioBlocks(steps)
 		aggregate.Steps = append(aggregate.Steps, steps...)
 	}
-	setWalletStepHeartbeat(aggregate.Steps)
 
 	for _, id := range opts.TestIDs {
 		if _, selected := testIDs[id]; !selected {
@@ -942,24 +937,6 @@ func linkScenarioBlocks(steps []map[string]any) {
 			}
 		}
 		carried = nil
-	}
-}
-
-// setWalletStepHeartbeat gives every wallet step a short heartbeat, so a lost
-// result fails the step without waiting for the runtime's default.
-func setWalletStepHeartbeat(steps []map[string]any) {
-	for _, step := range steps {
-		if use, _ := step["use"].(string); use != mobileAutomationTask {
-			continue
-		}
-		options, _ := step["activity_options"].(map[string]any)
-		if options == nil {
-			options = map[string]any{}
-			step["activity_options"] = options
-		}
-		if _, ok := options["heartbeat_timeout"]; !ok {
-			options["heartbeat_timeout"] = walletStepHeartbeat
-		}
 	}
 }
 

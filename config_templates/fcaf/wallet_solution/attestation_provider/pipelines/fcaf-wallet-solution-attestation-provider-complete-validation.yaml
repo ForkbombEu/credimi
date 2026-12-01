@@ -4,15 +4,13 @@ runtime:
     no_video: true
     temporal:
         activity_options:
-            heartbeat_timeout: 10m
+            heartbeat_timeout: 2m
             retry_policy:
                 maximum_attempts: 1
             schedule_to_close_timeout: 50m
             start_to_close_timeout: 50m
 steps:
-    - activity_options:
-        heartbeat_timeout: 2m
-      id: onboard-reference-wallet
+    - id: onboard-reference-wallet
       use: mobile-automation
       with:
         action_id: fcaf-1/eudiw-beta-wallet/fcaf-reset-and-onboard
@@ -32,9 +30,7 @@ steps:
             Content-Type: application/json
         method: POST
         url: https://capture-wallet.credimi.io/sessions
-    - activity_options:
-        heartbeat_timeout: 2m
-      continue_on_error: true
+    - continue_on_error: true
       id: authorization-code-issuance-fd1aa51f-obtain-issued-credential
       linked_to: authorization-code-issuance-fd1aa51f-create-issuance-session
       use: mobile-automation
@@ -95,9 +91,7 @@ steps:
             Content-Type: application/json
         method: POST
         url: https://capture-wallet.credimi.io/openid4vp/sessions
-    - activity_options:
-        heartbeat_timeout: 2m
-      continue_on_error: true
+    - continue_on_error: true
       id: authorization-code-issuance-fd1aa51f-present-issued-credential
       linked_to: authorization-code-issuance-fd1aa51f-create-presentation-session
       use: mobile-automation
@@ -128,9 +122,7 @@ steps:
             Content-Type: application/json
         method: POST
         url: https://capture-wallet.credimi.io/sessions
-    - activity_options:
-        heartbeat_timeout: 2m
-      continue_on_error: true
+    - continue_on_error: true
       id: credential-offer-by-value-30064ee6-engage-valid-offer
       linked_to: credential-offer-by-value-30064ee6-create-valid-offer-session
       use: mobile-automation
@@ -173,9 +165,7 @@ steps:
             Content-Type: application/json
         method: POST
         url: https://capture-wallet.credimi.io/sessions
-    - activity_options:
-        heartbeat_timeout: 2m
-      continue_on_error: true
+    - continue_on_error: true
       id: credential-offer-by-value-30064ee6-engage-offer-without-issuer
       linked_to: credential-offer-by-value-30064ee6-create-offer-without-issuer-session
       use: mobile-automation
@@ -216,9 +206,7 @@ steps:
             Content-Type: application/json
         method: POST
         url: https://capture-wallet.credimi.io/sessions
-    - activity_options:
-        heartbeat_timeout: 2m
-      continue_on_error: true
+    - continue_on_error: true
       id: credential-offer-by-value-30064ee6-engage-offer-without-ids
       linked_to: credential-offer-by-value-30064ee6-create-offer-without-ids-session
       use: mobile-automation
@@ -261,9 +249,7 @@ steps:
             Content-Type: application/json
         method: POST
         url: https://capture-wallet.credimi.io/sessions
-    - activity_options:
-        heartbeat_timeout: 2m
-      continue_on_error: true
+    - continue_on_error: true
       id: credential-request-denied-2122ce7a-accept-offer
       linked_to: credential-request-denied-2122ce7a-create-issuance-session
       use: mobile-automation
@@ -274,9 +260,7 @@ steps:
               parameters:
                 deeplink: ${{ credential-request-denied-2122ce7a-create-issuance-session.outputs.body.deeplink }}
         version_id: installed_from_external_source
-    - activity_options:
-        heartbeat_timeout: 2m
-      continue_on_error: true
+    - continue_on_error: true
       id: credential-request-denied-2122ce7a-observe-wallet-after-denial
       use: mobile-automation
       with:
@@ -325,9 +309,7 @@ steps:
             Content-Type: application/json
         method: POST
         url: https://capture-wallet.credimi.io/openid4vp/sessions
-    - activity_options:
-        heartbeat_timeout: 2m
-      continue_on_error: true
+    - continue_on_error: true
       id: credential-request-denied-2122ce7a-probe-stored-credential
       linked_to: credential-request-denied-2122ce7a-create-stored-credential-probe
       use: mobile-automation
@@ -358,9 +340,7 @@ steps:
             Content-Type: application/json
         method: POST
         url: https://capture-wallet.credimi.io/sessions
-    - activity_options:
-        heartbeat_timeout: 2m
-      continue_on_error: true
+    - continue_on_error: true
       id: jwt-key-attestation-issuance-d607cf80-obtain-jwt-key-attestation-credential
       linked_to: jwt-key-attestation-issuance-d607cf80-create-jwt-key-attestation-issuance-session
       use: mobile-automation
@@ -400,9 +380,7 @@ steps:
             Content-Type: application/json
         method: POST
         url: https://capture-wallet.credimi.io/sessions
-    - activity_options:
-        heartbeat_timeout: 2m
-      continue_on_error: true
+    - continue_on_error: true
       id: offer-scheme-engagement-55c51c7f-engage-haip-vci-offer
       linked_to: offer-scheme-engagement-55c51c7f-create-haip-vci-session
       use: mobile-automation
@@ -442,9 +420,7 @@ steps:
             Content-Type: application/json
         method: POST
         url: https://capture-wallet.credimi.io/sessions
-    - activity_options:
-        heartbeat_timeout: 2m
-      continue_on_error: true
+    - continue_on_error: true
       id: offer-scheme-engagement-55c51c7f-engage-eu-eaa-offer
       linked_to: offer-scheme-engagement-55c51c7f-create-eu-eaa-offer-session
       use: mobile-automation
@@ -485,9 +461,7 @@ steps:
             Content-Type: application/json
         method: POST
         url: https://capture-wallet.credimi.io/sessions
-    - activity_options:
-        heartbeat_timeout: 2m
-      continue_on_error: true
+    - continue_on_error: true
       id: par-response-without-request-uri-5f3c4ae9-accept-offer
       linked_to: par-response-without-request-uri-5f3c4ae9-create-issuance-session
       use: mobile-automation
@@ -498,9 +472,7 @@ steps:
               parameters:
                 deeplink: ${{ par-response-without-request-uri-5f3c4ae9-create-issuance-session.outputs.body.deeplink }}
         version_id: installed_from_external_source
-    - activity_options:
-        heartbeat_timeout: 2m
-      continue_on_error: true
+    - continue_on_error: true
       id: par-response-without-request-uri-5f3c4ae9-observe-wallet-after-par-response
       use: mobile-automation
       with:
