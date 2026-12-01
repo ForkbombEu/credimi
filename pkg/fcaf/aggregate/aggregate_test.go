@@ -64,17 +64,36 @@ func TestBuildWithDefaultsIsTheCommittedPipeline(t *testing.T) {
 }
 
 // TestBuildSetsWalletStepHeartbeat pins a short heartbeat on every wallet step,
-// and adds no retry: only the block whose scenario sets its own policy keeps it.
+// and adds no retry: a wallet step has a retry_policy only if its source
+// scenario steps have one. A linked block retries as a whole, so the source
+// steps of a wallet step ending a block are those of the whole block.
 func TestBuildSetsWalletStepHeartbeat(t *testing.T) {
+	paths := testScenarioPaths(t)
+	sourceRetried := map[string]bool{}
+	for _, path := range paths {
+		scenario, err := walletroles.LoadScenario(path)
+		require.NoError(t, err)
+		prefix := ScenarioPrefix(testSuite, path)
+		for _, step := range scenario.Steps {
+			id, _ := step["id"].(string)
+			options, _ := step["activity_options"].(map[string]any)
+			_, retried := options["retry_policy"]
+			sourceRetried[prefix+"-"+id] = retried
+		}
+	}
+
 	var definition struct {
 		Steps []map[string]any `yaml:"steps"`
 	}
-	require.NoError(
-		t,
-		yaml.Unmarshal(buildComplete(t, testScenarioPaths(t), nil).YAML, &definition),
-	)
-	wallet, retried := 0, 0
+	require.NoError(t, yaml.Unmarshal(buildComplete(t, paths, nil).YAML, &definition))
+	linkedTo := map[string]string{}
 	for _, step := range definition.Steps {
+		if previous, ok := step["linked_to"].(string); ok {
+			linkedTo[step["id"].(string)] = previous
+		}
+	}
+	wallet := 0
+	for i, step := range definition.Steps {
 		if step["use"] != mobileAutomationTask {
 			continue
 		}
@@ -82,18 +101,16 @@ func TestBuildSetsWalletStepHeartbeat(t *testing.T) {
 		id := step["id"].(string)
 		options, _ := step["activity_options"].(map[string]any)
 		require.Equal(t, walletStepHeartbeat, options["heartbeat_timeout"], id)
-		if policy, ok := options["retry_policy"]; ok {
-			retried++
-			require.Equal(
-				t,
-				"dcql-credentials-match-cc301c32-present-with-reference-implementation",
-				id,
-			)
-			require.Equal(t, 3, policy.(map[string]any)["maximum_attempts"], id)
+
+		endsBlock := i+1 == len(definition.Steps) || definition.Steps[i+1]["linked_to"] != id
+		sourceRetry := false
+		for block := id; block != ""; block = linkedTo[block] {
+			sourceRetry = sourceRetry || sourceRetried[block]
 		}
+		_, retried := options["retry_policy"]
+		require.Equal(t, endsBlock && sourceRetry, retried, id)
 	}
 	require.Positive(t, wallet)
-	require.Equal(t, 1, retried)
 }
 
 // testActionIDs maps every role of the contract to an action path made by
