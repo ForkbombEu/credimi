@@ -63,8 +63,9 @@ func TestFCAFPipelineTemplatesParse(t *testing.T) {
 		t.Run(filepath.Base(path), func(t *testing.T) {
 			data, readErr := os.ReadFile(path)
 			require.NoError(t, readErr)
-			_, parseErr := ParseWorkflow(string(data))
+			definition, parseErr := ParseWorkflow(string(data))
 			require.NoError(t, parseErr)
+			require.NoError(t, ValidateStepIDs(definition))
 		})
 	}
 }

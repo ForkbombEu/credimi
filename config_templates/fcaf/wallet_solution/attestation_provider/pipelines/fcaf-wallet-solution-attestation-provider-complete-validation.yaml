@@ -4,7 +4,7 @@ runtime:
     no_video: true
     temporal:
         activity_options:
-            heartbeat_timeout: 10m
+            heartbeat_timeout: 2m
             retry_policy:
                 maximum_attempts: 1
             schedule_to_close_timeout: 50m

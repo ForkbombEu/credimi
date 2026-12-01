@@ -63,6 +63,61 @@ func TestBuildWithDefaultsIsTheCommittedPipeline(t *testing.T) {
 	require.Len(t, built.TestIDs, 617)
 }
 
+// TestBuildSetsTheRuntimeHeartbeatOnly pins the runtime's 2m heartbeat, which
+// fails a step whose result is lost in 2 minutes, and that the generator adds no
+// activity option to a wallet step: each option it has comes from its source
+// scenario steps. A linked block retries as a whole, so the source steps of a
+// wallet step are those of its whole block.
+func TestBuildSetsTheRuntimeHeartbeatOnly(t *testing.T) {
+	paths := testScenarioPaths(t)
+	sourceOptions := map[string]map[string]any{}
+	for _, path := range paths {
+		scenario, err := walletroles.LoadScenario(path)
+		require.NoError(t, err)
+		prefix := ScenarioPrefix(testSuite, path)
+		for _, step := range scenario.Steps {
+			id, _ := step["id"].(string)
+			options, _ := step["activity_options"].(map[string]any)
+			sourceOptions[prefix+"-"+id] = options
+		}
+	}
+
+	var definition struct {
+		Runtime struct {
+			Temporal struct {
+				ActivityOptions map[string]any `yaml:"activity_options"`
+			} `yaml:"temporal"`
+		} `yaml:"runtime"`
+		Steps []map[string]any `yaml:"steps"`
+	}
+	require.NoError(t, yaml.Unmarshal(buildComplete(t, paths, nil).YAML, &definition))
+	require.Equal(t, "2m", definition.Runtime.Temporal.ActivityOptions["heartbeat_timeout"])
+	linkedTo := map[string]string{}
+	for _, step := range definition.Steps {
+		if previous, ok := step["linked_to"].(string); ok {
+			linkedTo[step["id"].(string)] = previous
+		}
+	}
+	wallet := 0
+	for _, step := range definition.Steps {
+		if step["use"] != mobileAutomationTask {
+			continue
+		}
+		wallet++
+		id := step["id"].(string)
+		options, _ := step["activity_options"].(map[string]any)
+		for name := range options {
+			fromSource := false
+			for block := id; block != ""; block = linkedTo[block] {
+				_, has := sourceOptions[block][name]
+				fromSource = fromSource || has
+			}
+			require.True(t, fromSource, "%s gains activity option %s", id, name)
+		}
+	}
+	require.Positive(t, wallet)
+}
+
 // testActionIDs maps every role of the contract to an action path made by
 // path(role).
 func testActionIDs(t *testing.T, path func(role string) string) map[string]string {

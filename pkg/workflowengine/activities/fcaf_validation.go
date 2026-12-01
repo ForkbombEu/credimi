@@ -17,6 +17,7 @@ import (
 	"slices"
 	"strconv"
 	"strings"
+	"time"
 
 	"github.com/forkbombeu/credimi/pkg/fcaf/aggregate"
 	"github.com/forkbombeu/credimi/pkg/fcaf/catalog"
@@ -39,6 +40,9 @@ const (
 	DefaultFCAFValidationSuite = "wallet_solution/relying_party"
 	// fcafValidationTemplatesRoot holds one catalog per suite, at <root>/<sut>/<role>.
 	fcafValidationTemplatesRoot = "config_templates/fcaf"
+	// fcafValidationHeartbeatInterval keeps the validation alive under the
+	// generated pipelines' 2m runtime heartbeat timeout; it runs for minutes.
+	fcafValidationHeartbeatInterval = 10 * time.Second
 )
 
 // fcafValidationSuitePattern is the <sut>/<role> shape of a suite. The suite comes
@@ -84,9 +88,10 @@ type FCAFEvidenceReference struct {
 
 type FCAFValidationActivity struct {
 	workflowengine.BaseActivity
-	app           core.App
-	catalogLoader func(root string) (*catalog.Catalog, error)
-	outputKind    pipelinehistory.OutputKindFunc
+	app            core.App
+	catalogLoader  func(root string) (*catalog.Catalog, error)
+	outputKind     pipelinehistory.OutputKindFunc
+	heartbeatEvery time.Duration
 }
 
 func NewFCAFValidationActivity(
@@ -94,10 +99,11 @@ func NewFCAFValidationActivity(
 	outputKind pipelinehistory.OutputKindFunc,
 ) *FCAFValidationActivity {
 	return &FCAFValidationActivity{
-		BaseActivity:  workflowengine.BaseActivity{Name: FCAFValidationActivityName},
-		app:           app,
-		catalogLoader: catalog.Load,
-		outputKind:    outputKind,
+		BaseActivity:   workflowengine.BaseActivity{Name: FCAFValidationActivityName},
+		app:            app,
+		catalogLoader:  catalog.Load,
+		outputKind:     outputKind,
+		heartbeatEvery: fcafValidationHeartbeatInterval,
 	}
 }
 
@@ -107,11 +113,13 @@ func (a *FCAFValidationActivity) Name() string {
 
 // Execute resolves pipeline_outputs against the step outputs recorded in the run's own
 // history, runs the FCAF engine, stores the full report on the pipeline result and returns
-// a compact report that references the evidence instead of copying it.
+// a compact report that references the evidence instead of copying it. It heartbeats
+// until it returns.
 func (a *FCAFValidationActivity) Execute(
 	ctx context.Context,
 	input workflowengine.ActivityInput,
 ) (workflowengine.ActivityResult, error) {
+	defer workflowengine.StartHeartbeat(ctx, a.heartbeatEvery, "validating")()
 	payload, err := workflowengine.DecodePayload[FCAFValidationActivityInput](input.Payload)
 	if err != nil {
 		return workflowengine.ActivityResult{}, a.NewMissingOrInvalidPayloadError(err)

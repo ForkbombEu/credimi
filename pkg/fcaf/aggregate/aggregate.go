@@ -204,7 +204,7 @@ func Build(root string, paths []string, opts Options) (Result, error) {
 				"activity_options": map[string]any{
 					"schedule_to_close_timeout": "50m",
 					"start_to_close_timeout":    "50m",
-					"heartbeat_timeout":         "10m",
+					"heartbeat_timeout":         "2m",
 					"retry_policy": map[string]any{
 						"maximum_attempts": 1,
 					},
