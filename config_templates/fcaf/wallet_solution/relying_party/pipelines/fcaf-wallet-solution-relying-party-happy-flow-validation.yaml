@@ -10,7 +10,13 @@ runtime:
             schedule_to_close_timeout: 50m
             start_to_close_timeout: 50m
 steps:
-    - id: onboard-reference-wallet
+    - activity_options:
+        heartbeat_timeout: 2m
+        retry_policy:
+            maximum_attempts: 2
+            non_retryable_error_types:
+                - CRE301
+      id: onboard-reference-wallet
       use: mobile-automation
       with:
         action_id: fcaf-1/eudiw-beta-wallet/fcaf-reset-and-onboard
@@ -91,7 +97,13 @@ steps:
             Content-Type: application/json
         method: POST
         url: https://capture-wallet.credimi.io/sessions
-    - continue_on_error: true
+    - activity_options:
+        heartbeat_timeout: 2m
+        retry_policy:
+            maximum_attempts: 2
+            non_retryable_error_types:
+                - CRE301
+      continue_on_error: true
       id: dcql-baseline-ab869899-exercise-wallet
       linked_to: dcql-baseline-ab869899-exercise-wallet-issue-pid-session
       use: mobile-automation
@@ -123,7 +135,13 @@ steps:
       use: credential-offer
       with:
         credential_id: /fcaf-1/misc-issuer-integration-demo/capture-issuer-pid-mdoc
-    - continue_on_error: true
+    - activity_options:
+        heartbeat_timeout: 2m
+        retry_policy:
+            maximum_attempts: 2
+            non_retryable_error_types:
+                - CRE301
+      continue_on_error: true
       id: dcql-credential-formats-3cfeac03-credential-formats-035-obtain-pid-mdoc
       linked_to: dcql-credential-formats-3cfeac03-credential-formats-035-create-pid-mdoc-offer
       use: mobile-automation
@@ -147,7 +165,13 @@ steps:
             Content-Type: application/json
         method: POST
         url: https://capture-wallet.credimi.io/sessions
-    - continue_on_error: true
+    - activity_options:
+        heartbeat_timeout: 2m
+        retry_policy:
+            maximum_attempts: 2
+            non_retryable_error_types:
+                - CRE301
+      continue_on_error: true
       id: dcql-credential-formats-3cfeac03-credential-formats-035-obtain-pid-person-b
       linked_to: dcql-credential-formats-3cfeac03-credential-formats-035-create-pid-person-b-issuance
       use: mobile-automation
@@ -185,7 +209,13 @@ steps:
             Content-Type: application/json
         method: POST
         url: ${fixture.verifier_url}/openid4vp/sessions
-    - continue_on_error: true
+    - activity_options:
+        heartbeat_timeout: 2m
+        retry_policy:
+            maximum_attempts: 2
+            non_retryable_error_types:
+                - CRE301
+      continue_on_error: true
       id: dcql-credential-formats-3cfeac03-credential-formats-035-present-pid-mdoc
       linked_to: dcql-credential-formats-3cfeac03-credential-formats-035-create-capture-session
       use: mobile-automation
@@ -206,7 +236,13 @@ steps:
       use: credential-offer
       with:
         credential_id: /fcaf-1/misc-issuer-integration-demo/capture-issuer-pid-dc-sd-jwt
-    - continue_on_error: true
+    - activity_options:
+        heartbeat_timeout: 2m
+        retry_policy:
+            maximum_attempts: 2
+            non_retryable_error_types:
+                - CRE301
+      continue_on_error: true
       id: dcql-credential-formats-3cfeac03-credential-formats-036-obtain-pid-sdjwt
       linked_to: dcql-credential-formats-3cfeac03-credential-formats-036-create-pid-sdjwt-offer
       use: mobile-automation
@@ -242,7 +278,13 @@ steps:
             Content-Type: application/json
         method: POST
         url: ${fixture.verifier_url}/openid4vp/sessions
-    - continue_on_error: true
+    - activity_options:
+        heartbeat_timeout: 2m
+        retry_policy:
+            maximum_attempts: 2
+            non_retryable_error_types:
+                - CRE301
+      continue_on_error: true
       id: dcql-credential-formats-3cfeac03-credential-formats-036-present-pid-sdjwt
       linked_to: dcql-credential-formats-3cfeac03-credential-formats-036-create-capture-session
       use: mobile-automation
@@ -285,7 +327,13 @@ steps:
             Content-Type: application/json
         method: POST
         url: ${fixture.verifier_url}/openid4vp/sessions
-    - continue_on_error: true
+    - activity_options:
+        heartbeat_timeout: 2m
+        retry_policy:
+            maximum_attempts: 2
+            non_retryable_error_types:
+                - CRE301
+      continue_on_error: true
       id: dcql-credential-formats-3cfeac03-credential-formats-039-exercise-wallet
       linked_to: dcql-credential-formats-3cfeac03-credential-formats-039-create-capture-session
       use: mobile-automation
@@ -341,7 +389,13 @@ steps:
             Content-Type: application/json
         method: POST
         url: https://capture-wallet.credimi.io/sessions
-    - continue_on_error: true
+    - activity_options:
+        heartbeat_timeout: 2m
+        retry_policy:
+            maximum_attempts: 2
+            non_retryable_error_types:
+                - CRE301
+      continue_on_error: true
       id: dcql-credential-formats-3cfeac03-credential-formats-040-exercise-wallet
       linked_to: dcql-credential-formats-3cfeac03-credential-formats-040-exercise-wallet-issue-pid-session
       use: mobile-automation
@@ -366,7 +420,13 @@ steps:
       use: credential-offer
       with:
         credential_id: /fcaf-1/misc-issuer-integration-demo/capture-issuer-pid-dc-sd-jwt
-    - continue_on_error: true
+    - activity_options:
+        heartbeat_timeout: 2m
+        retry_policy:
+            maximum_attempts: 2
+            non_retryable_error_types:
+                - CRE301
+      continue_on_error: true
       id: dcql-credentials-match-cc301c32-obtain-pid-sdjwt
       linked_to: dcql-credentials-match-cc301c32-create-pid-sdjwt-offer
       use: mobile-automation
@@ -406,6 +466,7 @@ steps:
         method: POST
         url: ${fixture.verifier_url}/openid4vp/sessions
     - activity_options:
+        heartbeat_timeout: 2m
         retry_policy:
             backoff_coefficient: 2
             initial_interval: 5s
@@ -479,7 +540,13 @@ steps:
             Content-Type: application/json
         method: POST
         url: https://capture-wallet.credimi.io/sessions
-    - continue_on_error: true
+    - activity_options:
+        heartbeat_timeout: 2m
+        retry_policy:
+            maximum_attempts: 2
+            non_retryable_error_types:
+                - CRE301
+      continue_on_error: true
       id: dcql-interaction-metadata-f9737358-reject-aud-mismatch
       linked_to: dcql-interaction-metadata-f9737358-reject-aud-mismatch-issue-pid-session
       use: mobile-automation
@@ -546,7 +613,13 @@ steps:
             Content-Type: application/json
         method: POST
         url: https://capture-wallet.credimi.io/sessions
-    - continue_on_error: true
+    - activity_options:
+        heartbeat_timeout: 2m
+        retry_policy:
+            maximum_attempts: 2
+            non_retryable_error_types:
+                - CRE301
+      continue_on_error: true
       id: dcql-main-interaction-eeb8ef1f-main-interaction-019-present-with-reference-implementation
       linked_to: dcql-main-interaction-eeb8ef1f-main-interaction-019-present-with-reference-implementation-issue-pid-session
       use: mobile-automation
@@ -613,7 +686,13 @@ steps:
             Content-Type: application/json
         method: POST
         url: https://capture-wallet.credimi.io/sessions
-    - continue_on_error: true
+    - activity_options:
+        heartbeat_timeout: 2m
+        retry_policy:
+            maximum_attempts: 2
+            non_retryable_error_types:
+                - CRE301
+      continue_on_error: true
       id: dcql-main-interaction-eeb8ef1f-main-interaction-020-present-second-preferred-option
       linked_to: dcql-main-interaction-eeb8ef1f-main-interaction-020-present-second-preferred-option-issue-pid-session
       use: mobile-automation
@@ -667,7 +746,13 @@ steps:
             Content-Type: application/json
         method: POST
         url: https://capture-wallet.credimi.io/sessions
-    - continue_on_error: true
+    - activity_options:
+        heartbeat_timeout: 2m
+        retry_policy:
+            maximum_attempts: 2
+            non_retryable_error_types:
+                - CRE301
+      continue_on_error: true
       id: dcql-main-interaction-eeb8ef1f-main-interaction-022-reject-claim-sets-without-claims
       linked_to: dcql-main-interaction-eeb8ef1f-main-interaction-022-reject-claim-sets-without-claims-issue-pid-session
       use: mobile-automation
@@ -734,7 +819,13 @@ steps:
             Content-Type: application/json
         method: POST
         url: https://capture-wallet.credimi.io/sessions
-    - continue_on_error: true
+    - activity_options:
+        heartbeat_timeout: 2m
+        retry_policy:
+            maximum_attempts: 2
+            non_retryable_error_types:
+                - CRE301
+      continue_on_error: true
       id: dcql-main-interaction-eeb8ef1f-main-interaction-025-present-partial-fallback
       linked_to: dcql-main-interaction-eeb8ef1f-main-interaction-025-present-partial-fallback-issue-pid-session
       use: mobile-automation
@@ -791,7 +882,13 @@ steps:
             Content-Type: application/json
         method: POST
         url: https://capture-wallet.credimi.io/sessions
-    - continue_on_error: true
+    - activity_options:
+        heartbeat_timeout: 2m
+        retry_policy:
+            maximum_attempts: 2
+            non_retryable_error_types:
+                - CRE301
+      continue_on_error: true
       id: dcql-main-interaction-eeb8ef1f-main-interaction-026-exercise-no-match
       linked_to: dcql-main-interaction-eeb8ef1f-main-interaction-026-exercise-no-match-issue-pid-session
       use: mobile-automation
@@ -848,7 +945,13 @@ steps:
             Content-Type: application/json
         method: POST
         url: https://capture-wallet.credimi.io/sessions
-    - continue_on_error: true
+    - activity_options:
+        heartbeat_timeout: 2m
+        retry_policy:
+            maximum_attempts: 2
+            non_retryable_error_types:
+                - CRE301
+      continue_on_error: true
       id: dcql-main-interaction-eeb8ef1f-main-interaction-027-present-possession
       linked_to: dcql-main-interaction-eeb8ef1f-main-interaction-027-present-possession-issue-pid-session
       use: mobile-automation
@@ -909,7 +1012,13 @@ steps:
             Content-Type: application/json
         method: POST
         url: https://capture-wallet.credimi.io/sessions
-    - continue_on_error: true
+    - activity_options:
+        heartbeat_timeout: 2m
+        retry_policy:
+            maximum_attempts: 2
+            non_retryable_error_types:
+                - CRE301
+      continue_on_error: true
       id: dcql-main-interaction-eeb8ef1f-main-interaction-027-exercise-no-match
       linked_to: dcql-main-interaction-eeb8ef1f-main-interaction-027-exercise-no-match-issue-pid-session
       use: mobile-automation
@@ -934,7 +1043,13 @@ steps:
       use: credential-offer
       with:
         credential_id: /fcaf-1/misc-issuer-integration-demo/capture-issuer-pid-mdoc
-    - continue_on_error: true
+    - activity_options:
+        heartbeat_timeout: 2m
+        retry_policy:
+            maximum_attempts: 2
+            non_retryable_error_types:
+                - CRE301
+      continue_on_error: true
       id: dcql-main-interaction-eeb8ef1f-main-interaction-028-obtain-pid-mdoc
       linked_to: dcql-main-interaction-eeb8ef1f-main-interaction-028-create-pid-mdoc-offer
       use: mobile-automation
@@ -961,7 +1076,13 @@ steps:
             Content-Type: application/json
         method: POST
         url: ${fixture.verifier_url}/openid4vp/sessions
-    - continue_on_error: true
+    - activity_options:
+        heartbeat_timeout: 2m
+        retry_policy:
+            maximum_attempts: 2
+            non_retryable_error_types:
+                - CRE301
+      continue_on_error: true
       id: dcql-main-interaction-eeb8ef1f-main-interaction-028-present-full-disclosure
       linked_to: dcql-main-interaction-eeb8ef1f-main-interaction-028-create-presentation
       use: mobile-automation
@@ -982,7 +1103,13 @@ steps:
       use: credential-offer
       with:
         credential_id: /fcaf-1/misc-issuer-integration-demo/capture-issuer-pid-dc-sd-jwt
-    - continue_on_error: true
+    - activity_options:
+        heartbeat_timeout: 2m
+        retry_policy:
+            maximum_attempts: 2
+            non_retryable_error_types:
+                - CRE301
+      continue_on_error: true
       id: dcql-main-interaction-eeb8ef1f-main-interaction-029-obtain-pid-sdjwt
       linked_to: dcql-main-interaction-eeb8ef1f-main-interaction-029-create-pid-sdjwt-offer
       use: mobile-automation
@@ -1025,7 +1152,13 @@ steps:
             Content-Type: application/json
         method: POST
         url: ${fixture.verifier_url}/openid4vp/sessions
-    - continue_on_error: true
+    - activity_options:
+        heartbeat_timeout: 2m
+        retry_policy:
+            maximum_attempts: 2
+            non_retryable_error_types:
+                - CRE301
+      continue_on_error: true
       id: dcql-main-interaction-eeb8ef1f-main-interaction-029-present-required-option
       linked_to: dcql-main-interaction-eeb8ef1f-main-interaction-029-create-presentation
       use: mobile-automation
@@ -1080,7 +1213,13 @@ steps:
             Content-Type: application/json
         method: POST
         url: https://capture-wallet.credimi.io/sessions
-    - continue_on_error: true
+    - activity_options:
+        heartbeat_timeout: 2m
+        retry_policy:
+            maximum_attempts: 2
+            non_retryable_error_types:
+                - CRE301
+      continue_on_error: true
       id: dcql-main-interaction-eeb8ef1f-main-interaction-043-present-optional-no-match
       linked_to: dcql-main-interaction-eeb8ef1f-main-interaction-043-present-optional-no-match-issue-pid-session
       use: mobile-automation
@@ -1105,7 +1244,13 @@ steps:
       use: credential-offer
       with:
         credential_id: /fcaf-1/misc-issuer-integration-demo/capture-issuer-pid-dc-sd-jwt
-    - continue_on_error: true
+    - activity_options:
+        heartbeat_timeout: 2m
+        retry_policy:
+            maximum_attempts: 2
+            non_retryable_error_types:
+                - CRE301
+      continue_on_error: true
       id: dcql-main-interaction-eeb8ef1f-main-interaction-030-obtain-pid-sdjwt
       linked_to: dcql-main-interaction-eeb8ef1f-main-interaction-030-create-pid-sdjwt-offer
       use: mobile-automation
@@ -1144,7 +1289,13 @@ steps:
             Content-Type: application/json
         method: POST
         url: ${fixture.verifier_url}/openid4vp/sessions
-    - continue_on_error: true
+    - activity_options:
+        heartbeat_timeout: 2m
+        retry_policy:
+            maximum_attempts: 2
+            non_retryable_error_types:
+                - CRE301
+      continue_on_error: true
       id: dcql-main-interaction-eeb8ef1f-main-interaction-030-present-available-option
       linked_to: dcql-main-interaction-eeb8ef1f-main-interaction-030-create-presentation
       use: mobile-automation
@@ -1165,7 +1316,13 @@ steps:
       use: credential-offer
       with:
         credential_id: /fcaf-1/misc-issuer-integration-demo/capture-issuer-pid-dc-sd-jwt
-    - continue_on_error: true
+    - activity_options:
+        heartbeat_timeout: 2m
+        retry_policy:
+            maximum_attempts: 2
+            non_retryable_error_types:
+                - CRE301
+      continue_on_error: true
       id: dcql-main-interaction-eeb8ef1f-main-interaction-031-obtain-pid-sdjwt
       linked_to: dcql-main-interaction-eeb8ef1f-main-interaction-031-create-pid-sdjwt-offer
       use: mobile-automation
@@ -1196,7 +1353,13 @@ steps:
             Content-Type: application/json
         method: POST
         url: ${fixture.verifier_url}/openid4vp/sessions
-    - continue_on_error: true
+    - activity_options:
+        heartbeat_timeout: 2m
+        retry_policy:
+            maximum_attempts: 2
+            non_retryable_error_types:
+                - CRE301
+      continue_on_error: true
       id: dcql-main-interaction-eeb8ef1f-main-interaction-031-present-possession
       linked_to: dcql-main-interaction-eeb8ef1f-main-interaction-031-create-possession-presentation
       use: mobile-automation
@@ -1256,7 +1419,13 @@ steps:
             Content-Type: application/json
         method: POST
         url: https://capture-wallet.credimi.io/sessions
-    - continue_on_error: true
+    - activity_options:
+        heartbeat_timeout: 2m
+        retry_policy:
+            maximum_attempts: 2
+            non_retryable_error_types:
+                - CRE301
+      continue_on_error: true
       id: dcql-main-interaction-eeb8ef1f-main-interaction-031-present-combined-option
       linked_to: dcql-main-interaction-eeb8ef1f-main-interaction-031-present-combined-option-issue-pid-session
       use: mobile-automation
@@ -1337,7 +1506,13 @@ steps:
             Content-Type: application/json
         method: POST
         url: https://capture-wallet.credimi.io/sessions
-    - continue_on_error: true
+    - activity_options:
+        heartbeat_timeout: 2m
+        retry_policy:
+            maximum_attempts: 2
+            non_retryable_error_types:
+                - CRE301
+      continue_on_error: true
       id: dcql-main-interaction-eeb8ef1f-main-interaction-039-present-two-credentials
       linked_to: dcql-main-interaction-eeb8ef1f-main-interaction-039-present-two-credentials-issue-pid-2-session
       use: mobile-automation
@@ -1405,7 +1580,13 @@ steps:
             Content-Type: application/json
         method: POST
         url: https://capture-wallet.credimi.io/sessions
-    - continue_on_error: true
+    - activity_options:
+        heartbeat_timeout: 2m
+        retry_policy:
+            maximum_attempts: 2
+            non_retryable_error_types:
+                - CRE301
+      continue_on_error: true
       id: dcql-protocol-messages-a25772b2-reject-transaction-data
       linked_to: dcql-protocol-messages-a25772b2-reject-transaction-data-issue-pid-session
       use: mobile-automation
@@ -1467,7 +1648,13 @@ steps:
             Content-Type: application/json
         method: POST
         url: https://capture-wallet.credimi.io/sessions
-    - continue_on_error: true
+    - activity_options:
+        heartbeat_timeout: 2m
+        retry_policy:
+            maximum_attempts: 2
+            non_retryable_error_types:
+                - CRE301
+      continue_on_error: true
       id: dcql-rp-integrity-3576cc79-reject-did-session
       linked_to: dcql-rp-integrity-3576cc79-reject-did-session-issue-pid-session
       use: mobile-automation
@@ -1535,7 +1722,13 @@ steps:
             Content-Type: application/json
         method: POST
         url: https://capture-wallet.credimi.io/sessions
-    - continue_on_error: true
+    - activity_options:
+        heartbeat_timeout: 2m
+        retry_policy:
+            maximum_attempts: 2
+            non_retryable_error_types:
+                - CRE301
+      continue_on_error: true
       id: dcql-session-encryption-210827bd-exercise-wallet
       linked_to: dcql-session-encryption-210827bd-exercise-wallet-issue-pid-session
       use: mobile-automation
@@ -1600,7 +1793,13 @@ steps:
             Content-Type: application/json
         method: POST
         url: https://capture-wallet.credimi.io/sessions
-    - continue_on_error: true
+    - activity_options:
+        heartbeat_timeout: 2m
+        retry_policy:
+            maximum_attempts: 2
+            non_retryable_error_types:
+                - CRE301
+      continue_on_error: true
       id: dcql-trust-mechanisms-157d0f39-exercise-wallet
       linked_to: dcql-trust-mechanisms-157d0f39-exercise-wallet-issue-pid-session
       use: mobile-automation
@@ -1665,7 +1864,13 @@ steps:
             Content-Type: application/json
         method: POST
         url: https://capture-wallet.credimi.io/sessions
-    - continue_on_error: true
+    - activity_options:
+        heartbeat_timeout: 2m
+        retry_policy:
+            maximum_attempts: 2
+            non_retryable_error_types:
+                - CRE301
+      continue_on_error: true
       id: dcql-trust-mechanisms-157d0f39-expect-no-matching-credential
       linked_to: dcql-trust-mechanisms-157d0f39-expect-no-matching-credential-issue-pid-session
       use: mobile-automation
@@ -1727,7 +1932,13 @@ steps:
             Content-Type: application/json
         method: POST
         url: https://capture-wallet.credimi.io/sessions
-    - continue_on_error: true
+    - activity_options:
+        heartbeat_timeout: 2m
+        retry_policy:
+            maximum_attempts: 2
+            non_retryable_error_types:
+                - CRE301
+      continue_on_error: true
       id: direct-post-jwt-response-transport-57ec17f1-exercise-wallet
       linked_to: direct-post-jwt-response-transport-57ec17f1-exercise-wallet-issue-pid-session
       use: mobile-automation
@@ -1753,7 +1964,13 @@ steps:
       use: credential-offer
       with:
         credential_id: /fcaf-1/misc-issuer-integration-demo/capture-issuer-pid-dc-sd-jwt
-    - continue_on_error: true
+    - activity_options:
+        heartbeat_timeout: 2m
+        retry_policy:
+            maximum_attempts: 2
+            non_retryable_error_types:
+                - CRE301
+      continue_on_error: true
       id: engagement-haip-vp-4bb0f83a-obtain-pid-sdjwt
       linked_to: engagement-haip-vp-4bb0f83a-create-pid-sdjwt-offer
       use: mobile-automation
@@ -1846,7 +2063,13 @@ steps:
             Content-Type: application/json
         method: POST
         url: ${fixture.verifier_url}/openid4vp/sessions
-    - continue_on_error: true
+    - activity_options:
+        heartbeat_timeout: 2m
+        retry_policy:
+            maximum_attempts: 2
+            non_retryable_error_types:
+                - CRE301
+      continue_on_error: true
       id: engagement-haip-vp-4bb0f83a-invoke-wallet-with-haip-vp
       linked_to: engagement-haip-vp-4bb0f83a-create-capture-session
       use: mobile-automation
@@ -1874,7 +2097,13 @@ steps:
             Content-Type: application/json
         method: POST
         url: https://capture-wallet.credimi.io/sessions
-    - continue_on_error: true
+    - activity_options:
+        heartbeat_timeout: 2m
+        retry_policy:
+            maximum_attempts: 2
+            non_retryable_error_types:
+                - CRE301
+      continue_on_error: true
       id: pid-domestic-7fac1fb7-obtain-domestic-sdjwt
       linked_to: pid-domestic-7fac1fb7-create-domestic-sdjwt-issuance
       use: mobile-automation
@@ -1935,7 +2164,13 @@ steps:
             Content-Type: application/json
         method: POST
         url: ${fixture.verifier_url}/openid4vp/sessions
-    - continue_on_error: true
+    - activity_options:
+        heartbeat_timeout: 2m
+        retry_policy:
+            maximum_attempts: 2
+            non_retryable_error_types:
+                - CRE301
+      continue_on_error: true
       id: pid-domestic-7fac1fb7-present-domestic-sdjwt
       linked_to: pid-domestic-7fac1fb7-create-domestic-sdjwt-presentation
       use: mobile-automation
@@ -1963,7 +2198,13 @@ steps:
             Content-Type: application/json
         method: POST
         url: https://capture-wallet.credimi.io/sessions
-    - continue_on_error: true
+    - activity_options:
+        heartbeat_timeout: 2m
+        retry_policy:
+            maximum_attempts: 2
+            non_retryable_error_types:
+                - CRE301
+      continue_on_error: true
       id: pid-domestic-7fac1fb7-obtain-domestic-mdoc
       linked_to: pid-domestic-7fac1fb7-create-domestic-mdoc-issuance
       use: mobile-automation
@@ -2030,7 +2271,13 @@ steps:
             Content-Type: application/json
         method: POST
         url: ${fixture.verifier_url}/openid4vp/sessions
-    - continue_on_error: true
+    - activity_options:
+        heartbeat_timeout: 2m
+        retry_policy:
+            maximum_attempts: 2
+            non_retryable_error_types:
+                - CRE301
+      continue_on_error: true
       id: pid-domestic-7fac1fb7-present-domestic-mdoc
       linked_to: pid-domestic-7fac1fb7-create-domestic-mdoc-presentation
       use: mobile-automation
@@ -2051,7 +2298,13 @@ steps:
       use: credential-offer
       with:
         credential_id: /fcaf-1/misc-issuer-integration-demo/capture-issuer-pid-mdoc
-    - continue_on_error: true
+    - activity_options:
+        heartbeat_timeout: 2m
+        retry_policy:
+            maximum_attempts: 2
+            non_retryable_error_types:
+                - CRE301
+      continue_on_error: true
       id: pid-mdoc-data-model-8f915369-obtain-pid-mdoc
       linked_to: pid-mdoc-data-model-8f915369-create-pid-mdoc-offer
       use: mobile-automation
@@ -2161,7 +2414,13 @@ steps:
             Content-Type: application/json
         method: POST
         url: ${fixture.verifier_url}/openid4vp/sessions
-    - continue_on_error: true
+    - activity_options:
+        heartbeat_timeout: 2m
+        retry_policy:
+            maximum_attempts: 2
+            non_retryable_error_types:
+                - CRE301
+      continue_on_error: true
       id: pid-mdoc-data-model-8f915369-invoke-wallet-with-haip-vp
       linked_to: pid-mdoc-data-model-8f915369-create-capture-session
       use: mobile-automation
@@ -2220,7 +2479,13 @@ steps:
             Content-Type: application/json
         method: POST
         url: ${fixture.verifier_url}/sessions
-    - continue_on_error: true
+    - activity_options:
+        heartbeat_timeout: 2m
+        retry_policy:
+            maximum_attempts: 2
+            non_retryable_error_types:
+                - CRE301
+      continue_on_error: true
       id: request-object-by-value-f1c94061-submit-request-object-by-value
       linked_to: request-object-by-value-f1c94061-submit-request-object-by-value-issue-pid-session
       use: mobile-automation

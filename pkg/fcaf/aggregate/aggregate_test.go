@@ -63,6 +63,55 @@ func TestBuildWithDefaultsIsTheCommittedPipeline(t *testing.T) {
 	require.Len(t, built.TestIDs, 617)
 }
 
+// TestBuildSetsWalletStepOptions pins a short heartbeat on every wallet step,
+// and one retry except for a wallet failure (CRE301) on the wallet step that
+// ends a block or stands alone, unless its block carries its own policy.
+func TestBuildSetsWalletStepOptions(t *testing.T) {
+	var definition struct {
+		Steps []map[string]any `yaml:"steps"`
+	}
+	require.NoError(
+		t,
+		yaml.Unmarshal(buildComplete(t, testScenarioPaths(t), nil).YAML, &definition),
+	)
+	linked := map[any]bool{}
+	for _, step := range definition.Steps {
+		if to, ok := step["linked_to"]; ok {
+			linked[to] = true
+		}
+	}
+	infrastructureRetry := map[string]any{
+		"maximum_attempts":          2,
+		"non_retryable_error_types": []any{"CRE301"},
+	}
+	wallet, retried, own := 0, 0, 0
+	for _, step := range definition.Steps {
+		id := step["id"].(string)
+		options, _ := step["activity_options"].(map[string]any)
+		if linked[id] {
+			require.NotContains(t, options, "retry_policy", id)
+		}
+		if step["use"] != mobileAutomationTask {
+			continue
+		}
+		wallet++
+		require.Equal(t, walletStepHeartbeat, options["heartbeat_timeout"], id)
+		if linked[id] {
+			continue
+		}
+		if id == "dcql-credentials-match-cc301c32-present-with-reference-implementation" {
+			own++
+			require.Equal(t, 3, options["retry_policy"].(map[string]any)["maximum_attempts"], id)
+			continue
+		}
+		retried++
+		require.Equal(t, infrastructureRetry, options["retry_policy"], id)
+	}
+	require.Positive(t, wallet)
+	require.Positive(t, retried)
+	require.Equal(t, 1, own)
+}
+
 // testActionIDs maps every role of the contract to an action path made by
 // path(role).
 func testActionIDs(t *testing.T, path func(role string) string) map[string]string {

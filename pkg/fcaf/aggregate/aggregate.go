@@ -24,6 +24,7 @@ import (
 	"github.com/forkbombeu/credimi/pkg/fcaf/catalog"
 	"github.com/forkbombeu/credimi/pkg/fcaf/dsl"
 	"github.com/forkbombeu/credimi/pkg/fcaf/walletroles"
+	"github.com/forkbombeu/credimi/pkg/internal/errorcodes"
 	"gopkg.in/yaml.v3"
 )
 
@@ -49,6 +50,10 @@ var nonSlugCharacter = regexp.MustCompile(`[^a-z0-9]+`)
 // Wallet must refuse counts too) and whether it is an absence probe come from
 // the role contract, fcaf-roles.yaml (walletRoles).
 const mobileAutomationTask = "mobile-automation"
+
+// walletStepHeartbeat bounds how long a wallet step's lost result goes
+// unnoticed: the runner heartbeats every 10 s while Maestro runs.
+const walletStepHeartbeat = "2m"
 
 // credentialFormat separates the credential instances the wallet holds: an
 // mdoc request cannot spend an SD-JWT VC instance, nor the other way round, and
@@ -327,6 +332,7 @@ func Build(root string, paths []string, opts Options) (Result, error) {
 		linkScenarioBlocks(steps)
 		aggregate.Steps = append(aggregate.Steps, steps...)
 	}
+	setWalletStepOptions(aggregate.Steps)
 
 	for _, id := range opts.TestIDs {
 		if _, selected := testIDs[id]; !selected {
@@ -937,6 +943,42 @@ func linkScenarioBlocks(steps []map[string]any) {
 			}
 		}
 		carried = nil
+	}
+}
+
+// setWalletStepOptions gives every wallet step a short heartbeat, and the
+// wallet step that ends each block (or stands alone) one retry for
+// infrastructure failures: a wallet failure (CRE301) is never retried.
+func setWalletStepOptions(steps []map[string]any) {
+	linked := make(map[any]struct{}, len(steps))
+	for _, step := range steps {
+		if to, ok := step["linked_to"]; ok {
+			linked[to] = struct{}{}
+		}
+	}
+	for _, step := range steps {
+		if use, _ := step["use"].(string); use != mobileAutomationTask {
+			continue
+		}
+		options, _ := step["activity_options"].(map[string]any)
+		if options == nil {
+			options = map[string]any{}
+			step["activity_options"] = options
+		}
+		if _, ok := options["heartbeat_timeout"]; !ok {
+			options["heartbeat_timeout"] = walletStepHeartbeat
+		}
+		if _, hasSuccessor := linked[step["id"]]; hasSuccessor {
+			continue
+		}
+		if _, ok := options["retry_policy"]; !ok {
+			options["retry_policy"] = map[string]any{
+				"maximum_attempts": 2,
+				"non_retryable_error_types": []any{
+					errorcodes.Codes[errorcodes.CommandExecutionFailed].Code,
+				},
+			}
+		}
 	}
 }
 

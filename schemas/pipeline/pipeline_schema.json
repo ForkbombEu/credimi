@@ -20,6 +20,12 @@
             },
             "maximum_interval": {
               "type": "string"
+            },
+            "non_retryable_error_types": {
+              "items": {
+                "type": "string"
+              },
+              "type": "array"
             }
           },
           "type": "object"
@@ -170,6 +176,12 @@
                     },
                     "maximum_interval": {
                       "type": "string"
+                    },
+                    "non_retryable_error_types": {
+                      "items": {
+                        "type": "string"
+                      },
+                      "type": "array"
                     }
                   },
                   "type": "object"

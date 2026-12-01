@@ -675,6 +675,10 @@ func (a *RunMobileFlowActivity) Execute(
 				Code:        errorcodes.Codes[errorcodes.TempFileCreationFailed].Code,
 				Description: errorcodes.Codes[errorcodes.TempFileCreationFailed].Description,
 			},
+			"MobileDeviceDisconnected": {
+				Code:        errorcodes.Codes[errorcodes.MobileDeviceDisconnected].Code,
+				Description: errorcodes.Codes[errorcodes.MobileDeviceDisconnected].Description,
+			},
 		},
 		true,
 	)

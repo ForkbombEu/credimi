@@ -25,6 +25,7 @@ import (
 	"github.com/pocketbase/pocketbase/core"
 	"github.com/stretchr/testify/mock"
 	"github.com/stretchr/testify/require"
+	enumspb "go.temporal.io/api/enums/v1"
 	"go.temporal.io/sdk/activity"
 	"go.temporal.io/sdk/client"
 	"go.temporal.io/sdk/converter"
@@ -472,10 +473,11 @@ func TestLinkedStepsDeleteScreenshotsOfRetriedAttempts(t *testing.T) {
 }
 
 func TestLinkedBlockRetryable(t *testing.T) {
-	require.True(t, linkedBlockRetryable(errors.New("plain")))
-	require.True(t, linkedBlockRetryable(temporal.NewApplicationError("retry", "CRE1")))
+	require.True(t, linkedBlockRetryable(errors.New("plain"), nil))
+	require.True(t, linkedBlockRetryable(temporal.NewApplicationError("retry", "CRE1"), nil))
 	require.False(t, linkedBlockRetryable(
 		temporal.NewNonRetryableApplicationError("input", "CRE228", nil),
+		nil,
 	))
 }
 
@@ -483,7 +485,30 @@ func TestLinkedBlockRetryable(t *testing.T) {
 func TestLinkedBlockRetryableNexusOperation(t *testing.T) {
 	require.True(t, linkedBlockRetryable(&temporal.NexusOperationError{
 		Cause: temporal.NewNonRetryableApplicationError("boom", "x", nil),
-	}))
+	}, nil))
+}
+
+// TestLinkedBlockRetryableNonRetryableTypes ends a block whose wallet step failed with a
+// listed code anywhere in the failure chain, and retries a lost device or a lost result.
+func TestLinkedBlockRetryableNonRetryableTypes(t *testing.T) {
+	nexusFailure := func(cause error) error {
+		return &temporal.NexusOperationError{
+			Cause: temporal.NewApplicationErrorWithCause("step failed", "CRE315", cause),
+		}
+	}
+	walletFailure := temporal.NewApplicationError("Maestro flow failed.", "CRE301")
+	deviceLost := temporal.NewApplicationError("Maestro flow failed.", "CRE316")
+	lostResult := temporal.NewTimeoutError(enumspb.TIMEOUT_TYPE_HEARTBEAT, nil)
+	list := []string{"CRE301"}
+
+	require.False(
+		t,
+		linkedBlockRetryable(&temporal.NexusOperationError{Cause: walletFailure}, list),
+	)
+	require.False(t, linkedBlockRetryable(nexusFailure(walletFailure), list))
+	require.True(t, linkedBlockRetryable(nexusFailure(deviceLost), list))
+	require.True(t, linkedBlockRetryable(nexusFailure(lostResult), list))
+	require.True(t, linkedBlockRetryable(nexusFailure(walletFailure), nil))
 }
 
 // TestTaskWorkflowIDFitsTemporalLimit reproduces a step of a linked block in a long FCAF

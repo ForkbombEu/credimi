@@ -9,7 +9,13 @@ runtime:
             schedule_to_close_timeout: 50m
             start_to_close_timeout: 50m
 steps:
-    - id: onboard-reference-wallet
+    - activity_options:
+        heartbeat_timeout: 2m
+        retry_policy:
+            maximum_attempts: 2
+            non_retryable_error_types:
+                - CRE301
+      id: onboard-reference-wallet
       use: mobile-automation
       with:
         action_id: fcaf-1/eudiw-beta-wallet/fcaf-reset-and-onboard
@@ -19,7 +25,13 @@ steps:
       use: credential-offer
       with:
         credential_id: /fcaf-1/misc-issuer-integration-demo/capture-issuer-pid-dc-sd-jwt
-    - continue_on_error: true
+    - activity_options:
+        heartbeat_timeout: 2m
+        retry_policy:
+            maximum_attempts: 2
+            non_retryable_error_types:
+                - CRE301
+      continue_on_error: true
       id: engagement-haip-vp-4bb0f83a-obtain-pid-sdjwt
       linked_to: engagement-haip-vp-4bb0f83a-create-pid-sdjwt-offer
       use: mobile-automation
@@ -110,7 +122,13 @@ steps:
             Content-Type: application/json
         method: POST
         url: ${fixture.verifier_url}/openid4vp/sessions
-    - continue_on_error: true
+    - activity_options:
+        heartbeat_timeout: 2m
+        retry_policy:
+            maximum_attempts: 2
+            non_retryable_error_types:
+                - CRE301
+      continue_on_error: true
       id: engagement-haip-vp-4bb0f83a-invoke-wallet-with-haip-vp
       linked_to: engagement-haip-vp-4bb0f83a-create-capture-session
       use: mobile-automation

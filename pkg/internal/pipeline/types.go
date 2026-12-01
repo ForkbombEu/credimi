@@ -135,11 +135,19 @@ type ActivityOptionsConfig struct {
 }
 
 type RetryPolicy struct {
-	MaximumAttempts    int32   `yaml:"maximum_attempts,omitempty"    json:"maximum_attempts,omitempty"`
-	InitialInterval    string  `yaml:"initial_interval,omitempty"    json:"initial_interval,omitempty"`
-	MaximumInterval    string  `yaml:"maximum_interval,omitempty"    json:"maximum_interval,omitempty"`
-	BackoffCoefficient float64 `yaml:"backoff_coefficient,omitempty" json:"backoff_coefficient,omitempty"`
+	MaximumAttempts        int32    `yaml:"maximum_attempts,omitempty"          json:"maximum_attempts,omitempty"`
+	InitialInterval        string   `yaml:"initial_interval,omitempty"          json:"initial_interval,omitempty"`
+	MaximumInterval        string   `yaml:"maximum_interval,omitempty"          json:"maximum_interval,omitempty"`
+	BackoffCoefficient     float64  `yaml:"backoff_coefficient,omitempty"       json:"backoff_coefficient,omitempty"`
+	NonRetryableErrorTypes []string `yaml:"non_retryable_error_types,omitempty" json:"non_retryable_error_types,omitempty"`
 }
+
+// IsZero reports whether the policy sets nothing.
+func (p RetryPolicy) IsZero() bool {
+	return p.MaximumAttempts == 0 && p.InitialInterval == "" && p.MaximumInterval == "" &&
+		p.BackoffCoefficient == 0 && len(p.NonRetryableErrorTypes) == 0
+}
+
 type WorkflowOptions struct {
 	Options         client.StartWorkflowOptions `json:"options"`
 	Timeout         time.Duration               `json:"timeout,omitempty"`

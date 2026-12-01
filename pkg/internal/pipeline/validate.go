@@ -102,7 +102,7 @@ func ValidateLinkedSteps(def *WorkflowDefinition) error {
 				)
 			}
 			if k != block[1] && step.ActivityOptions != nil &&
-				step.ActivityOptions.RetryPolicy != (RetryPolicy{}) {
+				!step.ActivityOptions.RetryPolicy.IsZero() {
 				return fmt.Errorf(
 					"step %q: only the last linked step %q can set activity_options.retry_policy",
 					step.ID,
