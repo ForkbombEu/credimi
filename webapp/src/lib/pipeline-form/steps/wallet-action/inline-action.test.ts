@@ -9,7 +9,7 @@ vi.mock('$lib/canonify/index.js', () => ({
 }));
 
 vi.mock('$lib/hub', () => ({
-	getHubItemById: vi.fn(),
+	getWalletHubItemById: vi.fn(),
 	getHubItemLogo: vi.fn(),
 	getHubItemUrl: vi.fn(() => '/hub/wallet')
 }));

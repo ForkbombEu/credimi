@@ -5,7 +5,7 @@
 import type { Record } from '$lib/pipeline/device';
 
 import { getRecordByCanonifiedPath } from '$lib/canonify/index.js';
-import { getHubItemById } from '$lib/hub';
+import { getWalletHubItemById } from '$lib/hub';
 import { resolveByPath } from '$lib/pipeline/device/query.js';
 import { type PipelineStepByType, type PipelineStepData } from '$lib/pipeline/types.js';
 import { getPath } from '$lib/utils';
@@ -167,7 +167,7 @@ export async function deserializeWalletAction(data: MobileWith): Promise<WalletA
 	}
 
 	const target = await resolveTargetFields(data);
-	const wallet = await getHubItemById(action.wallet);
+	const wallet = await getWalletHubItemById(action.wallet);
 
 	return {
 		kind: 'stored',
