@@ -5,7 +5,10 @@ SPDX-License-Identifier: AGPL-3.0-or-later
 -->
 
 <script lang="ts">
+	import type { Result } from 'true-myth/result';
+
 	import { ListChecksIcon } from '@lucide/svelte';
+	import { confirm } from '$lib/utils';
 
 	import type { OrganizationsResponse, WalletsResponse } from '@/pocketbase/types';
 
@@ -18,7 +21,15 @@ SPDX-License-Identifier: AGPL-3.0-or-later
 	import { m } from '@/i18n';
 	import { verifyUserRole } from '@/organizations';
 
-	import { getFcafCoverage, type FcafCoverage } from './api';
+	import {
+		discardFcafAction,
+		getFcafCoverage,
+		keepFcafAction,
+		type ApiFailure,
+		type FcafActionReviewResult,
+		type FcafCoverage,
+		type FcafRoleCoverage
+	} from './api';
 	import { walletPath } from './builds';
 	import {
 		affectedScenarios,
@@ -50,18 +61,54 @@ SPDX-License-Identifier: AGPL-3.0-or-later
 	let coverage = $state<Promise<FcafCoverage>>();
 	/** Whether the caller owns their organization; undefined until known. */
 	let isOwner = $state<boolean>();
+	/** The role whose unreviewed action is being kept or discarded, empty when none. */
+	let reviewing = $state('');
+	/** Why keeping or discarding a role's action failed, per role. */
+	let reviewErrors = $state<Record<string, string>>({});
 
-	$effect(() => {
-		if (!open) return;
-		coverage = getFcafCoverage(walletPath(walletOwner, wallet)).then((res) => {
+	function loadCoverage(): Promise<FcafCoverage> {
+		return getFcafCoverage(walletPath(walletOwner, wallet)).then((res) => {
 			if (res.isErr) throw new Error(res.error.message);
 			return res.value;
 		});
+	}
+
+	$effect(() => {
+		if (!open) return;
+		coverage = loadCoverage();
+		reviewErrors = {};
 		isOwner = undefined;
 		verifyUserRole(organization.id, ['owner'])
 			.then((res) => (isOwner = res.hasRole))
 			.catch(() => (isOwner = false));
 	});
+
+	async function review(
+		role: FcafRoleCoverage,
+		send: (action: string) => Promise<Result<FcafActionReviewResult, ApiFailure>>
+	) {
+		if (reviewing) return;
+		reviewing = role.role;
+		reviewErrors[role.role] = '';
+		const res = await send(role.action);
+		reviewing = '';
+		if (res.isErr) {
+			reviewErrors[role.role] = res.error.message;
+			return;
+		}
+		coverage = loadCoverage();
+	}
+
+	async function discard(role: FcafRoleCoverage) {
+		const ok = await confirm({
+			title: m.Fcaf_discard_title(),
+			message: m.Fcaf_discard_warning(),
+			confirmLabel: m.Fcaf_discard_action(),
+			cancelLabel: m.Cancel(),
+			destructive: true
+		});
+		if (ok) await review(role, discardFcafAction);
+	}
 </script>
 
 <Sheet bind:open title={m.Fcaf_coverage()} class="!w-[min(100vw,32rem)]">
@@ -88,8 +135,16 @@ SPDX-License-Identifier: AGPL-3.0-or-later
 			</div>
 		{:then result}
 			{#if result}
-				{@const { total, written, incomplete, recorded, supported, verified, verdicts } =
-					coverageCounts(result.roles)}
+				{@const {
+					total,
+					written,
+					incomplete,
+					recorded,
+					supported,
+					verified,
+					verdicts,
+					unreviewed
+				} = coverageCounts(result.roles)}
 				{@const scenarios = affectedScenarios(result.roles)}
 				<div class="space-y-3 text-sm">
 					{#each result.warnings as warning (warning)}
@@ -163,6 +218,9 @@ SPDX-License-Identifier: AGPL-3.0-or-later
 								})}
 							</p>
 						{/if}
+						{#if unreviewed > 0}
+							<p>{m.Fcaf_coverage_unreviewed({ count: unreviewed })}</p>
+						{/if}
 					</div>
 
 					<ul class="space-y-2">
@@ -177,6 +235,13 @@ SPDX-License-Identifier: AGPL-3.0-or-later
 										{#if runBadge}
 											<Badge variant={runBadge.variant}
 												>{runBadge.label}</Badge
+											>
+										{/if}
+										{#if role.unreviewed}
+											<Badge
+												variant="outline"
+												class="border-yellow-600/50 text-yellow-600 dark:border-yellow-600"
+												>{m.Fcaf_not_reviewed()}</Badge
 											>
 										{/if}
 										<Badge variant={coverageVariant(verdict)}>
@@ -268,6 +333,33 @@ SPDX-License-Identifier: AGPL-3.0-or-later
 									<p class="text-xs text-muted-foreground">
 										{m.Fcaf_coverage_stale_hint()}
 									</p>
+								{/if}
+								{#if role.unreviewed && isOwner}
+									<div class="flex flex-wrap justify-end gap-2 pt-1">
+										<Button
+											variant="outline"
+											size="sm"
+											disabled={reviewing !== ''}
+											onclick={() => review(role, keepFcafAction)}
+										>
+											{m.Fcaf_keep_action()}
+										</Button>
+										<Button
+											variant="destructive"
+											size="sm"
+											disabled={reviewing !== ''}
+											onclick={() => discard(role)}
+										>
+											{role.discard_restores
+												? m.Fcaf_discard_restore_action()
+												: m.Fcaf_discard_action()}
+										</Button>
+									</div>
+									{#if reviewErrors[role.role]}
+										<p class="text-sm text-destructive" role="alert">
+											{reviewErrors[role.role]}
+										</p>
+									{/if}
 								{/if}
 							</li>
 						{/each}

@@ -538,6 +538,9 @@ type SaveRequest struct {
 	// FCAFReplays are the action's replays on fixtures of its role's
 	// authoring set, kept with it.
 	FCAFReplays []FCAFReplay `json:"fcaf_replays,omitempty"`
+	// AutoSaved is set by the activity for a save without a human approval
+	// in a session started with fcaf_auto_save; never decoded.
+	AutoSaved bool `json:"-"`
 }
 
 // maxFCAFProfileBytes bounds the JSON encoding of an FCAF profile.
@@ -591,7 +594,28 @@ type Provenance struct {
 	FCAFResult *FCAFResult `json:"fcaf_result,omitempty"`
 	// FCAFReplays are the action's replays the save carried.
 	FCAFReplays []FCAFReplay `json:"fcaf_replays,omitempty"`
+	// Unreviewed is set on an action an FCAF session saved automatically,
+	// until an owner of the organization keeps it.
+	Unreviewed bool `json:"unreviewed,omitempty"`
+	// Previous is the version an automatic save replaced, which discarding
+	// the action restores.
+	Previous *PreviousVersion `json:"previous,omitempty"`
 }
+
+// PreviousVersion is the version of an action an automatic save replaced:
+// its name, code, category, tags and raw authoring provenance (none when
+// it had none, or when it was dropped to bound the provenance's size).
+type PreviousVersion struct {
+	Name       string          `json:"name"`
+	Code       string          `json:"code"`
+	Category   string          `json:"category"`
+	Tags       []string        `json:"tags"`
+	Provenance json.RawMessage `json:"authoring_provenance,omitempty"`
+}
+
+// maxPreviousProvenanceBytes bounds the JSON encoding of the provenance of
+// an action an automatic save replaced, with its previous version.
+const maxPreviousProvenanceBytes = 60000
 
 // Receipt describes the saved record and its validation provenance.
 type Receipt struct {
@@ -981,6 +1005,7 @@ func Save(
 		ApproverID:              approval.ApproverID,
 		ApprovedAt:              time.Unix(approval.ApprovedAt, 0).UTC().Format(time.RFC3339),
 		BatchKey:                in.BatchKey,
+		Unreviewed:              in.AutoSaved,
 	}
 	if selection.Source == SourceStore {
 		if in.InstallerSHA256 != "" {
@@ -1114,6 +1139,11 @@ func replaceAction(
 	if err != nil {
 		return Receipt{}, err
 	}
+	// Other organizations run a published action's code without seeing the
+	// not-reviewed mark.
+	if in.AutoSaved && record.GetBool("published") {
+		return Receipt{}, fmt.Errorf("%w: a published action needs a review", ErrForbidden)
+	}
 	if previous, ok := savedBy(record, workflowID, runID, in); ok {
 		return Receipt{
 			RecordID:   record.Id,
@@ -1152,6 +1182,9 @@ func replaceAction(
 		return Receipt{}, err
 	}
 	provenance.ReplacedCodeSHA256 = replaced
+	if in.AutoSaved {
+		provenance.Previous = previousVersion(record, provenance)
+	}
 	record.Set("name", in.Name)
 	record.Set("code", in.Code)
 	record.Set("category", SlotCategory(in.Spec.Slot))
@@ -1167,4 +1200,48 @@ func replaceAction(
 		Published:  record.GetBool("published"),
 		Provenance: provenance,
 	}, nil
+}
+
+// previousVersion returns the version of record that an automatic save with
+// provenance overwrites, without its provenance when keeping it makes
+// provenance exceed maxPreviousProvenanceBytes, and nil when even the
+// version alone does.
+func previousVersion(record *core.Record, provenance Provenance) *PreviousVersion {
+	previous := &PreviousVersion{
+		Name:     record.GetString("name"),
+		Code:     record.GetString("code"),
+		Category: record.GetString("category"),
+		Tags:     splitTags(record.GetString("tags")),
+	}
+	if raw := record.GetString("authoring_provenance"); raw != "" && json.Valid([]byte(raw)) {
+		previous.Provenance = json.RawMessage(raw)
+	}
+	provenance.Previous = previous
+	if provenanceFits(provenance) {
+		return previous
+	}
+	previous.Provenance = nil
+	if provenanceFits(provenance) {
+		return previous
+	}
+	return nil
+}
+
+// provenanceFits reports whether the JSON encoding of provenance is at most
+// maxPreviousProvenanceBytes.
+func provenanceFits(provenance Provenance) bool {
+	encoded, err := json.Marshal(provenance)
+	return err == nil && len(encoded) <= maxPreviousProvenanceBytes
+}
+
+// splitTags returns the items of the comma-separated list tags, trimmed,
+// without empty ones; never nil.
+func splitTags(tags string) []string {
+	items := []string{}
+	for _, tag := range strings.Split(tags, ",") {
+		if tag = strings.TrimSpace(tag); tag != "" {
+			items = append(items, tag)
+		}
+	}
+	return items
 }

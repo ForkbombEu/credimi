@@ -138,6 +138,7 @@ func TestSessionSignAndVerify(t *testing.T) {
 		"mode":      func(g *SessionGrant) { g.Mode = SessionModeFCAF },
 		"suite":     func(g *SessionGrant) { g.FCAFSuite = FCAFRelyingPartySuite },
 		"fix":       func(g *SessionGrant) { g.FCAFFix = true },
+		"auto save": func(g *SessionGrant) { g.FCAFAutoSave = true },
 	}
 	for name, change := range changed {
 		t.Run(name, func(t *testing.T) {
