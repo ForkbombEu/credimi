@@ -24,7 +24,6 @@ import (
 	"github.com/forkbombeu/credimi/pkg/fcaf/catalog"
 	"github.com/forkbombeu/credimi/pkg/fcaf/dsl"
 	"github.com/forkbombeu/credimi/pkg/fcaf/walletroles"
-	"github.com/forkbombeu/credimi/pkg/internal/errorcodes"
 	"gopkg.in/yaml.v3"
 )
 
@@ -332,7 +331,7 @@ func Build(root string, paths []string, opts Options) (Result, error) {
 		linkScenarioBlocks(steps)
 		aggregate.Steps = append(aggregate.Steps, steps...)
 	}
-	setWalletStepOptions(aggregate.Steps)
+	setWalletStepHeartbeat(aggregate.Steps)
 
 	for _, id := range opts.TestIDs {
 		if _, selected := testIDs[id]; !selected {
@@ -946,16 +945,9 @@ func linkScenarioBlocks(steps []map[string]any) {
 	}
 }
 
-// setWalletStepOptions gives every wallet step a short heartbeat, and the
-// wallet step that ends each block (or stands alone) one retry for
-// infrastructure failures: a wallet failure (CRE301) is never retried.
-func setWalletStepOptions(steps []map[string]any) {
-	linked := make(map[any]struct{}, len(steps))
-	for _, step := range steps {
-		if to, ok := step["linked_to"]; ok {
-			linked[to] = struct{}{}
-		}
-	}
+// setWalletStepHeartbeat gives every wallet step a short heartbeat, so a lost
+// result fails the step without waiting for the runtime's default.
+func setWalletStepHeartbeat(steps []map[string]any) {
 	for _, step := range steps {
 		if use, _ := step["use"].(string); use != mobileAutomationTask {
 			continue
@@ -967,17 +959,6 @@ func setWalletStepOptions(steps []map[string]any) {
 		}
 		if _, ok := options["heartbeat_timeout"]; !ok {
 			options["heartbeat_timeout"] = walletStepHeartbeat
-		}
-		if _, hasSuccessor := linked[step["id"]]; hasSuccessor {
-			continue
-		}
-		if _, ok := options["retry_policy"]; !ok {
-			options["retry_policy"] = map[string]any{
-				"maximum_attempts": 2,
-				"non_retryable_error_types": []any{
-					errorcodes.Codes[errorcodes.CommandExecutionFailed].Code,
-				},
-			}
 		}
 	}
 }

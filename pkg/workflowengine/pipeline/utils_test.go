@@ -62,28 +62,6 @@ func TestPrepareActivityOptionsOverrides(t *testing.T) {
 	require.Equal(t, global.ScheduleToCloseTimeout, out.ScheduleToCloseTimeout)
 }
 
-// TestPrepareOptionsNonRetryableErrorTypes copies the runtime list into the global policy,
-// and lets a step's own list replace it.
-func TestPrepareOptionsNonRetryableErrorTypes(t *testing.T) {
-	rc := pipeline.RuntimeConfig{}
-	rc.Temporal.ActivityOptions.RetryPolicy.NonRetryableErrorTypes = []string{"CRE100"}
-	global := PrepareWorkflowOptions(rc).ActivityOptions
-	require.Equal(t, []string{"CRE100"}, global.RetryPolicy.NonRetryableErrorTypes)
-
-	require.Equal(
-		t,
-		[]string{"CRE100"},
-		PrepareActivityOptions(global, &pipeline.ActivityOptionsConfig{}).
-			RetryPolicy.NonRetryableErrorTypes,
-	)
-
-	stepAO := &pipeline.ActivityOptionsConfig{}
-	stepAO.RetryPolicy.NonRetryableErrorTypes = []string{"CRE301"}
-	out := PrepareActivityOptions(global, stepAO)
-	require.Equal(t, []string{"CRE301"}, out.RetryPolicy.NonRetryableErrorTypes)
-	require.Equal(t, []string{"CRE100"}, global.RetryPolicy.NonRetryableErrorTypes)
-}
-
 func TestPrepareActivityOptionsAddsDefaultHeartbeatTimeout(t *testing.T) {
 	out := PrepareActivityOptions(
 		workflow.ActivityOptions{

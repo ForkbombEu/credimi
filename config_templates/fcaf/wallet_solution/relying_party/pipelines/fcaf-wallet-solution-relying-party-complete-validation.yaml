@@ -12,10 +12,6 @@ runtime:
 steps:
     - activity_options:
         heartbeat_timeout: 2m
-        retry_policy:
-            maximum_attempts: 2
-            non_retryable_error_types:
-                - CRE301
       id: onboard-reference-wallet
       use: mobile-automation
       with:
@@ -62,10 +58,6 @@ steps:
         url: ${fixture.verifier_url}/sessions
     - activity_options:
         heartbeat_timeout: 2m
-        retry_policy:
-            maximum_attempts: 2
-            non_retryable_error_types:
-                - CRE301
       continue_on_error: true
       id: callback-redirect-298d09a0-exercise-wallet
       linked_to: callback-redirect-298d09a0-exercise-wallet-issue-pid-session
@@ -135,10 +127,6 @@ steps:
         url: https://capture-wallet.credimi.io/sessions
     - activity_options:
         heartbeat_timeout: 2m
-        retry_policy:
-            maximum_attempts: 2
-            non_retryable_error_types:
-                - CRE301
       continue_on_error: true
       id: client-id-binding-controls-616e872a-reject-san-dns-mismatch
       linked_to: client-id-binding-controls-616e872a-reject-san-dns-mismatch-issue-pid-session
@@ -209,10 +197,6 @@ steps:
         url: https://capture-wallet.credimi.io/sessions
     - activity_options:
         heartbeat_timeout: 2m
-        retry_policy:
-            maximum_attempts: 2
-            non_retryable_error_types:
-                - CRE301
       continue_on_error: true
       id: client-id-binding-controls-616e872a-reject-hash-mismatch
       linked_to: client-id-binding-controls-616e872a-reject-hash-mismatch-issue-pid-session
@@ -284,10 +268,6 @@ steps:
         url: https://capture-wallet.credimi.io/sessions
     - activity_options:
         heartbeat_timeout: 2m
-        retry_policy:
-            maximum_attempts: 2
-            non_retryable_error_types:
-                - CRE301
       continue_on_error: true
       id: client-id-binding-controls-616e872a-reject-did-unlisted-key
       linked_to: client-id-binding-controls-616e872a-reject-did-unlisted-key-issue-pid-session
@@ -354,10 +334,6 @@ steps:
         url: https://capture-wallet.credimi.io/sessions
     - activity_options:
         heartbeat_timeout: 2m
-        retry_policy:
-            maximum_attempts: 2
-            non_retryable_error_types:
-                - CRE301
       continue_on_error: true
       id: client-id-binding-controls-616e872a-reject-missing-x5c
       linked_to: client-id-binding-controls-616e872a-reject-missing-x5c-issue-pid-session
@@ -424,10 +400,6 @@ steps:
         url: https://capture-wallet.credimi.io/sessions
     - activity_options:
         heartbeat_timeout: 2m
-        retry_policy:
-            maximum_attempts: 2
-            non_retryable_error_types:
-                - CRE301
       continue_on_error: true
       id: client-id-binding-controls-616e872a-reject-non-https-redirect-uri
       linked_to: client-id-binding-controls-616e872a-reject-non-https-redirect-uri-issue-pid-session
@@ -494,10 +466,6 @@ steps:
         url: https://capture-wallet.credimi.io/sessions
     - activity_options:
         heartbeat_timeout: 2m
-        retry_policy:
-            maximum_attempts: 2
-            non_retryable_error_types:
-                - CRE301
       continue_on_error: true
       id: client-id-binding-controls-616e872a-exercise-derived-response-uri
       linked_to: client-id-binding-controls-616e872a-exercise-derived-response-uri-issue-pid-session
@@ -590,10 +558,6 @@ steps:
         url: https://capture-wallet.credimi.io/sessions
     - activity_options:
         heartbeat_timeout: 2m
-        retry_policy:
-            maximum_attempts: 2
-            non_retryable_error_types:
-                - CRE301
       continue_on_error: true
       id: client-id-binding-controls-616e872a-reject-http-request-uri
       linked_to: client-id-binding-controls-616e872a-reject-http-request-uri-issue-pid-session
@@ -651,10 +615,6 @@ steps:
         url: ${fixture.verifier_url}/openid4vp/sessions
     - activity_options:
         heartbeat_timeout: 2m
-        retry_policy:
-            maximum_attempts: 2
-            non_retryable_error_types:
-                - CRE301
       continue_on_error: true
       id: client-id-binding-controls-616e872a-probe-https-request-uri-control
       linked_to: client-id-binding-controls-616e872a-create-https-request-uri-control
@@ -720,10 +680,6 @@ steps:
         url: https://capture-wallet.credimi.io/sessions
     - activity_options:
         heartbeat_timeout: 2m
-        retry_policy:
-            maximum_attempts: 2
-            non_retryable_error_types:
-                - CRE301
       continue_on_error: true
       id: client-id-prefix-controls-f49aa8ab-observe-signed-redirect-uri
       linked_to: client-id-prefix-controls-f49aa8ab-observe-signed-redirect-uri-issue-pid-session
@@ -781,10 +737,6 @@ steps:
         url: ${fixture.verifier_url}/openid4vp/sessions
     - activity_options:
         heartbeat_timeout: 2m
-        retry_policy:
-            maximum_attempts: 2
-            non_retryable_error_types:
-                - CRE301
       continue_on_error: true
       id: client-id-prefix-controls-f49aa8ab-reject-origin-outside-dc-api
       linked_to: client-id-prefix-controls-f49aa8ab-create-origin-outside-dc-api
@@ -850,10 +802,6 @@ steps:
         url: https://capture-wallet.credimi.io/sessions
     - activity_options:
         heartbeat_timeout: 2m
-        retry_policy:
-            maximum_attempts: 2
-            non_retryable_error_types:
-                - CRE301
       continue_on_error: true
       id: client-id-prefix-controls-f49aa8ab-reject-unsupported-prefix
       linked_to: client-id-prefix-controls-f49aa8ab-reject-unsupported-prefix-issue-pid-session
@@ -920,10 +868,6 @@ steps:
         url: https://capture-wallet.credimi.io/sessions
     - activity_options:
         heartbeat_timeout: 2m
-        retry_policy:
-            maximum_attempts: 2
-            non_retryable_error_types:
-                - CRE301
       continue_on_error: true
       id: client-id-prefix-controls-f49aa8ab-reject-unsigned-https
       linked_to: client-id-prefix-controls-f49aa8ab-reject-unsigned-https-issue-pid-session
@@ -961,10 +905,6 @@ steps:
         url: https://capture-wallet.credimi.io/sessions
     - activity_options:
         heartbeat_timeout: 2m
-        retry_policy:
-            maximum_attempts: 2
-            non_retryable_error_types:
-                - CRE301
       continue_on_error: true
       id: credential-digest-algorithm-1354cfc6-obtain-sha384-credential
       linked_to: credential-digest-algorithm-1354cfc6-create-sha384-issuance
@@ -1016,10 +956,6 @@ steps:
         url: ${fixture.verifier_url}/openid4vp/sessions
     - activity_options:
         heartbeat_timeout: 2m
-        retry_policy:
-            maximum_attempts: 2
-            non_retryable_error_types:
-                - CRE301
       continue_on_error: true
       id: credential-digest-algorithm-1354cfc6-exercise-sha384-presentation
       linked_to: credential-digest-algorithm-1354cfc6-create-sha384-presentation
@@ -1052,10 +988,6 @@ steps:
         url: https://capture-wallet.credimi.io/sessions
     - activity_options:
         heartbeat_timeout: 2m
-        retry_policy:
-            maximum_attempts: 2
-            non_retryable_error_types:
-                - CRE301
       continue_on_error: true
       id: credential-digest-algorithm-1354cfc6-obtain-sha384-selection-credential
       linked_to: credential-digest-algorithm-1354cfc6-create-sha384-selection-issuance
@@ -1088,10 +1020,6 @@ steps:
         url: https://capture-wallet.credimi.io/sessions
     - activity_options:
         heartbeat_timeout: 2m
-        retry_policy:
-            maximum_attempts: 2
-            non_retryable_error_types:
-                - CRE301
       continue_on_error: true
       id: credential-digest-algorithm-1354cfc6-obtain-sha256-selection-credential
       linked_to: credential-digest-algorithm-1354cfc6-create-sha256-selection-issuance
@@ -1139,10 +1067,6 @@ steps:
         url: ${fixture.verifier_url}/openid4vp/sessions
     - activity_options:
         heartbeat_timeout: 2m
-        retry_policy:
-            maximum_attempts: 2
-            non_retryable_error_types:
-                - CRE301
       continue_on_error: true
       id: credential-digest-algorithm-1354cfc6-exercise-sha256-only-presentation
       linked_to: credential-digest-algorithm-1354cfc6-create-sha256-only-presentation
@@ -1174,10 +1098,6 @@ steps:
         url: https://capture-wallet.credimi.io/sessions
     - activity_options:
         heartbeat_timeout: 2m
-        retry_policy:
-            maximum_attempts: 2
-            non_retryable_error_types:
-                - CRE301
       continue_on_error: true
       id: credential-status-list-13040d21-obtain-status-sdjwt-credential
       linked_to: credential-status-list-13040d21-create-status-sdjwt-issuance-session
@@ -1225,10 +1145,6 @@ steps:
         url: ${fixture.verifier_url}/openid4vp/sessions
     - activity_options:
         heartbeat_timeout: 2m
-        retry_policy:
-            maximum_attempts: 2
-            non_retryable_error_types:
-                - CRE301
       continue_on_error: true
       id: credential-status-list-13040d21-present-status-sdjwt
       linked_to: credential-status-list-13040d21-create-status-sdjwt-presentation
@@ -1260,10 +1176,6 @@ steps:
         url: https://capture-wallet.credimi.io/sessions
     - activity_options:
         heartbeat_timeout: 2m
-        retry_policy:
-            maximum_attempts: 2
-            non_retryable_error_types:
-                - CRE301
       continue_on_error: true
       id: credential-status-list-13040d21-obtain-status-mdoc-credential
       linked_to: credential-status-list-13040d21-create-status-mdoc-issuance-session
@@ -1305,10 +1217,6 @@ steps:
         url: ${fixture.verifier_url}/openid4vp/sessions
     - activity_options:
         heartbeat_timeout: 2m
-        retry_policy:
-            maximum_attempts: 2
-            non_retryable_error_types:
-                - CRE301
       continue_on_error: true
       id: credential-status-list-13040d21-present-status-mdoc
       linked_to: credential-status-list-13040d21-create-status-mdoc-presentation
@@ -1380,10 +1288,6 @@ steps:
         version_id: installed_from_external_source
     - activity_options:
         heartbeat_timeout: 2m
-        retry_policy:
-            maximum_attempts: 2
-            non_retryable_error_types:
-                - CRE301
       continue_on_error: true
       id: dc-api-invalid-signature-32532cf2-invoke-dc-api-invalid-signature
       linked_to: dc-api-invalid-signature-32532cf2-invoke-dc-api-invalid-signature-issue-pid
@@ -1453,10 +1357,6 @@ steps:
         version_id: installed_from_external_source
     - activity_options:
         heartbeat_timeout: 2m
-        retry_policy:
-            maximum_attempts: 2
-            non_retryable_error_types:
-                - CRE301
       continue_on_error: true
       id: dc-api-multisigned-492c82d7-invoke-dc-api-multisigned
       linked_to: dc-api-multisigned-492c82d7-invoke-dc-api-multisigned-issue-pid
@@ -1526,10 +1426,6 @@ steps:
         version_id: installed_from_external_source
     - activity_options:
         heartbeat_timeout: 2m
-        retry_policy:
-            maximum_attempts: 2
-            non_retryable_error_types:
-                - CRE301
       continue_on_error: true
       id: dc-api-signed-encrypted-34d23faf-invoke-dc-api-signed-encrypted
       linked_to: dc-api-signed-encrypted-34d23faf-invoke-dc-api-signed-encrypted-issue-pid
@@ -1599,10 +1495,6 @@ steps:
         version_id: installed_from_external_source
     - activity_options:
         heartbeat_timeout: 2m
-        retry_policy:
-            maximum_attempts: 2
-            non_retryable_error_types:
-                - CRE301
       continue_on_error: true
       id: dc-api-unencrypted-f995d5b2-invoke-dc-api-unencrypted
       linked_to: dc-api-unencrypted-f995d5b2-invoke-dc-api-unencrypted-issue-pid
@@ -1672,10 +1564,6 @@ steps:
         version_id: installed_from_external_source
     - activity_options:
         heartbeat_timeout: 2m
-        retry_policy:
-            maximum_attempts: 2
-            non_retryable_error_types:
-                - CRE301
       continue_on_error: true
       id: dc-api-unsigned-a813364d-invoke-dc-api-unsigned
       linked_to: dc-api-unsigned-a813364d-invoke-dc-api-unsigned-issue-pid
@@ -1754,10 +1642,6 @@ steps:
         url: ${fixture.verifier_url}/sessions
     - activity_options:
         heartbeat_timeout: 2m
-        retry_policy:
-            maximum_attempts: 2
-            non_retryable_error_types:
-                - CRE301
       continue_on_error: true
       id: dcql-all-credentials-without-credent-5818b47e-present-all-credentials
       linked_to: dcql-all-credentials-without-credent-5818b47e-present-all-credentials-issue-pid-2-session
@@ -1838,10 +1722,6 @@ steps:
         url: ${fixture.verifier_url}/sessions
     - activity_options:
         heartbeat_timeout: 2m
-        retry_policy:
-            maximum_attempts: 2
-            non_retryable_error_types:
-                - CRE301
       continue_on_error: true
       id: dcql-allowed-claim-path-components-ade09609-present-allowed-path-components
       linked_to: dcql-allowed-claim-path-components-ade09609-present-allowed-path-components-issue-pid-session
@@ -1941,10 +1821,6 @@ steps:
         url: https://capture-wallet.credimi.io/sessions
     - activity_options:
         heartbeat_timeout: 2m
-        retry_policy:
-            maximum_attempts: 2
-            non_retryable_error_types:
-                - CRE301
       continue_on_error: true
       id: dcql-baseline-ab869899-exercise-wallet
       linked_to: dcql-baseline-ab869899-exercise-wallet-issue-pid-session
@@ -2016,10 +1892,6 @@ steps:
         url: ${fixture.verifier_url}/sessions
     - activity_options:
         heartbeat_timeout: 2m
-        retry_policy:
-            maximum_attempts: 2
-            non_retryable_error_types:
-                - CRE301
       continue_on_error: true
       id: dcql-claim-id-missing-with-claim-set-6de0c1eb-exercise-wallet
       linked_to: dcql-claim-id-missing-with-claim-set-6de0c1eb-exercise-wallet-issue-pid-session
@@ -2083,10 +1955,6 @@ steps:
         url: ${fixture.verifier_url}/sessions
     - activity_options:
         heartbeat_timeout: 2m
-        retry_policy:
-            maximum_attempts: 2
-            non_retryable_error_types:
-                - CRE301
       continue_on_error: true
       id: dcql-claim-path-reversed-e458d519-wallet
       linked_to: dcql-claim-path-reversed-e458d519-wallet-issue-pid-session
@@ -2165,10 +2033,6 @@ steps:
         url: ${fixture.verifier_url}/sessions
     - activity_options:
         heartbeat_timeout: 2m
-        retry_policy:
-            maximum_attempts: 2
-            non_retryable_error_types:
-                - CRE301
       continue_on_error: true
       id: dcql-claim-sets-empty-2fce8ed5-reject-empty-claim-sets
       linked_to: dcql-claim-sets-empty-2fce8ed5-reject-empty-claim-sets-issue-pid-session
@@ -2238,10 +2102,6 @@ steps:
         url: ${fixture.verifier_url}/sessions
     - activity_options:
         heartbeat_timeout: 2m
-        retry_policy:
-            maximum_attempts: 2
-            non_retryable_error_types:
-                - CRE301
       continue_on_error: true
       id: dcql-claim-sets-non-array-1ebdf3bd-exercise-null
       linked_to: dcql-claim-sets-non-array-1ebdf3bd-exercise-null-issue-pid-session
@@ -2311,10 +2171,6 @@ steps:
         url: ${fixture.verifier_url}/sessions
     - activity_options:
         heartbeat_timeout: 2m
-        retry_policy:
-            maximum_attempts: 2
-            non_retryable_error_types:
-                - CRE301
       continue_on_error: true
       id: dcql-claim-sets-non-array-1ebdf3bd-exercise-true
       linked_to: dcql-claim-sets-non-array-1ebdf3bd-exercise-true-issue-pid-session
@@ -2383,10 +2239,6 @@ steps:
         url: ${fixture.verifier_url}/sessions
     - activity_options:
         heartbeat_timeout: 2m
-        retry_policy:
-            maximum_attempts: 2
-            non_retryable_error_types:
-                - CRE301
       continue_on_error: true
       id: dcql-claim-sets-non-array-1ebdf3bd-exercise-false
       linked_to: dcql-claim-sets-non-array-1ebdf3bd-exercise-false-issue-pid-session
@@ -2455,10 +2307,6 @@ steps:
         url: ${fixture.verifier_url}/sessions
     - activity_options:
         heartbeat_timeout: 2m
-        retry_policy:
-            maximum_attempts: 2
-            non_retryable_error_types:
-                - CRE301
       continue_on_error: true
       id: dcql-claim-sets-non-array-1ebdf3bd-exercise-zero
       linked_to: dcql-claim-sets-non-array-1ebdf3bd-exercise-zero-issue-pid-session
@@ -2527,10 +2375,6 @@ steps:
         url: ${fixture.verifier_url}/sessions
     - activity_options:
         heartbeat_timeout: 2m
-        retry_policy:
-            maximum_attempts: 2
-            non_retryable_error_types:
-                - CRE301
       continue_on_error: true
       id: dcql-claim-sets-non-array-1ebdf3bd-exercise-number
       linked_to: dcql-claim-sets-non-array-1ebdf3bd-exercise-number-issue-pid-session
@@ -2599,10 +2443,6 @@ steps:
         url: ${fixture.verifier_url}/sessions
     - activity_options:
         heartbeat_timeout: 2m
-        retry_policy:
-            maximum_attempts: 2
-            non_retryable_error_types:
-                - CRE301
       continue_on_error: true
       id: dcql-claim-sets-non-array-1ebdf3bd-exercise-string
       linked_to: dcql-claim-sets-non-array-1ebdf3bd-exercise-string-issue-pid-session
@@ -2673,10 +2513,6 @@ steps:
         url: ${fixture.verifier_url}/sessions
     - activity_options:
         heartbeat_timeout: 2m
-        retry_policy:
-            maximum_attempts: 2
-            non_retryable_error_types:
-                - CRE301
       continue_on_error: true
       id: dcql-claim-sets-non-array-1ebdf3bd-exercise-object
       linked_to: dcql-claim-sets-non-array-1ebdf3bd-exercise-object-issue-pid-session
@@ -2751,10 +2587,6 @@ steps:
         url: ${fixture.verifier_url}/sessions
     - activity_options:
         heartbeat_timeout: 2m
-        retry_policy:
-            maximum_attempts: 2
-            non_retryable_error_types:
-                - CRE301
       continue_on_error: true
       id: dcql-claims-empty-baf266c3-reject-empty-claims
       linked_to: dcql-claims-empty-baf266c3-reject-empty-claims-issue-pid-session
@@ -2830,10 +2662,6 @@ steps:
         url: ${fixture.verifier_url}/sessions
     - activity_options:
         heartbeat_timeout: 2m
-        retry_policy:
-            maximum_attempts: 2
-            non_retryable_error_types:
-                - CRE301
       continue_on_error: true
       id: dcql-claims-non-array-ed748dc5-exercise-null
       linked_to: dcql-claims-non-array-ed748dc5-exercise-null-issue-pid-session
@@ -2909,10 +2737,6 @@ steps:
         url: ${fixture.verifier_url}/sessions
     - activity_options:
         heartbeat_timeout: 2m
-        retry_policy:
-            maximum_attempts: 2
-            non_retryable_error_types:
-                - CRE301
       continue_on_error: true
       id: dcql-claims-non-array-ed748dc5-exercise-true
       linked_to: dcql-claims-non-array-ed748dc5-exercise-true-issue-pid-session
@@ -2987,10 +2811,6 @@ steps:
         url: ${fixture.verifier_url}/sessions
     - activity_options:
         heartbeat_timeout: 2m
-        retry_policy:
-            maximum_attempts: 2
-            non_retryable_error_types:
-                - CRE301
       continue_on_error: true
       id: dcql-claims-non-array-ed748dc5-exercise-false
       linked_to: dcql-claims-non-array-ed748dc5-exercise-false-issue-pid-session
@@ -3065,10 +2885,6 @@ steps:
         url: ${fixture.verifier_url}/sessions
     - activity_options:
         heartbeat_timeout: 2m
-        retry_policy:
-            maximum_attempts: 2
-            non_retryable_error_types:
-                - CRE301
       continue_on_error: true
       id: dcql-claims-non-array-ed748dc5-exercise-zero
       linked_to: dcql-claims-non-array-ed748dc5-exercise-zero-issue-pid-session
@@ -3143,10 +2959,6 @@ steps:
         url: ${fixture.verifier_url}/sessions
     - activity_options:
         heartbeat_timeout: 2m
-        retry_policy:
-            maximum_attempts: 2
-            non_retryable_error_types:
-                - CRE301
       continue_on_error: true
       id: dcql-claims-non-array-ed748dc5-exercise-number
       linked_to: dcql-claims-non-array-ed748dc5-exercise-number-issue-pid-session
@@ -3221,10 +3033,6 @@ steps:
         url: ${fixture.verifier_url}/sessions
     - activity_options:
         heartbeat_timeout: 2m
-        retry_policy:
-            maximum_attempts: 2
-            non_retryable_error_types:
-                - CRE301
       continue_on_error: true
       id: dcql-claims-non-array-ed748dc5-exercise-string
       linked_to: dcql-claims-non-array-ed748dc5-exercise-string-issue-pid-session
@@ -3301,10 +3109,6 @@ steps:
         url: ${fixture.verifier_url}/sessions
     - activity_options:
         heartbeat_timeout: 2m
-        retry_policy:
-            maximum_attempts: 2
-            non_retryable_error_types:
-                - CRE301
       continue_on_error: true
       id: dcql-claims-non-array-ed748dc5-exercise-object
       linked_to: dcql-claims-non-array-ed748dc5-exercise-object-issue-pid-session
@@ -3365,10 +3169,6 @@ steps:
         url: ${fixture.verifier_url}/sessions
     - activity_options:
         heartbeat_timeout: 2m
-        retry_policy:
-            maximum_attempts: 2
-            non_retryable_error_types:
-                - CRE301
       continue_on_error: true
       id: dcql-claims-omitted-119046a6-present-without-claims
       linked_to: dcql-claims-omitted-119046a6-present-without-claims-issue-pid-session
@@ -3423,10 +3223,6 @@ steps:
         url: ${fixture.verifier_url}/sessions
     - activity_options:
         heartbeat_timeout: 2m
-        retry_policy:
-            maximum_attempts: 2
-            non_retryable_error_types:
-                - CRE301
       continue_on_error: true
       id: dcql-claims-omitted-119046a6-present-mdoc-without-claims
       linked_to: dcql-claims-omitted-119046a6-present-mdoc-without-claims-issue-pid-session
@@ -3489,10 +3285,6 @@ steps:
         url: ${fixture.verifier_url}/sessions
     - activity_options:
         heartbeat_timeout: 2m
-        retry_policy:
-            maximum_attempts: 2
-            non_retryable_error_types:
-                - CRE301
       continue_on_error: true
       id: dcql-claims-path-no-match-00a99e11-possession-present
       linked_to: dcql-claims-path-no-match-00a99e11-possession-present-issue-pid-session
@@ -3555,10 +3347,6 @@ steps:
         url: ${fixture.verifier_url}/sessions
     - activity_options:
         heartbeat_timeout: 2m
-        retry_policy:
-            maximum_attempts: 2
-            non_retryable_error_types:
-                - CRE301
       continue_on_error: true
       id: dcql-claims-path-no-match-00a99e11-wallet
       linked_to: dcql-claims-path-no-match-00a99e11-wallet-issue-pid-session
@@ -3628,10 +3416,6 @@ steps:
         url: ${fixture.verifier_url}/sessions
     - activity_options:
         heartbeat_timeout: 2m
-        retry_policy:
-            maximum_attempts: 2
-            non_retryable_error_types:
-                - CRE301
       continue_on_error: true
       id: dcql-claims-union-b689aff5-present-union
       linked_to: dcql-claims-union-b689aff5-present-union-issue-pid-session
@@ -3695,10 +3479,6 @@ steps:
         url: ${fixture.verifier_url}/sessions
     - activity_options:
         heartbeat_timeout: 2m
-        retry_policy:
-            maximum_attempts: 2
-            non_retryable_error_types:
-                - CRE301
       continue_on_error: true
       id: dcql-claims-values-no-match-9e05fa90-possession-present
       linked_to: dcql-claims-values-no-match-9e05fa90-possession-present-issue-pid-session
@@ -3760,10 +3540,6 @@ steps:
         url: ${fixture.verifier_url}/sessions
     - activity_options:
         heartbeat_timeout: 2m
-        retry_policy:
-            maximum_attempts: 2
-            non_retryable_error_types:
-                - CRE301
       continue_on_error: true
       id: dcql-claims-values-no-match-9e05fa90-wallet
       linked_to: dcql-claims-values-no-match-9e05fa90-wallet-issue-pid-session
@@ -3822,10 +3598,6 @@ steps:
         url: ${fixture.verifier_url}/sessions
     - activity_options:
         heartbeat_timeout: 2m
-        retry_policy:
-            maximum_attempts: 2
-            non_retryable_error_types:
-                - CRE301
       continue_on_error: true
       id: dcql-claims-without-id-without-claim-939800aa-exercise-wallet
       linked_to: dcql-claims-without-id-without-claim-939800aa-exercise-wallet-issue-pid-session
@@ -3885,10 +3657,6 @@ steps:
         url: ${fixture.verifier_url}/sessions
     - activity_options:
         heartbeat_timeout: 2m
-        retry_policy:
-            maximum_attempts: 2
-            non_retryable_error_types:
-                - CRE301
       continue_on_error: true
       id: dcql-claims-without-values-174b98b6-present-claim-without-values
       linked_to: dcql-claims-without-values-174b98b6-present-claim-without-values-issue-pid-session
@@ -3925,10 +3693,6 @@ steps:
         url: https://capture-wallet.credimi.io/sessions
     - activity_options:
         heartbeat_timeout: 2m
-        retry_policy:
-            maximum_attempts: 2
-            non_retryable_error_types:
-                - CRE301
       continue_on_error: true
       id: dcql-combined-value-constraints-6bdb8a96-obtain-full-match-credential
       linked_to: dcql-combined-value-constraints-6bdb8a96-create-full-match-issuance
@@ -3955,10 +3719,6 @@ steps:
         url: https://capture-wallet.credimi.io/sessions
     - activity_options:
         heartbeat_timeout: 2m
-        retry_policy:
-            maximum_attempts: 2
-            non_retryable_error_types:
-                - CRE301
       continue_on_error: true
       id: dcql-combined-value-constraints-6bdb8a96-obtain-age-trap-credential
       linked_to: dcql-combined-value-constraints-6bdb8a96-create-age-trap-issuance
@@ -3983,10 +3743,6 @@ steps:
         url: https://capture-wallet.credimi.io/sessions
     - activity_options:
         heartbeat_timeout: 2m
-        retry_policy:
-            maximum_attempts: 2
-            non_retryable_error_types:
-                - CRE301
       continue_on_error: true
       id: dcql-combined-value-constraints-6bdb8a96-obtain-case-trap-credential
       linked_to: dcql-combined-value-constraints-6bdb8a96-create-case-trap-issuance
@@ -4011,10 +3767,6 @@ steps:
         url: https://capture-wallet.credimi.io/sessions
     - activity_options:
         heartbeat_timeout: 2m
-        retry_policy:
-            maximum_attempts: 2
-            non_retryable_error_types:
-                - CRE301
       continue_on_error: true
       id: dcql-combined-value-constraints-6bdb8a96-obtain-whitespace-trap-credential
       linked_to: dcql-combined-value-constraints-6bdb8a96-create-whitespace-trap-issuance
@@ -4039,10 +3791,6 @@ steps:
         url: https://capture-wallet.credimi.io/sessions
     - activity_options:
         heartbeat_timeout: 2m
-        retry_policy:
-            maximum_attempts: 2
-            non_retryable_error_types:
-                - CRE301
       continue_on_error: true
       id: dcql-combined-value-constraints-6bdb8a96-obtain-diacritics-trap-credential
       linked_to: dcql-combined-value-constraints-6bdb8a96-create-diacritics-trap-issuance
@@ -4067,10 +3815,6 @@ steps:
         url: https://capture-wallet.credimi.io/sessions
     - activity_options:
         heartbeat_timeout: 2m
-        retry_policy:
-            maximum_attempts: 2
-            non_retryable_error_types:
-                - CRE301
       continue_on_error: true
       id: dcql-combined-value-constraints-6bdb8a96-obtain-no-diacritics-trap-credential
       linked_to: dcql-combined-value-constraints-6bdb8a96-create-no-diacritics-trap-issuance
@@ -4095,10 +3839,6 @@ steps:
         url: https://capture-wallet.credimi.io/sessions
     - activity_options:
         heartbeat_timeout: 2m
-        retry_policy:
-            maximum_attempts: 2
-            non_retryable_error_types:
-                - CRE301
       continue_on_error: true
       id: dcql-combined-value-constraints-6bdb8a96-obtain-array-trap-credential
       linked_to: dcql-combined-value-constraints-6bdb8a96-create-array-trap-issuance
@@ -4123,10 +3863,6 @@ steps:
         url: https://capture-wallet.credimi.io/sessions
     - activity_options:
         heartbeat_timeout: 2m
-        retry_policy:
-            maximum_attempts: 2
-            non_retryable_error_types:
-                - CRE301
       continue_on_error: true
       id: dcql-combined-value-constraints-6bdb8a96-obtain-expiry-trap-credential
       linked_to: dcql-combined-value-constraints-6bdb8a96-create-expiry-trap-issuance
@@ -4242,10 +3978,6 @@ steps:
         url: ${fixture.verifier_url}/openid4vp/sessions
     - activity_options:
         heartbeat_timeout: 2m
-        retry_policy:
-            maximum_attempts: 2
-            non_retryable_error_types:
-                - CRE301
       continue_on_error: true
       id: dcql-combined-value-constraints-6bdb8a96-present-combined-constraint-request
       linked_to: dcql-combined-value-constraints-6bdb8a96-create-combined-constraint-request
@@ -4276,10 +4008,6 @@ steps:
         url: https://capture-wallet.credimi.io/sessions
     - activity_options:
         heartbeat_timeout: 2m
-        retry_policy:
-            maximum_attempts: 2
-            non_retryable_error_types:
-                - CRE301
       continue_on_error: true
       id: dcql-combined-value-constraints-6bdb8a96-obtain-numeric-type-trap-credential
       linked_to: dcql-combined-value-constraints-6bdb8a96-create-numeric-type-trap-issuance
@@ -4327,10 +4055,6 @@ steps:
         url: ${fixture.verifier_url}/openid4vp/sessions
     - activity_options:
         heartbeat_timeout: 2m
-        retry_policy:
-            maximum_attempts: 2
-            non_retryable_error_types:
-                - CRE301
       continue_on_error: true
       id: dcql-combined-value-constraints-6bdb8a96-present-numeric-type-trap-request
       linked_to: dcql-combined-value-constraints-6bdb8a96-create-numeric-type-trap-request
@@ -4381,10 +4105,6 @@ steps:
         url: ${fixture.verifier_url}/sessions
     - activity_options:
         heartbeat_timeout: 2m
-        retry_policy:
-            maximum_attempts: 2
-            non_retryable_error_types:
-                - CRE301
       continue_on_error: true
       id: dcql-credential-format-disallowed-c8dd9078-reject
       linked_to: dcql-credential-format-disallowed-c8dd9078-reject-issue-pid-session
@@ -4441,10 +4161,6 @@ steps:
         url: ${fixture.verifier_url}/sessions
     - activity_options:
         heartbeat_timeout: 2m
-        retry_policy:
-            maximum_attempts: 2
-            non_retryable_error_types:
-                - CRE301
       continue_on_error: true
       id: dcql-credential-format-missing-b1b0b25b-reject
       linked_to: dcql-credential-format-missing-b1b0b25b-reject-issue-pid-session
@@ -4473,10 +4189,6 @@ steps:
         credential_id: /fcaf-1/misc-issuer-integration-demo/capture-issuer-pid-mdoc
     - activity_options:
         heartbeat_timeout: 2m
-        retry_policy:
-            maximum_attempts: 2
-            non_retryable_error_types:
-                - CRE301
       continue_on_error: true
       id: dcql-credential-formats-3cfeac03-credential-formats-035-obtain-pid-mdoc
       linked_to: dcql-credential-formats-3cfeac03-credential-formats-035-create-pid-mdoc-offer
@@ -4503,10 +4215,6 @@ steps:
         url: https://capture-wallet.credimi.io/sessions
     - activity_options:
         heartbeat_timeout: 2m
-        retry_policy:
-            maximum_attempts: 2
-            non_retryable_error_types:
-                - CRE301
       continue_on_error: true
       id: dcql-credential-formats-3cfeac03-credential-formats-035-obtain-pid-person-b
       linked_to: dcql-credential-formats-3cfeac03-credential-formats-035-create-pid-person-b-issuance
@@ -4547,10 +4255,6 @@ steps:
         url: ${fixture.verifier_url}/openid4vp/sessions
     - activity_options:
         heartbeat_timeout: 2m
-        retry_policy:
-            maximum_attempts: 2
-            non_retryable_error_types:
-                - CRE301
       continue_on_error: true
       id: dcql-credential-formats-3cfeac03-credential-formats-035-present-pid-mdoc
       linked_to: dcql-credential-formats-3cfeac03-credential-formats-035-create-capture-session
@@ -4574,10 +4278,6 @@ steps:
         credential_id: /fcaf-1/misc-issuer-integration-demo/capture-issuer-pid-dc-sd-jwt
     - activity_options:
         heartbeat_timeout: 2m
-        retry_policy:
-            maximum_attempts: 2
-            non_retryable_error_types:
-                - CRE301
       continue_on_error: true
       id: dcql-credential-formats-3cfeac03-credential-formats-036-obtain-pid-sdjwt
       linked_to: dcql-credential-formats-3cfeac03-credential-formats-036-create-pid-sdjwt-offer
@@ -4616,10 +4316,6 @@ steps:
         url: ${fixture.verifier_url}/openid4vp/sessions
     - activity_options:
         heartbeat_timeout: 2m
-        retry_policy:
-            maximum_attempts: 2
-            non_retryable_error_types:
-                - CRE301
       continue_on_error: true
       id: dcql-credential-formats-3cfeac03-credential-formats-036-present-pid-sdjwt
       linked_to: dcql-credential-formats-3cfeac03-credential-formats-036-create-capture-session
@@ -4665,10 +4361,6 @@ steps:
         url: ${fixture.verifier_url}/openid4vp/sessions
     - activity_options:
         heartbeat_timeout: 2m
-        retry_policy:
-            maximum_attempts: 2
-            non_retryable_error_types:
-                - CRE301
       continue_on_error: true
       id: dcql-credential-formats-3cfeac03-credential-formats-039-exercise-wallet
       linked_to: dcql-credential-formats-3cfeac03-credential-formats-039-create-capture-session
@@ -4727,10 +4419,6 @@ steps:
         url: https://capture-wallet.credimi.io/sessions
     - activity_options:
         heartbeat_timeout: 2m
-        retry_policy:
-            maximum_attempts: 2
-            non_retryable_error_types:
-                - CRE301
       continue_on_error: true
       id: dcql-credential-formats-3cfeac03-credential-formats-040-exercise-wallet
       linked_to: dcql-credential-formats-3cfeac03-credential-formats-040-exercise-wallet-issue-pid-session
@@ -4795,10 +4483,6 @@ steps:
         url: ${fixture.verifier_url}/sessions
     - activity_options:
         heartbeat_timeout: 2m
-        retry_policy:
-            maximum_attempts: 2
-            non_retryable_error_types:
-                - CRE301
       continue_on_error: true
       id: dcql-credential-id-duplicate-0ca7fa96-reject
       linked_to: dcql-credential-id-duplicate-0ca7fa96-reject-issue-pid-session
@@ -4856,10 +4540,6 @@ steps:
         url: ${fixture.verifier_url}/sessions
     - activity_options:
         heartbeat_timeout: 2m
-        retry_policy:
-            maximum_attempts: 2
-            non_retryable_error_types:
-                - CRE301
       continue_on_error: true
       id: dcql-credential-id-empty-6d3e76ff-reject
       linked_to: dcql-credential-id-empty-6d3e76ff-reject-issue-pid-session
@@ -4917,10 +4597,6 @@ steps:
         url: ${fixture.verifier_url}/sessions
     - activity_options:
         heartbeat_timeout: 2m
-        retry_policy:
-            maximum_attempts: 2
-            non_retryable_error_types:
-                - CRE301
       continue_on_error: true
       id: dcql-credential-id-invalid-966ca275-reject
       linked_to: dcql-credential-id-invalid-966ca275-reject-issue-pid-session
@@ -4977,10 +4653,6 @@ steps:
         url: ${fixture.verifier_url}/sessions
     - activity_options:
         heartbeat_timeout: 2m
-        retry_policy:
-            maximum_attempts: 2
-            non_retryable_error_types:
-                - CRE301
       continue_on_error: true
       id: dcql-credential-id-missing-b9fe0583-reject
       linked_to: dcql-credential-id-missing-b9fe0583-reject-issue-pid-session
@@ -5038,10 +4710,6 @@ steps:
         url: ${fixture.verifier_url}/sessions
     - activity_options:
         heartbeat_timeout: 2m
-        retry_policy:
-            maximum_attempts: 2
-            non_retryable_error_types:
-                - CRE301
       continue_on_error: true
       id: dcql-credential-id-non-string-222522d5-reject
       linked_to: dcql-credential-id-non-string-222522d5-reject-issue-pid-session
@@ -5100,10 +4768,6 @@ steps:
         url: ${fixture.verifier_url}/sessions
     - activity_options:
         heartbeat_timeout: 2m
-        retry_policy:
-            maximum_attempts: 2
-            non_retryable_error_types:
-                - CRE301
       continue_on_error: true
       id: dcql-credential-sets-empty-84f34308-reject
       linked_to: dcql-credential-sets-empty-84f34308-reject-issue-pid-session
@@ -5165,10 +4829,6 @@ steps:
         url: ${fixture.verifier_url}/sessions
     - activity_options:
         heartbeat_timeout: 2m
-        retry_policy:
-            maximum_attempts: 2
-            non_retryable_error_types:
-                - CRE301
       continue_on_error: true
       id: dcql-credential-sets-options-empty-b28d4071-reject-empty-credential-sets-options
       linked_to: dcql-credential-sets-options-empty-b28d4071-reject-empty-credential-sets-options-issue-pid-session
@@ -5231,10 +4891,6 @@ steps:
         url: ${fixture.verifier_url}/sessions
     - activity_options:
         heartbeat_timeout: 2m
-        retry_policy:
-            maximum_attempts: 2
-            non_retryable_error_types:
-                - CRE301
       continue_on_error: true
       id: dcql-credential-sets-options-invalid-0dc69b3d-exercise-wallet
       linked_to: dcql-credential-sets-options-invalid-0dc69b3d-exercise-wallet-issue-pid-session
@@ -5296,10 +4952,6 @@ steps:
         url: ${fixture.verifier_url}/sessions
     - activity_options:
         heartbeat_timeout: 2m
-        retry_policy:
-            maximum_attempts: 2
-            non_retryable_error_types:
-                - CRE301
       continue_on_error: true
       id: dcql-credential-sets-options-missing-a6f66784-reject-missing-credential-sets-options
       linked_to: dcql-credential-sets-options-missing-a6f66784-reject-missing-credential-sets-options-issue-pid-session
@@ -5361,10 +5013,6 @@ steps:
         url: ${fixture.verifier_url}/sessions
     - activity_options:
         heartbeat_timeout: 2m
-        retry_policy:
-            maximum_attempts: 2
-            non_retryable_error_types:
-                - CRE301
       continue_on_error: true
       id: dcql-credential-sets-options-non-arr-da1eeeb3-exercise-wallet
       linked_to: dcql-credential-sets-options-non-arr-da1eeeb3-exercise-wallet-issue-pid-session
@@ -5427,10 +5075,6 @@ steps:
         url: https://capture-wallet.credimi.io/sessions
     - activity_options:
         heartbeat_timeout: 2m
-        retry_policy:
-            maximum_attempts: 2
-            non_retryable_error_types:
-                - CRE301
       continue_on_error: true
       id: dcql-credential-sets-options-valid-r-bea443fd-present-valid-credential-sets-options
       linked_to: dcql-credential-sets-options-valid-r-bea443fd-present-valid-credential-sets-options-issue-pid-session
@@ -5501,10 +5145,6 @@ steps:
         url: ${fixture.verifier_url}/sessions
     - activity_options:
         heartbeat_timeout: 2m
-        retry_policy:
-            maximum_attempts: 2
-            non_retryable_error_types:
-                - CRE301
       continue_on_error: true
       id: dcql-credential-sets-required-false-88748634-present-optional-set-with-valid-set
       linked_to: dcql-credential-sets-required-false-88748634-present-optional-set-with-valid-set-issue-pid-session
@@ -5566,10 +5206,6 @@ steps:
         url: ${fixture.verifier_url}/sessions
     - activity_options:
         heartbeat_timeout: 2m
-        retry_policy:
-            maximum_attempts: 2
-            non_retryable_error_types:
-                - CRE301
       continue_on_error: true
       id: dcql-credential-sets-required-omitte-7e234cc1-present-default-required-set
       linked_to: dcql-credential-sets-required-omitte-7e234cc1-present-default-required-set-issue-pid-session
@@ -5598,10 +5234,6 @@ steps:
         credential_id: /fcaf-1/misc-issuer-integration-demo/capture-issuer-pid-dc-sd-jwt
     - activity_options:
         heartbeat_timeout: 2m
-        retry_policy:
-            maximum_attempts: 2
-            non_retryable_error_types:
-                - CRE301
       continue_on_error: true
       id: dcql-credential-sets-required-true-m-c6f43473-obtain-pid-sdjwt
       linked_to: dcql-credential-sets-required-true-m-c6f43473-create-pid-sdjwt-offer
@@ -5642,10 +5274,6 @@ steps:
         url: ${fixture.verifier_url}/openid4vp/sessions
     - activity_options:
         heartbeat_timeout: 2m
-        retry_policy:
-            maximum_attempts: 2
-            non_retryable_error_types:
-                - CRE301
       continue_on_error: true
       id: dcql-credential-sets-required-true-m-c6f43473-present-required-credential-set
       linked_to: dcql-credential-sets-required-true-m-c6f43473-create-capture-session
@@ -5701,10 +5329,6 @@ steps:
         url: https://capture-wallet.credimi.io/sessions
     - activity_options:
         heartbeat_timeout: 2m
-        retry_policy:
-            maximum_attempts: 2
-            non_retryable_error_types:
-                - CRE301
       continue_on_error: true
       id: dcql-credential-sets-required-true-n-bfc8e293-reject-required-credential-set
       linked_to: dcql-credential-sets-required-true-n-bfc8e293-reject-required-credential-set-issue-pid-session
@@ -5754,10 +5378,6 @@ steps:
         url: ${fixture.verifier_url}/sessions
     - activity_options:
         heartbeat_timeout: 2m
-        retry_policy:
-            maximum_attempts: 2
-            non_retryable_error_types:
-                - CRE301
       continue_on_error: true
       id: dcql-credentials-empty-8a34dae1-reject-empty-credentials
       linked_to: dcql-credentials-empty-8a34dae1-reject-empty-credentials-issue-pid-session
@@ -5808,10 +5428,6 @@ steps:
         url: ${fixture.verifier_url}/sessions
     - activity_options:
         heartbeat_timeout: 2m
-        retry_policy:
-            maximum_attempts: 2
-            non_retryable_error_types:
-                - CRE301
       continue_on_error: true
       id: dcql-credentials-malformed-e90a2f4e-reject
       linked_to: dcql-credentials-malformed-e90a2f4e-reject-issue-pid-session
@@ -5840,10 +5456,6 @@ steps:
         credential_id: /fcaf-1/misc-issuer-integration-demo/capture-issuer-pid-dc-sd-jwt
     - activity_options:
         heartbeat_timeout: 2m
-        retry_policy:
-            maximum_attempts: 2
-            non_retryable_error_types:
-                - CRE301
       continue_on_error: true
       id: dcql-credentials-match-cc301c32-obtain-pid-sdjwt
       linked_to: dcql-credentials-match-cc301c32-create-pid-sdjwt-offer
@@ -5940,10 +5552,6 @@ steps:
         url: ${fixture.verifier_url}/sessions
     - activity_options:
         heartbeat_timeout: 2m
-        retry_policy:
-            maximum_attempts: 2
-            non_retryable_error_types:
-                - CRE301
       continue_on_error: true
       id: dcql-credentials-missing-377a6829-reject-missing-credentials
       linked_to: dcql-credentials-missing-377a6829-reject-missing-credentials-issue-pid-session
@@ -5993,10 +5601,6 @@ steps:
         url: ${fixture.verifier_url}/sessions
     - activity_options:
         heartbeat_timeout: 2m
-        retry_policy:
-            maximum_attempts: 2
-            non_retryable_error_types:
-                - CRE301
       continue_on_error: true
       id: dcql-credentials-non-array-f11dc532-reject-non-array-credentials
       linked_to: dcql-credentials-non-array-f11dc532-reject-non-array-credentials-issue-pid-session
@@ -6032,10 +5636,6 @@ steps:
         url: https://capture-wallet.credimi.io/sessions
     - activity_options:
         heartbeat_timeout: 2m
-        retry_policy:
-            maximum_attempts: 2
-            non_retryable_error_types:
-                - CRE301
       continue_on_error: true
       id: dcql-degree-array-index-4bda57a0-obtain-degree-credential
       linked_to: dcql-degree-array-index-4bda57a0-create-degree-issuance-session
@@ -6080,10 +5680,6 @@ steps:
         url: ${fixture.verifier_url}/openid4vp/sessions
     - activity_options:
         heartbeat_timeout: 2m
-        retry_policy:
-            maximum_attempts: 2
-            non_retryable_error_types:
-                - CRE301
       continue_on_error: true
       id: dcql-degree-array-index-4bda57a0-present-degree-credential
       linked_to: dcql-degree-array-index-4bda57a0-create-degree-presentation
@@ -6114,10 +5710,6 @@ steps:
         url: https://capture-wallet.credimi.io/sessions
     - activity_options:
         heartbeat_timeout: 2m
-        retry_policy:
-            maximum_attempts: 2
-            non_retryable_error_types:
-                - CRE301
       continue_on_error: true
       id: dcql-degree-array-selector-5794d6e6-obtain-degree-credential
       linked_to: dcql-degree-array-selector-5794d6e6-create-degree-issuance-session
@@ -6163,10 +5755,6 @@ steps:
         url: ${fixture.verifier_url}/openid4vp/sessions
     - activity_options:
         heartbeat_timeout: 2m
-        retry_policy:
-            maximum_attempts: 2
-            non_retryable_error_types:
-                - CRE301
       continue_on_error: true
       id: dcql-degree-array-selector-5794d6e6-present-degree-credential
       linked_to: dcql-degree-array-selector-5794d6e6-create-degree-presentation
@@ -6197,10 +5785,6 @@ steps:
         url: https://capture-wallet.credimi.io/sessions
     - activity_options:
         heartbeat_timeout: 2m
-        retry_policy:
-            maximum_attempts: 2
-            non_retryable_error_types:
-                - CRE301
       continue_on_error: true
       id: dcql-degree-index-selector-9bbb109a-obtain-degree-credential
       linked_to: dcql-degree-index-selector-9bbb109a-create-degree-issuance-session
@@ -6246,10 +5830,6 @@ steps:
         url: ${fixture.verifier_url}/openid4vp/sessions
     - activity_options:
         heartbeat_timeout: 2m
-        retry_policy:
-            maximum_attempts: 2
-            non_retryable_error_types:
-                - CRE301
       continue_on_error: true
       id: dcql-degree-index-selector-9bbb109a-present-degree-credential
       linked_to: dcql-degree-index-selector-9bbb109a-create-degree-presentation
@@ -6308,10 +5888,6 @@ steps:
         url: ${fixture.verifier_url}/sessions
     - activity_options:
         heartbeat_timeout: 2m
-        retry_policy:
-            maximum_attempts: 2
-            non_retryable_error_types:
-                - CRE301
       continue_on_error: true
       id: dcql-duplicate-claim-ids-05455537-exercise-wallet
       linked_to: dcql-duplicate-claim-ids-05455537-exercise-wallet-issue-pid-session
@@ -6372,10 +5948,6 @@ steps:
         url: ${fixture.verifier_url}/sessions
     - activity_options:
         heartbeat_timeout: 2m
-        retry_policy:
-            maximum_attempts: 2
-            non_retryable_error_types:
-                - CRE301
       continue_on_error: true
       id: dcql-empty-claim-id-30473d71-exercise-wallet
       linked_to: dcql-empty-claim-id-30473d71-exercise-wallet-issue-pid-session
@@ -6437,10 +6009,6 @@ steps:
         url: ${fixture.verifier_url}/sessions
     - activity_options:
         heartbeat_timeout: 2m
-        retry_policy:
-            maximum_attempts: 2
-            non_retryable_error_types:
-                - CRE301
       continue_on_error: true
       id: dcql-empty-claim-path-selection-5f7756d6-wallet
       linked_to: dcql-empty-claim-path-selection-5f7756d6-wallet-issue-pid-session
@@ -6500,10 +6068,6 @@ steps:
         url: ${fixture.verifier_url}/sessions
     - activity_options:
         heartbeat_timeout: 2m
-        retry_policy:
-            maximum_attempts: 2
-            non_retryable_error_types:
-                - CRE301
       continue_on_error: true
       id: dcql-empty-claim-path-5e517cde-exercise-wallet
       linked_to: dcql-empty-claim-path-5e517cde-exercise-wallet-issue-pid-session
@@ -6576,10 +6140,6 @@ steps:
         url: ${fixture.verifier_url}/sessions
     - activity_options:
         heartbeat_timeout: 2m
-        retry_policy:
-            maximum_attempts: 2
-            non_retryable_error_types:
-                - CRE301
       continue_on_error: true
       id: dcql-format-mso-mdoc-fe537db0-present-with-reference-implementation
       linked_to: dcql-format-mso-mdoc-fe537db0-present-with-reference-implementation-issue-pid-session
@@ -6644,10 +6204,6 @@ steps:
         url: ${fixture.verifier_url}/sessions
     - activity_options:
         heartbeat_timeout: 2m
-        retry_policy:
-            maximum_attempts: 2
-            non_retryable_error_types:
-                - CRE301
       continue_on_error: true
       id: dcql-format-mso-mdoc-fe537db0-present-sdjwt-with-reference-implementation
       linked_to: dcql-format-mso-mdoc-fe537db0-present-sdjwt-with-reference-implementation-issue-pid-session
@@ -6712,10 +6268,6 @@ steps:
         url: ${fixture.verifier_url}/sessions
     - activity_options:
         heartbeat_timeout: 2m
-        retry_policy:
-            maximum_attempts: 2
-            non_retryable_error_types:
-                - CRE301
       continue_on_error: true
       id: dcql-holder-binding-type-boundary-3ff3e611-exercise-valid-true
       linked_to: dcql-holder-binding-type-boundary-3ff3e611-exercise-valid-true-issue-pid-session
@@ -6781,10 +6333,6 @@ steps:
         url: ${fixture.verifier_url}/sessions
     - activity_options:
         heartbeat_timeout: 2m
-        retry_policy:
-            maximum_attempts: 2
-            non_retryable_error_types:
-                - CRE301
       continue_on_error: true
       id: dcql-holder-binding-type-boundary-3ff3e611-exercise-valid-false
       linked_to: dcql-holder-binding-type-boundary-3ff3e611-exercise-valid-false-issue-pid-session
@@ -6864,10 +6412,6 @@ steps:
         url: ${fixture.verifier_url}/sessions
     - activity_options:
         heartbeat_timeout: 2m
-        retry_policy:
-            maximum_attempts: 2
-            non_retryable_error_types:
-                - CRE301
       continue_on_error: true
       id: dcql-holder-binding-type-boundary-3ff3e611-exercise-number-zero
       linked_to: dcql-holder-binding-type-boundary-3ff3e611-exercise-number-zero-issue-pid-session
@@ -6947,10 +6491,6 @@ steps:
         url: ${fixture.verifier_url}/sessions
     - activity_options:
         heartbeat_timeout: 2m
-        retry_policy:
-            maximum_attempts: 2
-            non_retryable_error_types:
-                - CRE301
       continue_on_error: true
       id: dcql-holder-binding-type-boundary-3ff3e611-exercise-number-one
       linked_to: dcql-holder-binding-type-boundary-3ff3e611-exercise-number-one-issue-pid-session
@@ -7030,10 +6570,6 @@ steps:
         url: ${fixture.verifier_url}/sessions
     - activity_options:
         heartbeat_timeout: 2m
-        retry_policy:
-            maximum_attempts: 2
-            non_retryable_error_types:
-                - CRE301
       continue_on_error: true
       id: dcql-holder-binding-type-boundary-3ff3e611-exercise-number-random
       linked_to: dcql-holder-binding-type-boundary-3ff3e611-exercise-number-random-issue-pid-session
@@ -7113,10 +6649,6 @@ steps:
         url: ${fixture.verifier_url}/sessions
     - activity_options:
         heartbeat_timeout: 2m
-        retry_policy:
-            maximum_attempts: 2
-            non_retryable_error_types:
-                - CRE301
       continue_on_error: true
       id: dcql-holder-binding-type-boundary-3ff3e611-exercise-string-true
       linked_to: dcql-holder-binding-type-boundary-3ff3e611-exercise-string-true-issue-pid-session
@@ -7196,10 +6728,6 @@ steps:
         url: ${fixture.verifier_url}/sessions
     - activity_options:
         heartbeat_timeout: 2m
-        retry_policy:
-            maximum_attempts: 2
-            non_retryable_error_types:
-                - CRE301
       continue_on_error: true
       id: dcql-holder-binding-type-boundary-3ff3e611-exercise-string-false
       linked_to: dcql-holder-binding-type-boundary-3ff3e611-exercise-string-false-issue-pid-session
@@ -7279,10 +6807,6 @@ steps:
         url: ${fixture.verifier_url}/sessions
     - activity_options:
         heartbeat_timeout: 2m
-        retry_policy:
-            maximum_attempts: 2
-            non_retryable_error_types:
-                - CRE301
       continue_on_error: true
       id: dcql-holder-binding-type-boundary-3ff3e611-exercise-string-uppercase-true
       linked_to: dcql-holder-binding-type-boundary-3ff3e611-exercise-string-uppercase-true-issue-pid-session
@@ -7362,10 +6886,6 @@ steps:
         url: ${fixture.verifier_url}/sessions
     - activity_options:
         heartbeat_timeout: 2m
-        retry_policy:
-            maximum_attempts: 2
-            non_retryable_error_types:
-                - CRE301
       continue_on_error: true
       id: dcql-holder-binding-type-boundary-3ff3e611-exercise-string-uppercase-false
       linked_to: dcql-holder-binding-type-boundary-3ff3e611-exercise-string-uppercase-false-issue-pid-session
@@ -7445,10 +6965,6 @@ steps:
         url: ${fixture.verifier_url}/sessions
     - activity_options:
         heartbeat_timeout: 2m
-        retry_policy:
-            maximum_attempts: 2
-            non_retryable_error_types:
-                - CRE301
       continue_on_error: true
       id: dcql-holder-binding-type-boundary-3ff3e611-exercise-string-yes
       linked_to: dcql-holder-binding-type-boundary-3ff3e611-exercise-string-yes-issue-pid-session
@@ -7528,10 +7044,6 @@ steps:
         url: ${fixture.verifier_url}/sessions
     - activity_options:
         heartbeat_timeout: 2m
-        retry_policy:
-            maximum_attempts: 2
-            non_retryable_error_types:
-                - CRE301
       continue_on_error: true
       id: dcql-holder-binding-type-boundary-3ff3e611-exercise-string-no
       linked_to: dcql-holder-binding-type-boundary-3ff3e611-exercise-string-no-issue-pid-session
@@ -7611,10 +7123,6 @@ steps:
         url: ${fixture.verifier_url}/sessions
     - activity_options:
         heartbeat_timeout: 2m
-        retry_policy:
-            maximum_attempts: 2
-            non_retryable_error_types:
-                - CRE301
       continue_on_error: true
       id: dcql-holder-binding-type-boundary-3ff3e611-exercise-string-y
       linked_to: dcql-holder-binding-type-boundary-3ff3e611-exercise-string-y-issue-pid-session
@@ -7694,10 +7202,6 @@ steps:
         url: ${fixture.verifier_url}/sessions
     - activity_options:
         heartbeat_timeout: 2m
-        retry_policy:
-            maximum_attempts: 2
-            non_retryable_error_types:
-                - CRE301
       continue_on_error: true
       id: dcql-holder-binding-type-boundary-3ff3e611-exercise-string-n
       linked_to: dcql-holder-binding-type-boundary-3ff3e611-exercise-string-n-issue-pid-session
@@ -7777,10 +7281,6 @@ steps:
         url: ${fixture.verifier_url}/sessions
     - activity_options:
         heartbeat_timeout: 2m
-        retry_policy:
-            maximum_attempts: 2
-            non_retryable_error_types:
-                - CRE301
       continue_on_error: true
       id: dcql-holder-binding-type-boundary-3ff3e611-exercise-string-zero
       linked_to: dcql-holder-binding-type-boundary-3ff3e611-exercise-string-zero-issue-pid-session
@@ -7860,10 +7360,6 @@ steps:
         url: ${fixture.verifier_url}/sessions
     - activity_options:
         heartbeat_timeout: 2m
-        retry_policy:
-            maximum_attempts: 2
-            non_retryable_error_types:
-                - CRE301
       continue_on_error: true
       id: dcql-holder-binding-type-boundary-3ff3e611-exercise-string-one
       linked_to: dcql-holder-binding-type-boundary-3ff3e611-exercise-string-one-issue-pid-session
@@ -7943,10 +7439,6 @@ steps:
         url: ${fixture.verifier_url}/sessions
     - activity_options:
         heartbeat_timeout: 2m
-        retry_policy:
-            maximum_attempts: 2
-            non_retryable_error_types:
-                - CRE301
       continue_on_error: true
       id: dcql-holder-binding-type-boundary-3ff3e611-exercise-string-random
       linked_to: dcql-holder-binding-type-boundary-3ff3e611-exercise-string-random-issue-pid-session
@@ -8014,10 +7506,6 @@ steps:
         url: https://capture-wallet.credimi.io/sessions
     - activity_options:
         heartbeat_timeout: 2m
-        retry_policy:
-            maximum_attempts: 2
-            non_retryable_error_types:
-                - CRE301
       continue_on_error: true
       id: dcql-interaction-metadata-f9737358-reject-aud-mismatch
       linked_to: dcql-interaction-metadata-f9737358-reject-aud-mismatch-issue-pid-session
@@ -8078,10 +7566,6 @@ steps:
         url: ${fixture.verifier_url}/sessions
     - activity_options:
         heartbeat_timeout: 2m
-        retry_policy:
-            maximum_attempts: 2
-            non_retryable_error_types:
-                - CRE301
       continue_on_error: true
       id: dcql-invalid-claim-id-characters-810a5ad8-exercise-wallet
       linked_to: dcql-invalid-claim-id-characters-810a5ad8-exercise-wallet-issue-pid-session
@@ -8151,10 +7635,6 @@ steps:
         url: https://capture-wallet.credimi.io/sessions
     - activity_options:
         heartbeat_timeout: 2m
-        retry_policy:
-            maximum_attempts: 2
-            non_retryable_error_types:
-                - CRE301
       continue_on_error: true
       id: dcql-main-interaction-eeb8ef1f-main-interaction-019-present-with-reference-implementation
       linked_to: dcql-main-interaction-eeb8ef1f-main-interaction-019-present-with-reference-implementation-issue-pid-session
@@ -8224,10 +7704,6 @@ steps:
         url: https://capture-wallet.credimi.io/sessions
     - activity_options:
         heartbeat_timeout: 2m
-        retry_policy:
-            maximum_attempts: 2
-            non_retryable_error_types:
-                - CRE301
       continue_on_error: true
       id: dcql-main-interaction-eeb8ef1f-main-interaction-020-present-second-preferred-option
       linked_to: dcql-main-interaction-eeb8ef1f-main-interaction-020-present-second-preferred-option-issue-pid-session
@@ -8284,10 +7760,6 @@ steps:
         url: https://capture-wallet.credimi.io/sessions
     - activity_options:
         heartbeat_timeout: 2m
-        retry_policy:
-            maximum_attempts: 2
-            non_retryable_error_types:
-                - CRE301
       continue_on_error: true
       id: dcql-main-interaction-eeb8ef1f-main-interaction-022-reject-claim-sets-without-claims
       linked_to: dcql-main-interaction-eeb8ef1f-main-interaction-022-reject-claim-sets-without-claims-issue-pid-session
@@ -8357,10 +7829,6 @@ steps:
         url: https://capture-wallet.credimi.io/sessions
     - activity_options:
         heartbeat_timeout: 2m
-        retry_policy:
-            maximum_attempts: 2
-            non_retryable_error_types:
-                - CRE301
       continue_on_error: true
       id: dcql-main-interaction-eeb8ef1f-main-interaction-025-present-partial-fallback
       linked_to: dcql-main-interaction-eeb8ef1f-main-interaction-025-present-partial-fallback-issue-pid-session
@@ -8420,10 +7888,6 @@ steps:
         url: https://capture-wallet.credimi.io/sessions
     - activity_options:
         heartbeat_timeout: 2m
-        retry_policy:
-            maximum_attempts: 2
-            non_retryable_error_types:
-                - CRE301
       continue_on_error: true
       id: dcql-main-interaction-eeb8ef1f-main-interaction-026-exercise-no-match
       linked_to: dcql-main-interaction-eeb8ef1f-main-interaction-026-exercise-no-match-issue-pid-session
@@ -8483,10 +7947,6 @@ steps:
         url: https://capture-wallet.credimi.io/sessions
     - activity_options:
         heartbeat_timeout: 2m
-        retry_policy:
-            maximum_attempts: 2
-            non_retryable_error_types:
-                - CRE301
       continue_on_error: true
       id: dcql-main-interaction-eeb8ef1f-main-interaction-027-present-possession
       linked_to: dcql-main-interaction-eeb8ef1f-main-interaction-027-present-possession-issue-pid-session
@@ -8550,10 +8010,6 @@ steps:
         url: https://capture-wallet.credimi.io/sessions
     - activity_options:
         heartbeat_timeout: 2m
-        retry_policy:
-            maximum_attempts: 2
-            non_retryable_error_types:
-                - CRE301
       continue_on_error: true
       id: dcql-main-interaction-eeb8ef1f-main-interaction-027-exercise-no-match
       linked_to: dcql-main-interaction-eeb8ef1f-main-interaction-027-exercise-no-match-issue-pid-session
@@ -8581,10 +8037,6 @@ steps:
         credential_id: /fcaf-1/misc-issuer-integration-demo/capture-issuer-pid-mdoc
     - activity_options:
         heartbeat_timeout: 2m
-        retry_policy:
-            maximum_attempts: 2
-            non_retryable_error_types:
-                - CRE301
       continue_on_error: true
       id: dcql-main-interaction-eeb8ef1f-main-interaction-028-obtain-pid-mdoc
       linked_to: dcql-main-interaction-eeb8ef1f-main-interaction-028-create-pid-mdoc-offer
@@ -8614,10 +8066,6 @@ steps:
         url: ${fixture.verifier_url}/openid4vp/sessions
     - activity_options:
         heartbeat_timeout: 2m
-        retry_policy:
-            maximum_attempts: 2
-            non_retryable_error_types:
-                - CRE301
       continue_on_error: true
       id: dcql-main-interaction-eeb8ef1f-main-interaction-028-present-full-disclosure
       linked_to: dcql-main-interaction-eeb8ef1f-main-interaction-028-create-presentation
@@ -8641,10 +8089,6 @@ steps:
         credential_id: /fcaf-1/misc-issuer-integration-demo/capture-issuer-pid-dc-sd-jwt
     - activity_options:
         heartbeat_timeout: 2m
-        retry_policy:
-            maximum_attempts: 2
-            non_retryable_error_types:
-                - CRE301
       continue_on_error: true
       id: dcql-main-interaction-eeb8ef1f-main-interaction-029-obtain-pid-sdjwt
       linked_to: dcql-main-interaction-eeb8ef1f-main-interaction-029-create-pid-sdjwt-offer
@@ -8690,10 +8134,6 @@ steps:
         url: ${fixture.verifier_url}/openid4vp/sessions
     - activity_options:
         heartbeat_timeout: 2m
-        retry_policy:
-            maximum_attempts: 2
-            non_retryable_error_types:
-                - CRE301
       continue_on_error: true
       id: dcql-main-interaction-eeb8ef1f-main-interaction-029-present-required-option
       linked_to: dcql-main-interaction-eeb8ef1f-main-interaction-029-create-presentation
@@ -8751,10 +8191,6 @@ steps:
         url: https://capture-wallet.credimi.io/sessions
     - activity_options:
         heartbeat_timeout: 2m
-        retry_policy:
-            maximum_attempts: 2
-            non_retryable_error_types:
-                - CRE301
       continue_on_error: true
       id: dcql-main-interaction-eeb8ef1f-main-interaction-043-present-optional-no-match
       linked_to: dcql-main-interaction-eeb8ef1f-main-interaction-043-present-optional-no-match-issue-pid-session
@@ -8782,10 +8218,6 @@ steps:
         credential_id: /fcaf-1/misc-issuer-integration-demo/capture-issuer-pid-dc-sd-jwt
     - activity_options:
         heartbeat_timeout: 2m
-        retry_policy:
-            maximum_attempts: 2
-            non_retryable_error_types:
-                - CRE301
       continue_on_error: true
       id: dcql-main-interaction-eeb8ef1f-main-interaction-030-obtain-pid-sdjwt
       linked_to: dcql-main-interaction-eeb8ef1f-main-interaction-030-create-pid-sdjwt-offer
@@ -8827,10 +8259,6 @@ steps:
         url: ${fixture.verifier_url}/openid4vp/sessions
     - activity_options:
         heartbeat_timeout: 2m
-        retry_policy:
-            maximum_attempts: 2
-            non_retryable_error_types:
-                - CRE301
       continue_on_error: true
       id: dcql-main-interaction-eeb8ef1f-main-interaction-030-present-available-option
       linked_to: dcql-main-interaction-eeb8ef1f-main-interaction-030-create-presentation
@@ -8854,10 +8282,6 @@ steps:
         credential_id: /fcaf-1/misc-issuer-integration-demo/capture-issuer-pid-dc-sd-jwt
     - activity_options:
         heartbeat_timeout: 2m
-        retry_policy:
-            maximum_attempts: 2
-            non_retryable_error_types:
-                - CRE301
       continue_on_error: true
       id: dcql-main-interaction-eeb8ef1f-main-interaction-031-obtain-pid-sdjwt
       linked_to: dcql-main-interaction-eeb8ef1f-main-interaction-031-create-pid-sdjwt-offer
@@ -8891,10 +8315,6 @@ steps:
         url: ${fixture.verifier_url}/openid4vp/sessions
     - activity_options:
         heartbeat_timeout: 2m
-        retry_policy:
-            maximum_attempts: 2
-            non_retryable_error_types:
-                - CRE301
       continue_on_error: true
       id: dcql-main-interaction-eeb8ef1f-main-interaction-031-present-possession
       linked_to: dcql-main-interaction-eeb8ef1f-main-interaction-031-create-possession-presentation
@@ -8957,10 +8377,6 @@ steps:
         url: https://capture-wallet.credimi.io/sessions
     - activity_options:
         heartbeat_timeout: 2m
-        retry_policy:
-            maximum_attempts: 2
-            non_retryable_error_types:
-                - CRE301
       continue_on_error: true
       id: dcql-main-interaction-eeb8ef1f-main-interaction-031-present-combined-option
       linked_to: dcql-main-interaction-eeb8ef1f-main-interaction-031-present-combined-option-issue-pid-session
@@ -9044,10 +8460,6 @@ steps:
         url: https://capture-wallet.credimi.io/sessions
     - activity_options:
         heartbeat_timeout: 2m
-        retry_policy:
-            maximum_attempts: 2
-            non_retryable_error_types:
-                - CRE301
       continue_on_error: true
       id: dcql-main-interaction-eeb8ef1f-main-interaction-039-present-two-credentials
       linked_to: dcql-main-interaction-eeb8ef1f-main-interaction-039-present-two-credentials-issue-pid-2-session
@@ -9107,10 +8519,6 @@ steps:
         url: ${fixture.verifier_url}/sessions
     - activity_options:
         heartbeat_timeout: 2m
-        retry_policy:
-            maximum_attempts: 2
-            non_retryable_error_types:
-                - CRE301
       continue_on_error: true
       id: dcql-meta-empty-1fc6aca5-wallet
       linked_to: dcql-meta-empty-1fc6aca5-wallet-issue-pid-session
@@ -9176,10 +8584,6 @@ steps:
         url: ${fixture.verifier_url}/sessions
     - activity_options:
         heartbeat_timeout: 2m
-        retry_policy:
-            maximum_attempts: 2
-            non_retryable_error_types:
-                - CRE301
       continue_on_error: true
       id: dcql-meta-format-mismatch-dbb8d5c5-wallet
       linked_to: dcql-meta-format-mismatch-dbb8d5c5-wallet-issue-pid-session
@@ -9243,10 +8647,6 @@ steps:
         url: ${fixture.verifier_url}/sessions
     - activity_options:
         heartbeat_timeout: 2m
-        retry_policy:
-            maximum_attempts: 2
-            non_retryable_error_types:
-                - CRE301
       continue_on_error: true
       id: dcql-meta-omitted-3812c5e1-wallet
       linked_to: dcql-meta-omitted-3812c5e1-wallet-issue-pid-session
@@ -9318,10 +8718,6 @@ steps:
         url: ${fixture.verifier_url}/sessions
     - activity_options:
         heartbeat_timeout: 2m
-        retry_policy:
-            maximum_attempts: 2
-            non_retryable_error_types:
-                - CRE301
       continue_on_error: true
       id: dcql-meta-vct-mismatch-1d861c4c-present-with-reference-implementation
       linked_to: dcql-meta-vct-mismatch-1d861c4c-present-with-reference-implementation-issue-pid-session
@@ -9386,10 +8782,6 @@ steps:
         url: ${fixture.verifier_url}/sessions
     - activity_options:
         heartbeat_timeout: 2m
-        retry_policy:
-            maximum_attempts: 2
-            non_retryable_error_types:
-                - CRE301
       continue_on_error: true
       id: dcql-meta-vct-mismatch-1d861c4c-present-matching-meta
       linked_to: dcql-meta-vct-mismatch-1d861c4c-present-matching-meta-issue-pid-session
@@ -9447,10 +8839,6 @@ steps:
         url: ${fixture.verifier_url}/sessions
     - activity_options:
         heartbeat_timeout: 2m
-        retry_policy:
-            maximum_attempts: 2
-            non_retryable_error_types:
-                - CRE301
       continue_on_error: true
       id: dcql-missing-claim-path-4cb9035a-exercise-wallet
       linked_to: dcql-missing-claim-path-4cb9035a-exercise-wallet-issue-pid-session
@@ -9511,10 +8899,6 @@ steps:
         url: ${fixture.verifier_url}/sessions
     - activity_options:
         heartbeat_timeout: 2m
-        retry_policy:
-            maximum_attempts: 2
-            non_retryable_error_types:
-                - CRE301
       continue_on_error: true
       id: dcql-multiple-non-boolean-c494241c-wallet
       linked_to: dcql-multiple-non-boolean-c494241c-wallet-issue-pid-session
@@ -9558,10 +8942,6 @@ steps:
         url: https://capture-wallet.credimi.io/sessions
     - activity_options:
         heartbeat_timeout: 2m
-        retry_policy:
-            maximum_attempts: 2
-            non_retryable_error_types:
-                - CRE301
       continue_on_error: true
       id: dcql-multiple-true-ad438f05-obtain-first-matching-credential
       linked_to: dcql-multiple-true-ad438f05-create-first-matching-issuance
@@ -9595,10 +8975,6 @@ steps:
         url: https://capture-wallet.credimi.io/sessions
     - activity_options:
         heartbeat_timeout: 2m
-        retry_policy:
-            maximum_attempts: 2
-            non_retryable_error_types:
-                - CRE301
       continue_on_error: true
       id: dcql-multiple-true-ad438f05-obtain-second-matching-credential
       linked_to: dcql-multiple-true-ad438f05-create-second-matching-issuance
@@ -9646,10 +9022,6 @@ steps:
         url: ${fixture.verifier_url}/openid4vp/sessions
     - activity_options:
         heartbeat_timeout: 2m
-        retry_policy:
-            maximum_attempts: 2
-            non_retryable_error_types:
-                - CRE301
       continue_on_error: true
       id: dcql-multiple-true-ad438f05-present-with-reference-implementation
       linked_to: dcql-multiple-true-ad438f05-create-presentation
@@ -9707,10 +9079,6 @@ steps:
         url: ${fixture.verifier_url}/sessions
     - activity_options:
         heartbeat_timeout: 2m
-        retry_policy:
-            maximum_attempts: 2
-            non_retryable_error_types:
-                - CRE301
       continue_on_error: true
       id: dcql-no-matching-credentials-e35fd34a-present-with-reference-implementation
       linked_to: dcql-no-matching-credentials-e35fd34a-present-with-reference-implementation-issue-pid-session
@@ -9770,10 +9138,6 @@ steps:
         url: ${fixture.verifier_url}/sessions
     - activity_options:
         heartbeat_timeout: 2m
-        retry_policy:
-            maximum_attempts: 2
-            non_retryable_error_types:
-                - CRE301
       continue_on_error: true
       id: dcql-non-array-claim-path-c23ef0aa-exercise-wallet
       linked_to: dcql-non-array-claim-path-c23ef0aa-exercise-wallet-issue-pid-session
@@ -9838,10 +9202,6 @@ steps:
         url: ${fixture.verifier_url}/sessions
     - activity_options:
         heartbeat_timeout: 2m
-        retry_policy:
-            maximum_attempts: 2
-            non_retryable_error_types:
-                - CRE301
       continue_on_error: true
       id: dcql-object-claim-path-array-selecto-611dd5cc-wallet
       linked_to: dcql-object-claim-path-array-selecto-611dd5cc-wallet-issue-pid-session
@@ -9902,10 +9262,6 @@ steps:
         url: ${fixture.verifier_url}/sessions
     - activity_options:
         heartbeat_timeout: 2m
-        retry_policy:
-            maximum_attempts: 2
-            non_retryable_error_types:
-                - CRE301
       continue_on_error: true
       id: dcql-protocol-messages-120-b6247e8b-exercise-wallet
       linked_to: dcql-protocol-messages-120-b6247e8b-exercise-wallet-issue-pid-session
@@ -9966,10 +9322,6 @@ steps:
         url: ${fixture.verifier_url}/sessions
     - activity_options:
         heartbeat_timeout: 2m
-        retry_policy:
-            maximum_attempts: 2
-            non_retryable_error_types:
-                - CRE301
       continue_on_error: true
       id: dcql-protocol-messages-121-47c8da6a-exercise-wallet
       linked_to: dcql-protocol-messages-121-47c8da6a-exercise-wallet-issue-pid-session
@@ -10029,10 +9381,6 @@ steps:
         url: ${fixture.verifier_url}/sessions
     - activity_options:
         heartbeat_timeout: 2m
-        retry_policy:
-            maximum_attempts: 2
-            non_retryable_error_types:
-                - CRE301
       continue_on_error: true
       id: dcql-protocol-messages-122-d80887a4-exercise-wallet
       linked_to: dcql-protocol-messages-122-d80887a4-exercise-wallet-issue-pid-session
@@ -10093,10 +9441,6 @@ steps:
         url: ${fixture.verifier_url}/sessions
     - activity_options:
         heartbeat_timeout: 2m
-        retry_policy:
-            maximum_attempts: 2
-            non_retryable_error_types:
-                - CRE301
       continue_on_error: true
       id: dcql-protocol-messages-123-dab665e2-exercise-wallet
       linked_to: dcql-protocol-messages-123-dab665e2-exercise-wallet-issue-pid-session
@@ -10161,10 +9505,6 @@ steps:
         url: ${fixture.verifier_url}/sessions
     - activity_options:
         heartbeat_timeout: 2m
-        retry_policy:
-            maximum_attempts: 2
-            non_retryable_error_types:
-                - CRE301
       continue_on_error: true
       id: dcql-protocol-messages-135-a8f6bf3d-exercise-wallet
       linked_to: dcql-protocol-messages-135-a8f6bf3d-exercise-wallet-issue-pid-session
@@ -10229,10 +9569,6 @@ steps:
         url: ${fixture.verifier_url}/sessions
     - activity_options:
         heartbeat_timeout: 2m
-        retry_policy:
-            maximum_attempts: 2
-            non_retryable_error_types:
-                - CRE301
       continue_on_error: true
       id: dcql-protocol-messages-136-5cce48a8-exercise-wallet
       linked_to: dcql-protocol-messages-136-5cce48a8-exercise-wallet-issue-pid-session
@@ -10284,10 +9620,6 @@ steps:
         url: ${fixture.verifier_url}/sessions
     - activity_options:
         heartbeat_timeout: 2m
-        retry_policy:
-            maximum_attempts: 2
-            non_retryable_error_types:
-                - CRE301
       continue_on_error: true
       id: dcql-protocol-messages-137-ba3248bd-exercise-wallet
       linked_to: dcql-protocol-messages-137-ba3248bd-exercise-wallet-issue-pid-session
@@ -10339,10 +9671,6 @@ steps:
         url: ${fixture.verifier_url}/sessions
     - activity_options:
         heartbeat_timeout: 2m
-        retry_policy:
-            maximum_attempts: 2
-            non_retryable_error_types:
-                - CRE301
       continue_on_error: true
       id: dcql-protocol-messages-138-f0f24bb5-exercise-wallet
       linked_to: dcql-protocol-messages-138-f0f24bb5-exercise-wallet-issue-pid-session
@@ -10394,10 +9722,6 @@ steps:
         url: ${fixture.verifier_url}/sessions
     - activity_options:
         heartbeat_timeout: 2m
-        retry_policy:
-            maximum_attempts: 2
-            non_retryable_error_types:
-                - CRE301
       continue_on_error: true
       id: dcql-protocol-messages-139-6e481943-exercise-wallet
       linked_to: dcql-protocol-messages-139-6e481943-exercise-wallet-issue-pid-session
@@ -10449,10 +9773,6 @@ steps:
         url: ${fixture.verifier_url}/sessions
     - activity_options:
         heartbeat_timeout: 2m
-        retry_policy:
-            maximum_attempts: 2
-            non_retryable_error_types:
-                - CRE301
       continue_on_error: true
       id: dcql-protocol-messages-140-f6edc6e1-exercise-wallet
       linked_to: dcql-protocol-messages-140-f6edc6e1-exercise-wallet-issue-pid-session
@@ -10513,10 +9833,6 @@ steps:
         url: ${fixture.verifier_url}/sessions
     - activity_options:
         heartbeat_timeout: 2m
-        retry_policy:
-            maximum_attempts: 2
-            non_retryable_error_types:
-                - CRE301
       continue_on_error: true
       id: dcql-protocol-messages-141-d9dbf3bc-exercise-wallet
       linked_to: dcql-protocol-messages-141-d9dbf3bc-exercise-wallet-issue-pid-session
@@ -10567,10 +9883,6 @@ steps:
         url: ${fixture.verifier_url}/sessions
     - activity_options:
         heartbeat_timeout: 2m
-        retry_policy:
-            maximum_attempts: 2
-            non_retryable_error_types:
-                - CRE301
       continue_on_error: true
       id: dcql-protocol-messages-142-f7a51d3c-exercise-wallet
       linked_to: dcql-protocol-messages-142-f7a51d3c-exercise-wallet-issue-pid-session
@@ -10635,10 +9947,6 @@ steps:
         url: ${fixture.verifier_url}/sessions
     - activity_options:
         heartbeat_timeout: 2m
-        retry_policy:
-            maximum_attempts: 2
-            non_retryable_error_types:
-                - CRE301
       continue_on_error: true
       id: dcql-protocol-messages-145-43efad77-exercise-wallet
       linked_to: dcql-protocol-messages-145-43efad77-exercise-wallet-issue-pid-session
@@ -10700,10 +10008,6 @@ steps:
         url: ${fixture.verifier_url}/sessions
     - activity_options:
         heartbeat_timeout: 2m
-        retry_policy:
-            maximum_attempts: 2
-            non_retryable_error_types:
-                - CRE301
       continue_on_error: true
       id: dcql-protocol-messages-146-3483d14f-exercise-wallet
       linked_to: dcql-protocol-messages-146-3483d14f-exercise-wallet-issue-pid-session
@@ -10763,10 +10067,6 @@ steps:
         url: ${fixture.verifier_url}/sessions
     - activity_options:
         heartbeat_timeout: 2m
-        retry_policy:
-            maximum_attempts: 2
-            non_retryable_error_types:
-                - CRE301
       continue_on_error: true
       id: dcql-protocol-messages-150-5b015ca8-exercise-wallet
       linked_to: dcql-protocol-messages-150-5b015ca8-exercise-wallet-issue-pid-session
@@ -10828,10 +10128,6 @@ steps:
         url: ${fixture.verifier_url}/sessions
     - activity_options:
         heartbeat_timeout: 2m
-        retry_policy:
-            maximum_attempts: 2
-            non_retryable_error_types:
-                - CRE301
       continue_on_error: true
       id: dcql-protocol-messages-151-02b4e313-exercise-wallet
       linked_to: dcql-protocol-messages-151-02b4e313-exercise-wallet-issue-pid-session
@@ -10896,10 +10192,6 @@ steps:
         url: ${fixture.verifier_url}/sessions
     - activity_options:
         heartbeat_timeout: 2m
-        retry_policy:
-            maximum_attempts: 2
-            non_retryable_error_types:
-                - CRE301
       continue_on_error: true
       id: dcql-protocol-messages-153-0bf70160-exercise-wallet
       linked_to: dcql-protocol-messages-153-0bf70160-exercise-wallet-issue-pid-session
@@ -10965,10 +10257,6 @@ steps:
         url: ${fixture.verifier_url}/sessions
     - activity_options:
         heartbeat_timeout: 2m
-        retry_policy:
-            maximum_attempts: 2
-            non_retryable_error_types:
-                - CRE301
       continue_on_error: true
       id: dcql-protocol-messages-154-922365b1-exercise-wallet
       linked_to: dcql-protocol-messages-154-922365b1-exercise-wallet-issue-pid-session
@@ -11041,10 +10329,6 @@ steps:
         url: ${fixture.verifier_url}/sessions
     - activity_options:
         heartbeat_timeout: 2m
-        retry_policy:
-            maximum_attempts: 2
-            non_retryable_error_types:
-                - CRE301
       continue_on_error: true
       id: dcql-protocol-messages-155-dfda78fc-exercise-wallet
       linked_to: dcql-protocol-messages-155-dfda78fc-exercise-wallet-issue-pid-session
@@ -11117,10 +10401,6 @@ steps:
         url: ${fixture.verifier_url}/sessions
     - activity_options:
         heartbeat_timeout: 2m
-        retry_policy:
-            maximum_attempts: 2
-            non_retryable_error_types:
-                - CRE301
       continue_on_error: true
       id: dcql-protocol-messages-156-244b8949-exercise-wallet
       linked_to: dcql-protocol-messages-156-244b8949-exercise-wallet-issue-pid-session
@@ -11193,10 +10473,6 @@ steps:
         url: ${fixture.verifier_url}/sessions
     - activity_options:
         heartbeat_timeout: 2m
-        retry_policy:
-            maximum_attempts: 2
-            non_retryable_error_types:
-                - CRE301
       continue_on_error: true
       id: dcql-protocol-messages-157-c7e04b42-exercise-wallet
       linked_to: dcql-protocol-messages-157-c7e04b42-exercise-wallet-issue-pid-session
@@ -11268,10 +10544,6 @@ steps:
         url: ${fixture.verifier_url}/sessions
     - activity_options:
         heartbeat_timeout: 2m
-        retry_policy:
-            maximum_attempts: 2
-            non_retryable_error_types:
-                - CRE301
       continue_on_error: true
       id: dcql-protocol-messages-158-ae4d2651-exercise-wallet
       linked_to: dcql-protocol-messages-158-ae4d2651-exercise-wallet-issue-pid-session
@@ -11357,10 +10629,6 @@ steps:
         url: ${fixture.verifier_url}/sessions
     - activity_options:
         heartbeat_timeout: 2m
-        retry_policy:
-            maximum_attempts: 2
-            non_retryable_error_types:
-                - CRE301
       continue_on_error: true
       id: dcql-protocol-messages-159-fd92371b-exercise-wallet
       linked_to: dcql-protocol-messages-159-fd92371b-exercise-wallet-issue-pid-session
@@ -11436,10 +10704,6 @@ steps:
         url: https://capture-wallet.credimi.io/sessions
     - activity_options:
         heartbeat_timeout: 2m
-        retry_policy:
-            maximum_attempts: 2
-            non_retryable_error_types:
-                - CRE301
       continue_on_error: true
       id: dcql-protocol-messages-a25772b2-reject-transaction-data
       linked_to: dcql-protocol-messages-a25772b2-reject-transaction-data-issue-pid-session
@@ -11512,10 +10776,6 @@ steps:
         url: https://capture-wallet.credimi.io/sessions
     - activity_options:
         heartbeat_timeout: 2m
-        retry_policy:
-            maximum_attempts: 2
-            non_retryable_error_types:
-                - CRE301
       continue_on_error: true
       id: dcql-required-credentials-no-partial-c6dd8f09-reject-partial-presentation
       linked_to: dcql-required-credentials-no-partial-c6dd8f09-reject-partial-presentation-issue-pid-session
@@ -11580,10 +10840,6 @@ steps:
         url: https://capture-wallet.credimi.io/sessions
     - activity_options:
         heartbeat_timeout: 2m
-        retry_policy:
-            maximum_attempts: 2
-            non_retryable_error_types:
-                - CRE301
       continue_on_error: true
       id: dcql-rp-integrity-3576cc79-reject-did-session
       linked_to: dcql-rp-integrity-3576cc79-reject-did-session-issue-pid-session
@@ -11667,10 +10923,6 @@ steps:
         url: ${fixture.verifier_url}/sessions
     - activity_options:
         heartbeat_timeout: 2m
-        retry_policy:
-            maximum_attempts: 2
-            non_retryable_error_types:
-                - CRE301
       continue_on_error: true
       id: dcql-same-credential-multiple-querie-28308591-present-and-share
       linked_to: dcql-same-credential-multiple-querie-28308591-present-and-share-issue-pid-session
@@ -11734,10 +10986,6 @@ steps:
         url: https://capture-wallet.credimi.io/sessions
     - activity_options:
         heartbeat_timeout: 2m
-        retry_policy:
-            maximum_attempts: 2
-            non_retryable_error_types:
-                - CRE301
       continue_on_error: true
       id: dcql-session-encryption-210827bd-exercise-wallet
       linked_to: dcql-session-encryption-210827bd-exercise-wallet-issue-pid-session
@@ -11766,10 +11014,6 @@ steps:
         credential_id: /fcaf-1/misc-issuer-integration-demo/capture-issuer-pid-dc-sd-jwt
     - activity_options:
         heartbeat_timeout: 2m
-        retry_policy:
-            maximum_attempts: 2
-            non_retryable_error_types:
-                - CRE301
       continue_on_error: true
       id: dcql-standard-all-28f43ce6-obtain-pid-sdjwt
       linked_to: dcql-standard-all-28f43ce6-create-pid-sdjwt-offer
@@ -11821,10 +11065,6 @@ steps:
         url: ${fixture.verifier_url}/openid4vp/sessions
     - activity_options:
         heartbeat_timeout: 2m
-        retry_policy:
-            maximum_attempts: 2
-            non_retryable_error_types:
-                - CRE301
       continue_on_error: true
       id: dcql-standard-all-28f43ce6-exercise-credential-sets
       linked_to: dcql-standard-all-28f43ce6-create-credential-sets-session
@@ -11890,10 +11130,6 @@ steps:
         url: https://capture-wallet.credimi.io/sessions
     - activity_options:
         heartbeat_timeout: 2m
-        retry_policy:
-            maximum_attempts: 2
-            non_retryable_error_types:
-                - CRE301
       continue_on_error: true
       id: dcql-standard-all-28f43ce6-exercise-claim-sets
       linked_to: dcql-standard-all-28f43ce6-exercise-claim-sets-issue-pid-session
@@ -11957,10 +11193,6 @@ steps:
         url: ${fixture.verifier_url}/sessions
     - activity_options:
         heartbeat_timeout: 2m
-        retry_policy:
-            maximum_attempts: 2
-            non_retryable_error_types:
-                - CRE301
       continue_on_error: true
       id: dcql-string-claim-path-index-selecto-e72d9b13-wallet
       linked_to: dcql-string-claim-path-index-selecto-e72d9b13-wallet-issue-pid-session
@@ -12024,10 +11256,6 @@ steps:
         url: ${fixture.verifier_url}/sessions
     - activity_options:
         heartbeat_timeout: 2m
-        retry_policy:
-            maximum_attempts: 2
-            non_retryable_error_types:
-                - CRE301
       continue_on_error: true
       id: dcql-string-claim-path-segment-189c3530-wallet
       linked_to: dcql-string-claim-path-segment-189c3530-wallet-issue-pid-session
@@ -12090,10 +11318,6 @@ steps:
         url: ${fixture.verifier_url}/sessions
     - activity_options:
         heartbeat_timeout: 2m
-        retry_policy:
-            maximum_attempts: 2
-            non_retryable_error_types:
-                - CRE301
       continue_on_error: true
       id: dcql-top-level-claim-path-no-match-07b20d93-wallet
       linked_to: dcql-top-level-claim-path-no-match-07b20d93-wallet-issue-pid-session
@@ -12161,10 +11385,6 @@ steps:
         url: https://capture-wallet.credimi.io/sessions
     - activity_options:
         heartbeat_timeout: 2m
-        retry_policy:
-            maximum_attempts: 2
-            non_retryable_error_types:
-                - CRE301
       continue_on_error: true
       id: dcql-trust-mechanisms-157d0f39-exercise-wallet
       linked_to: dcql-trust-mechanisms-157d0f39-exercise-wallet-issue-pid-session
@@ -12232,10 +11452,6 @@ steps:
         url: https://capture-wallet.credimi.io/sessions
     - activity_options:
         heartbeat_timeout: 2m
-        retry_policy:
-            maximum_attempts: 2
-            non_retryable_error_types:
-                - CRE301
       continue_on_error: true
       id: dcql-trust-mechanisms-157d0f39-expect-no-matching-credential
       linked_to: dcql-trust-mechanisms-157d0f39-expect-no-matching-credential-issue-pid-session
@@ -12295,10 +11511,6 @@ steps:
         url: ${fixture.verifier_url}/sessions
     - activity_options:
         heartbeat_timeout: 2m
-        retry_policy:
-            maximum_attempts: 2
-            non_retryable_error_types:
-                - CRE301
       continue_on_error: true
       id: dcql-trusted-authorities-empty-21a59091-wallet
       linked_to: dcql-trusted-authorities-empty-21a59091-wallet-issue-pid-session
@@ -12367,10 +11579,6 @@ steps:
         url: ${fixture.verifier_url}/sessions
     - activity_options:
         heartbeat_timeout: 2m
-        retry_policy:
-            maximum_attempts: 2
-            non_retryable_error_types:
-                - CRE301
       continue_on_error: true
       id: dcql-trusted-authorities-invalid-obj-72360be6-wallet
       linked_to: dcql-trusted-authorities-invalid-obj-72360be6-wallet-issue-pid-session
@@ -12446,10 +11654,6 @@ steps:
         url: ${fixture.verifier_url}/sessions
     - activity_options:
         heartbeat_timeout: 2m
-        retry_policy:
-            maximum_attempts: 2
-            non_retryable_error_types:
-                - CRE301
       continue_on_error: true
       id: dcql-trusted-authorities-match-a95b9bcc-present-with-reference-implementation
       linked_to: dcql-trusted-authorities-match-a95b9bcc-present-with-reference-implementation-issue-pid-session
@@ -12512,10 +11716,6 @@ steps:
         url: ${fixture.verifier_url}/sessions
     - activity_options:
         heartbeat_timeout: 2m
-        retry_policy:
-            maximum_attempts: 2
-            non_retryable_error_types:
-                - CRE301
       continue_on_error: true
       id: dcql-trusted-authorities-missing-typ-64de56cc-wallet
       linked_to: dcql-trusted-authorities-missing-typ-64de56cc-wallet-issue-pid-session
@@ -12602,10 +11802,6 @@ steps:
         url: ${fixture.verifier_url}/sessions
     - activity_options:
         heartbeat_timeout: 2m
-        retry_policy:
-            maximum_attempts: 2
-            non_retryable_error_types:
-                - CRE301
       continue_on_error: true
       id: dcql-trusted-authorities-missing-val-3972fc33-reject-missing-trusted-authorities-values
       linked_to: dcql-trusted-authorities-missing-val-3972fc33-reject-missing-trusted-authorities-values-issue-pid-session
@@ -12669,10 +11865,6 @@ steps:
         url: ${fixture.verifier_url}/sessions
     - activity_options:
         heartbeat_timeout: 2m
-        retry_policy:
-            maximum_attempts: 2
-            non_retryable_error_types:
-                - CRE301
       continue_on_error: true
       id: dcql-trusted-authorities-no-match-9fc63a53-present-with-reference-implementation
       linked_to: dcql-trusted-authorities-no-match-9fc63a53-present-with-reference-implementation-issue-pid-session
@@ -12733,10 +11925,6 @@ steps:
         url: ${fixture.verifier_url}/sessions
     - activity_options:
         heartbeat_timeout: 2m
-        retry_policy:
-            maximum_attempts: 2
-            non_retryable_error_types:
-                - CRE301
       continue_on_error: true
       id: dcql-trusted-authorities-non-array-b004573c-wallet
       linked_to: dcql-trusted-authorities-non-array-b004573c-wallet-issue-pid-session
@@ -12825,10 +12013,6 @@ steps:
         url: ${fixture.verifier_url}/sessions
     - activity_options:
         heartbeat_timeout: 2m
-        retry_policy:
-            maximum_attempts: 2
-            non_retryable_error_types:
-                - CRE301
       continue_on_error: true
       id: dcql-trusted-authorities-type-non-st-4e26a188-exercise-null
       linked_to: dcql-trusted-authorities-type-non-st-4e26a188-exercise-null-issue-pid-session
@@ -12910,10 +12094,6 @@ steps:
         url: ${fixture.verifier_url}/sessions
     - activity_options:
         heartbeat_timeout: 2m
-        retry_policy:
-            maximum_attempts: 2
-            non_retryable_error_types:
-                - CRE301
       continue_on_error: true
       id: dcql-trusted-authorities-type-non-st-4e26a188-exercise-true
       linked_to: dcql-trusted-authorities-type-non-st-4e26a188-exercise-true-issue-pid-session
@@ -12994,10 +12174,6 @@ steps:
         url: ${fixture.verifier_url}/sessions
     - activity_options:
         heartbeat_timeout: 2m
-        retry_policy:
-            maximum_attempts: 2
-            non_retryable_error_types:
-                - CRE301
       continue_on_error: true
       id: dcql-trusted-authorities-type-non-st-4e26a188-exercise-false
       linked_to: dcql-trusted-authorities-type-non-st-4e26a188-exercise-false-issue-pid-session
@@ -13078,10 +12254,6 @@ steps:
         url: ${fixture.verifier_url}/sessions
     - activity_options:
         heartbeat_timeout: 2m
-        retry_policy:
-            maximum_attempts: 2
-            non_retryable_error_types:
-                - CRE301
       continue_on_error: true
       id: dcql-trusted-authorities-type-non-st-4e26a188-exercise-zero
       linked_to: dcql-trusted-authorities-type-non-st-4e26a188-exercise-zero-issue-pid-session
@@ -13162,10 +12334,6 @@ steps:
         url: ${fixture.verifier_url}/sessions
     - activity_options:
         heartbeat_timeout: 2m
-        retry_policy:
-            maximum_attempts: 2
-            non_retryable_error_types:
-                - CRE301
       continue_on_error: true
       id: dcql-trusted-authorities-type-non-st-4e26a188-exercise-number
       linked_to: dcql-trusted-authorities-type-non-st-4e26a188-exercise-number-issue-pid-session
@@ -13246,10 +12414,6 @@ steps:
         url: ${fixture.verifier_url}/sessions
     - activity_options:
         heartbeat_timeout: 2m
-        retry_policy:
-            maximum_attempts: 2
-            non_retryable_error_types:
-                - CRE301
       continue_on_error: true
       id: dcql-trusted-authorities-type-non-st-4e26a188-exercise-array
       linked_to: dcql-trusted-authorities-type-non-st-4e26a188-exercise-array-issue-pid-session
@@ -13331,10 +12495,6 @@ steps:
         url: ${fixture.verifier_url}/sessions
     - activity_options:
         heartbeat_timeout: 2m
-        retry_policy:
-            maximum_attempts: 2
-            non_retryable_error_types:
-                - CRE301
       continue_on_error: true
       id: dcql-trusted-authorities-type-non-st-4e26a188-exercise-object
       linked_to: dcql-trusted-authorities-type-non-st-4e26a188-exercise-object-issue-pid-session
@@ -13397,10 +12557,6 @@ steps:
         url: ${fixture.verifier_url}/sessions
     - activity_options:
         heartbeat_timeout: 2m
-        retry_policy:
-            maximum_attempts: 2
-            non_retryable_error_types:
-                - CRE301
       continue_on_error: true
       id: dcql-trusted-authorities-unsupported-90d3d4bb-wallet
       linked_to: dcql-trusted-authorities-unsupported-90d3d4bb-wallet-issue-pid-session
@@ -13489,10 +12645,6 @@ steps:
         url: ${fixture.verifier_url}/sessions
     - activity_options:
         heartbeat_timeout: 2m
-        retry_policy:
-            maximum_attempts: 2
-            non_retryable_error_types:
-                - CRE301
       continue_on_error: true
       id: dcql-trusted-authorities-values-empt-9ce9e426-exercise-single
       linked_to: dcql-trusted-authorities-values-empt-9ce9e426-exercise-single-issue-pid-session
@@ -13575,10 +12727,6 @@ steps:
         url: ${fixture.verifier_url}/sessions
     - activity_options:
         heartbeat_timeout: 2m
-        retry_policy:
-            maximum_attempts: 2
-            non_retryable_error_types:
-                - CRE301
       continue_on_error: true
       id: dcql-trusted-authorities-values-empt-9ce9e426-exercise-mixed
       linked_to: dcql-trusted-authorities-values-empt-9ce9e426-exercise-mixed-issue-pid-session
@@ -13659,10 +12807,6 @@ steps:
         url: ${fixture.verifier_url}/sessions
     - activity_options:
         heartbeat_timeout: 2m
-        retry_policy:
-            maximum_attempts: 2
-            non_retryable_error_types:
-                - CRE301
       continue_on_error: true
       id: dcql-trusted-authorities-values-item-000a74ab-exercise-null
       linked_to: dcql-trusted-authorities-values-item-000a74ab-exercise-null-issue-pid-session
@@ -13744,10 +12888,6 @@ steps:
         url: ${fixture.verifier_url}/sessions
     - activity_options:
         heartbeat_timeout: 2m
-        retry_policy:
-            maximum_attempts: 2
-            non_retryable_error_types:
-                - CRE301
       continue_on_error: true
       id: dcql-trusted-authorities-values-item-000a74ab-exercise-true
       linked_to: dcql-trusted-authorities-values-item-000a74ab-exercise-true-issue-pid-session
@@ -13828,10 +12968,6 @@ steps:
         url: ${fixture.verifier_url}/sessions
     - activity_options:
         heartbeat_timeout: 2m
-        retry_policy:
-            maximum_attempts: 2
-            non_retryable_error_types:
-                - CRE301
       continue_on_error: true
       id: dcql-trusted-authorities-values-item-000a74ab-exercise-false
       linked_to: dcql-trusted-authorities-values-item-000a74ab-exercise-false-issue-pid-session
@@ -13912,10 +13048,6 @@ steps:
         url: ${fixture.verifier_url}/sessions
     - activity_options:
         heartbeat_timeout: 2m
-        retry_policy:
-            maximum_attempts: 2
-            non_retryable_error_types:
-                - CRE301
       continue_on_error: true
       id: dcql-trusted-authorities-values-item-000a74ab-exercise-zero
       linked_to: dcql-trusted-authorities-values-item-000a74ab-exercise-zero-issue-pid-session
@@ -13996,10 +13128,6 @@ steps:
         url: ${fixture.verifier_url}/sessions
     - activity_options:
         heartbeat_timeout: 2m
-        retry_policy:
-            maximum_attempts: 2
-            non_retryable_error_types:
-                - CRE301
       continue_on_error: true
       id: dcql-trusted-authorities-values-item-000a74ab-exercise-number
       linked_to: dcql-trusted-authorities-values-item-000a74ab-exercise-number-issue-pid-session
@@ -14080,10 +13208,6 @@ steps:
         url: ${fixture.verifier_url}/sessions
     - activity_options:
         heartbeat_timeout: 2m
-        retry_policy:
-            maximum_attempts: 2
-            non_retryable_error_types:
-                - CRE301
       continue_on_error: true
       id: dcql-trusted-authorities-values-item-000a74ab-exercise-array
       linked_to: dcql-trusted-authorities-values-item-000a74ab-exercise-array-issue-pid-session
@@ -14164,10 +13288,6 @@ steps:
         url: ${fixture.verifier_url}/sessions
     - activity_options:
         heartbeat_timeout: 2m
-        retry_policy:
-            maximum_attempts: 2
-            non_retryable_error_types:
-                - CRE301
       continue_on_error: true
       id: dcql-trusted-authorities-values-item-000a74ab-exercise-object
       linked_to: dcql-trusted-authorities-values-item-000a74ab-exercise-object-issue-pid-session
@@ -14247,10 +13367,6 @@ steps:
         url: ${fixture.verifier_url}/sessions
     - activity_options:
         heartbeat_timeout: 2m
-        retry_policy:
-            maximum_attempts: 2
-            non_retryable_error_types:
-                - CRE301
       continue_on_error: true
       id: dcql-trusted-authorities-values-non-2ccb8dca-exercise-null
       linked_to: dcql-trusted-authorities-values-non-2ccb8dca-exercise-null-issue-pid-session
@@ -14331,10 +13447,6 @@ steps:
         url: ${fixture.verifier_url}/sessions
     - activity_options:
         heartbeat_timeout: 2m
-        retry_policy:
-            maximum_attempts: 2
-            non_retryable_error_types:
-                - CRE301
       continue_on_error: true
       id: dcql-trusted-authorities-values-non-2ccb8dca-exercise-true
       linked_to: dcql-trusted-authorities-values-non-2ccb8dca-exercise-true-issue-pid-session
@@ -14414,10 +13526,6 @@ steps:
         url: ${fixture.verifier_url}/sessions
     - activity_options:
         heartbeat_timeout: 2m
-        retry_policy:
-            maximum_attempts: 2
-            non_retryable_error_types:
-                - CRE301
       continue_on_error: true
       id: dcql-trusted-authorities-values-non-2ccb8dca-exercise-false
       linked_to: dcql-trusted-authorities-values-non-2ccb8dca-exercise-false-issue-pid-session
@@ -14497,10 +13605,6 @@ steps:
         url: ${fixture.verifier_url}/sessions
     - activity_options:
         heartbeat_timeout: 2m
-        retry_policy:
-            maximum_attempts: 2
-            non_retryable_error_types:
-                - CRE301
       continue_on_error: true
       id: dcql-trusted-authorities-values-non-2ccb8dca-exercise-zero
       linked_to: dcql-trusted-authorities-values-non-2ccb8dca-exercise-zero-issue-pid-session
@@ -14580,10 +13684,6 @@ steps:
         url: ${fixture.verifier_url}/sessions
     - activity_options:
         heartbeat_timeout: 2m
-        retry_policy:
-            maximum_attempts: 2
-            non_retryable_error_types:
-                - CRE301
       continue_on_error: true
       id: dcql-trusted-authorities-values-non-2ccb8dca-exercise-number
       linked_to: dcql-trusted-authorities-values-non-2ccb8dca-exercise-number-issue-pid-session
@@ -14663,10 +13763,6 @@ steps:
         url: ${fixture.verifier_url}/sessions
     - activity_options:
         heartbeat_timeout: 2m
-        retry_policy:
-            maximum_attempts: 2
-            non_retryable_error_types:
-                - CRE301
       continue_on_error: true
       id: dcql-trusted-authorities-values-non-2ccb8dca-exercise-string
       linked_to: dcql-trusted-authorities-values-non-2ccb8dca-exercise-string-issue-pid-session
@@ -14747,10 +13843,6 @@ steps:
         url: ${fixture.verifier_url}/sessions
     - activity_options:
         heartbeat_timeout: 2m
-        retry_policy:
-            maximum_attempts: 2
-            non_retryable_error_types:
-                - CRE301
       continue_on_error: true
       id: dcql-trusted-authorities-values-non-2ccb8dca-exercise-object
       linked_to: dcql-trusted-authorities-values-non-2ccb8dca-exercise-object-issue-pid-session
@@ -14814,10 +13906,6 @@ steps:
         url: ${fixture.verifier_url}/sessions
     - activity_options:
         heartbeat_timeout: 2m
-        retry_policy:
-            maximum_attempts: 2
-            non_retryable_error_types:
-                - CRE301
       continue_on_error: true
       id: dcql-unchecked-claim-0efe5303-present-with-unchecked-address
       linked_to: dcql-unchecked-claim-0efe5303-present-with-unchecked-address-issue-pid-session
@@ -14880,10 +13968,6 @@ steps:
         url: ${fixture.verifier_url}/sessions
     - activity_options:
         heartbeat_timeout: 2m
-        retry_policy:
-            maximum_attempts: 2
-            non_retryable_error_types:
-                - CRE301
       continue_on_error: true
       id: dcql-unsupported-claim-path-componen-39ccebe1-wallet
       linked_to: dcql-unsupported-claim-path-componen-39ccebe1-wallet-issue-pid-session
@@ -14946,10 +14030,6 @@ steps:
         url: ${fixture.verifier_url}/sessions
     - activity_options:
         heartbeat_timeout: 2m
-        retry_policy:
-            maximum_attempts: 2
-            non_retryable_error_types:
-                - CRE301
       continue_on_error: true
       id: dcql-user-authentication-failed-9c3ae613-fail-user-authentication
       linked_to: dcql-user-authentication-failed-9c3ae613-fail-user-authentication-issue-pid-session
@@ -15012,10 +14092,6 @@ steps:
         url: ${fixture.verifier_url}/sessions
     - activity_options:
         heartbeat_timeout: 2m
-        retry_policy:
-            maximum_attempts: 2
-            non_retryable_error_types:
-                - CRE301
       continue_on_error: true
       id: dcql-user-denied-consent-ee29c457-deny-consent
       linked_to: dcql-user-denied-consent-ee29c457-deny-consent-issue-pid-session
@@ -15080,10 +14156,6 @@ steps:
         url: ${fixture.verifier_url}/sessions
     - activity_options:
         heartbeat_timeout: 2m
-        retry_policy:
-            maximum_attempts: 2
-            non_retryable_error_types:
-                - CRE301
       continue_on_error: true
       id: dcql-valid-id-alphanumeric-0dd94705-present-with-reference-implementation
       linked_to: dcql-valid-id-alphanumeric-0dd94705-present-with-reference-implementation-issue-pid-session
@@ -15148,10 +14220,6 @@ steps:
         url: ${fixture.verifier_url}/sessions
     - activity_options:
         heartbeat_timeout: 2m
-        retry_policy:
-            maximum_attempts: 2
-            non_retryable_error_types:
-                - CRE301
       continue_on_error: true
       id: dcql-valid-id-special-4b48cc60-present-with-reference-implementation
       linked_to: dcql-valid-id-special-4b48cc60-present-with-reference-implementation-issue-pid-session
@@ -15215,10 +14283,6 @@ steps:
         url: ${fixture.verifier_url}/sessions
     - activity_options:
         heartbeat_timeout: 2m
-        retry_policy:
-            maximum_attempts: 2
-            non_retryable_error_types:
-                - CRE301
       continue_on_error: true
       id: default-x509-hash-metadata-6eed4e38-exercise-wallet
       linked_to: default-x509-hash-metadata-6eed4e38-exercise-wallet-issue-pid-session
@@ -15285,10 +14349,6 @@ steps:
         url: ${fixture.verifier_url}/sessions
     - activity_options:
         heartbeat_timeout: 2m
-        retry_policy:
-            maximum_attempts: 2
-            non_retryable_error_types:
-                - CRE301
       continue_on_error: true
       id: did-empty-metadata-0b80b79f-exercise-wallet
       linked_to: did-empty-metadata-0b80b79f-exercise-wallet-issue-pid-session
@@ -15362,10 +14422,6 @@ steps:
         url: ${fixture.verifier_url}/sessions
     - activity_options:
         heartbeat_timeout: 2m
-        retry_policy:
-            maximum_attempts: 2
-            non_retryable_error_types:
-                - CRE301
       continue_on_error: true
       id: did-metadata-b39af5a1-exercise-wallet
       linked_to: did-metadata-b39af5a1-exercise-wallet-issue-pid-session
@@ -15445,10 +14501,6 @@ steps:
         url: https://capture-wallet.credimi.io/sessions
     - activity_options:
         heartbeat_timeout: 2m
-        retry_policy:
-            maximum_attempts: 2
-            non_retryable_error_types:
-                - CRE301
       continue_on_error: true
       id: direct-post-jwt-response-transport-57ec17f1-exercise-wallet
       linked_to: direct-post-jwt-response-transport-57ec17f1-exercise-wallet-issue-pid-session
@@ -15512,10 +14564,6 @@ steps:
         url: https://capture-wallet.credimi.io/sessions
     - activity_options:
         heartbeat_timeout: 2m
-        retry_policy:
-            maximum_attempts: 2
-            non_retryable_error_types:
-                - CRE301
       continue_on_error: true
       id: engagement-eu-eaap-6cbe4a87-invoke-wallet
       linked_to: engagement-eu-eaap-6cbe4a87-invoke-wallet-issue-pid-session
@@ -15544,10 +14592,6 @@ steps:
         credential_id: /fcaf-1/misc-issuer-integration-demo/capture-issuer-pid-dc-sd-jwt
     - activity_options:
         heartbeat_timeout: 2m
-        retry_policy:
-            maximum_attempts: 2
-            non_retryable_error_types:
-                - CRE301
       continue_on_error: true
       id: engagement-haip-vp-4bb0f83a-obtain-pid-sdjwt
       linked_to: engagement-haip-vp-4bb0f83a-create-pid-sdjwt-offer
@@ -15643,10 +14687,6 @@ steps:
         url: ${fixture.verifier_url}/openid4vp/sessions
     - activity_options:
         heartbeat_timeout: 2m
-        retry_policy:
-            maximum_attempts: 2
-            non_retryable_error_types:
-                - CRE301
       continue_on_error: true
       id: engagement-haip-vp-4bb0f83a-invoke-wallet-with-haip-vp
       linked_to: engagement-haip-vp-4bb0f83a-create-capture-session
@@ -15677,10 +14717,6 @@ steps:
         url: https://capture-wallet.credimi.io/sessions
     - activity_options:
         heartbeat_timeout: 2m
-        retry_policy:
-            maximum_attempts: 2
-            non_retryable_error_types:
-                - CRE301
       continue_on_error: true
       id: interaction-degree-sdjwt-d51c1dad-obtain-degree-credential
       linked_to: interaction-degree-sdjwt-d51c1dad-create-degree-issuance-session
@@ -15725,10 +14761,6 @@ steps:
         url: ${fixture.verifier_url}/openid4vp/sessions
     - activity_options:
         heartbeat_timeout: 2m
-        retry_policy:
-            maximum_attempts: 2
-            non_retryable_error_types:
-                - CRE301
       continue_on_error: true
       id: interaction-degree-sdjwt-d51c1dad-present-middle-degree
       linked_to: interaction-degree-sdjwt-d51c1dad-create-middle-degree-presentation
@@ -15759,10 +14791,6 @@ steps:
         url: https://capture-wallet.credimi.io/sessions
     - activity_options:
         heartbeat_timeout: 2m
-        retry_policy:
-            maximum_attempts: 2
-            non_retryable_error_types:
-                - CRE301
       continue_on_error: true
       id: interaction-degree-sdjwt-d51c1dad-obtain-degree-for-all-degrees
       linked_to: interaction-degree-sdjwt-d51c1dad-create-degree-issuance-for-all-degrees
@@ -15805,10 +14833,6 @@ steps:
         url: ${fixture.verifier_url}/openid4vp/sessions
     - activity_options:
         heartbeat_timeout: 2m
-        retry_policy:
-            maximum_attempts: 2
-            non_retryable_error_types:
-                - CRE301
       continue_on_error: true
       id: interaction-degree-sdjwt-d51c1dad-present-all-degrees
       linked_to: interaction-degree-sdjwt-d51c1dad-create-all-degrees-presentation
@@ -15839,10 +14863,6 @@ steps:
         url: https://capture-wallet.credimi.io/sessions
     - activity_options:
         heartbeat_timeout: 2m
-        retry_policy:
-            maximum_attempts: 2
-            non_retryable_error_types:
-                - CRE301
       continue_on_error: true
       id: interaction-degree-sdjwt-d51c1dad-obtain-degree-for-first-degree
       linked_to: interaction-degree-sdjwt-d51c1dad-create-degree-issuance-for-first-degree
@@ -15885,10 +14905,6 @@ steps:
         url: ${fixture.verifier_url}/openid4vp/sessions
     - activity_options:
         heartbeat_timeout: 2m
-        retry_policy:
-            maximum_attempts: 2
-            non_retryable_error_types:
-                - CRE301
       continue_on_error: true
       id: interaction-degree-sdjwt-d51c1dad-present-first-degree
       linked_to: interaction-degree-sdjwt-d51c1dad-create-first-degree-presentation
@@ -15919,10 +14935,6 @@ steps:
         url: https://capture-wallet.credimi.io/sessions
     - activity_options:
         heartbeat_timeout: 2m
-        retry_policy:
-            maximum_attempts: 2
-            non_retryable_error_types:
-                - CRE301
       continue_on_error: true
       id: interaction-degree-sdjwt-d51c1dad-obtain-degree-for-last-degree
       linked_to: interaction-degree-sdjwt-d51c1dad-create-degree-issuance-for-last-degree
@@ -15965,10 +14977,6 @@ steps:
         url: ${fixture.verifier_url}/openid4vp/sessions
     - activity_options:
         heartbeat_timeout: 2m
-        retry_policy:
-            maximum_attempts: 2
-            non_retryable_error_types:
-                - CRE301
       continue_on_error: true
       id: interaction-degree-sdjwt-d51c1dad-present-last-degree
       linked_to: interaction-degree-sdjwt-d51c1dad-create-last-degree-presentation
@@ -15999,10 +15007,6 @@ steps:
         url: https://capture-wallet.credimi.io/sessions
     - activity_options:
         heartbeat_timeout: 2m
-        retry_policy:
-            maximum_attempts: 2
-            non_retryable_error_types:
-                - CRE301
       continue_on_error: true
       id: interaction-degree-sdjwt-d51c1dad-obtain-degree-for-address-property
       linked_to: interaction-degree-sdjwt-d51c1dad-create-degree-issuance-for-address-property
@@ -16045,10 +15049,6 @@ steps:
         url: ${fixture.verifier_url}/openid4vp/sessions
     - activity_options:
         heartbeat_timeout: 2m
-        retry_policy:
-            maximum_attempts: 2
-            non_retryable_error_types:
-                - CRE301
       continue_on_error: true
       id: interaction-degree-sdjwt-d51c1dad-present-address-property
       linked_to: interaction-degree-sdjwt-d51c1dad-create-address-property-presentation
@@ -16072,10 +15072,6 @@ steps:
         credential_id: /fcaf-1/misc-issuer-integration-demo/capture-issuer-pid-mdoc
     - activity_options:
         heartbeat_timeout: 2m
-        retry_policy:
-            maximum_attempts: 2
-            non_retryable_error_types:
-                - CRE301
       continue_on_error: true
       id: interaction-pid-mdoc-6b049464-obtain-pid-mdoc
       linked_to: interaction-pid-mdoc-6b049464-create-pid-mdoc-offer
@@ -16116,10 +15112,6 @@ steps:
         url: ${fixture.verifier_url}/openid4vp/sessions
     - activity_options:
         heartbeat_timeout: 2m
-        retry_policy:
-            maximum_attempts: 2
-            non_retryable_error_types:
-                - CRE301
       continue_on_error: true
       id: interaction-pid-mdoc-6b049464-present-missing-element
       linked_to: interaction-pid-mdoc-6b049464-create-missing-element-presentation
@@ -16181,10 +15173,6 @@ steps:
         url: https://capture-wallet.credimi.io/sessions
     - activity_options:
         heartbeat_timeout: 2m
-        retry_policy:
-            maximum_attempts: 2
-            non_retryable_error_types:
-                - CRE301
       continue_on_error: true
       id: interaction-pid-mdoc-6b049464-present-two-element-presentation
       linked_to: interaction-pid-mdoc-6b049464-present-two-element-presentation-issue-pid-session
@@ -16250,10 +15238,6 @@ steps:
         url: https://capture-wallet.credimi.io/sessions
     - activity_options:
         heartbeat_timeout: 2m
-        retry_policy:
-            maximum_attempts: 2
-            non_retryable_error_types:
-                - CRE301
       continue_on_error: true
       id: interaction-pid-mdoc-6b049464-present-element-and-missing
       linked_to: interaction-pid-mdoc-6b049464-present-element-and-missing-issue-pid-session
@@ -16287,10 +15271,6 @@ steps:
         url: https://capture-wallet.credimi.io/sessions
     - activity_options:
         heartbeat_timeout: 2m
-        retry_policy:
-            maximum_attempts: 2
-            non_retryable_error_types:
-                - CRE301
       continue_on_error: true
       id: interaction-pid-sdjwt-ec048f5c-obtain-pid-credential
       linked_to: interaction-pid-sdjwt-ec048f5c-create-pid-issuance-session
@@ -16334,10 +15314,6 @@ steps:
         url: ${fixture.verifier_url}/openid4vp/sessions
     - activity_options:
         heartbeat_timeout: 2m
-        retry_policy:
-            maximum_attempts: 2
-            non_retryable_error_types:
-                - CRE301
       continue_on_error: true
       id: interaction-pid-sdjwt-ec048f5c-present-missing-claim
       linked_to: interaction-pid-sdjwt-ec048f5c-create-missing-claim-presentation
@@ -16403,10 +15379,6 @@ steps:
         url: https://capture-wallet.credimi.io/sessions
     - activity_options:
         heartbeat_timeout: 2m
-        retry_policy:
-            maximum_attempts: 2
-            non_retryable_error_types:
-                - CRE301
       continue_on_error: true
       id: interaction-pid-sdjwt-ec048f5c-present-two-claim-presentation
       linked_to: interaction-pid-sdjwt-ec048f5c-present-two-claim-presentation-issue-pid-session
@@ -16476,10 +15448,6 @@ steps:
         url: https://capture-wallet.credimi.io/sessions
     - activity_options:
         heartbeat_timeout: 2m
-        retry_policy:
-            maximum_attempts: 2
-            non_retryable_error_types:
-                - CRE301
       continue_on_error: true
       id: interaction-pid-sdjwt-ec048f5c-present-claim-and-missing
       linked_to: interaction-pid-sdjwt-ec048f5c-present-claim-and-missing-issue-pid-session
@@ -16542,10 +15510,6 @@ steps:
         url: ${fixture.verifier_url}/sessions
     - activity_options:
         heartbeat_timeout: 2m
-        retry_policy:
-            maximum_attempts: 2
-            non_retryable_error_types:
-                - CRE301
       continue_on_error: true
       id: invalid-request-uri-method-f8c49ad9-reject-invalid-request-uri-method
       linked_to: invalid-request-uri-method-f8c49ad9-reject-invalid-request-uri-method-issue-pid-session
@@ -16598,10 +15562,6 @@ steps:
         url: ${fixture.verifier_url}/openid4vp/sessions
     - activity_options:
         heartbeat_timeout: 2m
-        retry_policy:
-            maximum_attempts: 2
-            non_retryable_error_types:
-                - CRE301
       continue_on_error: true
       id: invalid-request-uri-method-f8c49ad9-probe-valid-method-control
       linked_to: invalid-request-uri-method-f8c49ad9-create-valid-method-control
@@ -16647,10 +15607,6 @@ steps:
         url: ${fixture.verifier_url}/sessions
     - activity_options:
         heartbeat_timeout: 2m
-        retry_policy:
-            maximum_attempts: 2
-            non_retryable_error_types:
-                - CRE301
       continue_on_error: true
       id: malformed-dcql-1e84df7a-wallet
       linked_to: malformed-dcql-1e84df7a-wallet-issue-pid-session
@@ -16686,10 +15642,6 @@ steps:
         credential_id: /fcaf-1/misc-issuer-integration-demo/capture-issuer-pid-mdoc
     - activity_options:
         heartbeat_timeout: 2m
-        retry_policy:
-            maximum_attempts: 2
-            non_retryable_error_types:
-                - CRE301
       continue_on_error: true
       id: mdoc-absent-namespace-8c8f84c8-obtain-pid-mdoc
       linked_to: mdoc-absent-namespace-8c8f84c8-create-pid-mdoc-offer
@@ -16730,10 +15682,6 @@ steps:
         url: ${fixture.verifier_url}/openid4vp/sessions
     - activity_options:
         heartbeat_timeout: 2m
-        retry_policy:
-            maximum_attempts: 2
-            non_retryable_error_types:
-                - CRE301
       continue_on_error: true
       id: mdoc-absent-namespace-8c8f84c8-exercise-wallet
       linked_to: mdoc-absent-namespace-8c8f84c8-create-capture-session
@@ -16757,10 +15705,6 @@ steps:
         credential_id: /fcaf-1/misc-issuer-integration-demo/capture-issuer-pid-mdoc
     - activity_options:
         heartbeat_timeout: 2m
-        retry_policy:
-            maximum_attempts: 2
-            non_retryable_error_types:
-                - CRE301
       continue_on_error: true
       id: mdoc-claim-path-absent-element-492e5a68-obtain-pid-mdoc
       linked_to: mdoc-claim-path-absent-element-492e5a68-create-pid-mdoc-offer
@@ -16800,10 +15744,6 @@ steps:
         url: ${fixture.verifier_url}/openid4vp/sessions
     - activity_options:
         heartbeat_timeout: 2m
-        retry_policy:
-            maximum_attempts: 2
-            non_retryable_error_types:
-                - CRE301
       continue_on_error: true
       id: mdoc-claim-path-absent-element-492e5a68-exercise-wallet
       linked_to: mdoc-claim-path-absent-element-492e5a68-create-capture-session
@@ -16827,10 +15767,6 @@ steps:
         credential_id: /fcaf-1/misc-issuer-integration-demo/capture-issuer-pid-mdoc
     - activity_options:
         heartbeat_timeout: 2m
-        retry_policy:
-            maximum_attempts: 2
-            non_retryable_error_types:
-                - CRE301
       continue_on_error: true
       id: mdoc-claim-path-component-count-b56f251e-obtain-pid-mdoc
       linked_to: mdoc-claim-path-component-count-b56f251e-create-pid-mdoc-offer
@@ -16869,10 +15805,6 @@ steps:
         url: ${fixture.verifier_url}/openid4vp/sessions
     - activity_options:
         heartbeat_timeout: 2m
-        retry_policy:
-            maximum_attempts: 2
-            non_retryable_error_types:
-                - CRE301
       continue_on_error: true
       id: mdoc-claim-path-component-count-b56f251e-exercise-wallet
       linked_to: mdoc-claim-path-component-count-b56f251e-create-capture-session
@@ -16896,10 +15828,6 @@ steps:
         credential_id: /fcaf-1/misc-issuer-integration-demo/capture-issuer-pid-mdoc
     - activity_options:
         heartbeat_timeout: 2m
-        retry_policy:
-            maximum_attempts: 2
-            non_retryable_error_types:
-                - CRE301
       continue_on_error: true
       id: mdoc-claim-path-non-string-61ff9b89-obtain-pid-mdoc
       linked_to: mdoc-claim-path-non-string-61ff9b89-create-pid-mdoc-offer
@@ -16939,10 +15867,6 @@ steps:
         url: ${fixture.verifier_url}/openid4vp/sessions
     - activity_options:
         heartbeat_timeout: 2m
-        retry_policy:
-            maximum_attempts: 2
-            non_retryable_error_types:
-                - CRE301
       continue_on_error: true
       id: mdoc-claim-path-non-string-61ff9b89-exercise-wallet
       linked_to: mdoc-claim-path-non-string-61ff9b89-create-capture-session
@@ -16974,10 +15898,6 @@ steps:
         url: https://capture-wallet.credimi.io/sessions
     - activity_options:
         heartbeat_timeout: 2m
-        retry_policy:
-            maximum_attempts: 2
-            non_retryable_error_types:
-                - CRE301
       continue_on_error: true
       id: mdoc-multiple-device-responses-78e404d8-obtain-baseline-mdoc
       linked_to: mdoc-multiple-device-responses-78e404d8-create-baseline-mdoc-issuance
@@ -17004,10 +15924,6 @@ steps:
         url: https://capture-wallet.credimi.io/sessions
     - activity_options:
         heartbeat_timeout: 2m
-        retry_policy:
-            maximum_attempts: 2
-            non_retryable_error_types:
-                - CRE301
       continue_on_error: true
       id: mdoc-multiple-device-responses-78e404d8-obtain-second-identity-mdoc
       linked_to: mdoc-multiple-device-responses-78e404d8-create-second-identity-mdoc-issuance
@@ -17032,10 +15948,6 @@ steps:
         url: https://capture-wallet.credimi.io/sessions
     - activity_options:
         heartbeat_timeout: 2m
-        retry_policy:
-            maximum_attempts: 2
-            non_retryable_error_types:
-                - CRE301
       continue_on_error: true
       id: mdoc-multiple-device-responses-78e404d8-obtain-under-18-mdoc
       linked_to: mdoc-multiple-device-responses-78e404d8-create-under-18-mdoc-issuance
@@ -17095,10 +16007,6 @@ steps:
         url: ${fixture.verifier_url}/openid4vp/sessions
     - activity_options:
         heartbeat_timeout: 2m
-        retry_policy:
-            maximum_attempts: 2
-            non_retryable_error_types:
-                - CRE301
       continue_on_error: true
       id: mdoc-multiple-device-responses-78e404d8-present-three-mdocs
       linked_to: mdoc-multiple-device-responses-78e404d8-create-three-mdoc-request
@@ -17132,10 +16040,6 @@ steps:
         url: https://capture-wallet.credimi.io/sessions
     - activity_options:
         heartbeat_timeout: 2m
-        retry_policy:
-            maximum_attempts: 2
-            non_retryable_error_types:
-                - CRE301
       continue_on_error: true
       id: mdoc-status-reference-rejection-46c13b7f-offer-mdoc-status-without-status-list-credential
       linked_to: mdoc-status-reference-rejection-46c13b7f-create-mdoc-status-without-status-list-issuance
@@ -17182,10 +16086,6 @@ steps:
         url: ${fixture.verifier_url}/openid4vp/sessions
     - activity_options:
         heartbeat_timeout: 2m
-        retry_policy:
-            maximum_attempts: 2
-            non_retryable_error_types:
-                - CRE301
       continue_on_error: true
       id: mdoc-status-reference-rejection-46c13b7f-probe-mdoc-status-without-status-list
       linked_to: mdoc-status-reference-rejection-46c13b7f-create-mdoc-status-without-status-list-probe
@@ -17219,10 +16119,6 @@ steps:
         url: https://capture-wallet.credimi.io/sessions
     - activity_options:
         heartbeat_timeout: 2m
-        retry_policy:
-            maximum_attempts: 2
-            non_retryable_error_types:
-                - CRE301
       continue_on_error: true
       id: mdoc-status-reference-rejection-46c13b7f-offer-mdoc-negative-index-credential
       linked_to: mdoc-status-reference-rejection-46c13b7f-create-mdoc-negative-index-issuance
@@ -17267,10 +16163,6 @@ steps:
         url: ${fixture.verifier_url}/openid4vp/sessions
     - activity_options:
         heartbeat_timeout: 2m
-        retry_policy:
-            maximum_attempts: 2
-            non_retryable_error_types:
-                - CRE301
       continue_on_error: true
       id: mdoc-status-reference-rejection-46c13b7f-probe-mdoc-negative-index
       linked_to: mdoc-status-reference-rejection-46c13b7f-create-mdoc-negative-index-probe
@@ -17304,10 +16196,6 @@ steps:
         url: https://capture-wallet.credimi.io/sessions
     - activity_options:
         heartbeat_timeout: 2m
-        retry_policy:
-            maximum_attempts: 2
-            non_retryable_error_types:
-                - CRE301
       continue_on_error: true
       id: mdoc-status-reference-rejection-46c13b7f-offer-mdoc-missing-index-credential
       linked_to: mdoc-status-reference-rejection-46c13b7f-create-mdoc-missing-index-issuance
@@ -17352,10 +16240,6 @@ steps:
         url: ${fixture.verifier_url}/openid4vp/sessions
     - activity_options:
         heartbeat_timeout: 2m
-        retry_policy:
-            maximum_attempts: 2
-            non_retryable_error_types:
-                - CRE301
       continue_on_error: true
       id: mdoc-status-reference-rejection-46c13b7f-probe-mdoc-missing-index
       linked_to: mdoc-status-reference-rejection-46c13b7f-create-mdoc-missing-index-probe
@@ -17389,10 +16273,6 @@ steps:
         url: https://capture-wallet.credimi.io/sessions
     - activity_options:
         heartbeat_timeout: 2m
-        retry_policy:
-            maximum_attempts: 2
-            non_retryable_error_types:
-                - CRE301
       continue_on_error: true
       id: mdoc-status-reference-rejection-46c13b7f-offer-mdoc-malformed-uri-credential
       linked_to: mdoc-status-reference-rejection-46c13b7f-create-mdoc-malformed-uri-issuance
@@ -17437,10 +16317,6 @@ steps:
         url: ${fixture.verifier_url}/openid4vp/sessions
     - activity_options:
         heartbeat_timeout: 2m
-        retry_policy:
-            maximum_attempts: 2
-            non_retryable_error_types:
-                - CRE301
       continue_on_error: true
       id: mdoc-status-reference-rejection-46c13b7f-probe-mdoc-malformed-uri
       linked_to: mdoc-status-reference-rejection-46c13b7f-create-mdoc-malformed-uri-probe
@@ -17474,10 +16350,6 @@ steps:
         url: https://capture-wallet.credimi.io/sessions
     - activity_options:
         heartbeat_timeout: 2m
-        retry_policy:
-            maximum_attempts: 2
-            non_retryable_error_types:
-                - CRE301
       continue_on_error: true
       id: mdoc-status-reference-rejection-46c13b7f-offer-mdoc-missing-uri-credential
       linked_to: mdoc-status-reference-rejection-46c13b7f-create-mdoc-missing-uri-issuance
@@ -17522,10 +16394,6 @@ steps:
         url: ${fixture.verifier_url}/openid4vp/sessions
     - activity_options:
         heartbeat_timeout: 2m
-        retry_policy:
-            maximum_attempts: 2
-            non_retryable_error_types:
-                - CRE301
       continue_on_error: true
       id: mdoc-status-reference-rejection-46c13b7f-probe-mdoc-missing-uri
       linked_to: mdoc-status-reference-rejection-46c13b7f-create-mdoc-missing-uri-probe
@@ -17559,10 +16427,6 @@ steps:
         url: https://capture-wallet.credimi.io/sessions
     - activity_options:
         heartbeat_timeout: 2m
-        retry_policy:
-            maximum_attempts: 2
-            non_retryable_error_types:
-                - CRE301
       continue_on_error: true
       id: mdoc-status-reference-rejection-46c13b7f-offer-mdoc-uri-missing-scheme-credential
       linked_to: mdoc-status-reference-rejection-46c13b7f-create-mdoc-uri-missing-scheme-issuance
@@ -17607,10 +16471,6 @@ steps:
         url: ${fixture.verifier_url}/openid4vp/sessions
     - activity_options:
         heartbeat_timeout: 2m
-        retry_policy:
-            maximum_attempts: 2
-            non_retryable_error_types:
-                - CRE301
       continue_on_error: true
       id: mdoc-status-reference-rejection-46c13b7f-probe-mdoc-uri-missing-scheme
       linked_to: mdoc-status-reference-rejection-46c13b7f-create-mdoc-uri-missing-scheme-probe
@@ -17644,10 +16504,6 @@ steps:
         url: https://capture-wallet.credimi.io/sessions
     - activity_options:
         heartbeat_timeout: 2m
-        retry_policy:
-            maximum_attempts: 2
-            non_retryable_error_types:
-                - CRE301
       continue_on_error: true
       id: mdoc-status-reference-rejection-46c13b7f-offer-mdoc-uri-space-in-host-credential
       linked_to: mdoc-status-reference-rejection-46c13b7f-create-mdoc-uri-space-in-host-issuance
@@ -17692,10 +16548,6 @@ steps:
         url: ${fixture.verifier_url}/openid4vp/sessions
     - activity_options:
         heartbeat_timeout: 2m
-        retry_policy:
-            maximum_attempts: 2
-            non_retryable_error_types:
-                - CRE301
       continue_on_error: true
       id: mdoc-status-reference-rejection-46c13b7f-probe-mdoc-uri-space-in-host
       linked_to: mdoc-status-reference-rejection-46c13b7f-create-mdoc-uri-space-in-host-probe
@@ -17729,10 +16581,6 @@ steps:
         url: https://capture-wallet.credimi.io/sessions
     - activity_options:
         heartbeat_timeout: 2m
-        retry_policy:
-            maximum_attempts: 2
-            non_retryable_error_types:
-                - CRE301
       continue_on_error: true
       id: mdoc-status-reference-rejection-46c13b7f-offer-mdoc-uri-invalid-percent-encoding-credential
       linked_to: mdoc-status-reference-rejection-46c13b7f-create-mdoc-uri-invalid-percent-encoding-issuance
@@ -17777,10 +16625,6 @@ steps:
         url: ${fixture.verifier_url}/openid4vp/sessions
     - activity_options:
         heartbeat_timeout: 2m
-        retry_policy:
-            maximum_attempts: 2
-            non_retryable_error_types:
-                - CRE301
       continue_on_error: true
       id: mdoc-status-reference-rejection-46c13b7f-probe-mdoc-uri-invalid-percent-encoding
       linked_to: mdoc-status-reference-rejection-46c13b7f-create-mdoc-uri-invalid-percent-encoding-probe
@@ -17814,10 +16658,6 @@ steps:
         url: https://capture-wallet.credimi.io/sessions
     - activity_options:
         heartbeat_timeout: 2m
-        retry_policy:
-            maximum_attempts: 2
-            non_retryable_error_types:
-                - CRE301
       continue_on_error: true
       id: mdoc-status-reference-rejection-46c13b7f-offer-mdoc-uri-illegal-characters-credential
       linked_to: mdoc-status-reference-rejection-46c13b7f-create-mdoc-uri-illegal-characters-issuance
@@ -17862,10 +16702,6 @@ steps:
         url: ${fixture.verifier_url}/openid4vp/sessions
     - activity_options:
         heartbeat_timeout: 2m
-        retry_policy:
-            maximum_attempts: 2
-            non_retryable_error_types:
-                - CRE301
       continue_on_error: true
       id: mdoc-status-reference-rejection-46c13b7f-probe-mdoc-uri-illegal-characters
       linked_to: mdoc-status-reference-rejection-46c13b7f-create-mdoc-uri-illegal-characters-probe
@@ -17899,10 +16735,6 @@ steps:
         url: https://capture-wallet.credimi.io/sessions
     - activity_options:
         heartbeat_timeout: 2m
-        retry_policy:
-            maximum_attempts: 2
-            non_retryable_error_types:
-                - CRE301
       continue_on_error: true
       id: mdoc-status-reference-rejection-46c13b7f-offer-mdoc-uri-empty-credential
       linked_to: mdoc-status-reference-rejection-46c13b7f-create-mdoc-uri-empty-issuance
@@ -17947,10 +16779,6 @@ steps:
         url: ${fixture.verifier_url}/openid4vp/sessions
     - activity_options:
         heartbeat_timeout: 2m
-        retry_policy:
-            maximum_attempts: 2
-            non_retryable_error_types:
-                - CRE301
       continue_on_error: true
       id: mdoc-status-reference-rejection-46c13b7f-probe-mdoc-uri-empty
       linked_to: mdoc-status-reference-rejection-46c13b7f-create-mdoc-uri-empty-probe
@@ -18011,10 +16839,6 @@ steps:
         url: ${fixture.verifier_url}/sessions
     - activity_options:
         heartbeat_timeout: 2m
-        retry_policy:
-            maximum_attempts: 2
-            non_retryable_error_types:
-                - CRE301
       continue_on_error: true
       id: metadata-direct-post-jwt-bf077ae9-submit-direct-post-jwt
       linked_to: metadata-direct-post-jwt-bf077ae9-submit-direct-post-jwt-issue-pid-session
@@ -18077,10 +16901,6 @@ steps:
         url: https://capture-wallet.credimi.io/sessions
     - activity_options:
         heartbeat_timeout: 2m
-        retry_policy:
-            maximum_attempts: 2
-            non_retryable_error_types:
-                - CRE301
       continue_on_error: true
       id: metadata-request-controls-913fbdc1-exercise-default-post-retrieval
       linked_to: metadata-request-controls-913fbdc1-exercise-default-post-retrieval-issue-pid-session
@@ -18148,10 +16968,6 @@ steps:
         url: https://capture-wallet.credimi.io/sessions
     - activity_options:
         heartbeat_timeout: 2m
-        retry_policy:
-            maximum_attempts: 2
-            non_retryable_error_types:
-                - CRE301
       continue_on_error: true
       id: metadata-request-controls-913fbdc1-exercise-unrecognised-client-metadata
       linked_to: metadata-request-controls-913fbdc1-exercise-unrecognised-client-metadata-issue-pid-session
@@ -18218,10 +17034,6 @@ steps:
         url: https://capture-wallet.credimi.io/sessions
     - activity_options:
         heartbeat_timeout: 2m
-        retry_policy:
-            maximum_attempts: 2
-            non_retryable_error_types:
-                - CRE301
       continue_on_error: true
       id: metadata-request-controls-913fbdc1-reject-non-object-client-metadata
       linked_to: metadata-request-controls-913fbdc1-reject-non-object-client-metadata-issue-pid-session
@@ -18289,10 +17101,6 @@ steps:
         url: https://capture-wallet.credimi.io/sessions
     - activity_options:
         heartbeat_timeout: 2m
-        retry_policy:
-            maximum_attempts: 2
-            non_retryable_error_types:
-                - CRE301
       continue_on_error: true
       id: metadata-request-controls-913fbdc1-exercise-metadata-outside-client-metadata
       linked_to: metadata-request-controls-913fbdc1-exercise-metadata-outside-client-metadata-issue-pid-session
@@ -18356,10 +17164,6 @@ steps:
         url: https://capture-wallet.credimi.io/sessions
     - activity_options:
         heartbeat_timeout: 2m
-        retry_policy:
-            maximum_attempts: 2
-            non_retryable_error_types:
-                - CRE301
       continue_on_error: true
       id: metadata-request-object-delivery-8ca4f941-exercise-unencrypted-request-object
       linked_to: metadata-request-object-delivery-8ca4f941-exercise-unencrypted-request-object-issue-pid-session
@@ -18423,10 +17227,6 @@ steps:
         url: https://capture-wallet.credimi.io/sessions
     - activity_options:
         heartbeat_timeout: 2m
-        retry_policy:
-            maximum_attempts: 2
-            non_retryable_error_types:
-                - CRE301
       continue_on_error: true
       id: metadata-request-object-delivery-8ca4f941-exercise-absent-client-metadata
       linked_to: metadata-request-object-delivery-8ca4f941-exercise-absent-client-metadata-issue-pid-session
@@ -18462,10 +17262,6 @@ steps:
         url: https://capture-wallet.credimi.io/sessions
     - activity_options:
         heartbeat_timeout: 2m
-        retry_policy:
-            maximum_attempts: 2
-            non_retryable_error_types:
-                - CRE301
       continue_on_error: true
       id: pid-candidate-selection-e35c6cf5-obtain-baseline-credential
       linked_to: pid-candidate-selection-e35c6cf5-create-baseline-issuance
@@ -18499,10 +17295,6 @@ steps:
         url: https://capture-wallet.credimi.io/sessions
     - activity_options:
         heartbeat_timeout: 2m
-        retry_policy:
-            maximum_attempts: 2
-            non_retryable_error_types:
-                - CRE301
       continue_on_error: true
       id: pid-candidate-selection-e35c6cf5-obtain-second-identity-credential
       linked_to: pid-candidate-selection-e35c6cf5-create-second-identity-issuance
@@ -18552,10 +17344,6 @@ steps:
         url: ${fixture.verifier_url}/openid4vp/sessions
     - activity_options:
         heartbeat_timeout: 2m
-        retry_policy:
-            maximum_attempts: 2
-            non_retryable_error_types:
-                - CRE301
       continue_on_error: true
       id: pid-candidate-selection-e35c6cf5-select-and-share-candidate
       linked_to: pid-candidate-selection-e35c6cf5-create-candidate-request
@@ -18586,10 +17374,6 @@ steps:
         url: https://capture-wallet.credimi.io/sessions
     - activity_options:
         heartbeat_timeout: 2m
-        retry_policy:
-            maximum_attempts: 2
-            non_retryable_error_types:
-                - CRE301
       continue_on_error: true
       id: pid-domestic-7fac1fb7-obtain-domestic-sdjwt
       linked_to: pid-domestic-7fac1fb7-create-domestic-sdjwt-issuance
@@ -18653,10 +17437,6 @@ steps:
         url: ${fixture.verifier_url}/openid4vp/sessions
     - activity_options:
         heartbeat_timeout: 2m
-        retry_policy:
-            maximum_attempts: 2
-            non_retryable_error_types:
-                - CRE301
       continue_on_error: true
       id: pid-domestic-7fac1fb7-present-domestic-sdjwt
       linked_to: pid-domestic-7fac1fb7-create-domestic-sdjwt-presentation
@@ -18687,10 +17467,6 @@ steps:
         url: https://capture-wallet.credimi.io/sessions
     - activity_options:
         heartbeat_timeout: 2m
-        retry_policy:
-            maximum_attempts: 2
-            non_retryable_error_types:
-                - CRE301
       continue_on_error: true
       id: pid-domestic-7fac1fb7-obtain-domestic-mdoc
       linked_to: pid-domestic-7fac1fb7-create-domestic-mdoc-issuance
@@ -18760,10 +17536,6 @@ steps:
         url: ${fixture.verifier_url}/openid4vp/sessions
     - activity_options:
         heartbeat_timeout: 2m
-        retry_policy:
-            maximum_attempts: 2
-            non_retryable_error_types:
-                - CRE301
       continue_on_error: true
       id: pid-domestic-7fac1fb7-present-domestic-mdoc
       linked_to: pid-domestic-7fac1fb7-create-domestic-mdoc-presentation
@@ -18787,10 +17559,6 @@ steps:
         credential_id: /fcaf-1/misc-issuer-integration-demo/capture-issuer-pid-mdoc
     - activity_options:
         heartbeat_timeout: 2m
-        retry_policy:
-            maximum_attempts: 2
-            non_retryable_error_types:
-                - CRE301
       continue_on_error: true
       id: pid-mdoc-data-model-8f915369-obtain-pid-mdoc
       linked_to: pid-mdoc-data-model-8f915369-create-pid-mdoc-offer
@@ -18903,10 +17671,6 @@ steps:
         url: ${fixture.verifier_url}/openid4vp/sessions
     - activity_options:
         heartbeat_timeout: 2m
-        retry_policy:
-            maximum_attempts: 2
-            non_retryable_error_types:
-                - CRE301
       continue_on_error: true
       id: pid-mdoc-data-model-8f915369-invoke-wallet-with-haip-vp
       linked_to: pid-mdoc-data-model-8f915369-create-capture-session
@@ -18938,10 +17702,6 @@ steps:
         url: https://capture-wallet.credimi.io/sessions
     - activity_options:
         heartbeat_timeout: 2m
-        retry_policy:
-            maximum_attempts: 2
-            non_retryable_error_types:
-                - CRE301
       continue_on_error: true
       id: pid-multiple-credentials-3e946b72-obtain-baseline-credential
       linked_to: pid-multiple-credentials-3e946b72-create-baseline-issuance
@@ -18975,10 +17735,6 @@ steps:
         url: https://capture-wallet.credimi.io/sessions
     - activity_options:
         heartbeat_timeout: 2m
-        retry_policy:
-            maximum_attempts: 2
-            non_retryable_error_types:
-                - CRE301
       continue_on_error: true
       id: pid-multiple-credentials-3e946b72-obtain-second-identity-credential
       linked_to: pid-multiple-credentials-3e946b72-create-second-identity-issuance
@@ -19026,10 +17782,6 @@ steps:
         url: ${fixture.verifier_url}/openid4vp/sessions
     - activity_options:
         heartbeat_timeout: 2m
-        retry_policy:
-            maximum_attempts: 2
-            non_retryable_error_types:
-                - CRE301
       continue_on_error: true
       id: pid-multiple-credentials-3e946b72-present-multiple-omitted
       linked_to: pid-multiple-credentials-3e946b72-create-multiple-omitted
@@ -19061,10 +17813,6 @@ steps:
         url: https://capture-wallet.credimi.io/sessions
     - activity_options:
         heartbeat_timeout: 2m
-        retry_policy:
-            maximum_attempts: 2
-            non_retryable_error_types:
-                - CRE301
       continue_on_error: true
       id: pid-multiple-credentials-3e946b72-obtain-replacement-baseline-credential
       linked_to: pid-multiple-credentials-3e946b72-create-replacement-baseline-issuance
@@ -19096,10 +17844,6 @@ steps:
         url: https://capture-wallet.credimi.io/sessions
     - activity_options:
         heartbeat_timeout: 2m
-        retry_policy:
-            maximum_attempts: 2
-            non_retryable_error_types:
-                - CRE301
       continue_on_error: true
       id: pid-multiple-credentials-3e946b72-obtain-replacement-second-identity-credential
       linked_to: pid-multiple-credentials-3e946b72-create-replacement-second-identity-issuance
@@ -19148,10 +17892,6 @@ steps:
         url: ${fixture.verifier_url}/openid4vp/sessions
     - activity_options:
         heartbeat_timeout: 2m
-        retry_policy:
-            maximum_attempts: 2
-            non_retryable_error_types:
-                - CRE301
       continue_on_error: true
       id: pid-multiple-credentials-3e946b72-present-multiple-false
       linked_to: pid-multiple-credentials-3e946b72-create-multiple-false
@@ -19183,10 +17923,6 @@ steps:
         url: https://capture-wallet.credimi.io/sessions
     - activity_options:
         heartbeat_timeout: 2m
-        retry_policy:
-            maximum_attempts: 2
-            non_retryable_error_types:
-                - CRE301
       continue_on_error: true
       id: pid-under-18-constraint-e7f0d444-obtain-under-18-credential
       linked_to: pid-under-18-constraint-e7f0d444-create-under-18-issuance
@@ -19237,10 +17973,6 @@ steps:
         url: ${fixture.verifier_url}/openid4vp/sessions
     - activity_options:
         heartbeat_timeout: 2m
-        retry_policy:
-            maximum_attempts: 2
-            non_retryable_error_types:
-                - CRE301
       continue_on_error: true
       id: pid-under-18-constraint-e7f0d444-reject-over-18-constraint
       linked_to: pid-under-18-constraint-e7f0d444-create-over-18-constraint
@@ -19292,10 +18024,6 @@ steps:
         url: ${fixture.verifier_url}/openid4vp/sessions
     - activity_options:
         heartbeat_timeout: 2m
-        retry_policy:
-            maximum_attempts: 2
-            non_retryable_error_types:
-                - CRE301
       continue_on_error: true
       id: pid-under-18-constraint-e7f0d444-present-under-18-match
       linked_to: pid-under-18-constraint-e7f0d444-create-under-18-match
@@ -19354,10 +18082,6 @@ steps:
         url: ${fixture.verifier_url}/sessions
     - activity_options:
         heartbeat_timeout: 2m
-        retry_policy:
-            maximum_attempts: 2
-            non_retryable_error_types:
-                - CRE301
       continue_on_error: true
       id: plain-redirect-uri-82b46bbe-exercise-wallet
       linked_to: plain-redirect-uri-82b46bbe-exercise-wallet-issue-pid-session
@@ -19424,10 +18148,6 @@ steps:
         url: ${fixture.verifier_url}/sessions
     - activity_options:
         heartbeat_timeout: 2m
-        retry_policy:
-            maximum_attempts: 2
-            non_retryable_error_types:
-                - CRE301
       continue_on_error: true
       id: request-object-by-value-f1c94061-submit-request-object-by-value
       linked_to: request-object-by-value-f1c94061-submit-request-object-by-value-issue-pid-session
@@ -19495,10 +18215,6 @@ steps:
         url: https://capture-wallet.credimi.io/sessions
     - activity_options:
         heartbeat_timeout: 2m
-        retry_policy:
-            maximum_attempts: 2
-            non_retryable_error_types:
-                - CRE301
       continue_on_error: true
       id: request-object-header-controls-ed82443e-reject-invalid-typ
       linked_to: request-object-header-controls-ed82443e-reject-invalid-typ-issue-pid-session
@@ -19566,10 +18282,6 @@ steps:
         url: https://capture-wallet.credimi.io/sessions
     - activity_options:
         heartbeat_timeout: 2m
-        retry_policy:
-            maximum_attempts: 2
-            non_retryable_error_types:
-                - CRE301
       continue_on_error: true
       id: request-object-header-controls-ed82443e-reject-missing-typ
       linked_to: request-object-header-controls-ed82443e-reject-missing-typ-issue-pid-session
@@ -19636,10 +18348,6 @@ steps:
         url: https://capture-wallet.credimi.io/sessions
     - activity_options:
         heartbeat_timeout: 2m
-        retry_policy:
-            maximum_attempts: 2
-            non_retryable_error_types:
-                - CRE301
       continue_on_error: true
       id: request-object-header-controls-ed82443e-reject-wrong-typ
       linked_to: request-object-header-controls-ed82443e-reject-wrong-typ-issue-pid-session
@@ -19706,10 +18414,6 @@ steps:
         url: https://capture-wallet.credimi.io/sessions
     - activity_options:
         heartbeat_timeout: 2m
-        retry_policy:
-            maximum_attempts: 2
-            non_retryable_error_types:
-                - CRE301
       continue_on_error: true
       id: request-object-outer-controls-84cfd8b2-exercise-conflicting-nonce
       linked_to: request-object-outer-controls-84cfd8b2-exercise-conflicting-nonce-issue-pid-session
@@ -19777,10 +18481,6 @@ steps:
         url: https://capture-wallet.credimi.io/sessions
     - activity_options:
         heartbeat_timeout: 2m
-        retry_policy:
-            maximum_attempts: 2
-            non_retryable_error_types:
-                - CRE301
       continue_on_error: true
       id: request-object-outer-controls-84cfd8b2-reject-conflicting-client-id
       linked_to: request-object-outer-controls-84cfd8b2-reject-conflicting-client-id-issue-pid-session
@@ -19847,10 +18547,6 @@ steps:
         url: https://capture-wallet.credimi.io/sessions
     - activity_options:
         heartbeat_timeout: 2m
-        retry_policy:
-            maximum_attempts: 2
-            non_retryable_error_types:
-                - CRE301
       continue_on_error: true
       id: request-object-payload-controls-aefde1c6-exercise-different-iss
       linked_to: request-object-payload-controls-aefde1c6-exercise-different-iss-issue-pid-session
@@ -19918,10 +18614,6 @@ steps:
         url: https://capture-wallet.credimi.io/sessions
     - activity_options:
         heartbeat_timeout: 2m
-        retry_policy:
-            maximum_attempts: 2
-            non_retryable_error_types:
-                - CRE301
       continue_on_error: true
       id: request-object-payload-controls-aefde1c6-exercise-missing-client-id
       linked_to: request-object-payload-controls-aefde1c6-exercise-missing-client-id-issue-pid-session
@@ -19988,10 +18680,6 @@ steps:
         url: https://capture-wallet.credimi.io/sessions
     - activity_options:
         heartbeat_timeout: 2m
-        retry_policy:
-            maximum_attempts: 2
-            non_retryable_error_types:
-                - CRE301
       continue_on_error: true
       id: request-object-payload-controls-aefde1c6-exercise-unknown-parameter
       linked_to: request-object-payload-controls-aefde1c6-exercise-unknown-parameter-issue-pid-session
@@ -20058,10 +18746,6 @@ steps:
         url: https://capture-wallet.credimi.io/sessions
     - activity_options:
         heartbeat_timeout: 2m
-        retry_policy:
-            maximum_attempts: 2
-            non_retryable_error_types:
-                - CRE301
       continue_on_error: true
       id: request-object-payload-controls-aefde1c6-exercise-invalid-state
       linked_to: request-object-payload-controls-aefde1c6-exercise-invalid-state-issue-pid-session
@@ -20130,10 +18814,6 @@ steps:
         url: https://capture-wallet.credimi.io/sessions
     - activity_options:
         heartbeat_timeout: 2m
-        retry_policy:
-            maximum_attempts: 2
-            non_retryable_error_types:
-                - CRE301
       continue_on_error: true
       id: request-object-payload-controls-aefde1c6-exercise-no-state-without-holder-binding
       linked_to: request-object-payload-controls-aefde1c6-exercise-no-state-without-holder-binding-issue-pid-session
@@ -20198,10 +18878,6 @@ steps:
         url: ${fixture.verifier_url}/sessions
     - activity_options:
         heartbeat_timeout: 2m
-        retry_policy:
-            maximum_attempts: 2
-            non_retryable_error_types:
-                - CRE301
       continue_on_error: true
       id: request-uri-method-default-9bc74bd3-submit-request-uri-method-default
       linked_to: request-uri-method-default-9bc74bd3-submit-request-uri-method-default-issue-pid-session
@@ -20268,10 +18944,6 @@ steps:
         url: ${fixture.verifier_url}/sessions
     - activity_options:
         heartbeat_timeout: 2m
-        retry_policy:
-            maximum_attempts: 2
-            non_retryable_error_types:
-                - CRE301
       continue_on_error: true
       id: request-uri-method-get-91ef716c-submit-request-uri-method-get
       linked_to: request-uri-method-get-91ef716c-submit-request-uri-method-get-issue-pid-session
@@ -20338,10 +19010,6 @@ steps:
         url: ${fixture.verifier_url}/sessions
     - activity_options:
         heartbeat_timeout: 2m
-        retry_policy:
-            maximum_attempts: 2
-            non_retryable_error_types:
-                - CRE301
       continue_on_error: true
       id: request-uri-method-post-11b1acd0-submit-request-uri-method-post
       linked_to: request-uri-method-post-11b1acd0-submit-request-uri-method-post-issue-pid-session
@@ -20407,10 +19075,6 @@ steps:
         url: https://capture-wallet.credimi.io/sessions
     - activity_options:
         heartbeat_timeout: 2m
-        retry_policy:
-            maximum_attempts: 2
-            non_retryable_error_types:
-                - CRE301
       continue_on_error: true
       id: request-uri-response-controls-77a90e75-reject-wrong-content-type
       linked_to: request-uri-response-controls-77a90e75-reject-wrong-content-type-issue-pid-session
@@ -20476,10 +19140,6 @@ steps:
         url: https://capture-wallet.credimi.io/sessions
     - activity_options:
         heartbeat_timeout: 2m
-        retry_policy:
-            maximum_attempts: 2
-            non_retryable_error_types:
-                - CRE301
       continue_on_error: true
       id: request-uri-response-controls-77a90e75-reject-unadvertised-content-type
       linked_to: request-uri-response-controls-77a90e75-reject-unadvertised-content-type-issue-pid-session
@@ -20544,10 +19204,6 @@ steps:
         url: https://capture-wallet.credimi.io/sessions
     - activity_options:
         heartbeat_timeout: 2m
-        retry_policy:
-            maximum_attempts: 2
-            non_retryable_error_types:
-                - CRE301
       continue_on_error: true
       id: request-uri-response-controls-77a90e75-reject-http-error
       linked_to: request-uri-response-controls-77a90e75-reject-http-error-issue-pid-session
@@ -20613,10 +19269,6 @@ steps:
         url: https://capture-wallet.credimi.io/sessions
     - activity_options:
         heartbeat_timeout: 2m
-        retry_policy:
-            maximum_attempts: 2
-            non_retryable_error_types:
-                - CRE301
       continue_on_error: true
       id: response-encryption-a128gcm-57bacf6d-exercise-wallet
       linked_to: response-encryption-a128gcm-57bacf6d-exercise-wallet-issue-pid-session
@@ -20683,10 +19335,6 @@ steps:
         url: https://capture-wallet.credimi.io/sessions
     - activity_options:
         heartbeat_timeout: 2m
-        retry_policy:
-            maximum_attempts: 2
-            non_retryable_error_types:
-                - CRE301
       continue_on_error: true
       id: response-encryption-a256gcm-a9a43850-exercise-wallet
       linked_to: response-encryption-a256gcm-a9a43850-exercise-wallet-issue-pid-session
@@ -20754,10 +19402,6 @@ steps:
         url: https://capture-wallet.credimi.io/sessions
     - activity_options:
         heartbeat_timeout: 2m
-        retry_policy:
-            maximum_attempts: 2
-            non_retryable_error_types:
-                - CRE301
       continue_on_error: true
       id: response-encryption-both-gcm-76a19a08-exercise-wallet
       linked_to: response-encryption-both-gcm-76a19a08-exercise-wallet-issue-pid-session
@@ -20832,10 +19476,6 @@ steps:
         url: https://capture-wallet.credimi.io/sessions
     - activity_options:
         heartbeat_timeout: 2m
-        retry_policy:
-            maximum_attempts: 2
-            non_retryable_error_types:
-                - CRE301
       continue_on_error: true
       id: response-encryption-jwk-alg-mismatch-72932517-exercise-wallet
       linked_to: response-encryption-jwk-alg-mismatch-72932517-exercise-wallet-issue-pid-session
@@ -20909,10 +19549,6 @@ steps:
         url: https://capture-wallet.credimi.io/sessions
     - activity_options:
         heartbeat_timeout: 2m
-        retry_policy:
-            maximum_attempts: 2
-            non_retryable_error_types:
-                - CRE301
       continue_on_error: true
       id: response-encryption-jwk-without-alg-3e14f10a-exercise-wallet
       linked_to: response-encryption-jwk-without-alg-3e14f10a-exercise-wallet-issue-pid-session
@@ -20979,10 +19615,6 @@ steps:
         url: https://capture-wallet.credimi.io/sessions
     - activity_options:
         heartbeat_timeout: 2m
-        retry_policy:
-            maximum_attempts: 2
-            non_retryable_error_types:
-                - CRE301
       continue_on_error: true
       id: response-encryption-metadata-7d34f50e-exercise-wallet
       linked_to: response-encryption-metadata-7d34f50e-exercise-wallet-issue-pid-session
@@ -21057,10 +19689,6 @@ steps:
         url: https://capture-wallet.credimi.io/sessions
     - activity_options:
         heartbeat_timeout: 2m
-        retry_policy:
-            maximum_attempts: 2
-            non_retryable_error_types:
-                - CRE301
       continue_on_error: true
       id: response-encryption-no-ecdh-es-jwk-00b10ba8-exercise-wallet
       linked_to: response-encryption-no-ecdh-es-jwk-00b10ba8-exercise-wallet-issue-pid-session
@@ -21124,10 +19752,6 @@ steps:
         url: https://capture-wallet.credimi.io/sessions
     - activity_options:
         heartbeat_timeout: 2m
-        retry_policy:
-            maximum_attempts: 2
-            non_retryable_error_types:
-                - CRE301
       continue_on_error: true
       id: response-encryption-per-request-keys-4f12992b-exercise-wallet-for-first-request
       linked_to: response-encryption-per-request-keys-4f12992b-exercise-wallet-for-first-request-issue-pid-session
@@ -21191,10 +19815,6 @@ steps:
         url: https://capture-wallet.credimi.io/sessions
     - activity_options:
         heartbeat_timeout: 2m
-        retry_policy:
-            maximum_attempts: 2
-            non_retryable_error_types:
-                - CRE301
       continue_on_error: true
       id: response-encryption-per-request-keys-4f12992b-exercise-wallet-for-second-request
       linked_to: response-encryption-per-request-keys-4f12992b-exercise-wallet-for-second-request-issue-pid-session
@@ -21268,10 +19888,6 @@ steps:
         url: https://capture-wallet.credimi.io/sessions
     - activity_options:
         heartbeat_timeout: 2m
-        retry_policy:
-            maximum_attempts: 2
-            non_retryable_error_types:
-                - CRE301
       continue_on_error: true
       id: response-encryption-reused-jwk-183059b7-exercise-first-wallet
       linked_to: response-encryption-reused-jwk-183059b7-exercise-first-wallet-issue-pid-session
@@ -21339,10 +19955,6 @@ steps:
         url: https://capture-wallet.credimi.io/sessions
     - activity_options:
         heartbeat_timeout: 2m
-        retry_policy:
-            maximum_attempts: 2
-            non_retryable_error_types:
-                - CRE301
       continue_on_error: true
       id: response-encryption-reused-jwk-183059b7-exercise-second-wallet
       linked_to: response-encryption-reused-jwk-183059b7-exercise-second-wallet-issue-pid-session
@@ -21415,10 +20027,6 @@ steps:
         url: https://capture-wallet.credimi.io/sessions
     - activity_options:
         heartbeat_timeout: 2m
-        retry_policy:
-            maximum_attempts: 2
-            non_retryable_error_types:
-                - CRE301
       continue_on_error: true
       id: response-uri-controls-48310ca6-reject-missing-response-uri
       linked_to: response-uri-controls-48310ca6-reject-missing-response-uri-issue-pid-session
@@ -21485,10 +20093,6 @@ steps:
         url: https://capture-wallet.credimi.io/sessions
     - activity_options:
         heartbeat_timeout: 2m
-        retry_policy:
-            maximum_attempts: 2
-            non_retryable_error_types:
-                - CRE301
       continue_on_error: true
       id: response-uri-controls-48310ca6-reject-redirect-uri-present
       linked_to: response-uri-controls-48310ca6-reject-redirect-uri-present-issue-pid-session
@@ -21525,10 +20129,6 @@ steps:
         url: https://capture-wallet.credimi.io/sessions
     - activity_options:
         heartbeat_timeout: 2m
-        retry_policy:
-            maximum_attempts: 2
-            non_retryable_error_types:
-                - CRE301
       continue_on_error: true
       id: revoked-mdoc-3d32a2d9-obtain-revoked-mdoc
       linked_to: revoked-mdoc-3d32a2d9-create-revoked-mdoc-issuance
@@ -21560,10 +20160,6 @@ steps:
         url: https://capture-wallet.credimi.io/sessions/${{ revoked-mdoc-3d32a2d9-create-revoked-mdoc-issuance.outputs.body.session_id }}/status
     - activity_options:
         heartbeat_timeout: 2m
-        retry_policy:
-            maximum_attempts: 2
-            non_retryable_error_types:
-                - CRE301
       continue_on_error: true
       id: revoked-mdoc-3d32a2d9-wait-past-status-list-exp
       use: mobile-automation
@@ -21601,10 +20197,6 @@ steps:
         url: ${fixture.verifier_url}/openid4vp/sessions
     - activity_options:
         heartbeat_timeout: 2m
-        retry_policy:
-            maximum_attempts: 2
-            non_retryable_error_types:
-                - CRE301
       continue_on_error: true
       id: revoked-mdoc-3d32a2d9-request-revoked-mdoc
       linked_to: revoked-mdoc-3d32a2d9-create-revoked-mdoc-request
@@ -21664,10 +20256,6 @@ steps:
         url: https://capture-wallet.credimi.io/sessions
     - activity_options:
         heartbeat_timeout: 2m
-        retry_policy:
-            maximum_attempts: 2
-            non_retryable_error_types:
-                - CRE301
       continue_on_error: true
       id: rp-integrity-certificate-chain-ed1def1e-reject-incomplete-chain
       linked_to: rp-integrity-certificate-chain-ed1def1e-reject-incomplete-chain-issue-pid-session
@@ -21732,10 +20320,6 @@ steps:
         url: https://capture-wallet.credimi.io/sessions
     - activity_options:
         heartbeat_timeout: 2m
-        retry_policy:
-            maximum_attempts: 2
-            non_retryable_error_types:
-                - CRE301
       continue_on_error: true
       id: rp-integrity-certificate-chain-ed1def1e-reject-untrusted-root
       linked_to: rp-integrity-certificate-chain-ed1def1e-reject-untrusted-root-issue-pid-session
@@ -21799,10 +20383,6 @@ steps:
         url: https://capture-wallet.credimi.io/sessions
     - activity_options:
         heartbeat_timeout: 2m
-        retry_policy:
-            maximum_attempts: 2
-            non_retryable_error_types:
-                - CRE301
       continue_on_error: true
       id: rp-integrity-certificate-chain-ed1def1e-reject-self-signed-leaf
       linked_to: rp-integrity-certificate-chain-ed1def1e-reject-self-signed-leaf-issue-pid-session
@@ -21866,10 +20446,6 @@ steps:
         url: https://capture-wallet.credimi.io/sessions
     - activity_options:
         heartbeat_timeout: 2m
-        retry_policy:
-            maximum_attempts: 2
-            non_retryable_error_types:
-                - CRE301
       continue_on_error: true
       id: rp-integrity-certificate-chain-ed1def1e-reject-trust-anchor-in-chain
       linked_to: rp-integrity-certificate-chain-ed1def1e-reject-trust-anchor-in-chain-issue-pid-session
@@ -21933,10 +20509,6 @@ steps:
         url: https://capture-wallet.credimi.io/sessions
     - activity_options:
         heartbeat_timeout: 2m
-        retry_policy:
-            maximum_attempts: 2
-            non_retryable_error_types:
-                - CRE301
       continue_on_error: true
       id: rp-integrity-invalid-signature-4f1ab386-reject-corrupt-signature
       linked_to: rp-integrity-invalid-signature-4f1ab386-reject-corrupt-signature-issue-pid-session
@@ -22001,10 +20573,6 @@ steps:
         url: https://capture-wallet.credimi.io/sessions
     - activity_options:
         heartbeat_timeout: 2m
-        retry_policy:
-            maximum_attempts: 2
-            non_retryable_error_types:
-                - CRE301
       continue_on_error: true
       id: rp-integrity-unrelated-signing-key-d22d08bc-reject-unrelated-signing-key
       linked_to: rp-integrity-unrelated-signing-key-d22d08bc-reject-unrelated-signing-key-issue-pid-session
@@ -22068,10 +20636,6 @@ steps:
         url: https://capture-wallet.credimi.io/sessions
     - activity_options:
         heartbeat_timeout: 2m
-        retry_policy:
-            maximum_attempts: 2
-            non_retryable_error_types:
-                - CRE301
       continue_on_error: true
       id: session-binding-invalid-nonce-0c3e8d16-exercise-wallet
       linked_to: session-binding-invalid-nonce-0c3e8d16-exercise-wallet-issue-pid-session
@@ -22139,10 +20703,6 @@ steps:
         url: https://capture-wallet.credimi.io/sessions
     - activity_options:
         heartbeat_timeout: 2m
-        retry_policy:
-            maximum_attempts: 2
-            non_retryable_error_types:
-                - CRE301
       continue_on_error: true
       id: session-binding-missing-nonce-2d9d51e7-exercise-wallet
       linked_to: session-binding-missing-nonce-2d9d51e7-exercise-wallet-issue-pid-session
@@ -22209,10 +20769,6 @@ steps:
         url: ${fixture.verifier_url}/sessions
     - activity_options:
         heartbeat_timeout: 2m
-        retry_policy:
-            maximum_attempts: 2
-            non_retryable_error_types:
-                - CRE301
       continue_on_error: true
       id: session-binding-valid-nonce-aa3a1f9c-submit-valid-nonce-presentation
       linked_to: session-binding-valid-nonce-aa3a1f9c-submit-valid-nonce-presentation-issue-pid-session
@@ -22277,10 +20833,6 @@ steps:
         url: ${fixture.verifier_url}/sessions
     - activity_options:
         heartbeat_timeout: 2m
-        retry_policy:
-            maximum_attempts: 2
-            non_retryable_error_types:
-                - CRE301
       continue_on_error: true
       id: signed-x509-hash-metadata-ec05d944-exercise-wallet
       linked_to: signed-x509-hash-metadata-ec05d944-exercise-wallet-issue-pid-session
@@ -22326,10 +20878,6 @@ steps:
         url: https://capture-wallet.credimi.io/sessions
     - activity_options:
         heartbeat_timeout: 2m
-        retry_policy:
-            maximum_attempts: 2
-            non_retryable_error_types:
-                - CRE301
       continue_on_error: true
       id: status-reference-rejection-0adf5c5d-offer-status-without-status-list-credential
       linked_to: status-reference-rejection-0adf5c5d-create-status-without-status-list-issuance
@@ -22376,10 +20924,6 @@ steps:
         url: ${fixture.verifier_url}/openid4vp/sessions
     - activity_options:
         heartbeat_timeout: 2m
-        retry_policy:
-            maximum_attempts: 2
-            non_retryable_error_types:
-                - CRE301
       continue_on_error: true
       id: status-reference-rejection-0adf5c5d-probe-status-without-status-list
       linked_to: status-reference-rejection-0adf5c5d-create-status-without-status-list-probe
@@ -22413,10 +20957,6 @@ steps:
         url: https://capture-wallet.credimi.io/sessions
     - activity_options:
         heartbeat_timeout: 2m
-        retry_policy:
-            maximum_attempts: 2
-            non_retryable_error_types:
-                - CRE301
       continue_on_error: true
       id: status-reference-rejection-0adf5c5d-offer-negative-index-credential
       linked_to: status-reference-rejection-0adf5c5d-create-negative-index-issuance
@@ -22461,10 +21001,6 @@ steps:
         url: ${fixture.verifier_url}/openid4vp/sessions
     - activity_options:
         heartbeat_timeout: 2m
-        retry_policy:
-            maximum_attempts: 2
-            non_retryable_error_types:
-                - CRE301
       continue_on_error: true
       id: status-reference-rejection-0adf5c5d-probe-negative-index
       linked_to: status-reference-rejection-0adf5c5d-create-negative-index-probe
@@ -22498,10 +21034,6 @@ steps:
         url: https://capture-wallet.credimi.io/sessions
     - activity_options:
         heartbeat_timeout: 2m
-        retry_policy:
-            maximum_attempts: 2
-            non_retryable_error_types:
-                - CRE301
       continue_on_error: true
       id: status-reference-rejection-0adf5c5d-offer-missing-index-credential
       linked_to: status-reference-rejection-0adf5c5d-create-missing-index-issuance
@@ -22546,10 +21078,6 @@ steps:
         url: ${fixture.verifier_url}/openid4vp/sessions
     - activity_options:
         heartbeat_timeout: 2m
-        retry_policy:
-            maximum_attempts: 2
-            non_retryable_error_types:
-                - CRE301
       continue_on_error: true
       id: status-reference-rejection-0adf5c5d-probe-missing-index
       linked_to: status-reference-rejection-0adf5c5d-create-missing-index-probe
@@ -22583,10 +21111,6 @@ steps:
         url: https://capture-wallet.credimi.io/sessions
     - activity_options:
         heartbeat_timeout: 2m
-        retry_policy:
-            maximum_attempts: 2
-            non_retryable_error_types:
-                - CRE301
       continue_on_error: true
       id: status-reference-rejection-0adf5c5d-offer-malformed-uri-credential
       linked_to: status-reference-rejection-0adf5c5d-create-malformed-uri-issuance
@@ -22631,10 +21155,6 @@ steps:
         url: ${fixture.verifier_url}/openid4vp/sessions
     - activity_options:
         heartbeat_timeout: 2m
-        retry_policy:
-            maximum_attempts: 2
-            non_retryable_error_types:
-                - CRE301
       continue_on_error: true
       id: status-reference-rejection-0adf5c5d-probe-malformed-uri
       linked_to: status-reference-rejection-0adf5c5d-create-malformed-uri-probe
@@ -22668,10 +21188,6 @@ steps:
         url: https://capture-wallet.credimi.io/sessions
     - activity_options:
         heartbeat_timeout: 2m
-        retry_policy:
-            maximum_attempts: 2
-            non_retryable_error_types:
-                - CRE301
       continue_on_error: true
       id: status-reference-rejection-0adf5c5d-offer-missing-uri-credential
       linked_to: status-reference-rejection-0adf5c5d-create-missing-uri-issuance
@@ -22716,10 +21232,6 @@ steps:
         url: ${fixture.verifier_url}/openid4vp/sessions
     - activity_options:
         heartbeat_timeout: 2m
-        retry_policy:
-            maximum_attempts: 2
-            non_retryable_error_types:
-                - CRE301
       continue_on_error: true
       id: status-reference-rejection-0adf5c5d-probe-missing-uri
       linked_to: status-reference-rejection-0adf5c5d-create-missing-uri-probe
@@ -22753,10 +21265,6 @@ steps:
         url: https://capture-wallet.credimi.io/sessions
     - activity_options:
         heartbeat_timeout: 2m
-        retry_policy:
-            maximum_attempts: 2
-            non_retryable_error_types:
-                - CRE301
       continue_on_error: true
       id: status-reference-rejection-0adf5c5d-offer-uri-missing-scheme-credential
       linked_to: status-reference-rejection-0adf5c5d-create-uri-missing-scheme-issuance
@@ -22801,10 +21309,6 @@ steps:
         url: ${fixture.verifier_url}/openid4vp/sessions
     - activity_options:
         heartbeat_timeout: 2m
-        retry_policy:
-            maximum_attempts: 2
-            non_retryable_error_types:
-                - CRE301
       continue_on_error: true
       id: status-reference-rejection-0adf5c5d-probe-uri-missing-scheme
       linked_to: status-reference-rejection-0adf5c5d-create-uri-missing-scheme-probe
@@ -22838,10 +21342,6 @@ steps:
         url: https://capture-wallet.credimi.io/sessions
     - activity_options:
         heartbeat_timeout: 2m
-        retry_policy:
-            maximum_attempts: 2
-            non_retryable_error_types:
-                - CRE301
       continue_on_error: true
       id: status-reference-rejection-0adf5c5d-offer-uri-space-in-host-credential
       linked_to: status-reference-rejection-0adf5c5d-create-uri-space-in-host-issuance
@@ -22886,10 +21386,6 @@ steps:
         url: ${fixture.verifier_url}/openid4vp/sessions
     - activity_options:
         heartbeat_timeout: 2m
-        retry_policy:
-            maximum_attempts: 2
-            non_retryable_error_types:
-                - CRE301
       continue_on_error: true
       id: status-reference-rejection-0adf5c5d-probe-uri-space-in-host
       linked_to: status-reference-rejection-0adf5c5d-create-uri-space-in-host-probe
@@ -22923,10 +21419,6 @@ steps:
         url: https://capture-wallet.credimi.io/sessions
     - activity_options:
         heartbeat_timeout: 2m
-        retry_policy:
-            maximum_attempts: 2
-            non_retryable_error_types:
-                - CRE301
       continue_on_error: true
       id: status-reference-rejection-0adf5c5d-offer-uri-invalid-percent-encoding-credential
       linked_to: status-reference-rejection-0adf5c5d-create-uri-invalid-percent-encoding-issuance
@@ -22971,10 +21463,6 @@ steps:
         url: ${fixture.verifier_url}/openid4vp/sessions
     - activity_options:
         heartbeat_timeout: 2m
-        retry_policy:
-            maximum_attempts: 2
-            non_retryable_error_types:
-                - CRE301
       continue_on_error: true
       id: status-reference-rejection-0adf5c5d-probe-uri-invalid-percent-encoding
       linked_to: status-reference-rejection-0adf5c5d-create-uri-invalid-percent-encoding-probe
@@ -23008,10 +21496,6 @@ steps:
         url: https://capture-wallet.credimi.io/sessions
     - activity_options:
         heartbeat_timeout: 2m
-        retry_policy:
-            maximum_attempts: 2
-            non_retryable_error_types:
-                - CRE301
       continue_on_error: true
       id: status-reference-rejection-0adf5c5d-offer-uri-illegal-characters-credential
       linked_to: status-reference-rejection-0adf5c5d-create-uri-illegal-characters-issuance
@@ -23056,10 +21540,6 @@ steps:
         url: ${fixture.verifier_url}/openid4vp/sessions
     - activity_options:
         heartbeat_timeout: 2m
-        retry_policy:
-            maximum_attempts: 2
-            non_retryable_error_types:
-                - CRE301
       continue_on_error: true
       id: status-reference-rejection-0adf5c5d-probe-uri-illegal-characters
       linked_to: status-reference-rejection-0adf5c5d-create-uri-illegal-characters-probe
@@ -23093,10 +21573,6 @@ steps:
         url: https://capture-wallet.credimi.io/sessions
     - activity_options:
         heartbeat_timeout: 2m
-        retry_policy:
-            maximum_attempts: 2
-            non_retryable_error_types:
-                - CRE301
       continue_on_error: true
       id: status-reference-rejection-0adf5c5d-offer-uri-empty-credential
       linked_to: status-reference-rejection-0adf5c5d-create-uri-empty-issuance
@@ -23141,10 +21617,6 @@ steps:
         url: ${fixture.verifier_url}/openid4vp/sessions
     - activity_options:
         heartbeat_timeout: 2m
-        retry_policy:
-            maximum_attempts: 2
-            non_retryable_error_types:
-                - CRE301
       continue_on_error: true
       id: status-reference-rejection-0adf5c5d-probe-uri-empty
       linked_to: status-reference-rejection-0adf5c5d-create-uri-empty-probe
@@ -23207,10 +21679,6 @@ steps:
         url: ${fixture.verifier_url}/sessions
     - activity_options:
         heartbeat_timeout: 2m
-        retry_policy:
-            maximum_attempts: 2
-            non_retryable_error_types:
-                - CRE301
       continue_on_error: true
       id: supportive-redirect-uri-9f399357-submit-and-follow-redirect
       linked_to: supportive-redirect-uri-9f399357-submit-and-follow-redirect-issue-pid-session
@@ -23273,10 +21741,6 @@ steps:
         url: ${fixture.verifier_url}/sessions
     - activity_options:
         heartbeat_timeout: 2m
-        retry_policy:
-            maximum_attempts: 2
-            non_retryable_error_types:
-                - CRE301
       continue_on_error: true
       id: supportive-signed-request-without-re-042dcbe8-submit-haip-by-value-request
       linked_to: supportive-signed-request-without-re-042dcbe8-submit-haip-by-value-request-issue-pid-session
@@ -23345,10 +21809,6 @@ steps:
         url: ${fixture.verifier_url}/sessions
     - activity_options:
         heartbeat_timeout: 2m
-        retry_policy:
-            maximum_attempts: 2
-            non_retryable_error_types:
-                - CRE301
       continue_on_error: true
       id: transaction-data-matching-credential-09aba950-exercise-wallet
       linked_to: transaction-data-matching-credential-09aba950-exercise-wallet-issue-pid-session
@@ -23419,10 +21879,6 @@ steps:
         url: ${fixture.verifier_url}/sessions
     - activity_options:
         heartbeat_timeout: 2m
-        retry_policy:
-            maximum_attempts: 2
-            non_retryable_error_types:
-                - CRE301
       continue_on_error: true
       id: transaction-data-non-array-41ef94bc-wallet
       linked_to: transaction-data-non-array-41ef94bc-wallet-issue-pid-session
@@ -23494,10 +21950,6 @@ steps:
         url: ${fixture.verifier_url}/sessions
     - activity_options:
         heartbeat_timeout: 2m
-        retry_policy:
-            maximum_attempts: 2
-            non_retryable_error_types:
-                - CRE301
       continue_on_error: true
       id: transaction-data-type-non-string-22c10bda-wallet
       linked_to: transaction-data-type-non-string-22c10bda-wallet-issue-pid-session
@@ -23571,10 +22023,6 @@ steps:
         url: https://capture-wallet.credimi.io/sessions
     - activity_options:
         heartbeat_timeout: 2m
-        retry_policy:
-            maximum_attempts: 2
-            non_retryable_error_types:
-                - CRE301
       continue_on_error: true
       id: unknown-parameter-controls-e7438d99-exercise-unknown-request-parameter
       linked_to: unknown-parameter-controls-e7438d99-exercise-unknown-request-parameter-issue-pid-session
@@ -23640,10 +22088,6 @@ steps:
         url: https://capture-wallet.credimi.io/sessions
     - activity_options:
         heartbeat_timeout: 2m
-        retry_policy:
-            maximum_attempts: 2
-            non_retryable_error_types:
-                - CRE301
       continue_on_error: true
       id: unknown-parameter-controls-e7438d99-exercise-unknown-response-parameter
       linked_to: unknown-parameter-controls-e7438d99-exercise-unknown-response-parameter-issue-pid-session
@@ -23713,10 +22157,6 @@ steps:
         url: https://capture-wallet.credimi.io/sessions
     - activity_options:
         heartbeat_timeout: 2m
-        retry_policy:
-            maximum_attempts: 2
-            non_retryable_error_types:
-                - CRE301
       continue_on_error: true
       id: unknown-parameter-controls-e7438d99-exercise-unknown-request-and-response-parameter
       linked_to: unknown-parameter-controls-e7438d99-exercise-unknown-request-and-response-parameter-issue-pid-session
@@ -23770,10 +22210,6 @@ steps:
         url: https://capture-wallet.credimi.io/sessions
     - activity_options:
         heartbeat_timeout: 2m
-        retry_policy:
-            maximum_attempts: 2
-            non_retryable_error_types:
-                - CRE301
       continue_on_error: true
       id: unknown-scope-f9476deb-reject-unknown-scope
       linked_to: unknown-scope-f9476deb-reject-unknown-scope-issue-pid-session
@@ -23845,10 +22281,6 @@ steps:
         url: https://capture-wallet.credimi.io/sessions
     - activity_options:
         heartbeat_timeout: 2m
-        retry_policy:
-            maximum_attempts: 2
-            non_retryable_error_types:
-                - CRE301
       continue_on_error: true
       id: verifier-attestation-caa851a5-present-va-default
       linked_to: verifier-attestation-caa851a5-present-va-default-issue-pid-session
@@ -23915,10 +22347,6 @@ steps:
         url: https://capture-wallet.credimi.io/sessions
     - activity_options:
         heartbeat_timeout: 2m
-        retry_policy:
-            maximum_attempts: 2
-            non_retryable_error_types:
-                - CRE301
       continue_on_error: true
       id: verifier-attestation-caa851a5-reject-va-subject
       linked_to: verifier-attestation-caa851a5-reject-va-subject-issue-pid-session
@@ -23984,10 +22412,6 @@ steps:
         url: https://capture-wallet.credimi.io/sessions
     - activity_options:
         heartbeat_timeout: 2m
-        retry_policy:
-            maximum_attempts: 2
-            non_retryable_error_types:
-                - CRE301
       continue_on_error: true
       id: verifier-attestation-caa851a5-reject-va-issuer
       linked_to: verifier-attestation-caa851a5-reject-va-issuer-issue-pid-session
@@ -24054,10 +22478,6 @@ steps:
         url: https://capture-wallet.credimi.io/sessions
     - activity_options:
         heartbeat_timeout: 2m
-        retry_policy:
-            maximum_attempts: 2
-            non_retryable_error_types:
-                - CRE301
       continue_on_error: true
       id: verifier-attestation-caa851a5-present-va-redirect-match
       linked_to: verifier-attestation-caa851a5-present-va-redirect-match-issue-pid-session
@@ -24124,10 +22544,6 @@ steps:
         url: https://capture-wallet.credimi.io/sessions
     - activity_options:
         heartbeat_timeout: 2m
-        retry_policy:
-            maximum_attempts: 2
-            non_retryable_error_types:
-                - CRE301
       continue_on_error: true
       id: verifier-attestation-caa851a5-reject-va-redirect-foreign
       linked_to: verifier-attestation-caa851a5-reject-va-redirect-foreign-issue-pid-session
@@ -24193,10 +22609,6 @@ steps:
         url: https://capture-wallet.credimi.io/sessions
     - activity_options:
         heartbeat_timeout: 2m
-        retry_policy:
-            maximum_attempts: 2
-            non_retryable_error_types:
-                - CRE301
       continue_on_error: true
       id: verifier-attestation-caa851a5-reject-va-attestation-sig
       linked_to: verifier-attestation-caa851a5-reject-va-attestation-sig-issue-pid-session
@@ -24262,10 +22674,6 @@ steps:
         url: https://capture-wallet.credimi.io/sessions
     - activity_options:
         heartbeat_timeout: 2m
-        retry_policy:
-            maximum_attempts: 2
-            non_retryable_error_types:
-                - CRE301
       continue_on_error: true
       id: verifier-attestation-caa851a5-reject-va-signing-key
       linked_to: verifier-attestation-caa851a5-reject-va-signing-key-issue-pid-session
@@ -24334,10 +22742,6 @@ steps:
         url: https://capture-wallet.credimi.io/sessions
     - activity_options:
         heartbeat_timeout: 2m
-        retry_policy:
-            maximum_attempts: 2
-            non_retryable_error_types:
-                - CRE301
       continue_on_error: true
       id: verifier-attestation-caa851a5-reject-va-no-jwt
       linked_to: verifier-attestation-caa851a5-reject-va-no-jwt-issue-pid-session
@@ -24405,10 +22809,6 @@ steps:
         url: https://capture-wallet.credimi.io/sessions
     - activity_options:
         heartbeat_timeout: 2m
-        retry_policy:
-            maximum_attempts: 2
-            non_retryable_error_types:
-                - CRE301
       continue_on_error: true
       id: verifier-attestation-caa851a5-present-va-outside-metadata
       linked_to: verifier-attestation-caa851a5-present-va-outside-metadata-issue-pid-session
@@ -24475,10 +22875,6 @@ steps:
         url: ${fixture.verifier_url}/sessions
     - activity_options:
         heartbeat_timeout: 2m
-        retry_policy:
-            maximum_attempts: 2
-            non_retryable_error_types:
-                - CRE301
       continue_on_error: true
       id: verifier-info-all-credentials-039537ba-exercise-wallet
       linked_to: verifier-info-all-credentials-039537ba-exercise-wallet-issue-pid-session
@@ -24551,10 +22947,6 @@ steps:
         url: https://capture-wallet.credimi.io/sessions
     - activity_options:
         heartbeat_timeout: 2m
-        retry_policy:
-            maximum_attempts: 2
-            non_retryable_error_types:
-                - CRE301
       continue_on_error: true
       id: verifier-response-controls-f1d3d4c9-exercise-non-json-response
       linked_to: verifier-response-controls-f1d3d4c9-exercise-non-json-response-issue-pid-session
@@ -24620,10 +23012,6 @@ steps:
         url: https://capture-wallet.credimi.io/sessions
     - activity_options:
         heartbeat_timeout: 2m
-        retry_policy:
-            maximum_attempts: 2
-            non_retryable_error_types:
-                - CRE301
       continue_on_error: true
       id: verifier-response-controls-f1d3d4c9-exercise-http-error-response
       linked_to: verifier-response-controls-f1d3d4c9-exercise-http-error-response-issue-pid-session
@@ -24687,10 +23075,6 @@ steps:
         url: https://capture-wallet.credimi.io/sessions
     - activity_options:
         heartbeat_timeout: 2m
-        retry_policy:
-            maximum_attempts: 2
-            non_retryable_error_types:
-                - CRE301
       continue_on_error: true
       id: verifier-response-controls-f1d3d4c9-exercise-http-error-redirect-response
       linked_to: verifier-response-controls-f1d3d4c9-exercise-http-error-redirect-response-issue-pid-session
@@ -24751,10 +23135,6 @@ steps:
         url: https://capture-wallet.credimi.io/sessions
     - activity_options:
         heartbeat_timeout: 2m
-        retry_policy:
-            maximum_attempts: 2
-            non_retryable_error_types:
-                - CRE301
       continue_on_error: true
       id: verifier-response-controls-f1d3d4c9-exercise-no-redirect-response
       linked_to: verifier-response-controls-f1d3d4c9-exercise-no-redirect-response-issue-pid-session
@@ -24818,10 +23198,6 @@ steps:
         url: https://capture-wallet.credimi.io/sessions
     - activity_options:
         heartbeat_timeout: 2m
-        retry_policy:
-            maximum_attempts: 2
-            non_retryable_error_types:
-                - CRE301
       continue_on_error: true
       id: wallet-nonce-controls-5bb1d8ef-reject-protocol-message-nonce-mismatch
       linked_to: wallet-nonce-controls-5bb1d8ef-reject-protocol-message-nonce-mismatch-issue-pid-session
@@ -24886,10 +23262,6 @@ steps:
         url: https://capture-wallet.credimi.io/sessions
     - activity_options:
         heartbeat_timeout: 2m
-        retry_policy:
-            maximum_attempts: 2
-            non_retryable_error_types:
-                - CRE301
       continue_on_error: true
       id: wallet-nonce-controls-5bb1d8ef-reject-metadata-nonce-mismatch
       linked_to: wallet-nonce-controls-5bb1d8ef-reject-metadata-nonce-mismatch-issue-pid-session
@@ -24953,10 +23325,6 @@ steps:
         url: https://capture-wallet.credimi.io/sessions
     - activity_options:
         heartbeat_timeout: 2m
-        retry_policy:
-            maximum_attempts: 2
-            non_retryable_error_types:
-                - CRE301
       continue_on_error: true
       id: wallet-nonce-controls-5bb1d8ef-reject-metadata-nonce-omitted
       linked_to: wallet-nonce-controls-5bb1d8ef-reject-metadata-nonce-omitted-issue-pid-session

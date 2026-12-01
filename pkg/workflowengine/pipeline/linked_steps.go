@@ -44,11 +44,7 @@ type LinkedStepsWorkflowInput struct {
 	PipelineURL     string                   `json:"pipeline_url"`
 	ActivityOptions workflow.ActivityOptions `json:"activity_options"`
 	MaximumAttempts int32                    `json:"maximum_attempts"`
-	// NonRetryableErrorTypes ends the block when an application error of a listed type
-	// is in the step's failure chain: Temporal cannot match them, since the block fails
-	// with its own type.
-	NonRetryableErrorTypes []string `json:"non_retryable_error_types,omitempty"`
-	Debug                  bool     `json:"debug"`
+	Debug           bool                     `json:"debug"`
 }
 
 // NewLinkedStepsWorkflow returns the workflow that runs a block of linked steps.
@@ -143,7 +139,7 @@ func (w *LinkedStepsWorkflow) run(
 				"output": output,
 			},
 		})
-		if !linkedBlockRetryable(stepErr, input.NonRetryableErrorTypes) {
+		if !linkedBlockRetryable(stepErr) {
 			return workflowengine.WorkflowResult{}, workflowengine.NewNonRetryableWorkflowError(
 				appErr,
 				runMetadata,
@@ -177,19 +173,11 @@ func linkedStepsOutput(
 	return output
 }
 
-// linkedBlockRetryable decides whether a failed block attempt is retried. An application
-// error anywhere in the failure chain whose type is in nonRetryable ends the block. Otherwise
-// a failure inside an activity, child workflow or Nexus operation is retried with a fresh
-// deeplink, even when the inner error is non-retryable for the same input. Engine errors
-// raised before a step is scheduled (input resolution, failed dependencies, oversized input)
-// are non-retryable.
-func linkedBlockRetryable(err error, nonRetryable []string) bool {
-	var listed *temporal.ApplicationError
-	for e := err; len(nonRetryable) > 0 && errors.As(e, &listed); e = listed.Unwrap() {
-		if slices.Contains(nonRetryable, listed.Type()) {
-			return false
-		}
-	}
+// linkedBlockRetryable decides whether a failed block attempt is retried. A failure inside
+// an activity, child workflow or Nexus operation is retried with a fresh deeplink, even when
+// the inner error is non-retryable for the same input. Engine errors raised before a step is
+// scheduled (input resolution, failed dependencies, oversized input) are non-retryable.
+func linkedBlockRetryable(err error) bool {
 	var activityErr *temporal.ActivityError
 	if errors.As(err, &activityErr) {
 		return true
@@ -335,18 +323,17 @@ func (w *PipelineWorkflow) executeLinkedSteps(
 
 	failedSteps := slices.Sorted(maps.Keys(state.failedSteps))
 	blockInput := LinkedStepsWorkflowInput{
-		Steps:                  slices.Clone(block),
-		PipelineConfig:         cfg,
-		Payload:                workflowengine.AsMap(input.WorkflowInput.Payload),
-		PriorOutputs:           linkedStepsPriorOutputs(block, state.finalOutput),
-		FailedSteps:            failedSteps,
-		HasFailures:            state.hasFailures(),
-		PipelineName:           input.WorkflowDefinition.Name,
-		PipelineURL:            runMetadata.TemporalUI,
-		ActivityOptions:        ao,
-		MaximumAttempts:        rp.MaximumAttempts,
-		NonRetryableErrorTypes: rp.NonRetryableErrorTypes,
-		Debug:                  debug,
+		Steps:           slices.Clone(block),
+		PipelineConfig:  cfg,
+		Payload:         workflowengine.AsMap(input.WorkflowInput.Payload),
+		PriorOutputs:    linkedStepsPriorOutputs(block, state.finalOutput),
+		FailedSteps:     failedSteps,
+		HasFailures:     state.hasFailures(),
+		PipelineName:    input.WorkflowDefinition.Name,
+		PipelineURL:     runMetadata.TemporalUI,
+		ActivityOptions: ao,
+		MaximumAttempts: rp.MaximumAttempts,
+		Debug:           debug,
 	}
 	if err := ensureStepInputSize(first.ID, blockInput); err != nil {
 		return handleLinkedStepsFailure(

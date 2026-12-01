@@ -12,10 +12,6 @@ runtime:
 steps:
     - activity_options:
         heartbeat_timeout: 2m
-        retry_policy:
-            maximum_attempts: 2
-            non_retryable_error_types:
-                - CRE301
       id: onboard-reference-wallet
       use: mobile-automation
       with:
@@ -38,10 +34,6 @@ steps:
         url: https://capture-wallet.credimi.io/sessions
     - activity_options:
         heartbeat_timeout: 2m
-        retry_policy:
-            maximum_attempts: 2
-            non_retryable_error_types:
-                - CRE301
       continue_on_error: true
       id: authorization-code-issuance-fd1aa51f-obtain-issued-credential
       linked_to: authorization-code-issuance-fd1aa51f-create-issuance-session
@@ -105,10 +97,6 @@ steps:
         url: https://capture-wallet.credimi.io/openid4vp/sessions
     - activity_options:
         heartbeat_timeout: 2m
-        retry_policy:
-            maximum_attempts: 2
-            non_retryable_error_types:
-                - CRE301
       continue_on_error: true
       id: authorization-code-issuance-fd1aa51f-present-issued-credential
       linked_to: authorization-code-issuance-fd1aa51f-create-presentation-session
@@ -142,10 +130,6 @@ steps:
         url: https://capture-wallet.credimi.io/sessions
     - activity_options:
         heartbeat_timeout: 2m
-        retry_policy:
-            maximum_attempts: 2
-            non_retryable_error_types:
-                - CRE301
       continue_on_error: true
       id: credential-offer-by-value-30064ee6-engage-valid-offer
       linked_to: credential-offer-by-value-30064ee6-create-valid-offer-session
@@ -191,10 +175,6 @@ steps:
         url: https://capture-wallet.credimi.io/sessions
     - activity_options:
         heartbeat_timeout: 2m
-        retry_policy:
-            maximum_attempts: 2
-            non_retryable_error_types:
-                - CRE301
       continue_on_error: true
       id: credential-offer-by-value-30064ee6-engage-offer-without-issuer
       linked_to: credential-offer-by-value-30064ee6-create-offer-without-issuer-session
@@ -238,10 +218,6 @@ steps:
         url: https://capture-wallet.credimi.io/sessions
     - activity_options:
         heartbeat_timeout: 2m
-        retry_policy:
-            maximum_attempts: 2
-            non_retryable_error_types:
-                - CRE301
       continue_on_error: true
       id: credential-offer-by-value-30064ee6-engage-offer-without-ids
       linked_to: credential-offer-by-value-30064ee6-create-offer-without-ids-session
@@ -287,10 +263,6 @@ steps:
         url: https://capture-wallet.credimi.io/sessions
     - activity_options:
         heartbeat_timeout: 2m
-        retry_policy:
-            maximum_attempts: 2
-            non_retryable_error_types:
-                - CRE301
       continue_on_error: true
       id: credential-request-denied-2122ce7a-accept-offer
       linked_to: credential-request-denied-2122ce7a-create-issuance-session
@@ -304,10 +276,6 @@ steps:
         version_id: installed_from_external_source
     - activity_options:
         heartbeat_timeout: 2m
-        retry_policy:
-            maximum_attempts: 2
-            non_retryable_error_types:
-                - CRE301
       continue_on_error: true
       id: credential-request-denied-2122ce7a-observe-wallet-after-denial
       use: mobile-automation
@@ -359,10 +327,6 @@ steps:
         url: https://capture-wallet.credimi.io/openid4vp/sessions
     - activity_options:
         heartbeat_timeout: 2m
-        retry_policy:
-            maximum_attempts: 2
-            non_retryable_error_types:
-                - CRE301
       continue_on_error: true
       id: credential-request-denied-2122ce7a-probe-stored-credential
       linked_to: credential-request-denied-2122ce7a-create-stored-credential-probe
@@ -396,10 +360,6 @@ steps:
         url: https://capture-wallet.credimi.io/sessions
     - activity_options:
         heartbeat_timeout: 2m
-        retry_policy:
-            maximum_attempts: 2
-            non_retryable_error_types:
-                - CRE301
       continue_on_error: true
       id: jwt-key-attestation-issuance-d607cf80-obtain-jwt-key-attestation-credential
       linked_to: jwt-key-attestation-issuance-d607cf80-create-jwt-key-attestation-issuance-session
@@ -442,10 +402,6 @@ steps:
         url: https://capture-wallet.credimi.io/sessions
     - activity_options:
         heartbeat_timeout: 2m
-        retry_policy:
-            maximum_attempts: 2
-            non_retryable_error_types:
-                - CRE301
       continue_on_error: true
       id: offer-scheme-engagement-55c51c7f-engage-haip-vci-offer
       linked_to: offer-scheme-engagement-55c51c7f-create-haip-vci-session
@@ -488,10 +444,6 @@ steps:
         url: https://capture-wallet.credimi.io/sessions
     - activity_options:
         heartbeat_timeout: 2m
-        retry_policy:
-            maximum_attempts: 2
-            non_retryable_error_types:
-                - CRE301
       continue_on_error: true
       id: offer-scheme-engagement-55c51c7f-engage-eu-eaa-offer
       linked_to: offer-scheme-engagement-55c51c7f-create-eu-eaa-offer-session
@@ -535,10 +487,6 @@ steps:
         url: https://capture-wallet.credimi.io/sessions
     - activity_options:
         heartbeat_timeout: 2m
-        retry_policy:
-            maximum_attempts: 2
-            non_retryable_error_types:
-                - CRE301
       continue_on_error: true
       id: par-response-without-request-uri-5f3c4ae9-accept-offer
       linked_to: par-response-without-request-uri-5f3c4ae9-create-issuance-session
@@ -552,10 +500,6 @@ steps:
         version_id: installed_from_external_source
     - activity_options:
         heartbeat_timeout: 2m
-        retry_policy:
-            maximum_attempts: 2
-            non_retryable_error_types:
-                - CRE301
       continue_on_error: true
       id: par-response-without-request-uri-5f3c4ae9-observe-wallet-after-par-response
       use: mobile-automation

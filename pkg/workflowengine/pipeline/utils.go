@@ -8,7 +8,6 @@ import (
 	"errors"
 	"fmt"
 	"reflect"
-	"slices"
 	"strings"
 	"time"
 
@@ -56,9 +55,6 @@ func PrepareWorkflowOptions(rc pipeline.RuntimeConfig) pipeline.WorkflowOptions 
 	if rc.Temporal.ActivityOptions.RetryPolicy.BackoffCoefficient > 0 {
 		rp.BackoffCoefficient = rc.Temporal.ActivityOptions.RetryPolicy.BackoffCoefficient
 	}
-	rp.NonRetryableErrorTypes = slices.Clone(
-		rc.Temporal.ActivityOptions.RetryPolicy.NonRetryableErrorTypes,
-	)
 
 	ao := workflow.ActivityOptions{
 		ScheduleToCloseTimeout: parseDurationOrDefault(
@@ -125,9 +121,6 @@ func PrepareActivityOptions(
 		}
 		if stepAO.RetryPolicy.BackoffCoefficient > 0 {
 			rp.BackoffCoefficient = stepAO.RetryPolicy.BackoffCoefficient
-		}
-		if len(stepAO.RetryPolicy.NonRetryableErrorTypes) > 0 {
-			rp.NonRetryableErrorTypes = slices.Clone(stepAO.RetryPolicy.NonRetryableErrorTypes)
 		}
 		if stepAO.ScheduleToCloseTimeout != "" {
 			out.ScheduleToCloseTimeout = parseDurationOrDefault(

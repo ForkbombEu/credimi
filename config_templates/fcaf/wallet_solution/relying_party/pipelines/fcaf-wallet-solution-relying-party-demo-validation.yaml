@@ -11,10 +11,6 @@ runtime:
 steps:
     - activity_options:
         heartbeat_timeout: 2m
-        retry_policy:
-            maximum_attempts: 2
-            non_retryable_error_types:
-                - CRE301
       id: onboard-reference-wallet
       use: mobile-automation
       with:
@@ -27,10 +23,6 @@ steps:
         credential_id: /fcaf-1/misc-issuer-integration-demo/capture-issuer-pid-dc-sd-jwt
     - activity_options:
         heartbeat_timeout: 2m
-        retry_policy:
-            maximum_attempts: 2
-            non_retryable_error_types:
-                - CRE301
       continue_on_error: true
       id: engagement-haip-vp-4bb0f83a-obtain-pid-sdjwt
       linked_to: engagement-haip-vp-4bb0f83a-create-pid-sdjwt-offer
@@ -124,10 +116,6 @@ steps:
         url: ${fixture.verifier_url}/openid4vp/sessions
     - activity_options:
         heartbeat_timeout: 2m
-        retry_policy:
-            maximum_attempts: 2
-            non_retryable_error_types:
-                - CRE301
       continue_on_error: true
       id: engagement-haip-vp-4bb0f83a-invoke-wallet-with-haip-vp
       linked_to: engagement-haip-vp-4bb0f83a-create-capture-session

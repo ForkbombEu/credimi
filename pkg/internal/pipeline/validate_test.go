@@ -134,20 +134,6 @@ func TestValidateStepIDs(t *testing.T) {
 			wantErr: `step "a": only the last linked step "b" can set activity_options.retry_policy`,
 		},
 		{
-			name: "non-retryable error types on a non-last linked step",
-			def: &WorkflowDefinition{Steps: []StepDefinition{
-				{StepSpec: StepSpec{
-					ID:  "a",
-					Use: "http-request",
-					ActivityOptions: &ActivityOptionsConfig{
-						RetryPolicy: RetryPolicy{NonRetryableErrorTypes: []string{"CRE301"}},
-					},
-				}},
-				linked("b", "a"),
-			}},
-			wantErr: `step "a": only the last linked step "b" can set activity_options.retry_policy`,
-		},
-		{
 			name: "linked steps with different continue_on_error",
 			def: &WorkflowDefinition{Steps: []StepDefinition{
 				main("a"),
