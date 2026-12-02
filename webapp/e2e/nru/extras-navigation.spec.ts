@@ -5,13 +5,13 @@
 import { expect, test } from '@playwright/test';
 
 const tools = [
-	['Recording issuer and verifier', 'capture-wallet', 'credimi-capture-wallet'],
+	['Wallet metadata extractor', 'capture-wallet', 'credimi-capture-wallet'],
 	['Issuer and verifier inspector', 'capture-issuer-verifier', 'eudi-conformance-evidence'],
 	['Trusted list inspector', 'trust-inspector', 'eudi-trusted-lists-inspector'],
-	['Trusted Lists Manager', 'lote', 'eudi-trusted-list-publisher'],
+	['Trusted lists manager', 'lote', 'eudi-trusted-list-publisher'],
 	['Status list server', 'tsl', 'capture-status-list'],
 	['Federation trust anchor', 'federation', 'credimi-federation'],
-	['Attestation Rulebook', 'attestbook', 'credimi-attestbook'],
+	['Attestation rulebooks catalogue', 'attestbook', 'credimi-attestbook'],
 	['Atlas', 'atlas', 'eudi-conformance-atlas']
 ];
 
