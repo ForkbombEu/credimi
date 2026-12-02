@@ -10,6 +10,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/forkbombeu/credimi/pkg/internal/yamlwalk"
 	"github.com/stretchr/testify/require"
 )
 
@@ -323,14 +324,15 @@ func TestScreenshotConditions(t *testing.T) {
 		},
 	} {
 		t.Run(testCase.name, func(t *testing.T) {
-			got, err := ScreenshotConditions("appId: org.example.wallet\n---\n" + testCase.commands)
+			got, err := ScreenshotConditions(yamlwalk.New(),
+				"appId: org.example.wallet\n---\n"+testCase.commands)
 			require.NoError(t, err)
 			require.Equal(t, testCase.want, got)
 		})
 	}
 
 	t.Run("single document flow", func(t *testing.T) {
-		_, err := ScreenshotConditions("- takeScreenshot: launch\n")
+		_, err := ScreenshotConditions(yamlwalk.New(), "- takeScreenshot: launch\n")
 		require.Error(t, err)
 	})
 }

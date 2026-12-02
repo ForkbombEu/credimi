@@ -427,17 +427,20 @@ var strictChecks = []string{
 }
 
 // ScreenshotConditions returns, for every screenshot a Maestro flow stores,
-// the condition of each takeScreenshot command of that name. One yamlwalk
-// budget bounds the walk: an alias cycle is skipped, and a walk that spends
-// the budget returns what it found until then.
-func ScreenshotConditions(code string) (map[string][]ScreenshotCondition, error) {
+// the condition of each takeScreenshot command of that name. guard bounds the
+// walk (yamlwalk.New): an alias cycle is skipped, and a walk that spends the
+// budget returns what it found until then, with guard.Stopped() true.
+func ScreenshotConditions(
+	guard *yamlwalk.Guard,
+	code string,
+) (map[string][]ScreenshotCondition, error) {
 	commands, err := flowCommandList(code)
 	if err != nil {
 		return nil, err
 	}
 	conditions := map[string][]ScreenshotCondition{}
 	strict := false
-	walkScreenshots(yamlwalk.New(), commands, &strict, false, conditions)
+	walkScreenshots(guard, commands, &strict, false, conditions)
 	return conditions, nil
 }
 

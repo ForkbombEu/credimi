@@ -196,7 +196,7 @@ func ValidateCode(code string, scope CodeScope) []string {
 
 	var foreign []string
 	foreignSeen := map[string]bool{}
-	guard := yamlwalk.NewOnce()
+	guard := v.guard(yamlwalk.NewOnce())
 	for _, doc := range docs {
 		codeStrings(guard, doc, func(text string) {
 			for _, m := range codeSubstitution.FindAllStringSubmatch(text, -1) {
@@ -221,12 +221,12 @@ func ValidateCode(code string, scope CodeScope) []string {
 		v.fcafLaunch(header, commands, scope.FCAF)
 	}
 
-	v.walk(yamlwalk.NewOnce(), commands, "commands", v.command)
-	for _, problem := range codeForeignIDs(commands, scope.AppIDs) {
+	v.walk(v.guard(yamlwalk.NewOnce()), commands, "commands", v.command)
+	for _, problem := range codeForeignIDs(v.guard(yamlwalk.NewOnce()), commands, scope.AppIDs) {
 		v.add(problem)
 	}
 	if scope.FCAF != nil {
-		if codeStateCondition(commands) {
+		if codeStateCondition(v.guard(yamlwalk.NewOnce()), commands) {
 			v.add(fcafStateConditionProblem)
 		}
 		v.fcafStart(commands, scope.FCAF.Role)
@@ -234,8 +234,17 @@ func ValidateCode(code string, scope CodeScope) []string {
 	}
 
 	v.final(code, commands, scope)
+	if slices.ContainsFunc(v.guards, (*yamlwalk.Guard).Stopped) {
+		v.problems.last(CodeTooLargeProblem)
+	}
 	return v.problems.list
 }
+
+// CodeTooLargeProblem refuses an action that a validation walk could not
+// check whole: it spent its yamlwalk budget, so commands it did not reach
+// could hold a problem.
+const CodeTooLargeProblem = "the action's commands are too many, or repeat themselves " +
+	"through YAML aliases too often, to be checked; write them out without aliases"
 
 // final checks how the action ends: the outcome assertion of a chat action,
 // the wait of a wait action, and the contract screenshots of an FCAF role.
@@ -274,7 +283,7 @@ func (v *codeValidator) final(code string, commands *yaml.Node, scope CodeScope)
 		case !selector.id && codeMatchesAny(selector.value):
 			v.add("the final assertion checks \"" + selector.value + "\", which matches any " +
 				"screen; assert text the outcome shows")
-		case codeReachedBeforeLastInteraction(commands, selector):
+		case codeReachedBeforeLastInteraction(v.guard(yamlwalk.New()), commands, selector):
 			v.add("the final assertion checks \"" + selector.String() + "\", which the action " +
 				"already reached before its last interaction; assert the screen the outcome shows")
 		}
@@ -288,21 +297,30 @@ func codeWaitProblem(waitSeconds int) string {
 		waitSeconds, waitSeconds*1000)
 }
 
-// codeValidator collects deduplicated problems for one action.
+// codeValidator collects deduplicated problems for one action, and the
+// guards of its walks.
 type codeValidator struct {
 	appIDs     []string
 	parameters []string
 	storeLinks []string
 	fcaf       *FCAFCodeScope
 	problems   codeProblems
+	guards     []*yamlwalk.Guard
 }
 
 func (v *codeValidator) add(problem string) {
 	v.problems.add(problem)
 }
 
+// guard returns guard, the guard of one validation walk: when it stops,
+// ValidateCode reports CodeTooLargeProblem.
+func (v *codeValidator) guard(guard *yamlwalk.Guard) *yamlwalk.Guard {
+	v.guards = append(v.guards, guard)
+	return guard
+}
+
 // maxCodeProblems is how many problems ValidateCode reports at most: later
-// ones are dropped.
+// ones are dropped, except CodeTooLargeProblem, which takes the last slot.
 const maxCodeProblems = 50
 
 // codeProblems is a list of distinct problems, in discovery order, of at most
@@ -321,6 +339,15 @@ func (p *codeProblems) add(problem string) {
 	}
 	p.seen[problem] = true
 	p.list = append(p.list, problem)
+}
+
+// last adds problem after every other one, in place of the last one when the
+// list is full.
+func (p *codeProblems) last(problem string) {
+	if p.full() {
+		p.list = p.list[:maxCodeProblems-1]
+	}
+	p.add(problem)
 }
 
 // full reports whether the list holds maxCodeProblems problems.
@@ -671,20 +698,23 @@ func codeMatchesAny(value string) bool {
 
 // codeFlatten lists the top-level commands in run order, each `runFlow`
 // followed by its inline commands (never `retry` or `repeat` bodies, and never
-// a `when:` condition).
-func codeFlatten(commands *yaml.Node) []*yaml.Node {
-	return codeFlattenInto(commands, func(name string, _ *yaml.Node) bool {
+// a `when:` condition), within guard's budget.
+func codeFlatten(guard *yamlwalk.Guard, commands *yaml.Node) []*yaml.Node {
+	return codeFlattenInto(guard, commands, func(name string, _ *yaml.Node) bool {
 		return name == "runFlow"
 	})
 }
 
 // codeFlattenInto lists the commands in run order, each nested command whose
 // mapping argument into accepts followed by its inline commands, recursively,
-// within one yamlwalk budget, which also pays for reading each listed command
+// within guard's budget, which also pays for reading each listed command
 // once or twice more.
-func codeFlattenInto(commands *yaml.Node, into func(string, *yaml.Node) bool) []*yaml.Node {
+func codeFlattenInto(
+	guard *yamlwalk.Guard,
+	commands *yaml.Node,
+	into func(string, *yaml.Node) bool,
+) []*yaml.Node {
 	var flat []*yaml.Node
-	guard := yamlwalk.New()
 	var flatten func(*yaml.Node)
 	flatten = func(list *yaml.Node) {
 		if list == nil || list.Kind != yaml.SequenceNode || !guard.Enter(list) {
@@ -707,9 +737,17 @@ func codeFlattenInto(commands *yaml.Node, into func(string, *yaml.Node) bool) []
 }
 
 // codeReachedBeforeLastInteraction reports whether selector was asserted or
-// waited for before the last interaction, over codeFlatten's commands.
-func codeReachedBeforeLastInteraction(commands *yaml.Node, selector codeSelector) bool {
-	flat := codeFlatten(commands)
+// waited for before the last interaction, over codeFlatten's commands; false
+// when guard stops the flattening, which may have missed the last interaction.
+func codeReachedBeforeLastInteraction(
+	guard *yamlwalk.Guard,
+	commands *yaml.Node,
+	selector codeSelector,
+) bool {
+	flat := codeFlatten(guard, commands)
+	if guard.Stopped() {
+		return false
+	}
 	last := -1
 	for i, item := range flat {
 		if name, _, ok := codeCommand(item); ok && codeInteractions[name] {
@@ -792,11 +830,11 @@ var codeIDPackage = regexp.MustCompile(`^([A-Za-z][A-Za-z0-9_]*(?:\.[A-Za-z0-9_]
 // commands (`when:` conditions, nested bodies and relative selectors
 // included), whose package is not one of appIDs: such ids, like a keyboard's
 // keys, break on another device. One problem per package, in discovery order,
-// naming its first id. Each node is walked once (yamlwalk.NewOnce).
-func codeForeignIDs(commands *yaml.Node, appIDs []string) []string {
+// naming its first id. guard bounds the walk; a yamlwalk.NewOnce guard walks
+// each node once.
+func codeForeignIDs(guard *yamlwalk.Guard, commands *yaml.Node, appIDs []string) []string {
 	var problems []string
 	packages := map[string]bool{}
-	guard := yamlwalk.NewOnce()
 	var visit func(*yaml.Node)
 	visit = func(node *yaml.Node) {
 		node = codeResolve(node)
@@ -928,7 +966,7 @@ func (v *codeValidator) fcafLaunch(header, commands *yaml.Node, scope *FCAFCodeS
 		}
 	}
 	launched := false
-	guard := yamlwalk.New()
+	guard := v.guard(yamlwalk.New())
 	for _, item := range commands.Content {
 		if !guard.Pay(item) {
 			return
@@ -971,9 +1009,9 @@ var codeStateKeys = []string{"enabled", "checked", "focused", "selected"}
 
 // codeStateCondition reports whether a runFlow `when:`, at any depth of the
 // commands, has a visible or notVisible selector that checks a control's
-// state; each node is walked once (yamlwalk.NewOnce).
-func codeStateCondition(commands *yaml.Node) bool {
-	guard := yamlwalk.NewOnce()
+// state; guard bounds the walk, and a yamlwalk.NewOnce guard walks each node
+// once.
+func codeStateCondition(guard *yamlwalk.Guard, commands *yaml.Node) bool {
 	var found func(*yaml.Node) bool
 	found = func(node *yaml.Node) bool {
 		node = codeResolve(node)
@@ -1066,8 +1104,9 @@ func (v *codeValidator) fcafTapAnchors(commands *yaml.Node, role walletroles.Rol
 		(role.Presents == 0 && role.Outcome != walletroles.OutcomeRejection) {
 		return
 	}
-	v.whenTaps(yamlwalk.New(), commands)
-	flat := codeFlattenInto(commands, func(string, *yaml.Node) bool { return true })
+	v.whenTaps(v.guard(yamlwalk.New()), commands)
+	flat := codeFlattenInto(v.guard(yamlwalk.New()), commands,
+		func(string, *yaml.Node) bool { return true })
 	for i, item := range flat {
 		name, arg, ok := codeCommand(item)
 		if !ok {
@@ -1331,10 +1370,12 @@ var fcafScreenshotPhrases = map[walletroles.ScreenshotCondition]string{
 // fcafScreenshots checks the screenshots of an FCAF action against its role:
 // a silent role takes none, another role stores at least one unless it
 // waits, every contract screenshot is stored under its condition, and the
-// other names fit the role's diagnostic name budget.
+// other names fit the role's diagnostic name budget. A walk that stops checks
+// nothing: a screenshot it did not reach would read as missing.
 func (v *codeValidator) fcafScreenshots(code string, role walletroles.Role) {
-	conditions, err := walletroles.ScreenshotConditions(code)
-	if err != nil {
+	guard := v.guard(yamlwalk.New())
+	conditions, err := walletroles.ScreenshotConditions(guard, code)
+	if err != nil || guard.Stopped() {
 		return
 	}
 	if role.Silent {

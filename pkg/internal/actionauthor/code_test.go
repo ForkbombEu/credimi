@@ -13,6 +13,7 @@ import (
 	"time"
 
 	"github.com/forkbombeu/credimi/pkg/fcaf/walletroles"
+	"github.com/forkbombeu/credimi/pkg/internal/yamlwalk"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 )
@@ -1383,29 +1384,62 @@ func codeAliasChain(levels int) string {
 // TestCodeWalksBoundAliases pins that a looping alias and an exponential
 // alias chain neither recurse forever nor walk every expanded node: the
 // walks return, and the command checks still reach a command after the
-// chain. The chain spends the wallet-check walk's budget, so it reads no
-// wallet check.
+// chain. A cycle is skipped, so the looping alias is checked whole. The
+// chain spends the budget of the walks that follow every path (wallet checks,
+// screenshots, FCAF tap anchors), so it reads no wallet check and an FCAF
+// role refuses it with CodeTooLargeProblem, after what it found; a chat
+// action's walks enter each node once, so they check the chain whole.
 func TestCodeWalksBoundAliases(t *testing.T) {
 	role, ok := fcafTestScope(t).Contract.Role("fcaf-expect-request-rejected")
 	require.True(t, ok)
+	chat := CodeScope{AppIDs: []string{"eu.europa.ec.euidi"}}
 	for name, tc := range map[string]struct {
-		code   string
-		checks []string
+		code    string
+		checks  []string
+		stopped bool
 	}{
-		"looping alias": {codeLoopingAlias, []string{WalletCheckFailureMaestroText}},
-		"alias chain":   {codeAliasChain(30), nil},
+		"looping alias": {codeLoopingAlias, []string{WalletCheckFailureMaestroText}, false},
+		"alias chain":   {codeAliasChain(30), nil, true},
 	} {
 		t.Run(name, func(t *testing.T) {
 			assert.Equal(t, tc.checks, WalletCheckFailureCommands(tc.code, role.Outcome))
-			ValidateCode(tc.code, fcafRoleCodeScope(role))
-			ValidateCode(tc.code, CodeScope{AppIDs: []string{"eu.europa.ec.euidi"}})
-			_, err := walletroles.ScreenshotConditions(tc.code)
+			problems := ValidateCode(tc.code, fcafRoleCodeScope(role))
+			if tc.stopped {
+				require.NotEmpty(t, problems)
+				assert.Equal(t, CodeTooLargeProblem, problems[len(problems)-1])
+			} else {
+				assert.NotContains(t, problems, CodeTooLargeProblem)
+			}
+			assert.NotContains(t, ValidateCode(tc.code, chat), CodeTooLargeProblem)
+			guard := yamlwalk.New()
+			_, err := walletroles.ScreenshotConditions(guard, tc.code)
 			require.NoError(t, err)
+			assert.Equal(t, tc.stopped, guard.Stopped())
 		})
 	}
 	code := codeAliasChain(30) + "- runFlow:\n    commands:\n      - evalScript: ${output.x = 1}\n"
-	assert.Contains(t, ValidateCode(code, CodeScope{AppIDs: []string{"eu.europa.ec.euidi"}}),
-		"commands[32].runFlow.commands[0]: command `evalScript` is not allowed")
+	evalScript := "commands[32].runFlow.commands[0]: command `evalScript` is not allowed"
+	problems := ValidateCode(code, fcafRoleCodeScope(role))
+	assert.Contains(t, problems, evalScript)
+	assert.Equal(t, CodeTooLargeProblem, problems[len(problems)-1])
+	assert.Contains(t, ValidateCode(code, chat), evalScript)
+}
+
+// TestValidateCodeAcceptsAliases pins that ordinary anchors and aliases, a
+// selector and a command reused, stay far below the walk budget: the action
+// is valid, with no CodeTooLargeProblem.
+func TestValidateCodeAcceptsAliases(t *testing.T) {
+	code := "appId: com.example.wallet\n---\n- launchApp\n" +
+		"- tapOn: &next\n    text: \"Next\"\n    index: 0\n" +
+		"- assertVisible: \"Terms\"\n" +
+		"- tapOn: *next\n" +
+		"- runFlow: &dismiss\n    when:\n      visible: \"Later\"\n    commands:\n" +
+		"      - tapOn: \"Later\"\n" +
+		"- runFlow: *dismiss\n" +
+		"- assertVisible: \"Welcome\"\n"
+	assert.Empty(t, ValidateCode(code, CodeScope{
+		AppIDs: AllowedAppIDs(codeTestWallet, "onboarding", PlatformAndroid),
+	}))
 }
 
 // codeWithin fails the test when run does not return within 5 s.
@@ -1448,21 +1482,28 @@ func codeWideAliasChain(keys, levels int) string {
 // TestCodeWalksBoundWork pins that the walks pay for every node they read,
 // argument mappings and long lists included, so action code reaching a wide
 // mapping or a long list through aliases is checked in bounded time, and
-// that ValidateCode reports at most maxCodeProblems problems.
+// that ValidateCode reports at most maxCodeProblems problems, the last one
+// CodeTooLargeProblem when a walk stopped.
 func TestCodeWalksBoundWork(t *testing.T) {
 	role, ok := fcafTestScope(t).Contract.Role("fcaf-expect-request-rejected")
 	require.True(t, ok)
 	wide := codeWideAliasChain(150000, 17)
 	t.Run("wide mapping: wallet checks", func(t *testing.T) {
-		codeWithin(t, func() { WalletCheckFailureCommands(wide, role.Outcome) })
+		codeWithin(t, func() { assert.Nil(t, WalletCheckFailureCommands(wide, role.Outcome)) })
 	})
 	t.Run("wide mapping: validation", func(t *testing.T) {
-		codeWithin(t, func() { ValidateCode(wide, fcafRoleCodeScope(role)) })
+		codeWithin(t, func() {
+			problems := ValidateCode(wide, fcafRoleCodeScope(role))
+			require.NotEmpty(t, problems)
+			assert.Equal(t, CodeTooLargeProblem, problems[len(problems)-1])
+		})
 	})
 	t.Run("wide mapping: screenshots", func(t *testing.T) {
 		codeWithin(t, func() {
-			_, err := walletroles.ScreenshotConditions(wide)
+			guard := yamlwalk.New()
+			_, err := walletroles.ScreenshotConditions(guard, wide)
 			assert.NoError(t, err)
+			assert.True(t, guard.Stopped())
 		})
 	})
 	t.Run("long runFlow list", func(t *testing.T) {
@@ -1471,12 +1512,19 @@ func TestCodeWalksBoundWork(t *testing.T) {
 			"      - tapOn: \"Share\"\n" + strings.Repeat("- runFlow: *r\n", 60000)
 		codeWithin(t, func() { ValidateCode(code, fcafRoleCodeScope(role)) })
 	})
+	// 50000 commands are too many to check: the walks that enter each node
+	// (substitutions, foreign ids) pay 50001 visits for the list and one for
+	// each item, over the 100000 budget, so the 49 first problems are kept
+	// and CodeTooLargeProblem takes the last slot.
 	t.Run("many problems", func(t *testing.T) {
 		code := "appId: eu.europa.ec.euidi\n---\n" + strings.Repeat("- x\n", 50000)
 		codeWithin(t, func() {
 			problems := ValidateCode(code, CodeScope{AppIDs: []string{"eu.europa.ec.euidi"}})
-			assert.Len(t, problems, maxCodeProblems)
+			require.Len(t, problems, maxCodeProblems)
 			assert.Equal(t, "commands[0]: command `x` is not allowed", problems[0])
+			assert.Equal(t, "commands[48]: command `x` is not allowed",
+				problems[maxCodeProblems-2])
+			assert.Equal(t, CodeTooLargeProblem, problems[maxCodeProblems-1])
 		})
 	})
 }

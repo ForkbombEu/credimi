@@ -17,6 +17,7 @@ import (
 
 	"github.com/forkbombeu/credimi/pkg/fcaf/catalog"
 	"github.com/forkbombeu/credimi/pkg/fcaf/dsl"
+	"github.com/forkbombeu/credimi/pkg/internal/yamlwalk"
 	"github.com/pocketbase/pocketbase/tools/inflector"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
@@ -388,7 +389,9 @@ func requireReferenceMatches(t *testing.T, role Role, apps map[string]App) {
 
 	assert.Equal(t, role.Presents, len(shareTap.FindAllString(role.ReferenceCode, -1)), "presents")
 
-	conditions, err := ScreenshotConditions(role.ReferenceCode)
+	guard := yamlwalk.New()
+	conditions, err := ScreenshotConditions(guard, role.ReferenceCode)
+	require.False(t, guard.Stopped(), "the reference flow fits the walk budget")
 	require.NoError(t, err)
 	if role.Silent {
 		assert.Empty(t, conditions, "a silent role takes no screenshot")
