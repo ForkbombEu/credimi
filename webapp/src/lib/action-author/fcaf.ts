@@ -322,18 +322,52 @@ export function headlineRequests(role: FcafRoleCoverage): string[] {
 	return [];
 }
 
+/** How many failing or finding requests a run lists at most (the server's MaxFCAFFailedFixtures). */
+const maxListedRequests = 32;
+
+/**
+ * How many requests the headline is about: the failing or finding steps of the run, else the
+ * listed requests.
+ */
+function headlineRequestsCount(role: FcafRoleCoverage): number {
+	const run = role.run;
+	if (run?.status === 'finding' && run.finding_steps > 0) return run.finding_steps;
+	if (run?.status === 'failing') return run.failed_steps;
+	return headlineRequests(role).length;
+}
+
+/**
+ * " (showing the first 32)" when the server cut headlineRequests at maxListedRequests, else
+ * empty. The count is in steps and the list in distinct fixtures, so a shorter list was not cut.
+ */
+function headlineRequestsShowing(role: FcafRoleCoverage): string {
+	const shown = headlineRequests(role).length;
+	return headlineRequestsCount(role) > shown && shown === maxListedRequests
+		? ` (${m.Fcaf_row_showing_first({ count: shown })})`
+		: '';
+}
+
 /**
  * The label of the toggle that lists headlineRequests: how many requests the headline is about,
- * and, when the run listed only some of them, how many the list shows.
+ * and, when the list was cut, how many it shows.
  */
 export function headlineRequestsLabel(role: FcafRoleCoverage): string {
-	const run = role.run;
-	const shown = headlineRequests(role).length;
-	let count = shown;
-	if (run?.status === 'finding' && run.finding_steps > 0) count = run.finding_steps;
-	else if (run?.status === 'failing') count = run.failed_steps;
-	const label = m.Fcaf_row_show_requests({ count });
-	return count > shown ? `${label} (${m.Fcaf_row_showing_first({ count: shown })})` : label;
+	return (
+		m.Fcaf_row_show_requests({ count: headlineRequestsCount(role) }) +
+		headlineRequestsShowing(role)
+	);
+}
+
+/**
+ * The scenarios of headlineRequests, each with how many of the listed requests it has, and,
+ * when the list was cut, how many it shows.
+ */
+export function headlineRequestsScenarios(role: FcafRoleCoverage): string {
+	return (
+		groupFixtures(headlineRequests(role))
+			.map((g) => `${g.scenario} ×${g.count}`)
+			.join(' · ') + headlineRequestsShowing(role)
+	);
 }
 
 /**

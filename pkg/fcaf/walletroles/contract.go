@@ -542,6 +542,9 @@ func walkScreenshots(
 	}
 	defer guard.Leave(commands)
 	for _, raw := range commands.Content {
+		if !guard.Pay(raw) {
+			return
+		}
 		command := resolveNode(raw)
 		if command == nil || command.Kind != yaml.MappingNode {
 			continue

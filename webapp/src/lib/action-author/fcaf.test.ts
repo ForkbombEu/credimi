@@ -29,6 +29,7 @@ import {
 	headlineMono,
 	headlineRequests,
 	headlineRequestsLabel,
+	headlineRequestsScenarios,
 	modePlatforms,
 	percent,
 	pipelineRunLink,
@@ -216,6 +217,17 @@ describe('roleHeadline', () => {
 		);
 		expect(headlineRequests(role)).toEqual(fixtures);
 		expect(headlineRequestsLabel(role)).toBe('Show the 50 requests (showing the first 32)');
+		expect(headlineRequestsScenarios(role)).toBe('s ×32 (showing the first 32)');
+	});
+
+	it('says the list was cut only when the run listed its 32 requests', () => {
+		const role = coverage('a', 'current', '', {
+			...roleRun('failing'),
+			failed_steps: 3,
+			failed_fixtures: ['s#1', 't#1']
+		});
+		expect(headlineRequestsLabel(role)).toBe('Show the 3 requests');
+		expect(headlineRequestsScenarios(role)).toBe('s ×1 · t ×1');
 	});
 
 	it('names the failed tests of a pipeline finding', () => {

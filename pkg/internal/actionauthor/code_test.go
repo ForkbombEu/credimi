@@ -10,6 +10,7 @@ import (
 	"strconv"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/forkbombeu/credimi/pkg/fcaf/walletroles"
 	"github.com/stretchr/testify/assert"
@@ -1381,25 +1382,125 @@ func codeAliasChain(levels int) string {
 
 // TestCodeWalksBoundAliases pins that a looping alias and an exponential
 // alias chain neither recurse forever nor walk every expanded node: the
-// walks return, keeping what they found, and the command checks still reach
-// a command after the chain.
+// walks return, and the command checks still reach a command after the
+// chain. The chain spends the wallet-check walk's budget, so it reads no
+// wallet check.
 func TestCodeWalksBoundAliases(t *testing.T) {
 	role, ok := fcafTestScope(t).Contract.Role("fcaf-expect-request-rejected")
 	require.True(t, ok)
-	for name, code := range map[string]string{
-		"looping alias": codeLoopingAlias,
-		"alias chain":   codeAliasChain(30),
+	for name, tc := range map[string]struct {
+		code   string
+		checks []string
+	}{
+		"looping alias": {codeLoopingAlias, []string{WalletCheckFailureMaestroText}},
+		"alias chain":   {codeAliasChain(30), nil},
 	} {
 		t.Run(name, func(t *testing.T) {
-			assert.Equal(t, []string{WalletCheckFailureMaestroText},
-				WalletCheckFailureCommands(code, role.Outcome))
-			ValidateCode(code, fcafRoleCodeScope(role))
-			ValidateCode(code, CodeScope{AppIDs: []string{"eu.europa.ec.euidi"}})
-			_, err := walletroles.ScreenshotConditions(code)
+			assert.Equal(t, tc.checks, WalletCheckFailureCommands(tc.code, role.Outcome))
+			ValidateCode(tc.code, fcafRoleCodeScope(role))
+			ValidateCode(tc.code, CodeScope{AppIDs: []string{"eu.europa.ec.euidi"}})
+			_, err := walletroles.ScreenshotConditions(tc.code)
 			require.NoError(t, err)
 		})
 	}
 	code := codeAliasChain(30) + "- runFlow:\n    commands:\n      - evalScript: ${output.x = 1}\n"
 	assert.Contains(t, ValidateCode(code, CodeScope{AppIDs: []string{"eu.europa.ec.euidi"}}),
 		"commands[32].runFlow.commands[0]: command `evalScript` is not allowed")
+}
+
+// codeWithin fails the test when run does not return within 5 s.
+func codeWithin(t *testing.T, run func()) {
+	t.Helper()
+	done := make(chan struct{})
+	go func() {
+		defer close(done)
+		run()
+	}()
+	select {
+	case <-done:
+	case <-time.After(5 * time.Second):
+		t.Fatal("did not return within 5 s")
+	}
+}
+
+// codeWideAliasChain is an action whose commands read an anchored mapping of
+// keys keys, through levels runFlows each listing the previous one twice.
+func codeWideAliasChain(keys, levels int) string {
+	var code strings.Builder
+	code.WriteString("appId: eu.europa.ec.euidi\n---\n- launchApp\n- assertVisible: &w {")
+	for i := range keys {
+		if i > 0 {
+			code.WriteString(", ")
+		}
+		fmt.Fprintf(&code, "k%d: 0", i)
+	}
+	code.WriteString("}\n- runFlow: &a0\n    commands:\n      - back\n" + strings.Repeat(
+		"      - assertVisible: *w\n      - assertNotVisible: *w\n      - takeScreenshot: *w\n",
+		10,
+	))
+	for i := 1; i <= levels; i++ {
+		fmt.Fprintf(&code, "- runFlow: &a%d\n    commands:\n      - back\n"+
+			"      - runFlow: *a%d\n      - runFlow: *a%d\n", i, i-1, i-1)
+	}
+	return code.String()
+}
+
+// TestCodeWalksBoundWork pins that the walks pay for every node they read,
+// argument mappings and long lists included, so action code reaching a wide
+// mapping or a long list through aliases is checked in bounded time, and
+// that ValidateCode reports at most maxCodeProblems problems.
+func TestCodeWalksBoundWork(t *testing.T) {
+	role, ok := fcafTestScope(t).Contract.Role("fcaf-expect-request-rejected")
+	require.True(t, ok)
+	wide := codeWideAliasChain(150000, 17)
+	t.Run("wide mapping: wallet checks", func(t *testing.T) {
+		codeWithin(t, func() { WalletCheckFailureCommands(wide, role.Outcome) })
+	})
+	t.Run("wide mapping: validation", func(t *testing.T) {
+		codeWithin(t, func() { ValidateCode(wide, fcafRoleCodeScope(role)) })
+	})
+	t.Run("wide mapping: screenshots", func(t *testing.T) {
+		codeWithin(t, func() {
+			_, err := walletroles.ScreenshotConditions(wide)
+			assert.NoError(t, err)
+		})
+	})
+	t.Run("long runFlow list", func(t *testing.T) {
+		code := "appId: eu.europa.ec.euidi\n---\n- launchApp\n" +
+			"- runFlow: &r\n    when:\n      visible: \"Share\"\n    commands:\n" +
+			"      - tapOn: \"Share\"\n" + strings.Repeat("- runFlow: *r\n", 60000)
+		codeWithin(t, func() { ValidateCode(code, fcafRoleCodeScope(role)) })
+	})
+	t.Run("many problems", func(t *testing.T) {
+		code := "appId: eu.europa.ec.euidi\n---\n" + strings.Repeat("- x\n", 50000)
+		codeWithin(t, func() {
+			problems := ValidateCode(code, CodeScope{AppIDs: []string{"eu.europa.ec.euidi"}})
+			assert.Len(t, problems, maxCodeProblems)
+			assert.Equal(t, "commands[0]: command `x` is not allowed", problems[0])
+		})
+	})
+}
+
+// TestWalletCheckFailureCommandsSpentBudget pins that a label is counted
+// over the whole code, not only where the check walk got to: when an alias
+// chain spends the walk's budget, a later command could share the label of
+// a check found before it, so no failure is read as a wallet check.
+func TestWalletCheckFailureCommandsSpentBudget(t *testing.T) {
+	check := "appId: eu.europa.ec.euidi\n---\n- launchApp\n" +
+		"- runFlow:\n    when:\n      visible: \"Requested data\"\n    commands:\n" +
+		"      - assertTrue:\n          condition: \"false\"\n          label: Shared\n"
+	tap := "- runFlow:\n    commands:\n      - tapOn:\n          text: \"Share\"\n" +
+		"          label: Shared\n"
+	var chain strings.Builder
+	chain.WriteString("- runFlow: &b0\n    when:\n      visible: \"Never\"\n" +
+		"    commands:\n      - back\n")
+	for i := 1; i <= 30; i++ {
+		fmt.Fprintf(&chain, "- runFlow: &b%d\n    commands:\n      - runFlow: *b%d\n"+
+			"      - runFlow: *b%d\n", i, i-1, i-1)
+	}
+	outcome := walletroles.OutcomeRejection
+	assert.Equal(t, []string{"Shared"}, WalletCheckFailureCommands(check, outcome))
+	assert.Empty(t, WalletCheckFailureCommands(check+tap, outcome))
+	assert.Nil(t, WalletCheckFailureCommands(check+chain.String()+tap, outcome))
+	assert.Nil(t, WalletCheckFailureCommands(check+chain.String(), outcome))
 }

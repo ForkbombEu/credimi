@@ -37,10 +37,10 @@ SPDX-License-Identifier: AGPL-3.0-or-later
 		coverageLabel,
 		coverageVariant,
 		coverageVerdict,
-		groupFixtures,
 		headlineMono,
 		headlineRequests,
 		headlineRequestsLabel,
+		headlineRequestsScenarios,
 		percent,
 		roleHeadline,
 		roleRunBadge,
@@ -278,9 +278,7 @@ SPDX-License-Identifier: AGPL-3.0-or-later
 									<div class="space-y-1 text-xs text-muted-foreground">
 										<p class="break-words">
 											{m.Fcaf_row_requests()}
-											{groupFixtures(requests)
-												.map((g) => `${g.scenario} ×${g.count}`)
-												.join(' · ')}
+											{headlineRequestsScenarios(role)}
 										</p>
 										<details>
 											<summary class="cursor-pointer">

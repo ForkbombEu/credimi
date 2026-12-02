@@ -12,17 +12,28 @@ package yamlwalk
 import "gopkg.in/yaml.v3"
 
 // MaxNodes is the visit budget of one walk: a node a walk enters, and the
-// children it lists, each count as one visit.
+// children it lists, each count as one visit, and so does every node Pay
+// charges.
 const MaxNodes = 100000
+
+// PayDepth is how many levels below a node Pay charges: enough for a command
+// item, its argument, a `when` or selector inside it, and the selector's
+// text.
+const PayDepth = 4
+
+// payBytes is how many bytes of a scalar's value Pay charges as one visit
+// more, for helpers that read or compare the text.
+const payBytes = 64
 
 // Guard is the state of one walk: the nodes on the current recursion path,
 // after alias resolution (every node entered so far, for a walk that visits
-// each node once), and the visits left. The zero value is not usable; use
-// New or NewOnce.
+// each node once), the visits left, and whether the walk ran out of them.
+// The zero value is not usable; use New or NewOnce.
 type Guard struct {
-	path   map[*yaml.Node]struct{}
-	budget int
-	once   bool
+	path    map[*yaml.Node]struct{}
+	budget  int
+	once    bool
+	stopped bool
 }
 
 // New returns the guard of one walk, with a budget of MaxNodes visits.
@@ -44,7 +55,11 @@ func NewOnce() *Guard {
 // is false and the walk unwinds. A true Enter puts node on the path and must
 // be followed by Leave once its children are done.
 func (g *Guard) Enter(node *yaml.Node) bool {
-	if node == nil || g.budget <= 0 {
+	if node == nil {
+		return false
+	}
+	if g.budget <= 0 {
+		g.stopped = true
 		return false
 	}
 	if _, seen := g.path[node]; seen {
@@ -61,4 +76,43 @@ func (g *Guard) Leave(node *yaml.Node) {
 	if !g.once {
 		delete(g.path, node)
 	}
+}
+
+// Pay charges the work of reading node with helpers that scan it without
+// entering it (a command item's argument, the mappings and texts inside it),
+// however often the walk reads it: node and every node up to PayDepth levels
+// below it, aliases resolved, count one visit each plus one per payBytes
+// bytes of their value. It reports false, and the walk must stop, when the
+// budget is spent; every later Enter and Pay is false too.
+func (g *Guard) Pay(node *yaml.Node) bool {
+	g.pay(node, PayDepth)
+	if g.budget <= 0 {
+		g.stopped = true
+	}
+	return !g.stopped
+}
+
+func (g *Guard) pay(node *yaml.Node, depth int) {
+	for node != nil && node.Kind == yaml.AliasNode {
+		node = node.Alias
+	}
+	if node == nil || g.budget <= 0 {
+		return
+	}
+	g.budget -= 1 + len(node.Value)/payBytes
+	if depth == 0 {
+		return
+	}
+	for _, child := range node.Content {
+		if g.budget <= 0 {
+			return
+		}
+		g.pay(child, depth-1)
+	}
+}
+
+// Stopped reports whether the walk ran out of budget: an Enter or Pay was
+// refused, so the walk did not see every node.
+func (g *Guard) Stopped() bool {
+	return g.stopped
 }
