@@ -118,14 +118,15 @@ const hiddenStartPath = "(an action your organization cannot see)"
 // savedStartPath returns the current path of the record a start's ID
 // resolves to when that record is published or owned by orgID, and
 // hiddenStartPath when it is another organization's unpublished action. A
-// start without an ID, or whose record is gone, returns storedStartPath.
-func savedStartPath(app core.App, orgID string, start savedStart) (string, error) {
+// start without an ID, or whose record is gone, returns storedStartPath;
+// holderOwner owns the action whose provenance holds the start.
+func savedStartPath(app core.App, orgID, holderOwner string, start savedStart) (string, error) {
 	if start.ID == "" {
-		return storedStartPath(app, orgID, start.Path)
+		return storedStartPath(app, orgID, holderOwner, start.Path)
 	}
 	record, err := app.FindRecordById("wallet_actions", start.ID)
 	if errors.Is(err, sql.ErrNoRows) {
-		return storedStartPath(app, orgID, start.Path)
+		return storedStartPath(app, orgID, holderOwner, start.Path)
 	}
 	if err != nil {
 		return "", fmt.Errorf("find wallet action %s: %w", start.ID, err)
@@ -136,10 +137,15 @@ func savedStartPath(app core.App, orgID string, start savedStart) (string, error
 	return walletActionPath(app, record)
 }
 
-// storedStartPath returns a start's stored path when it names an action
-// orgID may see (CheckRecordAccess), else hiddenStartPath: the path may name
+// storedStartPath returns a start's stored path to orgID when orgID owns the
+// action whose provenance holds it (holderOwner: the path is its own history,
+// even after a rename or a deletion) or when the path names an action orgID
+// may see (CheckRecordAccess), else hiddenStartPath: the path may name
 // another organization's unpublished action.
-func storedStartPath(app core.App, orgID, path string) (string, error) {
+func storedStartPath(app core.App, orgID, holderOwner, path string) (string, error) {
+	if holderOwner == orgID {
+		return path, nil
+	}
 	_, err := CheckRecordAccess(app, "wallet_actions", path, orgID)
 	if errors.Is(err, ErrInvalid) {
 		return hiddenStartPath, nil
@@ -151,13 +157,17 @@ func storedStartPath(app core.App, orgID, path string) (string, error) {
 }
 
 // currentStartsFrom returns the paths of the actions a wallet action was
-// saved to start from, in order, as savedStartPath shows them to orgID. It
-// is empty, never nil.
-func currentStartsFrom(app core.App, orgID string, provenance Provenance) ([]string, error) {
+// saved to start from, in order, as savedStartPath shows them to orgID. The
+// action is owned by holderOwner. It is empty, never nil.
+func currentStartsFrom(
+	app core.App,
+	orgID, holderOwner string,
+	provenance Provenance,
+) ([]string, error) {
 	starts := savedStarts(provenance)
 	paths := make([]string, 0, len(starts))
 	for _, start := range starts {
-		path, err := savedStartPath(app, orgID, start)
+		path, err := savedStartPath(app, orgID, holderOwner, start)
 		if err != nil {
 			return nil, err
 		}
@@ -214,7 +224,12 @@ func ListWalletActions(app core.App, selection Selection, category string) ([]Wa
 			return nil, err
 		}
 		provenance := savedProvenance(record)
-		starts, err := currentStartsFrom(app, selection.Organization.Id, provenance)
+		starts, err := currentStartsFrom(
+			app,
+			selection.Organization.Id,
+			record.GetString("owner"),
+			provenance,
+		)
 		if err != nil {
 			return nil, err
 		}

@@ -335,7 +335,14 @@ func resolvePrerequisiteRecords(
 		if !ok {
 			continue
 		}
-		start, err := missingStartPath(app, selection.Organization.Id, missing, records, paths)
+		start, err := missingStartPath(
+			app,
+			selection.Organization.Id,
+			record.GetString("owner"),
+			missing,
+			records,
+			paths,
+		)
 		if err != nil {
 			return nil, err
 		}
@@ -367,22 +374,23 @@ func missingStart(starts []savedStart, earlier []*core.Record) (missing savedSta
 // the caller organization orgID may see it: the path of the record its ID
 // resolves to (savedStartPath), or of the spec's record (whose current
 // paths are paths) its stored path matches, else storedStartPath.
+// holderOwner owns the prerequisite whose provenance holds the start.
 func missingStartPath(
 	app core.App,
-	orgID string,
+	orgID, holderOwner string,
 	start savedStart,
 	records []*core.Record,
 	paths []string,
 ) (string, error) {
 	if start.ID != "" {
-		return savedStartPath(app, orgID, start)
+		return savedStartPath(app, orgID, holderOwner, start)
 	}
 	for i, record := range records {
 		if start.matches(record) {
 			return paths[i], nil
 		}
 	}
-	return storedStartPath(app, orgID, start.Path)
+	return storedStartPath(app, orgID, holderOwner, start.Path)
 }
 
 func invalidf(format string, args ...any) error {

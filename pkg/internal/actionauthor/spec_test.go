@@ -816,9 +816,7 @@ func TestResolvePrerequisitesMatchesStartsByRecord(t *testing.T) {
 	require.NoError(t, resolve(onboarding, legacy))
 	refused(resolve(getPID), getPID, pathOf(onboarding))
 	refused(resolve(handWritten, onboarding, present), present, pathOf(handWritten))
-	// A stored path that names no action the caller may see (here, renamed
-	// away) is hidden: it may name another organization's private action.
-	refused(resolve(legacy), legacy, hiddenStartPath)
+	refused(resolve(legacy), legacy, savedOnboarding)
 	refused(resolve(legacy, onboarding), legacy, pathOf(onboarding))
 
 	listedStarts := func(name string) []string {
@@ -834,7 +832,7 @@ func TestResolvePrerequisitesMatchesStartsByRecord(t *testing.T) {
 		return nil
 	}
 	assert.Equal(t, []string{pathOf(onboarding)}, listedStarts("Record get PID"))
-	assert.Equal(t, []string{hiddenStartPath}, listedStarts("Record legacy get PID"))
+	assert.Equal(t, []string{savedOnboarding}, listedStarts("Record legacy get PID"))
 
 	// Another organization's unpublished action is not named.
 	otherOrg, err := app.FindFirstRecordByData("organizations", "name", "userB's organization")
@@ -861,7 +859,7 @@ func TestResolvePrerequisitesMatchesStartsByRecord(t *testing.T) {
 	require.NoError(t, resolve(onboarding, getPID))
 	refused(resolve(getPID), getPID, pathOf(onboarding))
 	// Without IDs a renamed starting action can't be recognized.
-	refused(resolve(onboarding, legacy), legacy, hiddenStartPath)
+	refused(resolve(onboarding, legacy), legacy, savedOnboarding)
 
 	// An unsaved candidate never matches a saved ID.
 	spec := Spec{Slot: "other", Prerequisites: []PrerequisiteSpec{
@@ -883,7 +881,7 @@ func TestResolvePrerequisitesMatchesStartsByRecord(t *testing.T) {
 	recreated := seed("Record onboarding", nil)
 	require.Equal(t, path.Base(savedOnboarding), recreated.GetString("canonified_name"))
 	require.NoError(t, resolve(recreated, getPID))
-	refused(resolve(getPID), getPID, hiddenStartPath)
+	refused(resolve(getPID), getPID, savedOnboarding)
 }
 
 // TestListWalletActionsHidesOtherOrganizationsPrivatePaths pins that a
