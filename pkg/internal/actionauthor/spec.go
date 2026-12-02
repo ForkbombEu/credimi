@@ -366,7 +366,7 @@ func missingStart(starts []savedStart, earlier []*core.Record) (missing savedSta
 // missingStartPath names a missing starting action by its current path, as
 // the caller organization orgID may see it: the path of the record its ID
 // resolves to (savedStartPath), or of the spec's record (whose current
-// paths are paths) its stored path matches, else its stored path.
+// paths are paths) its stored path matches, else storedStartPath.
 func missingStartPath(
 	app core.App,
 	orgID string,
@@ -382,7 +382,7 @@ func missingStartPath(
 			return paths[i], nil
 		}
 	}
-	return start.Path, nil
+	return storedStartPath(app, orgID, start.Path)
 }
 
 func invalidf(format string, args ...any) error {

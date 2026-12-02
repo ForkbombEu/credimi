@@ -100,7 +100,11 @@ type Role struct {
 	Screenshots          []Screenshot `yaml:"screenshots"                 json:"screenshots"`
 	// Category is the wallet action category of the reference manifest.
 	Category string `yaml:"-" json:"category"`
-	// ReferenceCode is the reference flow source.
+	// ReferenceCode is the reference flow source. It is part of SHA256, recorded
+	// in every saved action as fcaf_role_sha256, comments included: any edit to a
+	// reference flow, even a comment, marks every wallet's action for that role
+	// stale. Correct stale comments in the README instead, or edit flows together
+	// with a real contract change (TestReferenceFlowsKeepTheirRoleHashes).
 	ReferenceCode string `yaml:"-" json:"reference_code"`
 	// AuthoringFixtures pins fixture IDs the action author always replays, beyond
 	// the role's authoring fixture (AuthoringFixture). Not part of SHA256: pinning a

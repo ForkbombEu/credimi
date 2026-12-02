@@ -106,9 +106,10 @@ paths:
     post:
       description: Mark an FCAF action of the caller's organization that an FCAF session
         saved automatically (unreviewed in the FCAF coverage) as reviewed, keeping
-        its code. action is the action's path, organization/wallet/action, as the
-        coverage reports it. Only an owner of the caller's organization may (403 forbidden
-        otherwise); an action of another organization or no action answers 404 action_not_found,
+        its code; the keeping owner becomes its approver (approver_id, approved_at).
+        action is the action's path, organization/wallet/action, as the coverage reports
+        it. Only an owner of the caller's organization may (403 forbidden otherwise);
+        an action of another organization or no action answers 404 action_not_found,
         an action not waiting for review 409 action_reviewed. result is kept.
       operationId: actionAuthor.keepFCAFAction
       parameters:
@@ -150,10 +151,11 @@ paths:
         action on the wallet: missing, current, incomplete, stale or unmanaged, and
         for a saved FCAF action the agent''s verdict (passed, unsupported or finding)
         and note, with the warnings about the wallet. unreviewed marks an action an
-        FCAF session saved automatically that no owner kept yet, and discard_restores
-        one whose discard restores the version it replaced. run_summary (null without
-        one) and run_url are the test summary and link of the latest finished complete
-        run of the wallet''s FCAF pipelines (POST /api/action-author/fcaf-pipeline),
+        FCAF session saved automatically that no owner kept yet, discard_restores
+        one whose discard restores the version it replaced, and discard_blocked one
+        whose replaced version was too large to keep, so Discard answers 409. run_summary
+        (null without one) and run_url are the test summary and link of the latest
+        finished complete run of the wallet''s FCAF pipelines (POST /api/action-author/fcaf-pipeline),
         else of its latest finished subset run, and each role''s run how its action
         did in the latest finished run that ran it (the complete run, or a newer subset
         run): status ok, failing (the run failed inside the action, with the Maestro

@@ -41,6 +41,10 @@ const (
 	// internal admin key's bucket.
 	runnerRate  = rate.Limit(20)
 	runnerBurst = 500
+	// The request bodies a key owner may send, in KiB: the request limit alone
+	// would let one owner have 500 batches of 4 MiB in flight.
+	runnerByteRate  = rate.Limit(8 << 10)
+	runnerByteBurst = 64 << 10
 	// Before authentication, per client IP: bounds the key-verification work
 	// of invalid keys. Several runners can share one IP.
 	runnerPreAuthRate  = rate.Limit(50)
@@ -189,6 +193,16 @@ func RunnerPreAuthLimit() func(*core.RequestEvent) error {
 	}
 }
 
+// runnerBodyKiB is what a request body costs from its owner's byte budget:
+// its declared length rounded up to KiB, or the batch limit when the length is
+// unknown or larger (MaxBytesReader refuses a larger body anyway).
+func runnerBodyKiB(contentLength int64) int {
+	if contentLength < 0 || contentLength > maxRunnerBatchBytes {
+		contentLength = maxRunnerBatchBytes
+	}
+	return int((contentLength + 1<<10 - 1) >> 10)
+}
+
 // RunnerTelemetryHandler forwards runner OTLP batches. It must sit behind the
 // API key middleware, which sets the key owner as e.Auth.
 func RunnerTelemetryHandler() func(*core.RequestEvent) error {
@@ -199,13 +213,19 @@ func RunnerTelemetryHandler() func(*core.RequestEvent) error {
 		rate:     runnerRate,
 		burst:    runnerBurst,
 	}
+	bytesLimiter := &ipLimiter{
+		limiters: map[string]*rate.Limiter{},
+		rate:     runnerByteRate,
+		burst:    runnerByteBurst,
+	}
 	client := &http.Client{Timeout: 15 * time.Second}
 
 	return func(e *core.RequestEvent) error {
 		if e.Auth == nil {
 			return e.UnauthorizedError("", nil)
 		}
-		if !limiter.allow(e.Auth.Id) {
+		if !limiter.allow(e.Auth.Id) ||
+			!bytesLimiter.allowN(e.Auth.Id, runnerBodyKiB(e.Request.ContentLength)) {
 			return e.TooManyRequestsError("", nil)
 		}
 		if !strings.HasPrefix(e.Request.Header.Get("Content-Type"), "application/x-protobuf") {

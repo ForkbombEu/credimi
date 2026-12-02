@@ -46,6 +46,11 @@ type ipLimiter struct {
 }
 
 func (l *ipLimiter) allow(key string) bool {
+	return l.allowN(key, 1)
+}
+
+// allowN takes n tokens from key's bucket, or none when it holds fewer.
+func (l *ipLimiter) allowN(key string, n int) bool {
 	l.mu.Lock()
 	defer l.mu.Unlock()
 	limiter, ok := l.limiters[key]
@@ -56,7 +61,7 @@ func (l *ipLimiter) allow(key string) bool {
 		limiter = rate.NewLimiter(l.rate, l.burst)
 		l.limiters[key] = limiter
 	}
-	return limiter.Allow()
+	return limiter.AllowN(time.Now(), n)
 }
 
 // otlpHeaders parses OTEL_EXPORTER_OTLP_HEADERS: comma-separated key=value

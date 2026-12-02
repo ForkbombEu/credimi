@@ -23,6 +23,8 @@ export type CachedFetchLoadOptions<Key, Value> = {
 	 * (SSR override or global). Throw to mark the lookup as failed.
 	 */
 	lookup: (key: Key, fetch: typeof globalThis.fetch) => Promise<Value>;
+	/** How long a found value stays cached. Defaults to forever. */
+	timeToLive?: (value: Value) => Duration.DurationInput;
 };
 
 export type CachedFetchLoad<Key, Value> = {
@@ -40,8 +42,8 @@ export type CachedFetchLoad<Key, Value> = {
 const DEFAULT_CAPACITY = 2048;
 
 /**
- * Build a string-keyed (or otherwise hashable) Effect Cache with sticky successes,
- * non-sticky failures, concurrent-get dedupe, and shared SSR `fetch` via
+ * Build a string-keyed (or otherwise hashable) Effect Cache with sticky successes
+ * (unless {@link CachedFetchLoadOptions.timeToLive} expires them), non-sticky failures, concurrent-get dedupe, and shared SSR `fetch` via
  * {@link requestFetchRef}.
  */
 export function createCachedFetchLoad<Key, Value>(
@@ -59,7 +61,10 @@ export function createCachedFetchLoad<Key, Value>(
 							cause instanceof Error ? cause : new Error(String(cause))
 					});
 				}),
-			timeToLive: (exit) => (Exit.isSuccess(exit) ? Duration.infinity : Duration.zero)
+			timeToLive: (exit) =>
+				Exit.isSuccess(exit)
+					? (options.timeToLive?.(exit.value) ?? Duration.infinity)
+					: Duration.zero
 		})
 	);
 

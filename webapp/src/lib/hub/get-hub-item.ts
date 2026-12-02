@@ -57,13 +57,18 @@ function walletToHubItem(wallet: WalletWithOwner): HubItem {
 	};
 }
 
+/** How long a wallet found only in `wallets` stays cached before hub_items is asked again. */
+const WALLET_FALLBACK_TTL = '60 seconds';
+
 /**
  * Id → wallet hub item cache. Reads hub_items (published wallets) and, on a 404,
  * `wallets`, whose rule also lets org members read their own unpublished wallets.
- * Concurrent `get`s for the same id share one lookup. Failures are not sticky so
- * transient errors (e.g. 429) can be retried.
+ * A `wallets` entry expires after {@link WALLET_FALLBACK_TTL}, so a wallet published
+ * while the page is open gets its hub item. Concurrent `get`s for the same id share
+ * one lookup. Failures are not sticky so transient errors (e.g. 429) can be retried.
  */
 const walletHubItemByIdCache = createCachedFetchLoad<string, HubItem>({
+	timeToLive: (item) => (item.collectionName === 'wallets' ? WALLET_FALLBACK_TTL : Infinity),
 	lookup: async (id, fetchFn) => {
 		try {
 			return await pb.collection('hub_items').getOne<HubItem>(id, {

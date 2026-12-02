@@ -816,7 +816,9 @@ func TestResolvePrerequisitesMatchesStartsByRecord(t *testing.T) {
 	require.NoError(t, resolve(onboarding, legacy))
 	refused(resolve(getPID), getPID, pathOf(onboarding))
 	refused(resolve(handWritten, onboarding, present), present, pathOf(handWritten))
-	refused(resolve(legacy), legacy, savedOnboarding)
+	// A stored path that names no action the caller may see (here, renamed
+	// away) is hidden: it may name another organization's private action.
+	refused(resolve(legacy), legacy, hiddenStartPath)
 	refused(resolve(legacy, onboarding), legacy, pathOf(onboarding))
 
 	listedStarts := func(name string) []string {
@@ -832,7 +834,7 @@ func TestResolvePrerequisitesMatchesStartsByRecord(t *testing.T) {
 		return nil
 	}
 	assert.Equal(t, []string{pathOf(onboarding)}, listedStarts("Record get PID"))
-	assert.Equal(t, []string{savedOnboarding}, listedStarts("Record legacy get PID"))
+	assert.Equal(t, []string{hiddenStartPath}, listedStarts("Record legacy get PID"))
 
 	// Another organization's unpublished action is not named.
 	otherOrg, err := app.FindFirstRecordByData("organizations", "name", "userB's organization")
@@ -859,7 +861,7 @@ func TestResolvePrerequisitesMatchesStartsByRecord(t *testing.T) {
 	require.NoError(t, resolve(onboarding, getPID))
 	refused(resolve(getPID), getPID, pathOf(onboarding))
 	// Without IDs a renamed starting action can't be recognized.
-	refused(resolve(onboarding, legacy), legacy, savedOnboarding)
+	refused(resolve(onboarding, legacy), legacy, hiddenStartPath)
 
 	// An unsaved candidate never matches a saved ID.
 	spec := Spec{Slot: "other", Prerequisites: []PrerequisiteSpec{
@@ -881,7 +883,7 @@ func TestResolvePrerequisitesMatchesStartsByRecord(t *testing.T) {
 	recreated := seed("Record onboarding", nil)
 	require.Equal(t, path.Base(savedOnboarding), recreated.GetString("canonified_name"))
 	require.NoError(t, resolve(recreated, getPID))
-	refused(resolve(getPID), getPID, savedOnboarding)
+	refused(resolve(getPID), getPID, hiddenStartPath)
 }
 
 // TestListWalletActionsHidesOtherOrganizationsPrivatePaths pins that a
@@ -962,6 +964,20 @@ func TestListWalletActionsHidesOtherOrganizationsPrivatePaths(t *testing.T) {
 	credential.Set("published", true)
 	require.NoError(t, app.SaveNoValidate(credential))
 	assert.Equal(t, []ParameterSource{source}, listed(otherOrg).ParameterSources)
+
+	// A start saved without its ID, or whose record is gone, is named by its
+	// stored path only to an organization that may see the action there.
+	for _, start := range []Provenance{
+		{Prerequisites: []string{privatePath}},
+		{Prerequisites: []string{privatePath}, PrerequisiteIDs: []string{"deletedrecord01"}},
+	} {
+		encoded, err := json.Marshal(start)
+		require.NoError(t, err)
+		shared.Set("authoring_provenance", string(encoded))
+		require.NoError(t, app.Save(shared))
+		assert.Equal(t, []string{privatePath}, listed(selection.Organization).StartsFrom)
+		assert.Equal(t, []string{hiddenStartPath}, listed(otherOrg).StartsFrom)
+	}
 }
 
 func TestSavedProvenanceIgnoresUndecodableProvenance(t *testing.T) {

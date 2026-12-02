@@ -36,9 +36,10 @@ type NotifyActionAuthorCampaignOutput struct {
 	Sent int `json:"sent"`
 }
 
-// notifiedCampaigns holds the session workflow IDs whose campaign was
-// notified, so a session notifies once. It is cleared whole when it passes
-// maxNotifiedCampaigns entries.
+// notifiedCampaigns holds the session workflow IDs whose campaign was, or is
+// being, notified, so a session notifies once even when its notifications run
+// concurrently: an ID is reserved before sending and released if the send
+// fails. It is cleared whole when it passes maxNotifiedCampaigns entries.
 var (
 	notifiedCampaigns     sync.Map
 	notifiedCampaignCount atomic.Int64
@@ -103,7 +104,7 @@ func (a *NotifyActionAuthorCampaignActivity) notify(
 			actionauthor.ErrForbidden,
 		))
 	}
-	if _, notified := notifiedCampaigns.Load(ref.SessionWorkflowID); notified {
+	if _, notified := notifiedCampaigns.LoadOrStore(ref.SessionWorkflowID, struct{}{}); notified {
 		return NotifyActionAuthorCampaignOutput{}, actionAuthorError(&a.BaseActivity, fmt.Errorf(
 			"%w: this session's campaign was already notified",
 			actionauthor.ErrForbidden,
@@ -121,6 +122,7 @@ func (a *NotifyActionAuthorCampaignActivity) notify(
 		AppURL:     workflowengine.AppURL(a.app),
 	})
 	if err != nil {
+		notifiedCampaigns.Delete(ref.SessionWorkflowID)
 		return NotifyActionAuthorCampaignOutput{}, a.NewCodedError(
 			errorcodes.ExecuteHTTPRequestFailed,
 			true,
@@ -130,8 +132,8 @@ func (a *NotifyActionAuthorCampaignActivity) notify(
 	if notifiedCampaignCount.Add(1) > maxNotifiedCampaigns {
 		notifiedCampaigns.Clear()
 		notifiedCampaignCount.Store(1)
+		notifiedCampaigns.Store(ref.SessionWorkflowID, struct{}{})
 	}
-	notifiedCampaigns.Store(ref.SessionWorkflowID, struct{}{})
 	return NotifyActionAuthorCampaignOutput{Sent: sent}, nil
 }
 

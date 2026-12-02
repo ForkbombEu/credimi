@@ -111,20 +111,21 @@ func (s savedStart) matches(record *core.Record) bool {
 }
 
 // hiddenStartPath stands for a start that is another organization's
-// unpublished action, whose path its owner keeps private.
+// unpublished action, whose path its owner keeps private, or a stored path
+// that names no action orgID may see.
 const hiddenStartPath = "(an action your organization cannot see)"
 
 // savedStartPath returns the current path of the record a start's ID
 // resolves to when that record is published or owned by orgID, and
 // hiddenStartPath when it is another organization's unpublished action. A
-// start without an ID, or whose record is gone, returns its stored path.
+// start without an ID, or whose record is gone, returns storedStartPath.
 func savedStartPath(app core.App, orgID string, start savedStart) (string, error) {
 	if start.ID == "" {
-		return start.Path, nil
+		return storedStartPath(app, orgID, start.Path)
 	}
 	record, err := app.FindRecordById("wallet_actions", start.ID)
 	if errors.Is(err, sql.ErrNoRows) {
-		return start.Path, nil
+		return storedStartPath(app, orgID, start.Path)
 	}
 	if err != nil {
 		return "", fmt.Errorf("find wallet action %s: %w", start.ID, err)
@@ -133,6 +134,20 @@ func savedStartPath(app core.App, orgID string, start savedStart) (string, error
 		return hiddenStartPath, nil
 	}
 	return walletActionPath(app, record)
+}
+
+// storedStartPath returns a start's stored path when it names an action
+// orgID may see (CheckRecordAccess), else hiddenStartPath: the path may name
+// another organization's unpublished action.
+func storedStartPath(app core.App, orgID, path string) (string, error) {
+	_, err := CheckRecordAccess(app, "wallet_actions", path, orgID)
+	if errors.Is(err, ErrInvalid) {
+		return hiddenStartPath, nil
+	}
+	if err != nil {
+		return "", err
+	}
+	return path, nil
 }
 
 // currentStartsFrom returns the paths of the actions a wallet action was
