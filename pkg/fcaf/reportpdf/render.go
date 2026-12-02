@@ -606,9 +606,8 @@ func (r *renderer) renderImageGrid(images []ImageAsset) {
 	rowY := 0.0
 
 	type figure struct {
-		number      int
-		filename    string
-		evidenceKey string
+		number   int
+		filename string
 	}
 	figures := make([]figure, 0, len(images))
 	for i, image := range images {
@@ -631,11 +630,7 @@ func (r *renderer) renderImageGrid(images []ImageAsset) {
 			figureNumber = r.evidenceCount
 			r.figureNumbers[image.Filename] = figureNumber
 		}
-		figures = append(figures, figure{
-			number:      figureNumber,
-			filename:    image.Filename,
-			evidenceKey: image.EvidenceKey,
-		})
+		figures = append(figures, figure{number: figureNumber, filename: image.Filename})
 
 		x := pageMargin + float64(col)*(cellWidth+gap) + (cellWidth-drawW)/2
 		r.pdf.ImageOptions(
@@ -676,13 +671,9 @@ func (r *renderer) renderImageGrid(images []ImageAsset) {
 		r.pdf.SetFont("Inter", "M", 8)
 		r.pdf.SetTextColor(40, 38, 48)
 		r.pdf.CellFormat(24, 4.5, fmt.Sprintf("Evidence %d:", fig.number), "", 0, "L", false, 0, "")
-		name := fig.filename
-		if fig.evidenceKey != "" {
-			name += " · " + fig.evidenceKey
-		}
 		r.pdf.SetFont("SourceCodePro", "", 7)
 		r.pdf.SetTextColor(75, 72, 90)
-		r.pdf.MultiCell(bodyWidth-24, 4.5, r.wrapToken(name, bodyWidth-24), "", "L", false)
+		r.pdf.MultiCell(bodyWidth-24, 4.5, r.wrapToken(fig.filename, bodyWidth-24), "", "L", false)
 	}
 	r.pdf.Ln(2)
 }

@@ -14,144 +14,255 @@ import (
 
 func TestCitedScreenshots(t *testing.T) {
 	const (
-		testID   = "WS_RP_TEST__001"
-		valueKey = "pipeline.scenario.outputs.visual_evidence"
+		testID      = "WS_RP_TEST__001"
+		otherTestID = "WS_RP_OTHER__001"
 	)
-	named := dsl.AssertionDefinition{
-		ID:        "named",
-		Validator: "evidence.screenshot_named",
-		Input:     "evidence.visual_evidence",
-		Params:    map[string]any{"name": "Credential Rejected"},
-	}
-	nonEmpty := dsl.AssertionDefinition{
-		ID:        "non_empty",
-		Validator: "evidence.non_empty",
-		Input:     "evidence.visual_evidence",
-	}
-	protocol := dsl.AssertionDefinition{
-		ID:        "protocol",
-		Validator: "evidence.non_empty",
-		Input:     "evidence.protocol_evidence",
-	}
 	url := func(filename string) string {
 		return "https://app.test/api/files/pipeline_results/r/" + filename + "?token=x"
 	}
-	report := func(value any, visual []string, checks ...string) engine.Report {
-		executed := engine.ExecutedTest{
-			TestID: testID,
-			Evidence: []engine.ExecutedEvidence{
-				{Name: "visual_evidence", Key: valueKey, Visual: visual},
-				{Name: "protocol_evidence", Key: "pipeline.scenario.outputs.protocol"},
-			},
+	urls := func(filenames ...string) []any {
+		out := make([]any, 0, len(filenames))
+		for _, filename := range filenames {
+			out = append(out, url(filename))
 		}
-		for _, check := range checks {
-			executed.Assertions = append(executed.Assertions, engine.ExecutedCheck{ID: check})
+		return out
+	}
+	named := func(id, input, name string) dsl.AssertionDefinition {
+		return dsl.AssertionDefinition{
+			ID:        id,
+			Validator: "evidence.screenshot_named",
+			Input:     "evidence." + input,
+			Params:    map[string]any{"name": name},
 		}
-		return engine.Report{
-			ExecutedTests: []engine.ExecutedTest{executed},
-			Evidence: engine.EvidenceMap{
-				valueKey: {Value: value},
-				"pipeline.scenario.outputs.protocol": {
-					Value: map[string]any{"status": "ok"},
+	}
+	nonEmpty := func(id, input string) dsl.AssertionDefinition {
+		return dsl.AssertionDefinition{
+			ID:        id,
+			Validator: "evidence.non_empty",
+			Input:     "evidence." + input,
+		}
+	}
+	minimumItems := func(id, input string, params map[string]any) dsl.AssertionDefinition {
+		return dsl.AssertionDefinition{
+			ID:        id,
+			Validator: "evidence.minimum_items",
+			Input:     "evidence." + input,
+			Params:    params,
+		}
+	}
+	// evidence is one test's evidence: name -> value; each name gets its own
+	// report key under the test's scenario.
+	type evidence map[string]any
+	execution := func(
+		id, scenario string,
+		items evidence,
+		assertions ...dsl.AssertionDefinition,
+	) (engine.ExecutedTest, engine.EvidenceMap, dsl.TestDefinition) {
+		executed := engine.ExecutedTest{TestID: id}
+		values := engine.EvidenceMap{}
+		for name, value := range items {
+			key := "pipeline." + scenario + ".outputs." + name
+			executed.Evidence = append(
+				executed.Evidence,
+				// The engine attaches every URL of the evidence as Visual; a
+				// check must still cite only from its own input.
+				engine.ExecutedEvidence{
+					Name:   name,
+					Key:    key,
+					Visual: orderedStrings(value, nil),
 				},
-			},
+			)
+			values[key] = engine.EvidenceRecord{Value: value}
 		}
+		for _, assertion := range assertions {
+			executed.Assertions = append(
+				executed.Assertions,
+				engine.ExecutedCheck{ID: assertion.ID},
+			)
+		}
+		return executed, values, dsl.TestDefinition{ID: id, Assertions: assertions}
 	}
-	definitions := map[string]dsl.TestDefinition{
-		testID: {ID: testID, Assertions: []dsl.AssertionDefinition{named, nonEmpty, protocol}},
-	}
-
-	tests := []struct {
+	type testCase struct {
 		name        string
 		report      engine.Report
 		definitions map[string]dsl.TestDefinition
 		stored      []string
 		want        map[string][]string
-	}{
-		{
-			name: "named check picks the matching stem",
-			report: report(nil, []string{
-				url("flow_start_abcdefghij.png"),
-				url("flow_credential_rejected_abcdefghij.png"),
-			}, "named"),
-			definitions: definitions,
-			stored: []string{
+	}
+	single := func(
+		name string,
+		items evidence,
+		stored []string,
+		want []string,
+		assertions ...dsl.AssertionDefinition,
+	) testCase {
+		executed, values, definition := execution(testID, "scenario", items, assertions...)
+		wantMap := map[string][]string{}
+		if len(want) > 0 {
+			wantMap[testID] = want
+		}
+		return testCase{
+			name: name,
+			report: engine.Report{
+				ExecutedTests: []engine.ExecutedTest{executed},
+				Evidence:      values,
+			},
+			definitions: map[string]dsl.TestDefinition{testID: definition},
+			stored:      stored,
+			want:        wantMap,
+		}
+	}
+
+	cryptography, cryptographyValues, cryptographyDefinition := execution(
+		testID,
+		"cryptography",
+		evidence{"visual_evidence": urls("cryptography_abcdefghij.png")},
+		nonEmpty("non_empty", "visual_evidence"),
+	)
+	trust, trustValues, trustDefinition := execution(
+		otherTestID,
+		"trust_mechanisms",
+		evidence{"visual_evidence": urls("trust_abcdefghij.png")},
+		nonEmpty("non_empty", "visual_evidence"),
+	)
+	for key, value := range trustValues {
+		cryptographyValues[key] = value
+	}
+
+	tests := []testCase{
+		single(
+			"named check picks the matching file of its input",
+			evidence{"visual_evidence": urls(
 				"flow_start_abcdefghij.png",
 				"flow_credential_rejected_abcdefghij.png",
-			},
-			want: map[string][]string{testID: {"flow_credential_rejected_abcdefghij.png"}},
-		},
-		{
-			name: "named check with two matches picks the later stored one",
-			report: report(nil, []string{
-				url("b_credential_rejected_bbbbbbbbbb.png"),
-				url("a_credential_rejected_aaaaaaaaaa.png"),
-			}, "named"),
-			definitions: definitions,
-			stored: []string{
+			)},
+			[]string{"flow_start_abcdefghij.png", "flow_credential_rejected_abcdefghij.png"},
+			[]string{"flow_credential_rejected_abcdefghij.png"},
+			named("named", "visual_evidence", "Credential Rejected"),
+		),
+		single(
+			"named check with two matches cites the first of its input, as the validator does",
+			evidence{"visual_evidence": urls(
+				"a_credential_rejected_aaaaaaaaaa.png",
+				"b_credential_rejected_bbbbbbbbbb.png",
+			)},
+			[]string{
 				"a_credential_rejected_aaaaaaaaaa.png",
 				"b_credential_rejected_bbbbbbbbbb.png",
 			},
-			want: map[string][]string{testID: {"b_credential_rejected_bbbbbbbbbb.png"}},
-		},
-		{
-			name: "non_empty cites the last URL of the evidence value",
-			report: report(
-				map[string]any{"shots": []any{url("z_first.png"), url("a_last.png")}},
-				nil,
-				"non_empty",
-			),
-			definitions: definitions,
-			stored:      []string{"a_last.png", "z_first.png", "other.png"},
-			want:        map[string][]string{testID: {"a_last.png"}},
-		},
-		{
-			name: "non_empty without a stored value image cites the stored-last candidate",
-			report: report(
-				[]any{url("never_stored.png")},
-				[]string{url("late.png"), url("early.png")},
-				"non_empty",
-			),
-			definitions: definitions,
-			stored:      []string{"early.png", "late.png"},
-			want:        map[string][]string{testID: {"late.png"}},
-		},
-		{
-			name: "named and non_empty citations follow stored order",
-			report: report(
-				[]any{url("first.png")},
-				[]string{url("flow_credential_rejected_abcdefghij.png")},
-				"named",
-				"non_empty",
-			),
-			definitions: definitions,
-			stored:      []string{"first.png", "flow_credential_rejected_abcdefghij.png"},
-			want: map[string][]string{
-				testID: {"first.png", "flow_credential_rejected_abcdefghij.png"},
+			[]string{"a_credential_rejected_aaaaaaaaaa.png"},
+			named("named", "visual_evidence", "Credential Rejected"),
+		),
+		single(
+			"named checks with the same name on different inputs each cite their own file",
+			evidence{
+				"visual_evidence_number_zero": urls("zero_request_refused_aaaaaaaaaa.png"),
+				"visual_evidence_number_one":  urls("one_request_refused_bbbbbbbbbb.png"),
+				"visual_evidence_number_two":  urls("two_wallet_home_cccccccccc.png"),
 			},
-		},
-		{
-			name: "only non-image assertions cite nothing",
-			report: report(
-				[]any{url("shot.png")},
-				[]string{url("shot.png")},
-				"protocol",
-			),
-			definitions: definitions,
-			stored:      []string{"shot.png"},
-			want:        map[string][]string{},
-		},
+			[]string{
+				"zero_request_refused_aaaaaaaaaa.png",
+				"one_request_refused_bbbbbbbbbb.png",
+				"two_wallet_home_cccccccccc.png",
+			},
+			[]string{"zero_request_refused_aaaaaaaaaa.png", "one_request_refused_bbbbbbbbbb.png"},
+			named("zero", "visual_evidence_number_zero", "request-refused"),
+			named("one", "visual_evidence_number_one", "request-refused"),
+			named("two", "visual_evidence_number_two", "request-refused"),
+		),
+		single(
+			"named check without a match in its input cites nothing although another input has one",
+			evidence{
+				"visual_evidence_number_one": urls("one_request_refused_bbbbbbbbbb.png"),
+				"visual_evidence_number_two": urls("two_wallet_home_cccccccccc.png"),
+			},
+			[]string{"one_request_refused_bbbbbbbbbb.png", "two_wallet_home_cccccccccc.png"},
+			nil,
+			named("two", "visual_evidence_number_two", "request-refused"),
+		),
+		single(
+			"non_empty cites the last URL of its evidence value",
+			evidence{"visual_evidence": map[string]any{
+				"shots": urls("z_first.png", "a_last.png"),
+			}},
+			[]string{"a_last.png", "z_first.png", "other.png"},
+			[]string{"a_last.png"},
+			nonEmpty("non_empty", "visual_evidence"),
+		),
+		single(
+			"non_empty without a stored image in its value cites nothing although another input has one",
+			evidence{
+				"visual_evidence":       urls("never_stored.png"),
+				"other_visual_evidence": urls("stored.png"),
+			},
+			[]string{"stored.png"},
+			nil,
+			nonEmpty("non_empty", "visual_evidence"),
+		),
+		single(
+			"minimum_items cites the last min_items screenshots of its input",
+			evidence{"visual_evidence": urls("start.png", "consent.png", "success.png")},
+			[]string{"start.png", "consent.png", "success.png"},
+			[]string{"consent.png", "success.png"},
+			minimumItems("minimum", "visual_evidence", map[string]any{"min_items": 2}),
+		),
+		single(
+			"minimum_items without min_items cites the last screenshot of its input",
+			evidence{"visual_evidence": urls("consent.png", "success.png")},
+			[]string{"consent.png", "success.png"},
+			[]string{"success.png"},
+			minimumItems("minimum", "visual_evidence", nil),
+		),
+		single(
+			"minimum_items on non-screenshot evidence cites nothing",
+			evidence{"protocol_evidence": urls("shot.png")},
+			[]string{"shot.png"},
+			nil,
+			minimumItems("minimum", "protocol_evidence", map[string]any{"min_items": 1}),
+		),
+		single(
+			"citations of several checks follow stored order",
+			evidence{
+				"visual_evidence":       urls("first.png"),
+				"named_visual_evidence": urls("flow_credential_rejected_abcdefghij.png"),
+			},
+			[]string{"first.png", "flow_credential_rejected_abcdefghij.png"},
+			[]string{"first.png", "flow_credential_rejected_abcdefghij.png"},
+			named("named", "named_visual_evidence", "Credential Rejected"),
+			nonEmpty("non_empty", "visual_evidence"),
+		),
+		single(
+			"only non-image assertions cite nothing",
+			evidence{"protocol_evidence": urls("shot.png")},
+			[]string{"shot.png"},
+			nil,
+			nonEmpty("protocol", "protocol_evidence"),
+		),
 		{
 			name: "test missing from definitions cites nothing",
-			report: report(
-				[]any{url("shot.png")},
-				[]string{url("shot.png")},
-				"named",
-				"non_empty",
-			),
+			report: engine.Report{
+				ExecutedTests: []engine.ExecutedTest{cryptography},
+				Evidence:      cryptographyValues,
+			},
 			definitions: map[string]dsl.TestDefinition{},
-			stored:      []string{"shot.png"},
+			stored:      []string{"cryptography_abcdefghij.png"},
 			want:        map[string][]string{},
+		},
+		{
+			name: "tests sharing an evidence name in different scenarios cite their own screenshot",
+			report: engine.Report{
+				ExecutedTests: []engine.ExecutedTest{cryptography, trust},
+				Evidence:      cryptographyValues,
+			},
+			definitions: map[string]dsl.TestDefinition{
+				testID:      cryptographyDefinition,
+				otherTestID: trustDefinition,
+			},
+			stored: []string{"cryptography_abcdefghij.png", "trust_abcdefghij.png"},
+			want: map[string][]string{
+				testID:      {"cryptography_abcdefghij.png"},
+				otherTestID: {"trust_abcdefghij.png"},
+			},
 		},
 	}
 	for _, tt := range tests {

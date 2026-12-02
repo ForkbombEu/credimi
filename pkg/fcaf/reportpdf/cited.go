@@ -5,7 +5,6 @@
 package reportpdf
 
 import (
-	"fmt"
 	"sort"
 	"strings"
 
@@ -16,10 +15,11 @@ import (
 )
 
 // CitedScreenshots returns, per executed test, the stored screenshot filenames its assertions
-// check, in stored order: a screenshot_named assertion cites the last stored screenshot whose
-// stem contains the snake-cased name; a non_empty assertion on screenshot evidence cites the
-// last screenshot of that evidence's value. stored is the pipeline result's screenshot
-// filenames in stored order.
+// check, in stored order. Each assertion cites only screenshots of its own input evidence:
+// screenshot_named cites the first of them whose filename contains the snake-cased name (the
+// file the validator names), non_empty on screenshot evidence cites the last of them, and
+// minimum_items on screenshot evidence cites the last min_items of them. stored is the
+// pipeline result's screenshot filenames in stored order.
 func CitedScreenshots(
 	report engine.Report,
 	definitions map[string]dsl.TestDefinition,
@@ -40,7 +40,6 @@ func CitedScreenshots(
 		for _, assertion := range definition.Assertions {
 			assertions[assertion.ID] = assertion
 		}
-		candidates := testScreenshotCandidates(report, execution, storedIndex)
 
 		citedIndexes := map[int]struct{}{}
 		for _, check := range execution.Assertions {
@@ -48,14 +47,13 @@ func CitedScreenshots(
 			if !found {
 				continue
 			}
-			if index, ok := citedScreenshot(
+			for _, index := range citedScreenshots(
 				report,
 				execution,
 				assertion,
-				candidates,
 				stored,
 				storedIndex,
-			); ok {
+			) {
 				citedIndexes[index] = struct{}{}
 			}
 		}
@@ -76,84 +74,76 @@ func CitedScreenshots(
 	return cited
 }
 
-// citedScreenshot returns the stored index of the screenshot the assertion
-// checks, if it checks one.
-func citedScreenshot(
+// citedScreenshots returns the stored indexes of the screenshots the assertion
+// checks, taken only from the screenshots its own input evidence references.
+func citedScreenshots(
 	report engine.Report,
 	execution engine.ExecutedTest,
 	assertion dsl.AssertionDefinition,
-	candidates []int,
 	stored []string,
 	storedIndex map[string]int,
-) (int, bool) {
+) []int {
+	name, ok := strings.CutPrefix(assertion.Input, "evidence.")
+	if !ok {
+		return nil
+	}
+	switch assertion.Validator {
+	case "evidence.screenshot_named", "evidence.non_empty", "evidence.minimum_items":
+		if !engine.ScreenshotEvidenceInput(assertion.Validator, name) {
+			return nil
+		}
+	default:
+		return nil
+	}
+	key, found := execution.EvidenceRecordKey(name)
+	if !found {
+		return nil
+	}
+	references := storedReferences(report.Evidence[key].Value, storedIndex)
+	if len(references) == 0 {
+		return nil
+	}
+
 	switch assertion.Validator {
 	case "evidence.screenshot_named":
-		want := inflector.Snakecase(fmt.Sprint(assertion.Params["name"]))
-		return lastCandidate(candidates, func(index int) bool {
-			stem, ok := validators.ScreenshotStoredStem(stored[index])
-			return ok && strings.Contains(stem, want)
-		})
-	case "evidence.non_empty":
-		name, ok := strings.CutPrefix(assertion.Input, "evidence.")
-		if !ok || !engine.ScreenshotEvidenceInput(assertion.Validator, name) {
-			return 0, false
+		params, err := validators.DecodeParams[struct {
+			Name string `json:"name"`
+		}](assertion.Params)
+		if err != nil || strings.TrimSpace(params.Name) == "" {
+			return nil
 		}
-		if key, found := execution.EvidenceRecordKey(name); found {
-			references := orderedStrings(report.Evidence[key].Value, nil)
-			for position := len(references) - 1; position >= 0; position-- {
-				if index, stored := storedIndex[ReferenceFilename(references[position])]; stored {
-					return index, true
-				}
+		want := inflector.Snakecase(params.Name)
+		for _, index := range references {
+			if strings.Contains(stored[index], want) {
+				return []int{index}
 			}
 		}
-		return lastCandidate(candidates, func(int) bool { return true })
+		return nil
+	case "evidence.minimum_items":
+		params, err := validators.DecodeParams[struct {
+			MinItems int `json:"min_items"`
+		}](assertion.Params)
+		count := params.MinItems
+		if err != nil || count < 1 {
+			count = 1
+		}
+		return references[max(len(references)-count, 0):]
 	default:
-		return 0, false
+		return references[len(references)-1:]
 	}
 }
 
-// testScreenshotCandidates returns the stored indexes of the screenshots
-// attached to the test: its evidence's visual references and the presentation
-// screenshots listing it.
-func testScreenshotCandidates(
-	report engine.Report,
-	execution engine.ExecutedTest,
-	storedIndex map[string]int,
-) []int {
-	candidates := []int{}
-	add := func(reference string) {
+// storedReferences returns the stored indexes of the screenshots the evidence
+// value references, in the value's order.
+func storedReferences(value any, storedIndex map[string]int) []int {
+	references := orderedStrings(value, nil)
+	indexes := make([]int, 0, len(references))
+	for _, reference := range references {
 		if index, stored := storedIndex[ReferenceFilename(reference)]; stored {
-			candidates = append(candidates, index)
+			indexes = append(indexes, index)
 		}
 	}
-	for _, item := range execution.Evidence {
-		for _, reference := range item.Visual {
-			add(reference)
-		}
-	}
-	if report.Presentation != nil {
-		for _, screenshot := range report.Presentation.Screenshots {
-			for _, testID := range screenshot.TestIDs {
-				if testID == execution.TestID {
-					add(screenshot.URL)
-					break
-				}
-			}
-		}
-	}
-	return candidates
-}
-
-// lastCandidate returns the highest stored index among the candidates that
-// match.
-func lastCandidate(candidates []int, matches func(int) bool) (int, bool) {
-	best, found := -1, false
-	for _, index := range candidates {
-		if index > best && matches(index) {
-			best, found = index, true
-		}
-	}
-	return best, found
+	return indexes
 }
 
 // orderedStrings appends every string inside value, depth-first in original

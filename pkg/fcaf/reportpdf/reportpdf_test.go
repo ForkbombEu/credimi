@@ -235,7 +235,7 @@ func TestRenderEmbedsVisualEvidenceImage(t *testing.T) {
 		Report:  report,
 		RawJSON: []byte(`{"status":"passed"}`),
 		Images: []ImageAsset{
-			{EvidenceKey: "visual_evidence", Filename: "visual.png", Data: imageData},
+			{Filename: "visual.png", Data: imageData},
 		},
 		Cited: map[string][]string{
 			"WS_RP_DM_AddressData_Emailaddress_PID_IETF-sd-jwt-vc_001": {"visual.png"},

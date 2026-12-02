@@ -32,9 +32,8 @@ type RunnerInfo struct {
 }
 
 type ImageAsset struct {
-	EvidenceKey string
-	Filename    string
-	Data        []byte
+	Filename string
+	Data     []byte
 }
 
 type Input struct {
