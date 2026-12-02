@@ -9,6 +9,7 @@ import (
 	"errors"
 	"fmt"
 	"strings"
+	"time"
 
 	"github.com/forkbombeu/credimi/pkg/internal/canonify"
 	"github.com/pocketbase/dbx"
@@ -42,8 +43,8 @@ const (
 
 // KeepFCAFAction marks the automatically saved action at path (its
 // canonified path) of the organization (a record id) as reviewed, keeping
-// its code.
-func KeepFCAFAction(app core.App, organizationID, path string) error {
+// its code and recording the keeper (a user id) as its approver.
+func KeepFCAFAction(app core.App, organizationID, path, keeperID string) error {
 	return app.RunInTransaction(func(tx core.App) error {
 		record, provenance, err := unreviewedAction(tx, organizationID, path)
 		if err != nil {
@@ -51,6 +52,8 @@ func KeepFCAFAction(app core.App, organizationID, path string) error {
 		}
 		provenance.Unreviewed = false
 		provenance.Previous = nil
+		provenance.ApproverID = keeperID
+		provenance.ApprovedAt = time.Now().UTC().Format(time.RFC3339)
 		record.Set("authoring_provenance", provenance)
 		if err := tx.Save(record); err != nil {
 			return fmt.Errorf("keep wallet action: %w", err)

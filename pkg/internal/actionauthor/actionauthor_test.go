@@ -1477,6 +1477,81 @@ func TestAuthoringSaveFCAFAction(t *testing.T) {
 	assert.Empty(t, savedProvenance(record).FCAFRole)
 }
 
+// The caller's FCAF actions on another organization's published wallet get
+// suffixed paths: their starting actions are checked by record name.
+func TestFCAFSaveOnAnotherOrganizationsWallet(t *testing.T) {
+	app, owner, caller, org := publicWalletFixture(t)
+	store := seedStoreWallet(t, app, owner, "Public FCAF wallet", map[string]any{
+		"google_app_id": "eu.europa.ec.euidi",
+		"published":     true,
+	})
+	namespace := org.GetString("canonified_name")
+	request := BuildRequest{
+		Actor:                   caller,
+		WalletVersionIdentifier: store,
+		Platform:                PlatformAndroid,
+	}
+	selection, err := Select(app, namespace, request)
+	require.NoError(t, err)
+	build, err := Resolve(app, namespace, request)
+	require.NoError(t, err)
+	scope := fcafTestScope(t)
+	const code = "appId: eu.europa.ec.euidi\n---\n- launchApp\n"
+	for _, name := range []string{"fcaf-reset-and-onboard", "fcaf-issue-pid"} {
+		seedWalletAction(t, app, owner.Organization.Id, selection.Wallet, name, "other", code, true)
+	}
+	_, resetPath := seedWalletAction(t, app, org.Id, selection.Wallet,
+		"fcaf-reset-and-onboard", "onboarding", code, false)
+	_, issuePath := seedWalletAction(t, app, org.Id, selection.Wallet,
+		"fcaf-issue-pid", "get-credential-generic", code, false)
+	require.False(t, strings.HasSuffix(resetPath, "/fcaf-reset-and-onboard"), resetPath)
+	require.False(t, strings.HasSuffix(issuePath, "/fcaf-issue-pid"), issuePath)
+
+	role, ok := scope.Contract.Role("fcaf-engagement-haip-vp")
+	require.True(t, ok)
+	plan := func(issue string) SaveRequest {
+		spec := haipPlan()
+		spec.Prerequisites = []PrerequisiteSpec{{Action: resetPath}, {Action: issue}}
+		require.NoError(t, spec.Normalize())
+		_, err := CheckFCAFPlan(scope, &spec)
+		require.NoError(t, err)
+		in := acceptedRequest(request, build.InstallerSHA256)
+		in.Name = role.Name
+		in.Code = "appId: eu.europa.ec.euidi\n---\n- openLink: ${deeplink}\n" +
+			"- assertVisible: \"Requested data\"\n" +
+			"- takeScreenshot: fcaf-engagement-haip-vp-invoked\n- tapOn: \"Share\"\n" +
+			"- assertVisible: \"shared\"\n- takeScreenshot: fcaf-engagement-haip-vp-shared\n"
+		in.CandidateSHA256 = CodeSHA256(in.Code)
+		in.Spec = spec
+		in.FCAF = scope
+		return in
+	}
+
+	in := plan(issuePath)
+	prerequisites, err := ResolvePrerequisites(app, selection, &in.Spec)
+	require.NoError(t, err)
+	require.NoError(t, CheckFCAFRecords(scope, &in.Spec, prerequisites, nil))
+	receipt, err := Save(app, namespace, "workflow", "run", in, testApproval)
+	require.NoError(t, err)
+	assert.Equal(t, []string{resetPath, issuePath}, receipt.Provenance.Prerequisites)
+	assert.Equal(t, role.Name, receipt.Provenance.FCAFRole)
+
+	_, otherPath := seedWalletAction(t, app, org.Id, selection.Wallet,
+		"my-pid-issuance", "get-credential-generic", code, false)
+	refused := plan(otherPath)
+	refused.BatchKey = "a2"
+	prerequisites, err = ResolvePrerequisites(app, selection, &refused.Spec)
+	require.NoError(t, err)
+	err = CheckFCAFRecords(scope, &refused.Spec, prerequisites, nil)
+	require.ErrorIs(t, err, ErrInvalid)
+	assert.ErrorContains(t, err, "fcaf_role: fcaf-engagement-haip-vp starts from "+
+		"[fcaf-reset-and-onboard fcaf-issue-pid], in that order")
+	_, err = Save(app, namespace, "workflow-2", "run-2", refused, testApproval)
+	require.ErrorIs(t, err, ErrInvalid)
+	assert.ErrorContains(t, err, "an FCAF fcaf-engagement-haip-vp action starts from "+
+		"[fcaf-reset-and-onboard fcaf-issue-pid]")
+}
+
 func TestCheckFCAFReplays(t *testing.T) {
 	scope := fcafTestScope(t)
 	const role = "fcaf-dc-api-present" // one authoring fixture and two pins
@@ -1761,6 +1836,33 @@ func TestFCAFCoverage(t *testing.T) {
 	assert.Equal(t, FCAFCurrent, coverage[haip].Status)
 	assert.Equal(t, []string{}, coverage[haip].MissingFixtures)
 	assert.Equal(t, replays, coverage[haip].Replays)
+	assert.False(t, coverage[haip].DiscardBlocked)
+
+	// A stored replay of an outdated class comes back with its fixture's current class;
+	// one of a fixture outside the authoring set keeps its stored class.
+	outdated := append(slices.Clone(replays), FCAFReplay{
+		Fixture: "elsewhere.yaml#gone", Class: "kept", Status: FCAFReplayPassed,
+	})
+	outdated[0].Class = "an old class"
+	haipProvenance.FCAFReplays = outdated
+	haipRecord.Set("authoring_provenance", haipProvenance)
+	require.NoError(t, app.Save(haipRecord))
+	coverage, _ = statuses()
+	assert.Equal(t, append(slices.Clone(replays), FCAFReplay{
+		Fixture: "elsewhere.yaml#gone", Class: "kept", Status: FCAFReplayPassed,
+	}), coverage[haip].Replays)
+
+	// An unreviewed replacing save whose previous version was too large to keep
+	// can't be discarded.
+	haipProvenance.FCAFReplays = replays
+	haipProvenance.Unreviewed = true
+	haipProvenance.ReplacedCodeSHA256 = strings.Repeat("1", 64)
+	haipRecord.Set("authoring_provenance", haipProvenance)
+	require.NoError(t, app.Save(haipRecord))
+	coverage, _ = statuses()
+	assert.True(t, coverage[haip].DiscardBlocked)
+	assert.False(t, coverage[haip].DiscardRestores)
+	haipProvenance.Unreviewed, haipProvenance.ReplacedCodeSHA256 = false, ""
 
 	// A stale action's replays were made under another contract: coverage drops them.
 	haipProvenance.FCAFRoleSHA256 = strings.Repeat("0", 64)

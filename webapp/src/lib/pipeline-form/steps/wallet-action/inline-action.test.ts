@@ -17,7 +17,8 @@ vi.mock('$lib/hub', () => ({
 vi.mock('$lib', () => ({
 	Wallet: {
 		Action: {
-			getCategoryLabel: () => 'Category'
+			getCategoryLabel: () => 'Category',
+			isAgentAuthored: () => false
 		}
 	}
 }));
@@ -29,7 +30,7 @@ vi.mock('$lib/pipeline/device/query.js', () => ({
 import { EXTERNAL_VERSION, GLOBAL_DEVICE } from '$pipeline-form/execution-target/types.js';
 
 import { walletActionStepConfig } from './index.js';
-import { isInlineWalletActionStepData } from './types.js';
+import { isInlineWalletActionStepData, type StoredWalletActionStepData } from './types.js';
 
 describe('wallet-action inline action_code', () => {
 	beforeEach(() => {
@@ -122,5 +123,30 @@ describe('wallet-action inline action_code', () => {
 			version_id: EXTERNAL_VERSION,
 			parameters: inlineYaml.parameters
 		});
+	});
+});
+
+describe('wallet-action stored card', () => {
+	function stored(collectionName: string): StoredWalletActionStepData {
+		return {
+			kind: 'stored',
+			wallet: { collectionName, name: 'Wallet' } as StoredWalletActionStepData['wallet'],
+			action: {
+				name: 'Issue PID',
+				canonified_name: 'issue-pid'
+			} as StoredWalletActionStepData['action'],
+			version: EXTERNAL_VERSION,
+			device: GLOBAL_DEVICE
+		};
+	}
+
+	it('links a published wallet action to its hub page', () => {
+		expect(walletActionStepConfig.cardData(stored('hub_items')).publicUrl).toBe(
+			'/hub/wallet#issue-pid'
+		);
+	});
+
+	it('gives no hub link for an unpublished wallet read from wallets', () => {
+		expect(walletActionStepConfig.cardData(stored('wallets')).publicUrl).toBeUndefined();
 	});
 });

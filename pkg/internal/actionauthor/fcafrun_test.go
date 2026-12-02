@@ -222,6 +222,27 @@ func TestFCAFRoleOutcomesOfARunnerFlowFailure(t *testing.T) {
 	assert.Equal(t, FCAFRunNotRun, outcomes.Steps[2].Status)
 }
 
+// TestFCAFRoleOutcomesOfAStepFailureWithoutAFailedCommand pins that a CRE315
+// without a FAILED Maestro command (an activity timeout, a lost result) is
+// not the action's failure.
+func TestFCAFRoleOutcomesOfAStepFailureWithoutAFailedCommand(t *testing.T) {
+	definition := &pipeline.WorkflowDefinition{Steps: []pipeline.StepDefinition{
+		fcafRunStep("single", "", map[string]any{"action_id": fcafRunPrefix + "fcaf-share"}),
+	}}
+	outcomes := FCAFRoleOutcomesOf(
+		definition,
+		map[string]FCAFStepResult{"single": {
+			Failed: true,
+			Code:   errorcodes.MobileAutomationStepError,
+		}},
+		nil,
+		nil,
+	)
+	require.Len(t, outcomes.Steps, 1)
+	assert.Equal(t, FCAFRunNotRun, outcomes.Steps[0].Status)
+	assert.Empty(t, outcomes.Steps[0].FailedCommand)
+}
+
 // TestFCAFRoleOutcomesOfARepeatedAction pins that a composed flow running an
 // action twice blames the run of it that failed: the labels completed before
 // the failed one count the actions that ran.
@@ -642,7 +663,8 @@ func TestFCAFFixCoverageMarksTheRolesFailingInTheLastRun(t *testing.T) {
 
 // TestFCAFCoverageReadsARunThatEndedWithoutAReport pins that a finished run
 // without a report, such as one whose prelude failed, is the last run: every
-// role is not run, except the reset role, failing when the prelude failed.
+// role is not run, except the reset role, failing when the prelude failed in
+// a Maestro command.
 func TestFCAFCoverageReadsARunThatEndedWithoutAReport(t *testing.T) {
 	f := newFCAFRunFixture(t)
 	orgID := f.selection.Organization.Id
@@ -694,6 +716,35 @@ func TestFCAFCoverageReadsARunThatEndedWithoutAReport(t *testing.T) {
 	// Without a state reader, the run without a report is left out.
 	_, lastRun = f.coverage(t, nil)
 	assert.Contains(t, lastRun.RunURL, "/older/")
+}
+
+// TestFCAFCoverageReadsAPreludeLostToInfrastructure pins that a prelude that
+// failed without a Maestro command (a lost device) leaves the reset role not
+// run, like every other role.
+func TestFCAFCoverageReadsAPreludeLostToInfrastructure(t *testing.T) {
+	f := newFCAFRunFixture(t)
+	orgID := f.selection.Organization.Id
+	attachFCAFRun(t, f.app, orgID, f.complete, "prelude-lost", nil)
+	states := map[string]FCAFRunState{
+		"prelude-lost": {
+			Finished: true,
+			Status:   "failed",
+			Failures: map[string]StepFailure{"onboard-reference-wallet": {
+				Code:   errorcodes.MobileDeviceDisconnected,
+				Stdout: "adb: device offline\n",
+			}},
+		},
+	}
+	byRole, lastRun := f.coverage(t, func(workflowID, _ string) (FCAFRunState, error) {
+		return states[workflowID], nil
+	})
+	require.NotNil(t, lastRun)
+	assert.Contains(t, lastRun.RunURL, "/prelude-lost/")
+	reset := byRole["fcaf-reset-and-onboard"].Run
+	require.NotNil(t, reset)
+	assert.Equal(t, FCAFRunNotRun, reset.Status)
+	assert.Equal(t, FCAFRunNotRun, reset.Verdict)
+	assert.Empty(t, reset.FailedCommand)
 }
 
 // TestFCAFCoverageKeepsTheCompleteRunUnderNewerSubsets pins that the summary

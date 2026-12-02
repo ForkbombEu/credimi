@@ -41,7 +41,7 @@ func HandleActionAuthorKeepFCAFAction() func(*core.RequestEvent) error {
 		if apiErr != nil {
 			return apiErr
 		}
-		if err := actionauthor.KeepFCAFAction(e.App, orgID, input.Action); err != nil {
+		if err := actionauthor.KeepFCAFAction(e.App, orgID, input.Action, e.Auth.Id); err != nil {
 			return fcafReviewError(e, err)
 		}
 		return e.JSON(http.StatusOK, ActionAuthorFCAFActionResponse{

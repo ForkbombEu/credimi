@@ -289,8 +289,8 @@ func (a *SaveAuthoredWalletActionActivity) save(
 }
 
 // autoSave saves, without a human approval, an action of an FCAF role in an
-// FCAF session started with fcaf_auto_save, after the checks a review's
-// approval runs on its profile, result and replays (signReviewApproval). The
+// FCAF session started with fcaf_auto_save; Save checks its profile, result
+// and replays as for a reviewed action (validateAcceptedAction). The
 // action is marked not reviewed, approved by the session's actor, for the
 // organization's owners to keep or discard; Save refuses to replace a
 // published action this way.
@@ -305,22 +305,6 @@ func (a *SaveAuthoredWalletActionActivity) autoSave(
 		return actionauthor.Receipt{}, actionAuthorError(&a.BaseActivity, fmt.Errorf(
 			"%w: an automatic save is only for FCAF actions", actionauthor.ErrForbidden,
 		))
-	}
-	if err := actionauthor.CheckFCAFProfile(
-		payload.FCAFProfile,
-		payload.Spec.FCAFRole,
-	); err != nil {
-		return actionauthor.Receipt{}, actionAuthorError(&a.BaseActivity, err)
-	}
-	if err := actionauthor.CheckFCAFResult(payload.FCAFResult, payload.Spec.FCAFRole); err != nil {
-		return actionauthor.Receipt{}, actionAuthorError(&a.BaseActivity, err)
-	}
-	if err := actionauthor.CheckFCAFReplays(
-		payload.FCAF,
-		payload.FCAFReplays,
-		payload.Spec.FCAFRole,
-	); err != nil {
-		return actionauthor.Receipt{}, actionAuthorError(&a.BaseActivity, err)
 	}
 	approval := actionauthor.Approval{
 		AuthorWorkflowID: caller.WorkflowID,

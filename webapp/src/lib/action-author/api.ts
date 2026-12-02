@@ -124,6 +124,8 @@ export type FcafRoleCoverage = {
 	unreviewed: boolean;
 	/** Whether discarding the unreviewed action restores the version it replaced, instead of deleting it. */
 	discard_restores: boolean;
+	/** Whether the replaced version was too large to keep: Discard answers 409. */
+	discard_blocked: boolean;
 };
 
 /** The verdict the pipeline gives a role it covered. */
@@ -228,6 +230,8 @@ export type Session = {
 	closes_at: string;
 	pending_review: PendingReview | null;
 	mode: AuthoringMode;
+	/** Whether the FCAF session saves its actions without a review. */
+	fcaf_auto_save: boolean;
 	/** The campaign of an FCAF session while its chat runs, null otherwise. */
 	fcaf_progress: FcafProgress | null;
 };

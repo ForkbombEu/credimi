@@ -12,23 +12,6 @@ import { pb } from '@/pocketbase';
 import type { HubItem } from './types.js';
 
 /**
- * Id → hub_items record cache. Concurrent `get`s for the same id share one
- * lookup. Failures are not sticky so transient errors (e.g. 429) can be retried.
- */
-const hubItemByIdCache = createCachedFetchLoad<string, HubItem>({
-	lookup: async (id, fetchFn) => {
-		try {
-			return await pb.collection('hub_items').getOne<HubItem>(id, {
-				fetch: fetchFn,
-				requestKey: null
-			});
-		} catch (cause) {
-			throw cause instanceof Error ? cause : new Error('Failed to get hub item by id');
-		}
-	}
-});
-
-/**
  * Path → hub_items record cache. Concurrent `get`s for the same path share one
  * lookup. Failures are not sticky so transient errors (e.g. 429) can be retried.
  */
@@ -74,13 +57,27 @@ function walletToHubItem(wallet: WalletWithOwner): HubItem {
 	};
 }
 
+/** How long a wallet found only in `wallets` stays cached before hub_items is asked again. */
+const WALLET_FALLBACK_TTL = '60 seconds';
+
 /**
- * Id → wallet-as-hub-item cache for wallets missing from hub_items (which lists
- * only published wallets). Reads `wallets`, whose rule also lets org members
- * read their own unpublished wallets. Failures are not sticky.
+ * Id → wallet hub item cache. Reads hub_items (published wallets) and, on a 404,
+ * `wallets`, whose rule also lets org members read their own unpublished wallets.
+ * A `wallets` entry expires after {@link WALLET_FALLBACK_TTL}, so a wallet published
+ * while the page is open gets its hub item. Concurrent `get`s for the same id share
+ * one lookup. Failures are not sticky so transient errors (e.g. 429) can be retried.
  */
 const walletHubItemByIdCache = createCachedFetchLoad<string, HubItem>({
+	timeToLive: (item) => (item.collectionName === 'wallets' ? WALLET_FALLBACK_TTL : Infinity),
 	lookup: async (id, fetchFn) => {
+		try {
+			return await pb.collection('hub_items').getOne<HubItem>(id, {
+				fetch: fetchFn,
+				requestKey: null
+			});
+		} catch (cause) {
+			if (!(cause instanceof ClientResponseError) || cause.status !== 404) throw cause;
+		}
 		const wallet = await pb.collection('wallets').getOne<WalletWithOwner>(id, {
 			expand: 'owner',
 			fetch: fetchFn,
@@ -90,30 +87,20 @@ const walletHubItemByIdCache = createCachedFetchLoad<string, HubItem>({
 	}
 });
 
-export async function getHubItemById(id: string, options = { fetch }): Promise<HubItem> {
-	return hubItemByIdCache.get(id, options);
-}
-
 /**
- * Like {@link getHubItemById} for a wallet id, but also resolves wallets the
- * caller can read that are not in hub_items (unpublished wallets of their org).
+ * Resolves a wallet id to its hub item, including wallets the caller can read
+ * that are not in hub_items (unpublished wallets of their org).
  */
 export async function getWalletHubItemById(id: string, options = { fetch }): Promise<HubItem> {
-	const item = await hubItemByIdCache.getOrError(id, options);
-	if (!(item instanceof Error)) return item;
-	if (!(item instanceof ClientResponseError) || item.status !== 404) throw item;
-	return walletHubItemByIdCache.get(id, options);
-}
-
-/** Clears cached hub_items lookups. Intended for tests. */
-export function invalidateHubItemByIdCache(): Promise<void> {
-	return hubItemByIdCache.invalidateAll();
+	// getOrError hands back the lookup's own error, so callers can inspect a ClientResponseError.
+	const item = await walletHubItemByIdCache.getOrError(id, options);
+	if (item instanceof Error) throw item;
+	return item;
 }
 
 /** Clears cached {@link getWalletHubItemById} lookups. Intended for tests. */
-export async function invalidateWalletHubItemByIdCache(): Promise<void> {
-	await hubItemByIdCache.invalidateAll();
-	await walletHubItemByIdCache.invalidateAll();
+export function invalidateWalletHubItemByIdCache(): Promise<void> {
+	return walletHubItemByIdCache.invalidateAll();
 }
 
 export async function getHubItemByPath(path: string, options = { fetch }): Promise<HubItem> {

@@ -50,6 +50,7 @@ func setupAutoSavedApp(t testing.TB, replaced bool) *tests.TestApp {
 	)
 	provenance.YAMLSHA256 = actionauthor.CodeSHA256(action.GetString("code"))
 	provenance.Unreviewed = true
+	provenance.ApproverID = "session-actor"
 	if replaced {
 		old, err := json.Marshal(actionauthor.Provenance{
 			FCAFRole:   autoSavedRole,
@@ -242,6 +243,10 @@ func TestActionAuthorKeepFCAFAction(t *testing.T) {
 			))
 			require.False(t, provenance.Unreviewed)
 			require.Nil(t, provenance.Previous)
+			keeper, err := app.FindAuthRecordByEmail("users", "userA@example.org")
+			require.NoError(t, err)
+			require.Equal(t, keeper.Id, provenance.ApproverID)
+			require.NotEmpty(t, provenance.ApprovedAt)
 			require.Equal(t, autoSavedRole, provenance.FCAFRole)
 			require.Equal(t, "appId: eu.wallet\n---\n- launchApp\n", record.GetString("code"))
 		},
@@ -253,7 +258,7 @@ func TestActionAuthorKeepFCAFAction(t *testing.T) {
 			org, err := app.FindFirstRecordByData("organizations", "name", "userA's organization")
 			require.NoError(t, err)
 			require.NoError(t, actionauthor.KeepFCAFAction(
-				app, org.Id, authoringWalletPath+"/"+autoSavedRole,
+				app, org.Id, authoringWalletPath+"/"+autoSavedRole, "keeper",
 			))
 			return app
 		},

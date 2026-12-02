@@ -54,15 +54,7 @@ Opening a deep link can trigger another `Welcome back` screen even after the wal
 
 ## PID
 
-Reusable issuance flow:
-
-`config_templates/fcaf/wallet_solution/relying_party/maestro-preconditions/obtain-pid-sdjwt.yaml`
-
-Credential offer route:
-
-`https://credimi.io/api/credential/deeplink?id=forkbomb-bv-andrea/misc-issuer-integration-demo/eudiw-pid-sd-jwt-vc-issuer-backend&redirect=true`
-
-Use runtime issuer credentials. Never store them in the repository or this skill.
+PID issuance: the `fcaf-issue-pid` action (`config_templates/fcaf/imports/fcaf-1/wallet/fcaf-issue-pid.yaml`), injected by `cmd/fcaf-pipeline-gen`. Credential offer route: `https://credimi.io/api/credential/deeplink?id=fcaf-1/misc-issuer-integration-demo/capture-issuer-pid-dc-sd-jwt&redirect=true`.
 
 ## UI inspection
 

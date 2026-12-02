@@ -70,7 +70,8 @@ function coverage(
 		verdict: verified ? (run.verdict as FcafPipelineVerdict) : written ? result : '',
 		verdict_source: verified ? 'pipeline' : written && result ? 'authoring' : '',
 		unreviewed: false,
-		discard_restores: false
+		discard_restores: false,
+		discard_blocked: false
 	};
 }
 

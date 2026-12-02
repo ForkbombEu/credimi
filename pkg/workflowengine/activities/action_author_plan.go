@@ -370,6 +370,12 @@ func checkPlan(
 	if err != nil {
 		return checkedPlan{}, err
 	}
+	if plan.FCAFRole != "" {
+		err := actionauthor.CheckFCAFRecords(fcaf, plan, prerequisites, target)
+		if err != nil {
+			return checkedPlan{}, err
+		}
+	}
 	return checkedPlan{prerequisites: prerequisites, target: target}, nil
 }
 

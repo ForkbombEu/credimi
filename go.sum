@@ -83,8 +83,8 @@ github.com/forkbombeu/avdctl v0.10.8 h1:Mi4HPK47ieq1Ox717xkOTP12dv+s4tpKajpRQQFx
 github.com/forkbombeu/avdctl v0.10.8/go.mod h1:0U9S0YSL+WvMW4mBe/1QiomAU82ISGoKp2otUY3zucQ=
 github.com/forkbombeu/credimi-conformance-assessment v1.3.1 h1:SfKWEl3Wgegex76xiJT9SmhyJbUGHlUKC9s5OfK8+SU=
 github.com/forkbombeu/credimi-conformance-assessment v1.3.1/go.mod h1:1L+2vRyjOt1CN0MoYgsPG5q6lA5tmbTalc48EtxXfLo=
-github.com/forkbombeu/credimi-extra v1.19.5 h1:i9wJexcfhwWHlRh0ZY7uZvKtwffL6BlJTd7ceHCrNPM=
-github.com/forkbombeu/credimi-extra v1.19.5/go.mod h1:FmP/wQV1U6+M4OECKRg11/pFl20q7Q2VuPbggUbpuMQ=
+github.com/forkbombeu/credimi-extra v1.19.6 h1:Jy0dawmuPa3a43VSA5XafOyr3WJRVw/ZpS7hN9mGZRY=
+github.com/forkbombeu/credimi-extra v1.19.6/go.mod h1:FmP/wQV1U6+M4OECKRg11/pFl20q7Q2VuPbggUbpuMQ=
 github.com/forkbombeu/eudi-conformance-evidence v1.7.0 h1:YqZvKmcm1aDcW7L00EI0S5yJrQxExFU3HDIEasiHgGg=
 github.com/forkbombeu/eudi-conformance-evidence v1.7.0/go.mod h1:XGCDUqIPYIesNmhiqu/Xih/R0blR7MJoP5U0MZ7xtAE=
 github.com/frankban/quicktest v1.14.6 h1:7Xjx+VpznH+oBnejlPUj8oUpdxnVs4f8XU8WnHkI4W8=

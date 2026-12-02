@@ -232,6 +232,8 @@ func Build(root string, paths []string, opts Options) (Result, error) {
 	)
 	result := Result{}
 	pipelineOutputs := map[string]any{}
+	// sourcePaths maps each evidence source to the scenario that first defined it.
+	sourcePaths := map[string]string{}
 	testIDs := map[string]struct{}{}
 	seenStepIDs := map[string]string{}
 	// Every scenario that drives the wallet starts from a reset wallet, so the
@@ -318,6 +320,7 @@ func Build(root string, paths []string, opts Options) (Result, error) {
 				stepIDs,
 				fixture,
 				pipelineOutputs,
+				sourcePaths,
 				testIDs,
 				allowedTests,
 			); err != nil {
@@ -1131,6 +1134,7 @@ func mergeValidationStep(
 	stepIDs map[string]string,
 	fixture map[string]string,
 	pipelineOutputs map[string]any,
+	sourcePaths map[string]string,
 	testIDs map[string]struct{},
 	allowedTestIDs map[string]struct{},
 ) error {
@@ -1163,15 +1167,16 @@ func mergeValidationStep(
 		rewriteValue(rawOutputs, stepIDs, fixture),
 	).(map[string]any)
 	for source, output := range rewritten {
-		if previous, exists := pipelineOutputs[source]; exists {
+		if previous, exists := sourcePaths[source]; exists {
 			return fmt.Errorf(
-				"FCAF evidence source %q is defined by multiple scenarios (%T and %s)",
+				"FCAF evidence source %q is defined by multiple scenarios (%s and %s)",
 				source,
 				previous,
 				path,
 			)
 		}
 		pipelineOutputs[source] = output
+		sourcePaths[source] = path
 	}
 	return nil
 }

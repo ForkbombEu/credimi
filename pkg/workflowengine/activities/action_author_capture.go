@@ -8,8 +8,10 @@ import (
 	"context"
 	"fmt"
 	"net/http"
+	"slices"
 	"strings"
 
+	"github.com/forkbombeu/credimi/pkg/fcaf/walletroles"
 	"github.com/forkbombeu/credimi/pkg/internal/actionauthor"
 	"github.com/forkbombeu/credimi/pkg/workflowengine"
 	"github.com/pocketbase/pocketbase/core"
@@ -24,6 +26,9 @@ const ReadActionAuthorCaptureSessionActivityName = "Read action author capture s
 // its presentation response.
 const captureAnsweredEvent = "vp_presentation_response_received"
 
+// captureSessionPath ends the URL of a fixture's fetch of its Capture session.
+const captureSessionPath = "/sessions/${session_id}"
+
 // ReadActionAuthorCaptureSessionInput is a candidate's plan, the fixture its
 // replay ran and the values captured when the fixture's parameter was
 // generated.
@@ -33,10 +38,11 @@ type ReadActionAuthorCaptureSessionInput struct {
 	Captures map[string]string `json:"captures"`
 }
 
-// ReadActionAuthorCaptureSessionOutput is the protocol session the fixture's
-// first fetch reads: Fetched is false when the fixture fetches none; Status
-// is the session's status, Events the types of its events, and Answered
-// whether one of them records the wallet's presentation response.
+// ReadActionAuthorCaptureSessionOutput is the protocol session of a
+// presentation fixture's session fetch (captureSessionPath): Fetched is false
+// for an offer fixture or one without that fetch; Status is the session's
+// status, Events the types of its events, and Answered whether one of them
+// records the wallet's presentation response.
 type ReadActionAuthorCaptureSessionOutput struct {
 	Fetched  bool     `json:"fetched"`
 	Status   string   `json:"status"`
@@ -127,41 +133,17 @@ func (a *ReadActionAuthorCaptureSessionActivity) readSession(
 		return ReadActionAuthorCaptureSessionOutput{}, err
 	}
 	output := ReadActionAuthorCaptureSessionOutput{Events: []string{}}
-	if len(fixture.Fetches) == 0 {
+	fetch, ok := captureSessionFetch(fixture)
+	if !ok {
 		return output, nil
 	}
-	sessionID := payload.Captures["session_id"]
-	if sessionID == "" {
-		return ReadActionAuthorCaptureSessionOutput{}, fmt.Errorf(
-			"%w: captures.session_id is required", actionauthor.ErrInvalid,
-		)
-	}
-	// The session ID goes into the fetch URL's path as is.
-	if !fcafSessionID.MatchString(sessionID) {
-		return ReadActionAuthorCaptureSessionOutput{}, fmt.Errorf(
-			"%w: captures.session_id must be 1-128 letters, digits, '-' or '_'",
-			actionauthor.ErrInvalid,
-		)
-	}
-	fetch := fixture.Fetches[0]
-	result, err := executeHTTPRequest(ctx, HTTPActivityPayload{
-		Method:  http.MethodGet,
-		URL:     strings.ReplaceAll(fetch.URL, "${session_id}", sessionID),
-		Headers: map[string]string{"Accept": "application/json"},
-	}, nil, &a.BaseActivity, sourceRedirectPolicy{next: a.transport}, actionAuthorStatusBodyLimit)
+	sessionID, err := fcafCapturedSessionID(payload.Captures)
 	if err != nil {
-		return ReadActionAuthorCaptureSessionOutput{}, fmt.Errorf(
-			"%w: fetch %s: %w", actionauthor.ErrInvalid, fetch.StepID, err,
-		)
+		return ReadActionAuthorCaptureSessionOutput{}, err
 	}
-	response, _ := result.Output.(map[string]any)
-	if status, _ := response["status"].(int); status < 200 || status > 299 {
-		return ReadActionAuthorCaptureSessionOutput{}, fmt.Errorf(
-			"%w: fetch %s answered HTTP %v",
-			actionauthor.ErrInvalid,
-			fetch.StepID,
-			response["status"],
-		)
+	response, err := fetchFCAFSession(ctx, &a.BaseActivity, a.transport, fetch, sessionID)
+	if err != nil {
+		return ReadActionAuthorCaptureSessionOutput{}, err
 	}
 	output.Fetched = true
 	body, _ := response["body"].(map[string]any)
@@ -179,4 +161,20 @@ func (a *ReadActionAuthorCaptureSessionActivity) readSession(
 		}
 	}
 	return output, nil
+}
+
+// captureSessionFetch returns the first fetch of a presentation fixture whose
+// URL ends with captureSessionPath; ok is false for an offer fixture, whose
+// session is an issuer's, or a fixture without that fetch.
+func captureSessionFetch(fixture walletroles.Fixture) (walletroles.FixtureFetch, bool) {
+	if !walletroles.IsPresentationRequest(fixture.Request.Body) {
+		return walletroles.FixtureFetch{}, false
+	}
+	index := slices.IndexFunc(fixture.Fetches, func(fetch walletroles.FixtureFetch) bool {
+		return strings.HasSuffix(fetch.URL, captureSessionPath)
+	})
+	if index < 0 {
+		return walletroles.FixtureFetch{}, false
+	}
+	return fixture.Fetches[index], true
 }

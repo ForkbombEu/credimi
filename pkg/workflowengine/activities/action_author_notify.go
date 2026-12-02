@@ -7,6 +7,8 @@ package activities
 import (
 	"context"
 	"fmt"
+	"sync"
+	"sync/atomic"
 
 	"github.com/forkbombeu/credimi/pkg/internal/actionauthor"
 	"github.com/forkbombeu/credimi/pkg/internal/errorcodes"
@@ -34,9 +36,20 @@ type NotifyActionAuthorCampaignOutput struct {
 	Sent int `json:"sent"`
 }
 
+// notifiedCampaigns holds the session workflow IDs whose campaign was, or is
+// being, notified, so a session notifies once even when its notifications run
+// concurrently: an ID is reserved before sending and released if the send
+// fails. It is cleared whole when it passes maxNotifiedCampaigns entries.
+var (
+	notifiedCampaigns     sync.Map
+	notifiedCampaignCount atomic.Int64
+)
+
+const maxNotifiedCampaigns = 4096
+
 // NotifyActionAuthorCampaignActivity tells the user who started the caller's
 // FCAF session with fcaf_auto_save, through Web Push, that its campaign
-// ended. Nothing is stored.
+// ended, once per session. Nothing is stored in the database.
 type NotifyActionAuthorCampaignActivity struct {
 	workflowengine.BaseActivity
 	authorSessionLookup
@@ -91,6 +104,12 @@ func (a *NotifyActionAuthorCampaignActivity) notify(
 			actionauthor.ErrForbidden,
 		))
 	}
+	if _, notified := notifiedCampaigns.LoadOrStore(ref.SessionWorkflowID, struct{}{}); notified {
+		return NotifyActionAuthorCampaignOutput{}, actionAuthorError(&a.BaseActivity, fmt.Errorf(
+			"%w: this session's campaign was already notified",
+			actionauthor.ErrForbidden,
+		))
+	}
 	walletName := ""
 	if selection.Wallet != nil {
 		walletName = selection.Wallet.GetString("name")
@@ -99,18 +118,29 @@ func (a *NotifyActionAuthorCampaignActivity) notify(
 		UserID:     ref.Session.ActorID,
 		WalletName: walletName,
 		SessionID:  ref.SessionWorkflowID,
-		Summary: fmt.Sprintf(
-			"%d saved, %d blocked, %d skipped",
-			payload.Saved, payload.Blocked, payload.Skipped,
-		),
-		AppURL: workflowengine.AppURL(a.app),
+		Summary:    campaignSummary(payload),
+		AppURL:     workflowengine.AppURL(a.app),
 	})
 	if err != nil {
+		notifiedCampaigns.Delete(ref.SessionWorkflowID)
 		return NotifyActionAuthorCampaignOutput{}, a.NewCodedError(
 			errorcodes.ExecuteHTTPRequestFailed,
 			true,
 			fmt.Errorf("send action author campaign notifications: %w", err),
 		)
 	}
+	if notifiedCampaignCount.Add(1) > maxNotifiedCampaigns {
+		notifiedCampaigns.Clear()
+		notifiedCampaignCount.Store(1)
+		notifiedCampaigns.Store(ref.SessionWorkflowID, struct{}{})
+	}
 	return NotifyActionAuthorCampaignOutput{Sent: sent}, nil
+}
+
+// campaignSummary displays the agent's counts, a negative one as 0.
+func campaignSummary(payload NotifyActionAuthorCampaignInput) string {
+	return fmt.Sprintf(
+		"%d saved, %d blocked, %d skipped",
+		max(payload.Saved, 0), max(payload.Blocked, 0), max(payload.Skipped, 0),
+	)
 }

@@ -4,13 +4,6 @@ runtime:
     issuer_url: https://capture-wallet.credimi.io
     log_checker: capture-wallet
   global_device_id: fcaf-1/usb/device
-  temporal:
-    activity_options:
-      schedule_to_close_timeout: 50m
-      start_to_close_timeout: 50m
-      heartbeat_timeout: 10m
-      retry_policy:
-        maximum_attempts: 1
 steps:
 - id: create-pid-sdjwt-offer
   use: credential-offer

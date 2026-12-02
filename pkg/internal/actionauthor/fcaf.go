@@ -6,7 +6,6 @@ package actionauthor
 
 import (
 	"fmt"
-	"path"
 	"slices"
 	"strings"
 	"time"
@@ -69,9 +68,9 @@ func FCAFSuiteRole(scope *FCAFScope, name string) (walletroles.Role, error) {
 }
 
 // CheckFCAFPlan checks a normalized plan bound to an FCAF role against the
-// contract: its slot, outcome, wait, parameters, starting actions and
-// replaced action follow the role. Candidate prerequisites pass here; Save
-// checks them once resolved.
+// contract: its slot, outcome, wait, parameters and number of starting
+// actions follow the role. Its starting actions' and replaced action's names
+// are checked against the role by CheckFCAFRecords once resolved.
 func CheckFCAFPlan(scope *FCAFScope, spec *Spec) (walletroles.Role, error) {
 	if scope == nil {
 		return walletroles.Role{}, invalidf("fcaf_role: this session does not author FCAF actions")
@@ -100,22 +99,52 @@ func CheckFCAFPlan(scope *FCAFScope, spec *Spec) (walletroles.Role, error) {
 		)
 	}
 	starts := scope.Contract.StartsFrom(role)
-	startsMismatch := invalidf("fcaf_role: %s starts from %v, in that order", role.Name, starts)
 	if len(spec.Prerequisites) != len(starts) {
-		return walletroles.Role{}, startsMismatch
-	}
-	for i, prerequisite := range spec.Prerequisites {
-		if prerequisite.Action != "" && path.Base(prerequisite.Action) != starts[i] {
-			return walletroles.Role{}, startsMismatch
-		}
-	}
-	if spec.Replaces != nil && path.Base(spec.Replaces.Action) != role.Name {
 		return walletroles.Role{}, invalidf(
-			"replaces: an FCAF %s action replaces only the wallet's %s action",
-			role.Name, role.Name,
+			"fcaf_role: %s starts from %v, in that order", role.Name, starts,
 		)
 	}
 	return role, nil
+}
+
+// CheckFCAFRecords checks the resolved starting actions and the replaced action of a plan bound
+// to an FCAF role by record name, which is the role name: a canonified path may carry a suffix
+// on another organization's wallet. Unsaved candidates pass; Save checks them once resolved.
+func CheckFCAFRecords(
+	scope *FCAFScope,
+	spec *Spec,
+	prerequisites []ResolvedPrerequisite,
+	target *core.Record,
+) error {
+	if scope == nil {
+		return invalidf("fcaf_role: this session does not author FCAF actions")
+	}
+	role, err := FCAFSuiteRole(scope, spec.FCAFRole)
+	if err != nil {
+		return err
+	}
+	starts := scope.Contract.StartsFrom(role)
+	if len(prerequisites) != len(starts) {
+		return invalidf("fcaf_role: %s starts from %v, in that order", role.Name, starts)
+	}
+	for i, prerequisite := range prerequisites {
+		if prerequisite.Candidate == "" && prerequisite.Name != starts[i] {
+			return invalidf("fcaf_role: %s starts from %v, in that order", role.Name, starts)
+		}
+	}
+	if target != nil && target.GetString("name") != role.Name {
+		return fcafReplacesMismatch(role)
+	}
+	return nil
+}
+
+// fcafReplacesMismatch is the error for an FCAF plan that replaces an action
+// not named after its role.
+func fcafReplacesMismatch(role walletroles.Role) error {
+	return invalidf(
+		"replaces: an FCAF %s action replaces only the wallet's %s action",
+		role.Name, role.Name,
+	)
 }
 
 // FCAFRoleCoverage is one role of the session suite and the state of the
@@ -164,6 +193,9 @@ type FCAFRoleCoverage struct {
 	// version it replaced instead of deleting it.
 	Unreviewed      bool `json:"unreviewed"`
 	DiscardRestores bool `json:"discard_restores"`
+	// DiscardBlocked: the replaced version was too large to keep: Discard
+	// answers 409.
+	DiscardBlocked bool `json:"discard_blocked"`
 }
 
 // Where FCAFRoleCoverage.Verdict comes from.
@@ -239,12 +271,15 @@ func fcafCoverage(
 			provenance := savedProvenance(record)
 			entry.Unreviewed = provenance.Unreviewed
 			entry.DiscardRestores = provenance.Previous != nil
+			entry.DiscardBlocked = provenance.Unreviewed && provenance.Previous == nil &&
+				provenance.ReplacedCodeSHA256 != ""
 			switch {
 			case provenance.FCAFRole != role.Name:
 				entry.Status = FCAFUnmanaged
 			case provenance.FCAFRoleSHA256 == entry.RoleSHA256:
 				entry.Status = FCAFCurrent
-				entry.MissingFixtures, err = fcafMissingFixtures(
+				var classes map[string]string
+				entry.MissingFixtures, classes, err = fcafMissingFixtures(
 					scope,
 					role,
 					provenance.FCAFReplays,
@@ -256,7 +291,7 @@ func fcafCoverage(
 					entry.Status = FCAFIncomplete
 				}
 				if len(provenance.FCAFReplays) > 0 {
-					entry.Replays = provenance.FCAFReplays
+					entry.Replays = fcafCurrentReplays(provenance.FCAFReplays, classes)
 				}
 			default:
 				entry.Status = FCAFStale
@@ -502,30 +537,48 @@ func CheckFCAFReplays(scope *FCAFScope, replays []FCAFReplay, fcafRole string) e
 }
 
 // fcafMissingFixtures returns the fixtures of the role's authoring set that
-// no replay covers, in authoring set order, never nil. The injected PID
-// issuance needs none: its fixtures are alternative PID issuers.
+// no replay covers, in authoring set order, never nil, and the current class
+// of each fixture of the set, nil when the set was not read (no replays and
+// none can be missing). The injected PID issuance needs none: its fixtures
+// are alternative PID issuers.
 func fcafMissingFixtures(
 	scope *FCAFScope,
 	role walletroles.Role,
 	replays []FCAFReplay,
-) ([]string, error) {
+) ([]string, map[string]string, error) {
 	missing := []string{}
-	if role.Injected != "" || len(role.Parameters) == 0 {
-		return missing, nil
+	needed := role.Injected == "" && len(role.Parameters) > 0
+	if !needed && len(replays) == 0 {
+		return missing, nil, nil
 	}
 	set, err := scope.Contract.AuthoringSet(scope.Root, scope.Suite, role.Name)
 	if err != nil {
-		return nil, err
+		return nil, nil, err
 	}
+	classes := make(map[string]string, len(set))
 	for _, fixture := range set {
-		if !slices.ContainsFunc(
+		classes[fixture.ID] = fixture.Class
+		if needed && !slices.ContainsFunc(
 			replays,
 			func(r FCAFReplay) bool { return r.Fixture == fixture.ID },
 		) {
 			missing = append(missing, fixture.ID)
 		}
 	}
-	return missing, nil
+	return missing, classes, nil
+}
+
+// fcafCurrentReplays returns copies of replays whose Class is the current
+// class of their fixture; a replay of a fixture outside classes keeps its
+// stored class.
+func fcafCurrentReplays(replays []FCAFReplay, classes map[string]string) []FCAFReplay {
+	current := slices.Clone(replays)
+	for i, replay := range current {
+		if class, ok := classes[replay.Fixture]; ok {
+			current[i].Class = class
+		}
+	}
+	return current
 }
 
 // fcafSuiteRoles returns the roles of the scope suite: the injected reset,

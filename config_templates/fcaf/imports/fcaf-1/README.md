@@ -10,18 +10,19 @@ definitions for `fcaf-1`, the canonified FCAF reference organization.
   registered in `wallet-actions.yaml`.
 - `wallet-actions.yaml`: portable Wallet actions import manifest. It maps each
   action's name, category, tags, and separate Maestro YAML file to the target
-  wallet and version.
+  wallet.
 - `credential-issuers/`: portable credential issuer records required by FCAF
   scenarios.
 - `credentials/`: portable credential definitions grouped by their canonified
   issuer name. The credential's `yaml` field remains the executable source used
   by the `credential-offer` pipeline step.
 
-FCAF validation now runs as one aggregate pipeline generated from
-`config_templates/fcaf/wallet_solution/relying_party/scenarios/`. The legacy
-per-scenario pipeline exports that used to live under `pipelines/` were
-removed; deployable pipeline YAML is generated on demand with
-`make fcaf-generate`.
+FCAF validation runs as one aggregate pipeline per suite: the relying-party
+(`config_templates/fcaf/wallet_solution/relying_party/scenarios/`) and the
+attestation-provider (`config_templates/fcaf/wallet_solution/attestation_provider/scenarios/`)
+suites each generate their own complete pipeline. The legacy per-scenario
+pipeline exports that used to live under `pipelines/` were removed; deployable
+pipeline YAML is generated on demand with `make fcaf-generate`.
 
 ## Import layout
 
@@ -53,10 +54,6 @@ are named in the flow comments where that budget is small.
   `successfully shared`; the `fcaf-engagement-haip-vp-request` screenshot is
   taken first, and `post-share` records the screen after Share, so a refusal or
   error screen is still stored.
-- `fcaf-exercise-wallet-generic`: accepts any final screen, so it proves no
-  outcome. Only the transaction-data scenarios 154-157 still use it, until
-  their requests are rebuilt. It stores `consent` only while the consent screen
-  lists `Requested data`, so a test can bind the consent request itself.
 - `fcaf-expect-request-rejected`: strict negative flow. The Wallet answers
   with an error screen or the no-match notice, or returns Home; showing consent
   records the Verifier response and fails the Wallet action. `refused-open` is
@@ -89,8 +86,7 @@ are named in the flow comments where that budget is small.
   `getcredential-generic-credential-without-authentication` requires. `launch`
   and `offer` are stored before the commands that can fail and `outcome` before
   the assertion; `credential-rejected` stays after it, so its presence still
-  means no success screen appeared. The names are at most 8 characters, the
-  budget the tightest step id leaves.
+  means no success screen appeared.
 - `fcaf-dc-api-present`: the Digital Credentials API flow for cases that must
   succeed. There is no link to open, so this taps the presentation page's
   "Present credential" button, completes the consent screen, closes the
@@ -109,10 +105,12 @@ are named in the flow comments where that budget is small.
   platform picker, so the page reports the outcome to the service. The same
   screenshots are stored before each of those assertions.
 - `fcaf-reset-and-onboard`: clears the Wallet's app state and onboards it with
-  the PIN `123456`. `cmd/fcaf-pipeline-gen` runs it as the first step of every
-  pipeline and as the first entry of `actions` in every scenario's first
-  Wallet step, so a presentation can only select credentials its own scenario
-  issued. It takes no screenshot, so it never counts as that step's evidence;
+  the PIN `123456`. `cmd/fcaf-pipeline-gen` runs it as the pipeline's prelude
+  step, and before each later scenario's first Wallet step (as the first entry
+  of its `actions` when it can, else as a step of its own); the first
+  Wallet-driving scenario relies on the prelude. So a presentation can only
+  select credentials its own scenario issued. It takes no screenshot, so it
+  never counts as that step's evidence;
   a failure inside it therefore leaves the presentation step without
   screenshots, which is why its failure is a blocked run, not a Wallet finding.
 - `fcaf-issue-pid`: the PID issuance `cmd/fcaf-pipeline-gen` injects as an

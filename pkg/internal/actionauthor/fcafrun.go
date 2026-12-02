@@ -325,14 +325,12 @@ func actionStatuses(ids []string, result FCAFStepResult) ([]string, string) {
 }
 
 // maestroFlowFailed reports whether a failed mobile step stopped in a Maestro
-// command: the runner reports a failed flow as CRE301 with Maestro's output,
-// whose FAILED line names the command. CRE315, the mobile workflow's code for
-// a failure without its own code, always counts (as before).
+// command: the runner reports a failed flow as CRE301 with Maestro's output;
+// CRE315 is the mobile workflow's code for a failure without its own code
+// (also an activity timeout). Either counts only when Maestro's output names
+// a FAILED command.
 func maestroFlowFailed(code, stdout string) bool {
-	if code == errorcodes.MobileAutomationStepError {
-		return true
-	}
-	if code != errorcodes.CommandExecutionFailed {
+	if code != errorcodes.MobileAutomationStepError && code != errorcodes.CommandExecutionFailed {
 		return false
 	}
 	for _, line := range strings.Split(stdout, "\n") {
@@ -784,12 +782,14 @@ func (r fcafFinishedRun) apply(
 	if base {
 		last.NotRun = &FCAFRoleRun{Status: FCAFRunNotRun, RunURL: r.url}
 	}
-	if failure, failed := r.state.Failures[aggregate.PreludeStepID]; failed && resetAction != "" {
-		failing := FCAFRoleRun{Status: FCAFRunFailing, FailedSteps: 1, RunURL: r.url}
-		if maestroFlowFailed(failure.Code, failure.Stdout) {
-			failing.FailedCommand = failedMaestroCommand(failure.Stdout)
+	if failure, failed := r.state.Failures[aggregate.PreludeStepID]; failed && resetAction != "" &&
+		maestroFlowFailed(failure.Code, failure.Stdout) {
+		last.Actions[resetAction] = FCAFRoleRun{
+			Status:        FCAFRunFailing,
+			FailedSteps:   1,
+			FailedCommand: failedMaestroCommand(failure.Stdout),
+			RunURL:        r.url,
 		}
-		last.Actions[resetAction] = failing
 		last.ranAt[resetAction] = r.result.GetDateTime("created")
 	}
 }

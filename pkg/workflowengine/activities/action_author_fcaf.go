@@ -621,18 +621,55 @@ func checkEvidenceInput(
 	if len(fixture.Fetches) == 0 {
 		return nil
 	}
-	sessionID := payload.Captures["session_id"]
+	_, err := fcafCapturedSessionID(payload.Captures)
+	return err
+}
+
+// fcafCapturedSessionID returns the captured protocol session ID, which the
+// fixture's fetch URLs need.
+func fcafCapturedSessionID(captures map[string]string) (string, error) {
+	sessionID := captures["session_id"]
 	if sessionID == "" {
-		return fmt.Errorf("%w: captures.session_id is required", actionauthor.ErrInvalid)
+		return "", fmt.Errorf("%w: captures.session_id is required", actionauthor.ErrInvalid)
 	}
 	// The session ID goes into the fetch URLs' path as is.
 	if !fcafSessionID.MatchString(sessionID) {
-		return fmt.Errorf(
+		return "", fmt.Errorf(
 			"%w: captures.session_id must be 1-128 letters, digits, '-' or '_'",
 			actionauthor.ErrInvalid,
 		)
 	}
-	return nil
+	return sessionID, nil
+}
+
+// fetchFCAFSession GETs a fixture's fetch of the protocol session sessionID
+// and returns the response output map; an error or a non-2xx answer wraps
+// actionauthor.ErrInvalid.
+func fetchFCAFSession(
+	ctx context.Context,
+	base *workflowengine.BaseActivity,
+	transport http.RoundTripper,
+	fetch walletroles.FixtureFetch,
+	sessionID string,
+) (map[string]any, error) {
+	result, err := executeHTTPRequest(ctx, HTTPActivityPayload{
+		Method:  http.MethodGet,
+		URL:     strings.ReplaceAll(fetch.URL, "${session_id}", sessionID),
+		Headers: map[string]string{"Accept": "application/json"},
+	}, nil, base, sourceRedirectPolicy{next: transport}, actionAuthorStatusBodyLimit)
+	if err != nil {
+		return nil, fmt.Errorf("%w: fetch %s: %w", actionauthor.ErrInvalid, fetch.StepID, err)
+	}
+	response, _ := result.Output.(map[string]any)
+	if status, _ := response["status"].(int); status < 200 || status > 299 {
+		return nil, fmt.Errorf(
+			"%w: fetch %s answered HTTP %v",
+			actionauthor.ErrInvalid,
+			fetch.StepID,
+			response["status"],
+		)
+	}
+	return response, nil
 }
 
 // evidenceContext is the data context the fixture's pipeline outputs resolve
@@ -654,26 +691,13 @@ func (a *CheckActionAuthorFCAFEvidenceActivity) evidenceContext(
 		dataCtx[fixture.CreateStepID] = map[string]any{"outputs": map[string]any{"body": body}}
 	}
 	for _, fetch := range fixture.Fetches {
-		result, err := executeHTTPRequest(ctx, HTTPActivityPayload{
-			Method: http.MethodGet,
-			URL: strings.ReplaceAll(
-				fetch.URL, "${session_id}", payload.Captures["session_id"],
-			),
-			Headers: map[string]string{"Accept": "application/json"},
-		}, nil, &a.BaseActivity, sourceRedirectPolicy{next: a.transport}, actionAuthorStatusBodyLimit)
+		response, err := fetchFCAFSession(
+			ctx, &a.BaseActivity, a.transport, fetch, payload.Captures["session_id"],
+		)
 		if err != nil {
-			return nil, fmt.Errorf("%w: fetch %s: %w", actionauthor.ErrInvalid, fetch.StepID, err)
+			return nil, err
 		}
-		response, _ := result.Output.(map[string]any)
-		if status, _ := response["status"].(int); status < 200 || status > 299 {
-			return nil, fmt.Errorf(
-				"%w: fetch %s answered HTTP %v",
-				actionauthor.ErrInvalid,
-				fetch.StepID,
-				response["status"],
-			)
-		}
-		dataCtx[fetch.StepID] = map[string]any{"outputs": result.Output}
+		dataCtx[fetch.StepID] = map[string]any{"outputs": response}
 	}
 	urls := make([]any, 0, len(payload.Screenshots))
 	for _, name := range payload.Screenshots {

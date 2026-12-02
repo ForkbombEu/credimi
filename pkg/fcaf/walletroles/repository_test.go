@@ -5,6 +5,7 @@
 package walletroles
 
 import (
+	"fmt"
 	"maps"
 	"os"
 	"path/filepath"
@@ -456,4 +457,79 @@ func lastCommand(commands []any) map[string]any {
 		return command
 	}
 	return nil
+}
+
+// flowCommands returns the command list of a Maestro flow: the second YAML
+// document, after the header.
+func flowCommands(code string) ([]any, error) {
+	list, err := flowCommandList(code)
+	if err != nil {
+		return nil, err
+	}
+	var commands []any
+	if err := list.Decode(&commands); err != nil {
+		return nil, fmt.Errorf("parse Maestro flow: %w", err)
+	}
+	return commands, nil
+}
+
+// pinnedRoleHashes are the role hashes saved actions record as
+// fcaf_role_sha256. A changed hash marks every wallet's action for that role
+// stale, so it must come from a real contract change.
+var pinnedRoleHashes = map[string]string{
+	"getcredential-generic-credential-without-authentication": "65f7ef5ec356ea65bda78c49e829a7d90844c4f9ffa72722e73b6a2552a818ee",
+	"fcaf-issue-pid":                                "b93d4a791897ab844b01553a103740f8c7723af52866d5c011b7ef3b323b2cec",
+	"fcaf-expect-credential-rejected":               "a0d21a2666131fdcb5b7b6747621d02723fa1b843d0623e49fd7503409ce74d8",
+	"fcaf-reset-and-onboard":                        "d4748c0a51492b927097cdd87a1db368243db82cc2cb859ff3555dc7fa72c7d2",
+	"fcaf-engagement-haip-vp":                       "29cb7b20e25e3f7aa65fbf210b79f1c7014b98f0bd63fafb9c31b5af5283f8bb",
+	"fcaf-expect-request-rejected":                  "5dbc6f252e4c7e44e1f23a38ef4196e31365f3cbb2d75e00c970b5bec8f1aeac",
+	"fcaf-observe-request":                          "dc856478624321d114c82d822faaefcadc9b135fc2308be8eead3939c3bf0c82",
+	"fcaf-expect-no-matching-document":              "be3dc5450fef18d435c8c1408b2ee00c6e1b020ff91a404e8be42c37f3497bef",
+	"fcaf-expect-credential-absent":                 "ca621224ab31e1e741f154898052862b058b8edf2d6c42f3ae1aaa8749e023fe",
+	"fcaf-dc-api-present":                           "aa5214fabd3f75ebd5d3b909571464b7713442d453a32a0c53e5ce86ead74845",
+	"fcaf-dc-api-expect-rejected":                   "fa5d1a3c7f85d5e21518c611b54af92a075f018a28308e0b8abd9b761410de23",
+	"fcaf-submit-request-object-by-value":           "7492b6212f2d5cc3ac9d8ec51e46d8f8757140b2e62274990b4c430b11371971",
+	"fcaf-engagement-eu-eaap":                       "ef84d1d5c0625b512e502bdf1d7ad557b4db1be6275bcbbb90a227296110eaf0",
+	"fcaf-engage-credential-offer":                  "180fa0698a2902273c550f7e71abd9c76b1474b4e23e98aa7da89781ecac0862",
+	"fcaf-observe-wallet":                           "7789b2cbaf149f81a07b84fafbc482c1450c0b545604b559920be14b71b6174b",
+	"fcaf-present-all-credentials":                  "28f015f65946c1cfcd5f2611372266e3d3ad1502bb16595d5f144f14e545c052",
+	"fcaf-present-allowed-claim-path-components":    "4334d4e04180c36568218be96303872dc8fe8b94245da2b3b5b38bbb97ae0e12",
+	"fcaf-present-claims-union":                     "322202cb06c7b994b84a9be78d5a8959ff3ca0f8c97f378021b8717c9213d08a",
+	"fcaf-present-two-credentials":                  "39fb42da65625d0a32f3ef438f7e43dbe657ac2071a5600594713033f603c925",
+	"fcaf-present-same-credential-multiple-queries": "171e89f64a87eb1d29fded189767ff14e9630959be9bce298d958bfc1961c145",
+	"fcaf-present-unchecked-claim":                  "0bbb00bcac292d9ec29ca3bbcf006436de2edd6092931c2f0f10fe5f36d3ed2d",
+	"fcaf-user-authentication-failed":               "e95a95f0ca26d70e445d6c5e8b767423b113c97228d176638e024dc634af7ee7",
+	"fcaf-user-denied-consent":                      "38004f6555ec21d7fcedab9f52afcdf48727bdc49d2347e0c4daa212dfc73797",
+	"fcaf-select-and-share-candidate":               "cd2ea9491845614bbe4e64002afc4d74231c5a1136c662f0576469b2f081915f",
+	"fcaf-wait-past-status-list-expiry":             "c92b630ede014caa7168d148325b09c65aaa333bacd4bbe3bb3ecf42c5b72632",
+	"fcaf-submit-and-follow-redirect":               "1aef70bfa7abcbaf640ff244a838d6b7db2836d1656d465193c3c0ed4cb2363f",
+	"fcaf-exercise-wallet-redirect":                 "5480e8ecb6eaa242c13ae2d796320e35b344ff2588572891992a0f603029f5ca",
+	"fcaf-exercise-wallet-error":                    "bad55346a5dda4f4704efd105dd9a643bace16d3f7fc1dd38870c2fa4a28e211",
+	"fcaf-exercise-http-error-redirect-response":    "df4991cb4d63351322df487a4546f6ec5a7b3b6c4b437f3c06c9159b889f495e",
+}
+
+func TestReferenceFlowsKeepTheirRoleHashes(t *testing.T) {
+	contract, err := Load(repositoryRoot)
+	require.NoError(t, err)
+
+	names := make([]string, 0, len(contract.Roles))
+	for _, role := range contract.Roles {
+		names = append(names, role.Name)
+		pinned, ok := pinnedRoleHashes[role.Name]
+		if !assert.Truef(
+			t,
+			ok,
+			"role %s has no pinned hash: add it to pinnedRoleHashes",
+			role.Name,
+		) {
+			continue
+		}
+		assert.Equalf(t, pinned, role.SHA256(),
+			"role %s changed its hash, which marks every wallet's action for it stale. "+
+				"The hash includes the reference flow's full text, comments too: correct "+
+				"stale comments in the README instead, or edit the flow together with a real "+
+				"contract change and update pinnedRoleHashes", role.Name)
+	}
+	assert.ElementsMatch(t, names, slices.Collect(maps.Keys(pinnedRoleHashes)),
+		"pinnedRoleHashes must list exactly the contract's roles")
 }

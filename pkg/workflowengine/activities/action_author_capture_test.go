@@ -9,10 +9,12 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"net/url"
+	"slices"
 	"strings"
 	"sync/atomic"
 	"testing"
 
+	"github.com/forkbombeu/credimi/pkg/fcaf/walletroles"
 	"github.com/forkbombeu/credimi/pkg/internal/actionauthor"
 	"github.com/forkbombeu/credimi/pkg/internal/errorcodes"
 	"github.com/forkbombeu/credimi/pkg/workflowengine"
@@ -132,6 +134,79 @@ func TestReadActionAuthorCaptureSession(t *testing.T) {
 			require.ErrorContains(t, err, tc.want)
 		})
 	}
+}
+
+func TestReadActionAuthorCaptureSessionSkipsIssuerSessions(t *testing.T) {
+	setFCAFTestEnv(t)
+	app, session, _ := authorSaveFixture(t)
+	scope := testFCAFScope(t)
+	described, err := describeFCAFRole(
+		scope, "getcredential-generic-credential-without-authentication",
+	)
+	require.NoError(t, err)
+	fixtures, err := scope.Contract.Fixtures(
+		fcafTemplatesRoot(), scope.Suite, "getcredential-generic-credential-without-authentication",
+	)
+	require.NoError(t, err)
+	fetching := map[string]bool{}
+	for _, fixture := range fixtures {
+		fetching[fixture.ID] = len(fixture.Fetches) > 0
+	}
+	index := slices.IndexFunc(described.Fixtures, func(fixture FCAFFixtureOption) bool {
+		return fetching[fixture.ID]
+	})
+	require.GreaterOrEqual(t, index, 0, "an issuer fixture that fetches its session")
+	fixture := described.Fixtures[index]
+
+	server := httptest.NewTLSServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		t.Errorf("an issuer session was fetched: %s %s", r.Method, r.URL.Path)
+		w.WriteHeader(http.StatusInternalServerError)
+	}))
+	t.Cleanup(server.Close)
+	serverURL, err := url.Parse(server.URL)
+	require.NoError(t, err)
+	a := NewReadActionAuthorCaptureSessionActivity(app)
+	a.authorSessionLookup = fcafSessionLookup(t, app, session).lookup()
+	a.transport = hostRewrite{host: serverURL.Host, next: server.Client().Transport}
+	output, err := a.read(t.Context(), authorTestCaller(), ReadActionAuthorCaptureSessionInput{
+		Plan:     withStarts(fixture.Plan, described.StartsFrom),
+		Fixture:  fixture.ID,
+		Captures: map[string]string{"session_id": "s1"},
+	})
+	require.NoError(t, err)
+	require.Equal(t, ReadActionAuthorCaptureSessionOutput{Events: []string{}}, output)
+}
+
+func TestCaptureSessionFetch(t *testing.T) {
+	const session = "https://capture.example/openid4vp/sessions/${session_id}"
+	presentation := walletroles.FixtureRequest{Body: map[string]any{
+		"presentation_request": map[string]any{"dcql_query": map[string]any{}},
+	}}
+	request := walletroles.FixtureFetch{StepID: "request", URL: session + "/request"}
+	read := walletroles.FixtureFetch{StepID: "session", URL: session}
+
+	fetch, ok := captureSessionFetch(walletroles.Fixture{
+		Request: presentation,
+		Fetches: []walletroles.FixtureFetch{request, read},
+	})
+	require.True(t, ok)
+	require.Equal(t, read, fetch)
+
+	_, ok = captureSessionFetch(walletroles.Fixture{
+		Request: presentation,
+		Fetches: []walletroles.FixtureFetch{request},
+	})
+	require.False(t, ok, "no session fetch")
+
+	_, ok = captureSessionFetch(walletroles.Fixture{
+		Request: walletroles.FixtureRequest{Body: map[string]any{
+			"credential_configuration_id": "eu.europa.ec.eudi.pid_mdoc",
+		}},
+		Fetches: []walletroles.FixtureFetch{{
+			StepID: "session", URL: "https://capture.example/sessions/${session_id}",
+		}},
+	})
+	require.False(t, ok, "an offer's issuer session")
 }
 
 func TestReadActionAuthorCaptureSessionRefusesChatSessions(t *testing.T) {

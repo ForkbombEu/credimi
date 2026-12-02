@@ -834,7 +834,7 @@ func TestResolvePrerequisitesMatchesStartsByRecord(t *testing.T) {
 	assert.Equal(t, []string{pathOf(onboarding)}, listedStarts("Record get PID"))
 	assert.Equal(t, []string{savedOnboarding}, listedStarts("Record legacy get PID"))
 
-	// The current path of another organization's unpublished action is not shown.
+	// Another organization's unpublished action is not named.
 	otherOrg, err := app.FindFirstRecordByData("organizations", "name", "userB's organization")
 	require.NoError(t, err)
 	private := seed("Record private start", nil)
@@ -847,8 +847,8 @@ func TestResolvePrerequisitesMatchesStartsByRecord(t *testing.T) {
 	private.Set("name", "Record private start renamed")
 	require.NoError(t, app.Save(private))
 	require.NotEqual(t, savedPrivate, pathOf(private))
-	assert.Equal(t, []string{savedPrivate}, listedStarts("Record uses private"))
-	refused(resolve(usesPrivate), usesPrivate, savedPrivate)
+	assert.Equal(t, []string{hiddenStartPath}, listedStarts("Record uses private"))
+	refused(resolve(usesPrivate), usesPrivate, hiddenStartPath)
 	private.Set("published", true)
 	require.NoError(t, app.Save(private))
 	assert.Equal(t, []string{pathOf(private)}, listedStarts("Record uses private"))
@@ -884,16 +884,114 @@ func TestResolvePrerequisitesMatchesStartsByRecord(t *testing.T) {
 	refused(resolve(getPID), getPID, savedOnboarding)
 }
 
+// TestListWalletActionsHidesOtherOrganizationsPrivatePaths pins that a
+// published action's starting action and parameter source that its
+// organization keeps unpublished are hidden from other organizations.
+func TestListWalletActionsHidesOtherOrganizationsPrivatePaths(t *testing.T) {
+	app, request, namespace := authoringFixture(t)
+	selection, err := Select(app, namespace, request)
+	require.NoError(t, err)
+	orgID := selection.Organization.Id
+	save := func(collection string, fields map[string]any) *core.Record {
+		c, err := app.FindCollectionByNameOrId(collection)
+		require.NoError(t, err)
+		record := core.NewRecord(c)
+		for key, value := range fields {
+			record.Set(key, value)
+		}
+		require.NoError(t, app.SaveNoValidate(record))
+		return record
+	}
+	issuer := save("credential_issuers", map[string]any{
+		"owner": orgID,
+		"name":  "Private source issuer",
+		"url":   "https://issuer.private-source.test/",
+	})
+	credential := save("credentials", map[string]any{
+		"owner":             orgID,
+		"credential_issuer": issuer.Id,
+		"name":              "private-pid",
+	})
+	credentialPath, err := canonify.BuildPath(
+		app,
+		credential,
+		canonify.CanonifyPaths["credentials"],
+		credential.GetString("canonified_name"),
+	)
+	require.NoError(t, err)
+	private, privatePath := seedWalletAction(t, app, orgID, selection.Wallet,
+		"Private onboarding", "other", "appId: x\n---\n- launchApp\n", false)
+	shared, _ := seedWalletAction(t, app, orgID, selection.Wallet,
+		"Shared get PID", "other", "appId: x\n---\n- openLink: ${deeplink}\n", true)
+	provenance, err := json.Marshal(Provenance{
+		Prerequisites:   []string{privatePath},
+		PrerequisiteIDs: []string{private.Id},
+		Parameters: []ProvenanceParameter{
+			{Name: "deeplink", Kind: SourceCredentialOffer, Source: credentialPath},
+		},
+	})
+	require.NoError(t, err)
+	shared.Set("authoring_provenance", string(provenance))
+	require.NoError(t, app.Save(shared))
+
+	listed := func(organization *core.Record) WalletAction {
+		t.Helper()
+		viewer := selection
+		viewer.Organization = organization
+		actions, err := ListWalletActions(app, viewer, "other")
+		require.NoError(t, err)
+		for _, action := range actions {
+			if action.Name == "Shared get PID" {
+				return action
+			}
+		}
+		require.Fail(t, "action not listed")
+		return WalletAction{}
+	}
+	source := ParameterSource{Name: "deeplink", Kind: SourceCredentialOffer, Source: credentialPath}
+	owner := listed(selection.Organization)
+	assert.Equal(t, []string{privatePath}, owner.StartsFrom)
+	assert.Equal(t, []ParameterSource{source}, owner.ParameterSources)
+
+	otherOrg, err := app.FindFirstRecordByData("organizations", "name", "userB's organization")
+	require.NoError(t, err)
+	other := listed(otherOrg)
+	assert.Equal(t, []string{hiddenStartPath}, other.StartsFrom)
+	assert.Equal(t, []ParameterSource{}, other.ParameterSources)
+
+	credential.Set("published", true)
+	require.NoError(t, app.SaveNoValidate(credential))
+	assert.Equal(t, []ParameterSource{source}, listed(otherOrg).ParameterSources)
+
+	// A start saved without its ID, or whose record is gone, is named by its
+	// stored path only to an organization that may see the action there.
+	for _, start := range []Provenance{
+		{Prerequisites: []string{privatePath}},
+		{Prerequisites: []string{privatePath}, PrerequisiteIDs: []string{"deletedrecord01"}},
+	} {
+		encoded, err := json.Marshal(start)
+		require.NoError(t, err)
+		shared.Set("authoring_provenance", string(encoded))
+		require.NoError(t, app.Save(shared))
+		assert.Equal(t, []string{privatePath}, listed(selection.Organization).StartsFrom)
+		assert.Equal(t, []string{hiddenStartPath}, listed(otherOrg).StartsFrom)
+	}
+}
+
 func TestSavedProvenanceIgnoresUndecodableProvenance(t *testing.T) {
 	actions := core.NewBaseCollection("wallet_actions")
 	actions.Fields.Add(&core.JSONField{Name: "authoring_provenance"})
 	record := core.NewRecord(actions)
 	assert.Equal(t, []savedStart{}, savedStarts(savedProvenance(record)))
-	assert.Equal(t, []ParameterSource{}, parameterSources(savedProvenance(record)))
+	sources, err := parameterSources(nil, "", savedProvenance(record))
+	require.NoError(t, err)
+	assert.Equal(t, []ParameterSource{}, sources)
 	record.Set("authoring_provenance", `{"prerequisites": "not a list", "parameters": `+
 		`[{"name": "deeplink", "kind": "credential_offer", "source": "org/creds/x"}]}`)
 	assert.Equal(t, []savedStart{}, savedStarts(savedProvenance(record)))
-	assert.Equal(t, []ParameterSource{}, parameterSources(savedProvenance(record)))
+	sources, err = parameterSources(nil, "", savedProvenance(record))
+	require.NoError(t, err)
+	assert.Equal(t, []ParameterSource{}, sources)
 	record.Set("authoring_provenance", `{"prerequisites": ["/org/wallet/onboarding"], `+
 		`"prerequisite_ids": ["a", "b"]}`)
 	assert.Equal(t, []savedStart{{Path: "org/wallet/onboarding"}},
