@@ -1205,6 +1205,7 @@
 	"Fcaf_row_not_run": "Non eseguito nell'ultima pipeline.",
 	"Fcaf_row_requests": "Richieste:",
 	"Fcaf_row_show_requests": "Mostra le {count} richieste",
+	"Fcaf_row_showing_first": "sono mostrate le prime {count}",
 	"Fcaf_row_agent_judged": "Durante la scrittura, l'agente l'ha giudicato {verdict}.",
 	"Fcaf_row_what_it_checks": "Cosa verifica questo ruolo",
 	"Fcaf_fix_failing": "Correggi i ruoli falliti",

@@ -1248,6 +1248,8 @@ components:
             type: string
           nullable: true
           type: array
+        finding_steps:
+          type: integer
         fixture_id:
           type: string
         run_url:
@@ -1255,6 +1257,8 @@ components:
         status:
           type: string
         steps_run:
+          type: integer
+        tests_failed:
           type: integer
         tests_run:
           type: integer

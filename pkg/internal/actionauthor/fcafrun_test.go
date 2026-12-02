@@ -5,6 +5,7 @@
 package actionauthor
 
 import (
+	"cmp"
 	"crypto/sha256"
 	"encoding/hex"
 	"encoding/json"
@@ -942,21 +943,31 @@ func TestFCAFCoverageJudgesRolesOnTheirTests(t *testing.T) {
 }
 
 // TestFCAFCoverageReadsTrippedWalletChecksAsFindings pins that a request
-// whose action failed at one of its wallet checks (assertTrue: false, by
-// Maestro's text or by its label) is a wallet finding, not a broken action:
-// the run is a finding and never a fix target; a request failing elsewhere
-// keeps the action failing; a report without steps keeps its status.
+// whose action failed at one of its wallet checks (assertTrue: false in a
+// conditional runFlow, by Maestro's text or by its label, or an
+// assertNotVisible of a strict-rejection role) is a wallet finding, not a
+// broken action: the run is a finding and never a fix target; a request
+// failing elsewhere, or at a labelled anchor before the branch's tap, keeps
+// the action failing; a report without steps keeps its status.
 func TestFCAFCoverageReadsTrippedWalletChecksAsFindings(t *testing.T) {
-	const role = "fcaf-issue-pid"
+	const issuePID, rejected = "fcaf-issue-pid", "fcaf-expect-credential-rejected"
 	const unlabelled = "appId: eu.wallet\n---\n- launchApp\n- runFlow:\n    when:\n" +
 		"      visible: \"Accept\"\n    commands:\n      - assertTrue: false\n"
 	const labelled = "appId: eu.wallet\n---\n- launchApp\n- runFlow:\n    when:\n" +
 		"      visible: \"Accept\"\n    commands:\n      - assertTrue:\n" +
 		"          condition: \"false\"\n          label: \"The wallet accepted it\"\n"
+	const anchored = "appId: eu.wallet\n---\n- launchApp\n- runFlow:\n    when:\n" +
+		"      visible: \"Accept\"\n    commands:\n      - assertVisible:\n" +
+		"          text: \"Given Name\"\n          label: \"Consent lists the data\"\n" +
+		"      - tapOn: \"Share\"\n      - assertTrue: false\n"
+	const notVisible = "appId: eu.wallet\n---\n- launchApp\n- tapOn: \"Accept\"\n" +
+		"- assertNotVisible: \"View details\"\n"
+	const notVisibleText = `Assert that "View details" is not visible`
 	const tap = `Tap on "Accept"`
 	type request struct{ fixture, failedAt string }
 	cases := []struct {
 		name                    string
+		role                    string
 		code                    string
 		requests                []request
 		noSteps                 bool
@@ -1012,10 +1023,45 @@ func TestFCAFCoverageReadsTrippedWalletChecksAsFindings(t *testing.T) {
 			failedFixtures: []string{}, finding: []string{},
 			failedCommand: WalletCheckFailureMaestroText,
 		},
+		{
+			name: "labelled anchor before the tap",
+			code: anchored,
+			requests: []request{
+				{"s.yaml#one", "Consent lists the data"},
+				{"s.yaml#two", WalletCheckFailureMaestroText},
+			},
+			status: FCAFRunFailing, verdict: FCAFRunFailing,
+			failedFixtures: []string{"s#one"}, finding: []string{"s#two"},
+			failedCommand: "Consent lists the data",
+		},
+		{
+			name: "assertNotVisible of a strict-rejection role",
+			role: rejected,
+			code: notVisible,
+			requests: []request{
+				{"s.yaml#one", notVisibleText},
+				{"s.yaml#two", notVisibleText},
+			},
+			status: FCAFRunFinding, verdict: FCAFVerdictFinding,
+			failedFixtures: []string{}, finding: []string{"s#one", "s#two"},
+		},
+		{
+			name:     "assertNotVisible of another role",
+			code:     notVisible,
+			requests: []request{{"s.yaml#one", notVisibleText}},
+			status:   FCAFRunFailing, verdict: FCAFRunFailing,
+			failedFixtures: []string{"s#one"}, finding: []string{},
+			failedCommand: notVisibleText,
+		},
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
 			f := newFCAFRunFixture(t)
+			role := cmp.Or(tc.role, issuePID)
+			if f.actions[role] == "" {
+				f.actions[role] = saveFCAFRunAction(t, f.app, f.selection.Organization.Id,
+					f.selection.Wallet.Id, f.scope, role)
+			}
 			record, err := f.app.FindFirstRecordByData("wallet_actions", "name", role)
 			require.NoError(t, err)
 			record.Set("code", tc.code)
@@ -1055,6 +1101,7 @@ func TestFCAFCoverageReadsTrippedWalletChecksAsFindings(t *testing.T) {
 			assert.Equal(t, tc.verdict, byRole[role].Verdict)
 			assert.Equal(t, tc.failedFixtures, run.FailedFixtures)
 			assert.Equal(t, tc.finding, run.FindingFixtures)
+			assert.Equal(t, len(tc.finding), run.FindingSteps)
 			assert.Equal(t, tc.failedCommand, run.FailedCommand)
 			assert.Equal(t, len(tc.requests), run.StepsRun)
 			fixture := "s#one" // the first broken request, else the first finding
@@ -1085,6 +1132,7 @@ func TestFCAFRoleRunJudgeBoundsFailedTests(t *testing.T) {
 	assert.Equal(t, FCAFVerdictFinding, run.Verdict)
 	assert.Len(t, run.FailedTests, MaxFCAFFailedTests)
 	assert.Equal(t, 30, run.TestsRun)
+	assert.Equal(t, 30, run.TestsFailed)
 }
 
 // TestFCAFCoverageReadsOnlyTheNewestResults pins that coverage reads only

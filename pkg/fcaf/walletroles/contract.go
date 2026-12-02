@@ -21,6 +21,7 @@ import (
 	"strings"
 	"sync"
 
+	"github.com/forkbombeu/credimi/pkg/internal/yamlwalk"
 	"gopkg.in/yaml.v3"
 )
 
@@ -426,7 +427,9 @@ var strictChecks = []string{
 }
 
 // ScreenshotConditions returns, for every screenshot a Maestro flow stores,
-// the condition of each takeScreenshot command of that name.
+// the condition of each takeScreenshot command of that name. One yamlwalk
+// budget bounds the walk: an alias cycle is skipped, and a walk that spends
+// the budget returns what it found until then.
 func ScreenshotConditions(code string) (map[string][]ScreenshotCondition, error) {
 	commands, err := flowCommandList(code)
 	if err != nil {
@@ -434,7 +437,7 @@ func ScreenshotConditions(code string) (map[string][]ScreenshotCondition, error)
 	}
 	conditions := map[string][]ScreenshotCondition{}
 	strict := false
-	walkScreenshots(commands, &strict, false, conditions)
+	walkScreenshots(yamlwalk.New(), commands, &strict, false, conditions)
 	return conditions, nil
 }
 
@@ -528,14 +531,16 @@ func strictCheckHolds(options *yaml.Node) bool {
 }
 
 func walkScreenshots(
+	guard *yamlwalk.Guard,
 	commands *yaml.Node,
 	strict *bool,
 	inWhen bool,
 	conditions map[string][]ScreenshotCondition,
 ) {
-	if commands == nil {
+	if commands == nil || !guard.Enter(commands) {
 		return
 	}
+	defer guard.Leave(commands)
 	for _, raw := range commands.Content {
 		command := resolveNode(raw)
 		if command == nil || command.Kind != yaml.MappingNode {
@@ -564,17 +569,17 @@ func walkScreenshots(
 				nested := nestedCommands(value)
 				if mappingValue(value, "when") != nil {
 					branch := *strict
-					walkScreenshots(nested, &branch, true, conditions)
+					walkScreenshots(guard, nested, &branch, true, conditions)
 					continue
 				}
-				walkScreenshots(nested, strict, inWhen, conditions)
+				walkScreenshots(guard, nested, strict, inWhen, conditions)
 			case key == "retry":
-				walkScreenshots(nestedCommands(value), strict, inWhen, conditions)
+				walkScreenshots(guard, nestedCommands(value), strict, inWhen, conditions)
 			case key == "repeat":
 				// A repeat body may never run, so its checks prove nothing
 				// for later commands.
 				body := *strict
-				walkScreenshots(nestedCommands(value), &body, inWhen, conditions)
+				walkScreenshots(guard, nestedCommands(value), &body, inWhen, conditions)
 			case slices.Contains(strictChecks, key):
 				if !inWhen && strictCheckHolds(value) {
 					*strict = true

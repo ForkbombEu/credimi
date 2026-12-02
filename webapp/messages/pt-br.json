@@ -1198,6 +1198,7 @@
 	"Fcaf_row_not_run": "Não executado no último pipeline.",
 	"Fcaf_row_requests": "Solicitações:",
 	"Fcaf_row_show_requests": "Mostrar as {count} solicitações",
+	"Fcaf_row_showing_first": "mostrando as primeiras {count}",
 	"Fcaf_row_agent_judged": "Durante a escrita, o agente o julgou {verdict}.",
 	"Fcaf_row_what_it_checks": "O que este papel verifica",
 	"Fcaf_fix_failing": "Corrigir papéis com falha",

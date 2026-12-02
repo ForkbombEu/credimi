@@ -139,7 +139,7 @@ export type FcafRoleRun = {
 	status: 'ok' | 'failing' | 'finding' | 'not_run';
 	/** The role's verdict from the run: the action's failure, else its tests' results. */
 	verdict: FcafPipelineVerdict | 'not_run';
-	/** The requests where the action stopped somewhere other than its wallet checks. */
+	/** How many requests the action stopped on somewhere other than its wallet checks. */
 	failed_steps: number;
 	/** The Maestro command the action stopped at, empty when it did not stop. */
 	failed_command: string;
@@ -147,15 +147,22 @@ export type FcafRoleRun = {
 	fixture_id: string;
 	/**
 	 * The fixtures (scenario#request) where the action stopped somewhere other than its wallet
-	 * checks, empty when it did not.
+	 * checks (at most 32), empty when it did not.
 	 */
 	failed_fixtures: string[];
-	/** The fixtures (scenario#request) where the wallet failed one of the action's wallet checks. */
+	/** How many requests the wallet failed one of the action's wallet checks on. */
+	finding_steps: number;
+	/**
+	 * The fixtures (scenario#request) where the wallet failed one of the action's wallet checks
+	 * (at most 32).
+	 */
 	finding_fixtures: string[];
 	/** The requests the action ran. */
 	steps_run: number;
 	/** The role's failed tests (at most 20). */
 	failed_tests: string[];
+	/** How many of the role's tests failed. */
+	tests_failed: number;
 	/** How many of the role's tests passed, failed or were blocked. */
 	tests_run: number;
 	run_url: string;

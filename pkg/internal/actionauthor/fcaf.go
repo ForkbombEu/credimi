@@ -384,7 +384,7 @@ func fcafCoverageWithRun(
 	if err != nil {
 		return nil, nil, nil, nil, err
 	}
-	lastRun, err := ReadFCAFLastRun(app, selection, resetAction, roleTests, state)
+	lastRun, err := ReadFCAFLastRun(app, selection, resetAction, scope.Contract, roleTests, state)
 	if err != nil {
 		return nil, nil, nil, nil, err
 	}

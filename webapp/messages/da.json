@@ -1198,6 +1198,7 @@
 	"Fcaf_row_not_run": "Ikke kørt i den seneste pipeline.",
 	"Fcaf_row_requests": "Anmodninger:",
 	"Fcaf_row_show_requests": "Vis de {count} anmodninger",
+	"Fcaf_row_showing_first": "viser de første {count}",
 	"Fcaf_row_agent_judged": "Under skrivningen vurderede agenten den som {verdict}.",
 	"Fcaf_row_what_it_checks": "Hvad denne rolle kontrollerer",
 	"Fcaf_fix_failing": "Ret fejlende roller",

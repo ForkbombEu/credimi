@@ -28,6 +28,7 @@ import {
 	groupFixtures,
 	headlineMono,
 	headlineRequests,
+	headlineRequestsLabel,
 	modePlatforms,
 	percent,
 	pipelineRunLink,
@@ -93,9 +94,11 @@ function roleRun(
 		failed_command: '',
 		fixture_id: '',
 		failed_fixtures: [],
+		finding_steps: 0,
 		finding_fixtures: [],
 		steps_run: 0,
 		failed_tests: failedTests,
+		tests_failed: failedTests.length,
 		tests_run: failedTests.length,
 		run_url: ''
 	};
@@ -186,6 +189,7 @@ describe('roleHeadline', () => {
 	it('says on how many requests the wallet failed the role check', () => {
 		const role = coverage('a', 'current', 'finding', {
 			...roleRun('finding'),
+			finding_steps: 2,
 			finding_fixtures: ['s#1', 's#2'],
 			steps_run: 3
 		});
@@ -195,6 +199,23 @@ describe('roleHeadline', () => {
 		);
 		expect(headlineMono(role)).toBeUndefined();
 		expect(headlineRequests(role)).toEqual(['s#1', 's#2']);
+		expect(headlineRequestsLabel(role)).toBe('Show the 2 requests');
+	});
+
+	it('counts every request of a wallet finding beyond the listed ones', () => {
+		const fixtures = Array.from({ length: 32 }, (_, i) => `s#${i}`);
+		const role = coverage('a', 'current', 'finding', {
+			...roleRun('finding'),
+			finding_steps: 50,
+			finding_fixtures: fixtures,
+			steps_run: 60
+		});
+		role.fails_when = 'the wallet accepts it';
+		expect(roleHeadline(role)).toBe(
+			'On 50 of 60 requests the wallet failed the check: the wallet accepts it.'
+		);
+		expect(headlineRequests(role)).toEqual(fixtures);
+		expect(headlineRequestsLabel(role)).toBe('Show the 50 requests (showing the first 32)');
 	});
 
 	it('names the failed tests of a pipeline finding', () => {
@@ -204,16 +225,35 @@ describe('roleHeadline', () => {
 		expect(headlineRequests(role)).toEqual([]);
 	});
 
+	it('counts every failed test beyond the listed ones', () => {
+		const ids = Array.from({ length: 20 }, (_, i) => `WS_RP_T${i}`);
+		const role = coverage('a', 'current', '', {
+			...roleRun('ok', 'finding', ids),
+			tests_failed: 25,
+			tests_run: 30
+		});
+		expect(roleHeadline(role)).toMatch(/^25 FCAF tests failed: T0, T1, .*, T19\.$/);
+	});
+
 	it('says where the action stopped', () => {
 		const run = {
 			...roleRun('failing'),
 			failed_command: 'Tap on "Accept"',
-			failed_fixtures: ['s#1', 's#2']
+			failed_steps: 40,
+			failed_fixtures: Array.from({ length: 32 }, (_, i) => `s#${i}`)
 		};
 		const role = coverage('a', 'current', '', run);
-		expect(roleHeadline(role)).toBe('The action stopped on 2 requests at: Tap on "Accept".');
+		expect(roleHeadline(role)).toBe('The action stopped on 40 requests at: Tap on "Accept".');
 		expect(headlineMono(role)).toBe('Tap on "Accept"');
-		expect(headlineRequests(role)).toEqual(['s#1', 's#2']);
+		expect(headlineRequests(role)).toHaveLength(32);
+		expect(headlineRequestsLabel(role)).toBe('Show the 40 requests (showing the first 32)');
+		const short = coverage('a', 'current', '', {
+			...run,
+			failed_steps: 2,
+			failed_fixtures: ['s#1', 's#2']
+		});
+		expect(roleHeadline(short)).toBe('The action stopped on 2 requests at: Tap on "Accept".');
+		expect(headlineRequestsLabel(short)).toBe('Show the 2 requests');
 		expect(roleHeadline(coverage('a', 'current', '', roleRun('failing')))).toBe(
 			'The action stopped on 1 requests.'
 		);
@@ -243,6 +283,7 @@ describe('roleHeadline', () => {
 		incomplete.missing_fixtures = ['s#1'];
 		expect(roleHeadline(incomplete)).toBeUndefined();
 		expect(headlineRequests(incomplete)).toEqual(['s#1']);
+		expect(headlineRequestsLabel(incomplete)).toBe('Show the 1 requests');
 	});
 });
 
@@ -567,7 +608,7 @@ describe('fixableRoles', () => {
 	});
 
 	it('leaves out a role whose run is a wallet finding', () => {
-		const finding = { ...roleRun('finding'), finding_fixtures: ['x#s1'] };
+		const finding = { ...roleRun('finding'), finding_steps: 1, finding_fixtures: ['x#s1'] };
 		expect(fixableRoles([coverage('a', 'current', 'finding', finding)])).toEqual([]);
 	});
 });
@@ -578,12 +619,14 @@ describe('affectedScenarios', () => {
 			savedAfterRun(
 				coverage('a', 'current', 'passed', {
 					...roleRun('failing'),
+					failed_steps: 3,
 					failed_fixtures: ['b-scenario#s1', 'a-scenario#s2', 'b-scenario#s3']
 				})
 			),
 			savedAfterRun(
 				coverage('b', 'incomplete', '', {
 					...roleRun('failing'),
+					failed_steps: 3,
 					failed_fixtures: ['a-scenario#s1', '#orphan', 'c-scenario']
 				})
 			)
@@ -592,7 +635,7 @@ describe('affectedScenarios', () => {
 	});
 
 	it('leaves out pipeline-verified, non-failing, unwritten and unrun roles', () => {
-		const failing = { ...roleRun('failing'), failed_fixtures: ['x#s1'] };
+		const failing = { ...roleRun('failing'), failed_steps: 1, failed_fixtures: ['x#s1'] };
 		const roles = [
 			coverage('a', 'current', 'passed', failing),
 			savedAfterRun(
@@ -605,7 +648,7 @@ describe('affectedScenarios', () => {
 	});
 
 	it('leaves out roles saved with a wallet finding', () => {
-		const failing = { ...roleRun('failing'), failed_fixtures: ['x#s1'] };
+		const failing = { ...roleRun('failing'), failed_steps: 1, failed_fixtures: ['x#s1'] };
 		const roles = [
 			savedAfterRun(coverage('a', 'current', 'finding', failing)),
 			savedAfterRun(
@@ -616,7 +659,7 @@ describe('affectedScenarios', () => {
 	});
 
 	it('leaves out roles whose run is a wallet finding', () => {
-		const finding = { ...roleRun('finding'), finding_fixtures: ['x#s1'] };
+		const finding = { ...roleRun('finding'), finding_steps: 1, finding_fixtures: ['x#s1'] };
 		expect(
 			affectedScenarios([savedAfterRun(coverage('a', 'current', 'passed', finding))])
 		).toEqual([]);

@@ -1245,6 +1245,7 @@
 	"Fcaf_row_not_run": "Not run in the last pipeline.",
 	"Fcaf_row_requests": "Requests:",
 	"Fcaf_row_show_requests": "Show the {count} requests",
+	"Fcaf_row_showing_first": "showing the first {count}",
 	"Fcaf_row_agent_judged": "While writing, the agent judged it {verdict}.",
 	"Fcaf_row_what_it_checks": "What this role checks",
 	"Fcaf_fix_failing": "Fix failing roles",

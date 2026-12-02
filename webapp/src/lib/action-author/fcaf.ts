@@ -263,21 +263,21 @@ function pipelineVerdict(role: FcafRoleCoverage): string | undefined {
 export function roleHeadline(role: FcafRoleCoverage): string | undefined {
 	const run = role.run;
 	const verdict = pipelineVerdict(role);
-	if (run?.status === 'finding' && run.finding_fixtures.length) {
+	if (run?.status === 'finding' && run.finding_steps > 0) {
 		return m.Fcaf_row_wallet_did({
-			count: run.finding_fixtures.length,
+			count: run.finding_steps,
 			total: run.steps_run,
 			fails_when: role.fails_when
 		});
 	}
-	if (verdict === 'finding' && run?.failed_tests.length) {
+	if (verdict === 'finding' && run && run.tests_failed > 0) {
 		return m.Fcaf_row_tests_failed({
-			count: run.failed_tests.length,
+			count: run.tests_failed,
 			tests: headlineMono(role) ?? ''
 		});
 	}
 	if (run?.status === 'failing') {
-		const count = run.failed_fixtures.length || 1;
+		const count = run.failed_steps || 1;
 		return run.failed_command
 			? m.Fcaf_row_action_broke({ count, command: run.failed_command })
 			: m.Fcaf_row_action_broke_no_command({ count });
@@ -298,8 +298,8 @@ export function roleHeadline(role: FcafRoleCoverage): string | undefined {
  */
 export function headlineMono(role: FcafRoleCoverage): string | undefined {
 	const run = role.run;
-	if (!run || (run.status === 'finding' && run.finding_fixtures.length)) return undefined;
-	if (pipelineVerdict(role) === 'finding' && run.failed_tests.length) {
+	if (!run || (run.status === 'finding' && run.finding_steps > 0)) return undefined;
+	if (pipelineVerdict(role) === 'finding' && run.tests_failed > 0) {
 		return run.failed_tests.map(shortTestId).join(', ');
 	}
 	if (run.status === 'failing' && run.failed_command) return run.failed_command;
@@ -308,18 +308,32 @@ export function headlineMono(role: FcafRoleCoverage): string | undefined {
 
 /**
  * The requests the role's headline is about: those where the wallet failed the role's check,
- * those where the action stopped, or those an incomplete action was not replayed on; empty for
- * any other row.
+ * those where the action stopped (both at most 32), or those an incomplete action was not
+ * replayed on; empty for any other row.
  */
 export function headlineRequests(role: FcafRoleCoverage): string[] {
 	const run = role.run;
-	if (run?.status === 'finding' && run.finding_fixtures.length) return run.finding_fixtures;
-	if (pipelineVerdict(role) === 'finding' && run?.failed_tests.length) return [];
+	if (run?.status === 'finding' && run.finding_steps > 0) return run.finding_fixtures;
+	if (pipelineVerdict(role) === 'finding' && run && run.tests_failed > 0) return [];
 	if (run?.status === 'failing') return run.failed_fixtures;
 	if (roleHeadline(role) === undefined && coverageVerdict(role) === 'incomplete') {
 		return role.missing_fixtures;
 	}
 	return [];
+}
+
+/**
+ * The label of the toggle that lists headlineRequests: how many requests the headline is about,
+ * and, when the run listed only some of them, how many the list shows.
+ */
+export function headlineRequestsLabel(role: FcafRoleCoverage): string {
+	const run = role.run;
+	const shown = headlineRequests(role).length;
+	let count = shown;
+	if (run?.status === 'finding' && run.finding_steps > 0) count = run.finding_steps;
+	else if (run?.status === 'failing') count = run.failed_steps;
+	const label = m.Fcaf_row_show_requests({ count });
+	return count > shown ? `${label} (${m.Fcaf_row_showing_first({ count: shown })})` : label;
 }
 
 /**

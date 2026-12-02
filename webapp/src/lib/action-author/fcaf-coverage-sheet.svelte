@@ -40,6 +40,7 @@ SPDX-License-Identifier: AGPL-3.0-or-later
 		groupFixtures,
 		headlineMono,
 		headlineRequests,
+		headlineRequestsLabel,
 		percent,
 		roleHeadline,
 		roleRunBadge,
@@ -47,6 +48,7 @@ SPDX-License-Identifier: AGPL-3.0-or-later
 		shortFixture,
 		verifiedByPipeline
 	} from './fcaf';
+	import FcafRoleNote from './fcaf-role-note.svelte';
 	import FcafRunForm from './fcaf-run-form.svelte';
 
 	//
@@ -69,8 +71,6 @@ SPDX-License-Identifier: AGPL-3.0-or-later
 	let reviewing = $state('');
 	/** Why keeping or discarding a role's action failed, per role. */
 	let reviewErrors = $state<Record<string, string>>({});
-	/** The roles whose agent's note is shown whole. */
-	let expandedNotes = $state<Record<string, boolean>>({});
 
 	function loadCoverage(): Promise<FcafCoverage> {
 		return getFcafCoverage(walletPath(walletOwner, wallet)).then((res) => {
@@ -284,9 +284,7 @@ SPDX-License-Identifier: AGPL-3.0-or-later
 										</p>
 										<details>
 											<summary class="cursor-pointer">
-												{m.Fcaf_row_show_requests({
-													count: requests.length
-												})}
+												{headlineRequestsLabel(role)}
 											</summary>
 											<ul class="mt-1 font-mono break-all">
 												{#each requests as id (id)}
@@ -329,29 +327,7 @@ SPDX-License-Identifier: AGPL-3.0-or-later
 									</p>
 								{/if}
 								{#if role.note}
-									{@const expanded = expandedNotes[role.role] ?? false}
-									<div class="text-xs">
-										<p class="font-medium">{m.Review_agent_note()}:</p>
-										<p
-											class={[
-												'break-words whitespace-pre-line',
-												!expanded && 'line-clamp-3'
-											]}
-										>
-											{role.note}
-										</p>
-										{#if role.note.length > 200 || role.note.split('\n').length > 3}
-											<Button
-												variant="link"
-												size="sm"
-												class="h-auto p-0 text-xs"
-												onclick={() =>
-													(expandedNotes[role.role] = !expanded)}
-											>
-												{expanded ? m.Show_less() : m.Show_more()}
-											</Button>
-										{/if}
-									</div>
+									<FcafRoleNote note={role.note} />
 								{/if}
 								{#if role.summary}
 									<details class="text-xs text-muted-foreground">
