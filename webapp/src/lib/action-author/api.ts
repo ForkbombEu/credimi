@@ -97,6 +97,8 @@ export type FcafCoverageStatus = 'missing' | 'current' | 'incomplete' | 'stale' 
 export type FcafRoleCoverage = {
 	role: string;
 	summary: string;
+	/** What the wallet does when the role's wallet check trips (the role's fails_when). */
+	fails_when: string;
 	outcome: string;
 	category: string;
 	starts_from: string[];
@@ -105,7 +107,7 @@ export type FcafRoleCoverage = {
 	role_sha256: string;
 	/** The agent's verdict on the saved FCAF action, empty when not recorded or no action. */
 	result: '' | 'passed' | 'unsupported' | 'finding';
-	/** The agent's note on the saved action. */
+	/** The agent's note on the saved action, without a leading verdict. */
 	note: string;
 	/** The fixtures of the role's authoring set an incomplete action was not replayed on. */
 	missing_fixtures: string[];
@@ -133,19 +135,25 @@ export type FcafPipelineVerdict = 'passed' | 'finding' | 'failing' | 'blocked';
 
 /** How a role's action did in the wallet's last FCAF run. */
 export type FcafRoleRun = {
-	status: 'ok' | 'failing' | 'not_run';
+	/** finding: the action failed only at its wallet checks, so the wallet did what the role forbids. */
+	status: 'ok' | 'failing' | 'finding' | 'not_run';
 	/** The role's verdict from the run: the action's failure, else its tests' results. */
 	verdict: FcafPipelineVerdict | 'not_run';
+	/** The requests where the action stopped somewhere other than its wallet checks. */
 	failed_steps: number;
-	/** The Maestro command the action failed on, empty when it did not fail. */
+	/** The Maestro command the action stopped at, empty when it did not stop. */
 	failed_command: string;
-	/** The fixture (scenario#request) the action failed on, empty when it did not fail. */
+	/** The fixture (scenario#request) of the first request where the action failed. */
 	fixture_id: string;
 	/**
-	 * The fixtures (scenario#request) of every step where the role's action failed in the run,
-	 * empty when it did not fail.
+	 * The fixtures (scenario#request) where the action stopped somewhere other than its wallet
+	 * checks, empty when it did not.
 	 */
 	failed_fixtures: string[];
+	/** The fixtures (scenario#request) where the wallet failed one of the action's wallet checks. */
+	finding_fixtures: string[];
+	/** The requests the action ran. */
+	steps_run: number;
 	/** The role's failed tests (at most 20). */
 	failed_tests: string[];
 	/** How many of the role's tests passed, failed or were blocked. */

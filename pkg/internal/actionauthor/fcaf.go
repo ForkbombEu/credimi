@@ -6,6 +6,7 @@ package actionauthor
 
 import (
 	"fmt"
+	"regexp"
 	"slices"
 	"strings"
 	"time"
@@ -150,8 +151,11 @@ func fcafReplacesMismatch(role walletroles.Role) error {
 // FCAFRoleCoverage is one role of the session suite and the state of the
 // session wallet's action for it.
 type FCAFRoleCoverage struct {
-	Role       string   `json:"role"`
-	Summary    string   `json:"summary"`
+	Role    string `json:"role"`
+	Summary string `json:"summary"`
+	// FailsWhen is the role's fails_when: what the wallet does when its
+	// action's wallet check trips.
+	FailsWhen  string   `json:"fails_when"`
 	Outcome    string   `json:"outcome"`
 	Category   string   `json:"category"`
 	StartsFrom []string `json:"starts_from"`
@@ -160,8 +164,10 @@ type FCAFRoleCoverage struct {
 	Action string `json:"action"` // canonified path of the wallet's record, "" when missing
 	// Result is the agent's verdict on the saved FCAF action, "passed",
 	// "unsupported" or "finding"; "" when not recorded or no action.
-	Result     string `json:"result"`
-	Note       string `json:"note"` // the agent's note on the saved action
+	Result string `json:"result"`
+	// Note is the agent's note on the saved action, without the verdict
+	// prefixes agents used to start it with (cleanFCAFNote).
+	Note       string `json:"note"`
 	RoleSHA256 string `json:"role_sha256"`
 	// MissingFixtures are the fixtures of the role's authoring set the saved
 	// action was not replayed on, set when Status is incomplete; never nil.
@@ -254,6 +260,7 @@ func fcafCoverage(
 		entry := FCAFRoleCoverage{
 			Role:            role.Name,
 			Summary:         role.Summary,
+			FailsWhen:       role.FailsWhen,
 			Outcome:         FCAFOutcome(role.Outcome),
 			Category:        role.Category,
 			StartsFrom:      scope.Contract.StartsFrom(role),
@@ -298,7 +305,7 @@ func fcafCoverage(
 			}
 			if provenance.FCAFRole == role.Name && provenance.FCAFResult != nil {
 				entry.Result = provenance.FCAFResult.Status
-				entry.Note = provenance.FCAFResult.Note
+				entry.Note = cleanFCAFNote(provenance.FCAFResult.Note)
 			}
 			if entry.Result != "" &&
 				(entry.Status == FCAFCurrent || entry.Status == FCAFIncomplete) {
@@ -308,6 +315,33 @@ func fcafCoverage(
 		coverage = append(coverage, entry)
 	}
 	return coverage, updated, profile, nil
+}
+
+// fcafNoteVerdictPrefix is a verdict an agent's note starts with, which the
+// coverage shows on its own.
+var fcafNoteVerdictPrefix = regexp.MustCompile(
+	`(?i)^\s*(wallet findings?|unsupported|passed|finding)\s*:\s*`,
+)
+
+// cleanFCAFNote strips the leading verdict prefixes (fcafNoteVerdictPrefix,
+// repeated) of the note and of each of its lines, and drops empty lines.
+func cleanFCAFNote(note string) string {
+	strip := func(text string) string {
+		for {
+			loc := fcafNoteVerdictPrefix.FindStringIndex(text)
+			if loc == nil {
+				return strings.TrimSpace(text)
+			}
+			text = text[loc[1]:]
+		}
+	}
+	var lines []string
+	for line := range strings.SplitSeq(strip(note), "\n") {
+		if line = strip(line); line != "" {
+			lines = append(lines, line)
+		}
+	}
+	return strings.Join(lines, "\n")
 }
 
 // FCAFCoverageWithRun is FCAFCoverage with how each role's action did in the

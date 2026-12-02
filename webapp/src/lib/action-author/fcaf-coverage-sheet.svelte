@@ -37,10 +37,14 @@ SPDX-License-Identifier: AGPL-3.0-or-later
 		coverageLabel,
 		coverageVariant,
 		coverageVerdict,
+		groupFixtures,
+		headlineMono,
+		headlineRequests,
 		percent,
+		roleHeadline,
 		roleRunBadge,
-		roleRunFailing,
 		runSummaryLine,
+		shortFixture,
 		verifiedByPipeline
 	} from './fcaf';
 	import FcafRunForm from './fcaf-run-form.svelte';
@@ -65,6 +69,8 @@ SPDX-License-Identifier: AGPL-3.0-or-later
 	let reviewing = $state('');
 	/** Why keeping or discarding a role's action failed, per role. */
 	let reviewErrors = $state<Record<string, string>>({});
+	/** The roles whose agent's note is shown whole. */
+	let expandedNotes = $state<Record<string, boolean>>({});
 
 	function loadCoverage(): Promise<FcafCoverage> {
 		return getFcafCoverage(walletPath(walletOwner, wallet)).then((res) => {
@@ -178,7 +184,9 @@ SPDX-License-Identifier: AGPL-3.0-or-later
 							<p class="text-xs text-muted-foreground">
 								{m.Fcaf_rerun_affected_description()}
 							</p>
-							<p class="font-mono text-xs break-all">{scenarios.join(', ')}</p>
+							<p class="text-xs break-words">
+								{scenarios.map(shortFixture).join(' · ')}
+							</p>
 							<FcafRunForm
 								{wallet}
 								{walletOwner}
@@ -188,7 +196,7 @@ SPDX-License-Identifier: AGPL-3.0-or-later
 						</div>
 					{/if}
 
-					<div class="font-mono text-xs text-muted-foreground">
+					<div class="text-xs text-muted-foreground">
 						<p>
 							{m.Fcaf_coverage_written({
 								written,
@@ -230,15 +238,16 @@ SPDX-License-Identifier: AGPL-3.0-or-later
 							{@const verdict = coverageVerdict(role)}
 							{@const runBadge = roleRunBadge(role)}
 							{@const pipeline = verifiedByPipeline(role)}
+							{@const headline = roleHeadline(role)}
+							{@const mono = headlineMono(role)}
+							{@const requests = headlineRequests(role)}
 							<li class="space-y-1 rounded-md border p-3">
 								<div class="flex items-center justify-between gap-2">
 									<span class="truncate font-mono text-xs">{role.role}</span>
 									<div class="flex shrink-0 flex-wrap justify-end gap-1">
-										{#if runBadge}
-											<Badge variant={runBadge.variant}
-												>{runBadge.label}</Badge
-											>
-										{/if}
+										<Badge variant={coverageVariant(verdict)}>
+											{coverageLabel(verdict)}
+										</Badge>
 										{#if role.unreviewed}
 											<Badge
 												variant="outline"
@@ -246,39 +255,50 @@ SPDX-License-Identifier: AGPL-3.0-or-later
 												>{m.Fcaf_not_reviewed()}</Badge
 											>
 										{/if}
-										<Badge variant={coverageVariant(verdict)}>
-											{coverageLabel(verdict)}
-										</Badge>
+										{#if runBadge}
+											<Badge variant={runBadge.variant}
+												>{runBadge.label}</Badge
+											>
+										{/if}
 									</div>
 								</div>
-								{#if role.run && roleRunFailing(role)}
-									{#if role.run.failed_command}
-										<p class="font-mono text-xs break-all">
-											{role.run.failed_command}
+								{#if headline}
+									<p class="text-sm break-words">
+										{#if mono && headline.includes(mono)}
+											{@const at = headline.indexOf(mono)}
+											{headline.slice(0, at)}<span class="font-mono text-xs"
+												>{mono}</span
+											>{headline.slice(at + mono.length)}
+										{:else}
+											{headline}
+										{/if}
+									</p>
+								{/if}
+								{#if requests.length}
+									<div class="space-y-1 text-xs text-muted-foreground">
+										<p class="break-words">
+											{m.Fcaf_row_requests()}
+											{groupFixtures(requests)
+												.map((g) => `${g.scenario} ×${g.count}`)
+												.join(' · ')}
 										</p>
-									{/if}
-									{#if role.run.failed_fixtures.length > 1}
-										<p
-											class="font-mono text-xs break-all text-muted-foreground"
-										>
-											{m.Fcaf_run_failed_on_fixtures({
-												fixtures: role.run.failed_fixtures.join(', ')
-											})}
-										</p>
-									{:else if role.run.fixture_id}
-										<p
-											class="font-mono text-xs break-all text-muted-foreground"
-										>
-											{m.Fcaf_run_failed_on({ fixture: role.run.fixture_id })}
-										</p>
-									{/if}
+										<details>
+											<summary class="cursor-pointer">
+												{m.Fcaf_row_show_requests({
+													count: requests.length
+												})}
+											</summary>
+											<ul class="mt-1 font-mono break-all">
+												{#each requests as id (id)}
+													<li>{shortFixture(id)}</li>
+												{/each}
+											</ul>
+										</details>
+									</div>
 								{/if}
 								{#if pipeline && role.run}
 									<p class="text-xs text-muted-foreground">
-										{m.Fcaf_verdict_pipeline()}
-										{#if verdict === 'passed' && role.run.tests_run === 0}
-											{m.Fcaf_verdict_no_own_tests()}
-										{/if}
+										{m.Fcaf_verdict_pipeline()} ·
 										<a
 											href={role.run.run_url}
 											target="_blank"
@@ -287,14 +307,16 @@ SPDX-License-Identifier: AGPL-3.0-or-later
 										>
 											{m.Fcaf_run_see()}
 										</a>
+										{#if role.result && role.result !== role.verdict}
+											<span class="ml-1">
+												{m.Fcaf_row_agent_judged({
+													verdict: coverageLabel(
+														role.result
+													).toLowerCase()
+												})}
+											</span>
+										{/if}
 									</p>
-									{#if role.run.failed_tests.length}
-										<p class="font-mono text-xs break-all">
-											{m.Fcaf_verdict_failed_tests({
-												tests: role.run.failed_tests.join(', ')
-											})}
-										</p>
-									{/if}
 								{:else if role.verdict_source === 'authoring'}
 									<p class="text-xs text-muted-foreground">
 										{#if verdict === 'incomplete' && role.result}
@@ -306,32 +328,40 @@ SPDX-License-Identifier: AGPL-3.0-or-later
 										{/if}
 									</p>
 								{/if}
-								{#if role.summary}
-									<p class="text-xs text-muted-foreground">{role.summary}</p>
-								{/if}
-								{#if pipeline}
-									{#if role.result}
-										<p class="text-xs break-words whitespace-pre-wrap">
-											{m.Fcaf_verdict_while_writing({
-												verdict: coverageLabel(role.result)
-											})}{#if role.note}: {role.note}{/if}
+								{#if role.note}
+									{@const expanded = expandedNotes[role.role] ?? false}
+									<div class="text-xs">
+										<p class="font-medium">{m.Review_agent_note()}:</p>
+										<p
+											class={[
+												'break-words whitespace-pre-line',
+												!expanded && 'line-clamp-3'
+											]}
+										>
+											{role.note}
 										</p>
-									{/if}
-								{:else if verdict === 'unsupported' || verdict === 'finding'}
-									<p class="text-xs break-words whitespace-pre-wrap">
-										{role.note}
-									</p>
-								{:else if verdict === 'passed' && role.note}
-									<p class="text-xs break-words whitespace-pre-wrap">
-										{m.Review_agent_note()}: {role.note}
-									</p>
-								{:else if verdict === 'incomplete' && role.missing_fixtures.length}
-									<p class="font-mono text-xs break-all text-muted-foreground">
-										{m.Fcaf_coverage_missing_fixtures({
-											fixtures: role.missing_fixtures.join(', ')
-										})}
-									</p>
-								{:else if verdict === 'stale'}
+										{#if role.note.length > 200 || role.note.split('\n').length > 3}
+											<Button
+												variant="link"
+												size="sm"
+												class="h-auto p-0 text-xs"
+												onclick={() =>
+													(expandedNotes[role.role] = !expanded)}
+											>
+												{expanded ? m.Show_less() : m.Show_more()}
+											</Button>
+										{/if}
+									</div>
+								{/if}
+								{#if role.summary}
+									<details class="text-xs text-muted-foreground">
+										<summary class="cursor-pointer">
+											{m.Fcaf_row_what_it_checks()}
+										</summary>
+										<p class="mt-1">{role.summary}</p>
+									</details>
+								{/if}
+								{#if verdict === 'stale'}
 									<p class="text-xs text-muted-foreground">
 										{m.Fcaf_coverage_stale_hint()}
 									</p>

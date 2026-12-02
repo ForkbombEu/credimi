@@ -1312,6 +1312,65 @@ func codeIsDeliberateFailure(arg *yaml.Node) bool {
 	return codeLookup(arg, "condition") != nil
 }
 
+// WalletCheckFailureMaestroText is what Maestro prints when an unlabelled wallet check
+// (assertTrue: false) fails the flow.
+const WalletCheckFailureMaestroText = "Assert that false is true"
+
+// WalletCheckFailureCommands returns the Maestro command texts printed when one of the action's
+// wallet checks fails the flow, at any depth of its command list. A wallet check is an
+// assertTrue: false (or assertTrue: {condition: "false", label}), which yields
+// WalletCheckFailureMaestroText plus its label, and every labelled assertion of a command list
+// holding one (the branch that runs only on the forbidden screen, such as an assertNotVisible
+// that the wallet did not complete the presentation), which yields its label. Such a branch runs
+// only when the wallet does what the role forbids, so the flow fails there exactly when the
+// wallet misbehaves. Code that does not parse, or has no command list (the second document),
+// has none.
+func WalletCheckFailureCommands(code string) []string {
+	docs, err := codeDocuments(code)
+	if err != nil || len(docs) < 2 {
+		return nil
+	}
+	var texts []string
+	add := func(text string) {
+		if text != "" && !slices.Contains(texts, text) {
+			texts = append(texts, text)
+		}
+	}
+	var walk func(*yaml.Node)
+	walk = func(list *yaml.Node) {
+		if list == nil || list.Kind != yaml.SequenceNode {
+			return
+		}
+		checks := false
+		for _, item := range list.Content {
+			if name, arg, ok := codeCommand(item); ok && name == "assertTrue" &&
+				codeIsDeliberateFailure(arg) {
+				checks = true
+			}
+		}
+		for _, item := range list.Content {
+			name, arg, ok := codeCommand(item)
+			if !ok {
+				continue
+			}
+			if checks && strings.HasPrefix(name, "assert") && arg != nil &&
+				arg.Kind == yaml.MappingNode {
+				if label := codeLookup(arg, "label"); label != nil {
+					add(strings.TrimSpace(label.Value))
+				}
+			}
+			if name == "assertTrue" && codeIsDeliberateFailure(arg) {
+				add(WalletCheckFailureMaestroText)
+			}
+			if codeNestedCommands[name] && arg != nil && arg.Kind == yaml.MappingNode {
+				walk(codeLookup(arg, "commands"))
+			}
+		}
+	}
+	walk(docs[1])
+	return texts
+}
+
 // codeKeepsState reports whether a launchApp clearState value keeps the app
 // state: absent, or the plain scalar `false`. Any other value, YAML 1.1
 // forms such as `yes` or `on` and quoted strings included, may clear it.

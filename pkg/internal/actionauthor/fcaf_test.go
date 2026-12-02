@@ -245,3 +245,14 @@ func TestCheckFCAFRecords(t *testing.T) {
 		})
 	}
 }
+
+func TestCleanFCAFNote(t *testing.T) {
+	assert.Equal(
+		t,
+		"On the mdoc offer…\nmdoc-1: Wallet findings: t1 fail",
+		cleanFCAFNote("Wallet finding: Wallet finding: On the mdoc offer…\n"+
+			"mdoc-1: Wallet findings: t1 fail"),
+	)
+	assert.Equal(t, "no control", cleanFCAFNote("Unsupported: no control"))
+	assert.Equal(t, "a\nb", cleanFCAFNote("passed: a\n\n  Finding:  \nFINDING: b  "))
+}

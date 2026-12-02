@@ -1733,6 +1733,7 @@ func TestFCAFCoverage(t *testing.T) {
 	assert.Equal(t, FCAFRoleCoverage{
 		Role:            role.Name,
 		Summary:         role.Summary,
+		FailsWhen:       role.FailsWhen,
 		Outcome:         OutcomeSuccess,
 		Category:        "onboarding",
 		StartsFrom:      []string{},

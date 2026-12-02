@@ -217,9 +217,109 @@ export function coverageVariant(verdict: CoverageVerdict): BadgeVariant {
 	return COVERAGE_VARIANTS[verdict];
 }
 
-/** Whether the role's action failed in the wallet's last FCAF run. */
-export function roleRunFailing(role: FcafRoleCoverage): boolean {
-	return role.run?.status === 'failing';
+/** The suite prefixes of fixture IDs, which every fixture of the suite repeats. */
+const FIXTURE_PREFIXES = [
+	'fcaf-wallet-solution-relying-party-',
+	'fcaf-wallet-solution-attestation-provider-'
+];
+
+/**
+ * A fixture ID without its suite prefix and without the `.yaml` of its scenario file:
+ * `fcaf-wallet-solution-relying-party-status-reference-rejection#offer` becomes
+ * `status-reference-rejection#offer`.
+ */
+export function shortFixture(id: string): string {
+	const prefix = FIXTURE_PREFIXES.find((p) => id.startsWith(p));
+	const short = prefix ? id.slice(prefix.length) : id;
+	return short.replace(/\.yaml#/, '#');
+}
+
+/** Fixture IDs counted by scenario (shortFixture before `#`), in first-seen order. */
+export function groupFixtures(ids: string[]): { scenario: string; count: number }[] {
+	const counts = new Map<string, number>();
+	for (const id of ids) {
+		const scenario = shortFixture(id).split('#')[0];
+		counts.set(scenario, (counts.get(scenario) ?? 0) + 1);
+	}
+	return [...counts].map(([scenario, count]) => ({ scenario, count }));
+}
+
+/** A test ID without its suite prefix: `WS_RP_` or `WS_AP_`. */
+export function shortTestId(id: string): string {
+	return id.replace(/^WS_(RP|AP)_/, '');
+}
+
+/** The pipeline's verdict on the role, undefined when the verdict does not come from the pipeline. */
+function pipelineVerdict(role: FcafRoleCoverage): string | undefined {
+	return verifiedByPipeline(role) ? role.verdict : undefined;
+}
+
+/**
+ * The sentence that says what happened to the role in the last FCAF run: the wallet failing the
+ * role's check, the role's failed tests, where its action stopped, its passed tests, blocked or
+ * not run. Undefined when none applies (an agent's verdict not verified yet, a missing, stale or
+ * incomplete action).
+ */
+export function roleHeadline(role: FcafRoleCoverage): string | undefined {
+	const run = role.run;
+	const verdict = pipelineVerdict(role);
+	if (run?.status === 'finding' && run.finding_fixtures.length) {
+		return m.Fcaf_row_wallet_did({
+			count: run.finding_fixtures.length,
+			total: run.steps_run,
+			fails_when: role.fails_when
+		});
+	}
+	if (verdict === 'finding' && run?.failed_tests.length) {
+		return m.Fcaf_row_tests_failed({
+			count: run.failed_tests.length,
+			tests: headlineMono(role) ?? ''
+		});
+	}
+	if (run?.status === 'failing') {
+		const count = run.failed_fixtures.length || 1;
+		return run.failed_command
+			? m.Fcaf_row_action_broke({ count, command: run.failed_command })
+			: m.Fcaf_row_action_broke_no_command({ count });
+	}
+	if (verdict === 'passed' && run) {
+		return run.tests_run > 0
+			? m.Fcaf_row_passed({ count: run.tests_run })
+			: m.Fcaf_row_passed_no_tests();
+	}
+	if (verdict === 'blocked') return m.Fcaf_row_blocked();
+	if (run?.status === 'not_run') return m.Fcaf_row_not_run();
+	return undefined;
+}
+
+/**
+ * The identifiers roleHeadline names, shown in monospace: the failed tests (shortTestId) or the
+ * Maestro command the action stopped at; undefined when the headline names none.
+ */
+export function headlineMono(role: FcafRoleCoverage): string | undefined {
+	const run = role.run;
+	if (!run || (run.status === 'finding' && run.finding_fixtures.length)) return undefined;
+	if (pipelineVerdict(role) === 'finding' && run.failed_tests.length) {
+		return run.failed_tests.map(shortTestId).join(', ');
+	}
+	if (run.status === 'failing' && run.failed_command) return run.failed_command;
+	return undefined;
+}
+
+/**
+ * The requests the role's headline is about: those where the wallet failed the role's check,
+ * those where the action stopped, or those an incomplete action was not replayed on; empty for
+ * any other row.
+ */
+export function headlineRequests(role: FcafRoleCoverage): string[] {
+	const run = role.run;
+	if (run?.status === 'finding' && run.finding_fixtures.length) return run.finding_fixtures;
+	if (pipelineVerdict(role) === 'finding' && run?.failed_tests.length) return [];
+	if (run?.status === 'failing') return run.failed_fixtures;
+	if (roleHeadline(role) === undefined && coverageVerdict(role) === 'incomplete') {
+		return role.missing_fixtures;
+	}
+	return [];
 }
 
 /**
@@ -258,12 +358,14 @@ export function affectedScenarios(roles: FcafRoleCoverage[]): string[] {
 const RUN_LABELS: Record<FcafRoleRun['status'], () => string> = {
 	ok: m.Fcaf_run_role_ok,
 	failing: m.Fcaf_run_role_failing,
+	finding: m.Fcaf_role_finding,
 	not_run: m.Fcaf_run_role_not_run
 };
 
 const RUN_VARIANTS: Record<FcafRoleRun['status'], BadgeVariant> = {
 	ok: 'secondary',
 	failing: 'destructive',
+	finding: COVERAGE_VARIANTS.finding,
 	not_run: 'outline'
 };
 

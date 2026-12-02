@@ -25,6 +25,9 @@ import {
 	fcafDeviceRecords,
 	fcafPreferredDevice,
 	fixableRoles,
+	groupFixtures,
+	headlineMono,
+	headlineRequests,
 	modePlatforms,
 	percent,
 	pipelineRunLink,
@@ -32,11 +35,13 @@ import {
 	queueStatusLabel,
 	replayStatusLabel,
 	replayStatusVariant,
+	roleHeadline,
 	roleRunBadge,
-	roleRunFailing,
 	roleStatusLabel,
 	roleStatusVariant,
 	runSummaryLine,
+	shortFixture,
+	shortTestId,
 	verifiedByPipeline
 } from './fcaf';
 
@@ -56,6 +61,7 @@ function coverage(
 	return {
 		role,
 		summary: '',
+		fails_when: '',
 		outcome: '',
 		category: '',
 		starts_from: [],
@@ -87,6 +93,8 @@ function roleRun(
 		failed_command: '',
 		fixture_id: '',
 		failed_fixtures: [],
+		finding_fixtures: [],
+		steps_run: 0,
 		failed_tests: failedTests,
 		tests_run: failedTests.length,
 		run_url: ''
@@ -112,10 +120,9 @@ function device(
 	};
 }
 
-describe('roleRunFailing and roleRunBadge', () => {
+describe('roleRunBadge', () => {
 	it('shows a role failing in the last run as the pipeline verdict, without a run badge', () => {
 		const role = coverage('a', 'current', 'passed', roleRun('failing'));
-		expect(roleRunFailing(role)).toBe(true);
 		expect(roleRunBadge(role)).toBeUndefined();
 		expect(coverageVerdict(role)).toBe('failing');
 		expect(coverageLabel('failing')).toBe('Failing in the last run');
@@ -135,12 +142,107 @@ describe('roleRunFailing and roleRunBadge', () => {
 			label: 'Not run in the last run',
 			variant: 'outline'
 		});
-		expect(roleRunFailing(coverage('a', 'current', 'passed', roleRun('ok')))).toBe(false);
 	});
 
 	it('shows no badge for a role the last run did not include', () => {
 		expect(roleRunBadge(coverage('a', 'current'))).toBeUndefined();
-		expect(roleRunFailing(coverage('a', 'current'))).toBe(false);
+	});
+});
+
+describe('row helpers', () => {
+	it('shortens fixture IDs of both suites', () => {
+		expect(
+			shortFixture(
+				'fcaf-wallet-solution-relying-party-status-reference-rejection#offer-missing-uri-credential'
+			)
+		).toBe('status-reference-rejection#offer-missing-uri-credential');
+		expect(shortFixture('fcaf-wallet-solution-attestation-provider-par.yaml#jar')).toBe(
+			'par#jar'
+		);
+		expect(shortFixture('other#x')).toBe('other#x');
+	});
+
+	it('groups fixtures by scenario in first-seen order', () => {
+		expect(
+			groupFixtures([
+				'fcaf-wallet-solution-relying-party-b#1',
+				'fcaf-wallet-solution-relying-party-a#1',
+				'fcaf-wallet-solution-relying-party-b#2'
+			])
+		).toEqual([
+			{ scenario: 'b', count: 2 },
+			{ scenario: 'a', count: 1 }
+		]);
+	});
+
+	it('shortens test IDs', () => {
+		expect(shortTestId('WS_RP_STATUS_01')).toBe('STATUS_01');
+		expect(shortTestId('WS_AP_PAR_02')).toBe('PAR_02');
+		expect(shortTestId('OTHER_WS_RP_1')).toBe('OTHER_WS_RP_1');
+	});
+});
+
+describe('roleHeadline', () => {
+	it('says on how many requests the wallet failed the role check', () => {
+		const role = coverage('a', 'current', 'finding', {
+			...roleRun('finding'),
+			finding_fixtures: ['s#1', 's#2'],
+			steps_run: 3
+		});
+		role.fails_when = 'the wallet confirms that the credential was stored';
+		expect(roleHeadline(role)).toBe(
+			'On 2 of 3 requests the wallet failed the check: the wallet confirms that the credential was stored.'
+		);
+		expect(headlineMono(role)).toBeUndefined();
+		expect(headlineRequests(role)).toEqual(['s#1', 's#2']);
+	});
+
+	it('names the failed tests of a pipeline finding', () => {
+		const role = coverage('a', 'current', '', roleRun('ok', 'finding', ['WS_RP_A', 'WS_RP_B']));
+		expect(roleHeadline(role)).toBe('2 FCAF tests failed: A, B.');
+		expect(headlineMono(role)).toBe('A, B');
+		expect(headlineRequests(role)).toEqual([]);
+	});
+
+	it('says where the action stopped', () => {
+		const run = {
+			...roleRun('failing'),
+			failed_command: 'Tap on "Accept"',
+			failed_fixtures: ['s#1', 's#2']
+		};
+		const role = coverage('a', 'current', '', run);
+		expect(roleHeadline(role)).toBe('The action stopped on 2 requests at: Tap on "Accept".');
+		expect(headlineMono(role)).toBe('Tap on "Accept"');
+		expect(headlineRequests(role)).toEqual(['s#1', 's#2']);
+		expect(roleHeadline(coverage('a', 'current', '', roleRun('failing')))).toBe(
+			'The action stopped on 1 requests.'
+		);
+	});
+
+	it('says how many tests passed, or that none checks the role', () => {
+		const passed = { ...roleRun('ok'), tests_run: 4 };
+		expect(roleHeadline(coverage('a', 'current', '', passed))).toBe('Passed 4 FCAF tests.');
+		expect(roleHeadline(coverage('a', 'current', '', roleRun('ok')))).toBe(
+			'The action ran; no FCAF test checks this role on its own.'
+		);
+	});
+
+	it('says a role is blocked or was not run', () => {
+		expect(roleHeadline(coverage('a', 'current', '', roleRun('ok', 'blocked')))).toBe(
+			'Blocked: evidence the tests need was missing.'
+		);
+		expect(roleHeadline(coverage('a', 'current', 'passed', roleRun('not_run')))).toBe(
+			'Not run in the last pipeline.'
+		);
+	});
+
+	it('has no headline for an unverified, stale or incomplete role', () => {
+		expect(roleHeadline(coverage('a', 'current', 'passed'))).toBeUndefined();
+		expect(roleHeadline(coverage('a', 'stale', 'passed'))).toBeUndefined();
+		const incomplete = coverage('a', 'incomplete', 'passed');
+		incomplete.missing_fixtures = ['s#1'];
+		expect(roleHeadline(incomplete)).toBeUndefined();
+		expect(headlineRequests(incomplete)).toEqual(['s#1']);
 	});
 });
 
@@ -463,6 +565,11 @@ describe('fixableRoles', () => {
 		];
 		expect(fixableRoles(roles).map((r) => r.role)).toEqual(['a', 'b']);
 	});
+
+	it('leaves out a role whose run is a wallet finding', () => {
+		const finding = { ...roleRun('finding'), finding_fixtures: ['x#s1'] };
+		expect(fixableRoles([coverage('a', 'current', 'finding', finding)])).toEqual([]);
+	});
 });
 
 describe('affectedScenarios', () => {
@@ -506,5 +613,12 @@ describe('affectedScenarios', () => {
 			)
 		];
 		expect(affectedScenarios(roles)).toEqual(['y']);
+	});
+
+	it('leaves out roles whose run is a wallet finding', () => {
+		const finding = { ...roleRun('finding'), finding_fixtures: ['x#s1'] };
+		expect(
+			affectedScenarios([savedAfterRun(coverage('a', 'current', 'passed', finding))])
+		).toEqual([]);
 	});
 });

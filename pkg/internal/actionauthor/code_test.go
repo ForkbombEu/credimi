@@ -1200,3 +1200,59 @@ func TestValidateCodeChatRefusesFCAFCommands(t *testing.T) {
 		"commands[1]: command `assertTrue` is not allowed",
 	}, ValidateCode(code, CodeScope{AppIDs: []string{codeTestWallet}}))
 }
+
+func TestWalletCheckFailureCommands(t *testing.T) {
+	const header = "appId: eu.wallet\n---\n"
+	cases := []struct {
+		name string
+		code string
+		want []string
+	}{
+		{
+			name: "unlabelled",
+			code: header + "- launchApp\n- assertTrue: false\n",
+			want: []string{WalletCheckFailureMaestroText},
+		},
+		{
+			name: "labelled",
+			code: header + "- assertTrue:\n    condition: \"false\"\n    label: \"Accepted it\"\n",
+			want: []string{"Accepted it", WalletCheckFailureMaestroText},
+		},
+		{
+			name: "nested in runFlow and retry",
+			code: header + "- runFlow:\n    when:\n      visible: \"Accept\"\n    commands:\n" +
+				"      - retry:\n          maxRetries: 1\n          commands:\n" +
+				"            - assertTrue: false\n",
+			want: []string{WalletCheckFailureMaestroText},
+		},
+		{
+			name: "labelled assertions in the branch of a wallet check",
+			code: header + "- assertVisible:\n    text: \"Welcome\"\n    label: \"Home shown\"\n" +
+				"- runFlow:\n    when:\n      visible: \"Share\"\n    commands:\n" +
+				"      - tapOn: \"Share\"\n" +
+				"      - assertNotVisible:\n          text: \".*shared.*\"\n" +
+				"          label: \"Wallet must not complete it\"\n" +
+				"      - assertTrue:\n          condition: \"false\"\n          label: \"Showed consent\"\n",
+			want: []string{
+				"Wallet must not complete it", "Showed consent", WalletCheckFailureMaestroText,
+			},
+		},
+		{
+			name: "none",
+			code: header + "- launchApp\n- assertTrue: ${output.ok}\n",
+		},
+		{
+			name: "no command list",
+			code: "- assertTrue: false\n",
+		},
+		{
+			name: "invalid YAML",
+			code: header + "- assertTrue: [false\n",
+		},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			assert.Equal(t, tc.want, WalletCheckFailureCommands(tc.code))
+		})
+	}
+}
