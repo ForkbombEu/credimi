@@ -290,6 +290,72 @@ func TestFetchWorkflowFailure(t *testing.T) {
 		require.Equal(t, "StepCI checks failed: One or more StepCI assertions failed.", *result)
 		mockClient.AssertExpectations(t)
 	})
+
+	t.Run("failure reason is redacted like the failed steps", func(t *testing.T) {
+		payload, err := json.Marshal(workflowengine.WorkflowError{
+			Code:    "CRE229",
+			Summary: "Pipeline failed",
+			Message: "PIN 123456 rejected at openid4vp://authorize?request_uri=https://v/r/1",
+			Details: map[string]any{
+				"errors": []workflowengine.WorkflowError{{
+					Code:    "CRE301",
+					Summary: "Command execution failed",
+					Details: map[string]any{
+						"step_id": "present",
+						"args":    []string{"-e", "PIN=123456"},
+					},
+				}},
+			},
+		})
+		require.NoError(t, err)
+
+		mockClient := &temporalmocks.Client{}
+		mockClient.
+			On(
+				"GetWorkflowHistory",
+				mock.Anything,
+				"wf-redacted",
+				"run-redacted",
+				false,
+				enums.HISTORY_EVENT_FILTER_TYPE_CLOSE_EVENT,
+			).
+			Return(&fakeHistoryIterator{
+				events: []*historypb.HistoryEvent{
+					{
+						Attributes: &historypb.HistoryEvent_WorkflowExecutionFailedEventAttributes{
+							WorkflowExecutionFailedEventAttributes: &historypb.WorkflowExecutionFailedEventAttributes{
+								Failure: &failure.Failure{
+									Message: "Pipeline failed",
+									FailureInfo: &failure.Failure_ApplicationFailureInfo{
+										ApplicationFailureInfo: &failure.ApplicationFailureInfo{
+											Type: "CRE229",
+											Details: &common.Payloads{
+												Payloads: []*common.Payload{{Data: payload}},
+											},
+										},
+									},
+								},
+							},
+						},
+					},
+				},
+			}, nil).
+			Once()
+
+		result, _ := fetchWorkflowFailure(
+			context.Background(),
+			mockClient,
+			"wf-redacted",
+			"run-redacted",
+		)
+		require.NotNil(t, result)
+		require.Equal(
+			t,
+			"CRE229: Pipeline failed: PIN ${PIN} rejected at openid4vp://authorize?…",
+			*result,
+		)
+		mockClient.AssertExpectations(t)
+	})
 }
 
 func TestRunStepFailures(t *testing.T) {
@@ -388,7 +454,7 @@ func TestRunStepFailures(t *testing.T) {
 		)
 		require.Equal(t, "Input text ${PIN}", got[0].FailedCommand)
 		require.Equal(t, strings.Join([]string{
-			`Open link ${LINK}... COMPLETED`,
+			`Open link haip-vp://open?…... COMPLETED`,
 			`Open link https://wallet.example/start?… COMPLETED`,
 			`Open link https://wallet.example/help?topic=pin... COMPLETED`,
 			`Input text ${PIN}... FAILED`,
@@ -408,6 +474,54 @@ func TestRunStepFailures(t *testing.T) {
 		got, _ := runStepFailures(failure)
 		require.Len(t, got, 1)
 		require.Equal(t, "error: ${TOKEN} rejected at eu-eaap://x/y?…", got[0].OutputTail)
+	})
+
+	t.Run("links are stripped before parameter values are replaced", func(t *testing.T) {
+		t.Parallel()
+		for _, parameter := range []string{"SCHEME=openid4vp", "PART=openid", "PARAM=request_uri"} {
+			entry := step("present")
+			entry.Details["args"] = []string{"-e", parameter}
+			entry.Details["stderr"] = strings.Join([]string{
+				"openid4vp://?request_uri=https://v/r/abc",
+				"https://wallet.example/start?request_uri=https://v/r/def",
+			}, "\n")
+			failure := workflowengine.WorkflowError{
+				Details: map[string]any{"errors": []workflowengine.WorkflowError{entry}},
+			}
+
+			got, _ := runStepFailures(failure)
+			require.Len(t, got, 1, parameter)
+			require.NotContains(t, got[0].OutputTail, "/r/abc", parameter)
+			require.NotContains(t, got[0].OutputTail, "/r/def", parameter)
+			require.Contains(t, got[0].OutputTail, "https://wallet.example/start?…", parameter)
+		}
+	})
+
+	t.Run("request and credential offer links are stripped", func(t *testing.T) {
+		t.Parallel()
+		entry := step("offer")
+		entry.Details["stderr"] = strings.Join([]string{
+			"https://wallet.example/a?request=eyJhbGciOi.secret",
+			"https://wallet.example/b?x=1&credential_offer=%7B%22secret%22%7D",
+			"https://wallet.example/c?credential_offer_uri=https://issuer/o/1",
+			"https://wallet.example/d/openid4vp%3A%2F%2F%3Frequest_uri%3Dhttps%3A%2F%2Fv%2Fr%2F2",
+			"https://wallet.example/e?link=openid4vp%3A%2F%2F%3Frequest_uri%3Dhttps%3A%2F%2Fv%2Fr%2F3",
+			"https://wallet.example/f?prerequest=1",
+		}, "\n")
+		failure := workflowengine.WorkflowError{
+			Details: map[string]any{"errors": []workflowengine.WorkflowError{entry}},
+		}
+
+		got, _ := runStepFailures(failure)
+		require.Len(t, got, 1)
+		require.Equal(t, strings.Join([]string{
+			"https://wallet.example/a?…",
+			"https://wallet.example/b?…",
+			"https://wallet.example/c?…",
+			"https://wallet.example/d/openid4vp%3A%2F%2F?…",
+			"https://wallet.example/e?…",
+			"https://wallet.example/f?prerequest=1",
+		}, "\n"), got[0].OutputTail)
 	})
 
 	t.Run("cause and command are capped", func(t *testing.T) {
