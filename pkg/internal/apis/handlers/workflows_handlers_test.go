@@ -37,6 +37,7 @@ import (
 	"go.temporal.io/api/workflowservice/v1"
 	"go.temporal.io/sdk/client"
 	temporalmocks "go.temporal.io/sdk/mocks"
+	"go.temporal.io/sdk/temporal"
 	"google.golang.org/protobuf/types/known/timestamppb"
 )
 
@@ -627,6 +628,116 @@ func TestHandleGetMyCheckRunIncludesFailureReason(t *testing.T) {
 		"CRE302: [Run an automation workflow of API calls] StepCI checks failed: One or more StepCI assertions failed.",
 		response["failure_reason"],
 	)
+	require.NotContains(t, response, "failed_steps")
+}
+
+func TestHandleGetMyWorkflowRunListsFailedSteps(t *testing.T) {
+	app, err := tests.NewTestApp(testDataDir)
+	require.NoError(t, err)
+	defer app.Cleanup()
+
+	authRecord, err := app.FindAuthRecordByEmail("users", "userA@example.org")
+	require.NoError(t, err)
+
+	origClient := workflowTemporalClient
+	t.Cleanup(func() {
+		workflowTemporalClient = origClient
+	})
+
+	mockClient := &temporalmocks.Client{}
+	workflowTemporalClient = func(namespace string) (client.Client, error) {
+		return mockClient, nil
+	}
+	pipelineErr := workflowengine.NewAppError(workflowengine.WorkflowError{
+		Code:         "CRE229",
+		Summary:      "Pipeline failed",
+		WorkflowName: "Dynamic Pipeline Workflow",
+		Details: map[string]any{"errors": []workflowengine.WorkflowError{
+			{
+				Code:    "CRE301",
+				Summary: "Command execution failed",
+				Details: map[string]any{
+					"step_id": "verify",
+					"stdout":  "Launch app \"wallet\"... COMPLETED\nTap on \"Share\"... FAILED\n",
+				},
+			},
+			{
+				Code:    "CRE302",
+				Summary: "StepCI checks failed",
+				Message: "One or more StepCI assertions failed.",
+				Details: map[string]any{"step_id": "notify"},
+			},
+		}},
+	})
+
+	mockClient.
+		On("DescribeWorkflow", mock.Anything, "pipeline-1", "run-1").
+		Return(temporalclient.Description(&workflowservice.DescribeWorkflowExecutionResponse{
+			WorkflowExecutionInfo: &workflow.WorkflowExecutionInfo{
+				Execution: &common.WorkflowExecution{WorkflowId: "pipeline-1", RunId: "run-1"},
+				Type:      &common.WorkflowType{Name: "Dynamic Pipeline Workflow"},
+				Status:    enums.WORKFLOW_EXECUTION_STATUS_FAILED,
+			},
+		}), nil)
+	mockClient.
+		On(
+			"GetWorkflowHistory",
+			mock.Anything,
+			"pipeline-1",
+			"run-1",
+			false,
+			enums.HISTORY_EVENT_FILTER_TYPE_CLOSE_EVENT,
+		).
+		Return(&fakeHistoryIterator{
+			events: []*historypb.HistoryEvent{
+				{
+					Attributes: &historypb.HistoryEvent_WorkflowExecutionFailedEventAttributes{
+						WorkflowExecutionFailedEventAttributes: &historypb.WorkflowExecutionFailedEventAttributes{
+							Failure: temporal.GetDefaultFailureConverter().
+								ErrorToFailure(pipelineErr),
+						},
+					},
+				},
+			},
+		}, nil)
+
+	req := httptest.NewRequest(http.MethodGet, "/api/my/workflows/pipeline-1/runs/run-1", nil)
+	req.SetPathValue("workflowId", "pipeline-1")
+	req.SetPathValue("runId", "run-1")
+	rec := httptest.NewRecorder()
+
+	err = HandleGetMyWorkflowRun()(&core.RequestEvent{
+		App:  app,
+		Auth: authRecord,
+		Event: router.Event{
+			Request:  req,
+			Response: rec,
+		},
+	})
+	require.NoError(t, err)
+	require.Equal(t, http.StatusOK, rec.Code)
+
+	var response struct {
+		FailureReason string           `json:"failure_reason"`
+		FailedSteps   []RunStepFailure `json:"failed_steps"`
+	}
+	require.NoError(t, json.NewDecoder(rec.Body).Decode(&response))
+	require.NotEmpty(t, response.FailureReason)
+	require.Len(t, response.FailedSteps, 2)
+
+	verify := response.FailedSteps[0]
+	require.Equal(t, "verify", verify.StepID)
+	require.Equal(t, "CRE301", verify.Code)
+	require.Equal(t, "Command execution failed", verify.Cause)
+	require.Equal(t, `Tap on "Share"`, verify.FailedCommand)
+	require.Contains(t, verify.OutputTail, `Tap on "Share"... FAILED`)
+
+	notify := response.FailedSteps[1]
+	require.Equal(t, "notify", notify.StepID)
+	require.Equal(t, "CRE302", notify.Code)
+	require.Equal(t, "StepCI checks failed: One or more StepCI assertions failed.", notify.Cause)
+	require.Empty(t, notify.FailedCommand)
+	require.Empty(t, notify.OutputTail)
 }
 
 func TestHandleGetMyCheckRunInvalidArgument(t *testing.T) {

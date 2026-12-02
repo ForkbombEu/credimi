@@ -11,6 +11,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/forkbombeu/credimi/pkg/internal/actionauthor"
 	pipelineresults "github.com/forkbombeu/credimi/pkg/internal/pipeline_results"
 	"github.com/forkbombeu/credimi/pkg/utils"
 	"github.com/forkbombeu/credimi/pkg/workflowengine"
@@ -232,6 +233,8 @@ type GetMyWorkflowRunResponse struct {
 	Callbacks              *Callbacks                           `json:"callbacks,omitempty"`
 	PendingWorkflowTask    *PendingWorkflowTaskInfo             `json:"pendingWorkflowTask,omitempty"`
 	FailureReason          *string                              `json:"failure_reason,omitempty"`
+	// FailedSteps lists the failed steps of a failed pipeline run.
+	FailedSteps []RunStepFailure `json:"failed_steps,omitempty"`
 	// Devices lists the mobile devices of a pipeline execution; live_view
 	// marks the ones Credimi can open a live view for.
 	Devices []PipelineExecutionDevice `json:"devices,omitempty"`
@@ -535,12 +538,14 @@ func (p *Payload) temporalPayload() *commonpb.Payload {
 	return out
 }
 
+// fetchWorkflowFailure returns the formatted reason a closed workflow failed
+// with and the parsed failure, both nil when it did not fail.
 func fetchWorkflowFailure(
 	ctx context.Context,
 	c client.Client,
 	workflowID string,
 	runID string,
-) *string {
+) (*string, *workflowengine.WorkflowError) {
 	iter := c.GetWorkflowHistory(
 		ctx,
 		workflowID,
@@ -550,35 +555,92 @@ func fetchWorkflowFailure(
 	)
 
 	if !iter.HasNext() {
-		return nil
+		return nil, nil
 	}
 
 	event, err := iter.Next()
 	if err != nil {
-		return nil
+		return nil, nil
 	}
 
 	attrs := event.GetWorkflowExecutionFailedEventAttributes()
 	if attrs == nil {
-		return nil
+		return nil, nil
 	}
 
 	failure := attrs.GetFailure()
 	if failure == nil {
-		return nil
+		return nil, nil
 	}
 
-	if reason := workflowengine.FormatWorkflowFailureReason(
-		workflowengine.ParseWorkflowFailure(failure),
-	); reason != "" {
-		return &reason
+	parsed := workflowengine.ParseWorkflowFailure(failure)
+	if reason := workflowengine.FormatWorkflowFailureReason(parsed); reason != "" {
+		return &reason, &parsed
 	}
 
 	msg := workflowengine.WorkflowFailureMessageFromHistory(failure)
 	if msg == "" {
-		return nil
+		return nil, nil
 	}
-	return &msg
+	return &msg, &parsed
+}
+
+// RunStepFailure is one failed step of a failed pipeline run, for the run page.
+type RunStepFailure struct {
+	StepID        string `json:"step_id"`
+	Code          string `json:"code"`
+	Cause         string `json:"cause"`
+	FailedCommand string `json:"failed_command,omitempty"`
+	OutputTail    string `json:"output_tail,omitempty"`
+}
+
+const (
+	maxRunStepFailures     = 50
+	maxRunStepFailureDepth = 3
+)
+
+// runStepFailures lists the failed steps of a pipeline failure, in order: a
+// step that ran a child pipeline is replaced by the child's failed steps, up
+// to maxRunStepFailureDepth levels; at most maxRunStepFailures entries.
+func runStepFailures(failure workflowengine.WorkflowError) []RunStepFailure {
+	return appendRunStepFailures(nil, failure, 1)
+}
+
+func appendRunStepFailures(
+	out []RunStepFailure,
+	failure workflowengine.WorkflowError,
+	depth int,
+) []RunStepFailure {
+	for _, step := range workflowengine.StepFailures(failure) {
+		if len(out) >= maxRunStepFailures {
+			return out
+		}
+		if depth < maxRunStepFailureDepth && len(workflowengine.StepFailures(step)) > 0 {
+			out = appendRunStepFailures(out, step, depth+1)
+			continue
+		}
+		out = append(out, runStepFailure(step))
+	}
+	return out
+}
+
+func runStepFailure(step workflowengine.WorkflowError) RunStepFailure {
+	stepID, _ := step.Details["step_id"].(string)
+	entry := RunStepFailure{StepID: stepID, Code: step.Code, Cause: step.Summary}
+	if step.Message != "" && step.Message != step.Summary {
+		if entry.Cause == "" {
+			entry.Cause = step.Message
+		} else {
+			entry.Cause += ": " + step.Message
+		}
+	}
+	if stdout, _ := step.Details["stdout"].(string); stdout != "" {
+		entry.FailedCommand = actionauthor.FailedMaestroCommand(stdout)
+		_, entry.OutputTail = actionauthor.MaestroFailure(stdout)
+	} else if stderr, _ := step.Details["stderr"].(string); stderr != "" {
+		_, entry.OutputTail = actionauthor.MaestroFailure(stderr)
+	}
+	return entry
 }
 
 // calculateDuration calculates the duration between startTime and endTime

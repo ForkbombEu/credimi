@@ -1892,6 +1892,10 @@ components:
           type: array
         executionConfig:
           $ref: '#/components/schemas/HandlersWorkflowExecutionConfigWithMetadata'
+        failed_steps:
+          items:
+            $ref: '#/components/schemas/HandlersRunStepFailure'
+          type: array
         failure_reason:
           nullable: true
           type: string
@@ -2149,6 +2153,19 @@ components:
           nullable: true
           type: integer
         yaml:
+          type: string
+      type: object
+    HandlersRunStepFailure:
+      properties:
+        cause:
+          type: string
+        code:
+          type: string
+        failed_command:
+          type: string
+        output_tail:
+          type: string
+        step_id:
           type: string
       type: object
     HandlersScheduleInfoSummary:

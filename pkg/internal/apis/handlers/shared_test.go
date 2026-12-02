@@ -8,6 +8,7 @@ import (
 	"context"
 	"encoding/base64"
 	"encoding/json"
+	"fmt"
 	"testing"
 	"time"
 
@@ -71,7 +72,7 @@ func TestFetchWorkflowFailure(t *testing.T) {
 			Return(&fakeHistoryIterator{}, nil).
 			Once()
 
-		result := fetchWorkflowFailure(context.Background(), mockClient, "wf-1", "run-1")
+		result, _ := fetchWorkflowFailure(context.Background(), mockClient, "wf-1", "run-1")
 		require.Nil(t, result)
 		mockClient.AssertExpectations(t)
 	})
@@ -100,7 +101,7 @@ func TestFetchWorkflowFailure(t *testing.T) {
 			}, nil).
 			Once()
 
-		result := fetchWorkflowFailure(context.Background(), mockClient, "wf-2", "run-2")
+		result, _ := fetchWorkflowFailure(context.Background(), mockClient, "wf-2", "run-2")
 		require.Nil(t, result)
 		mockClient.AssertExpectations(t)
 	})
@@ -131,7 +132,7 @@ func TestFetchWorkflowFailure(t *testing.T) {
 			}, nil).
 			Once()
 
-		result := fetchWorkflowFailure(context.Background(), mockClient, "wf-3", "run-3")
+		result, _ := fetchWorkflowFailure(context.Background(), mockClient, "wf-3", "run-3")
 		require.NotNil(t, result)
 		require.Equal(t, "boom", *result)
 		mockClient.AssertExpectations(t)
@@ -179,7 +180,7 @@ func TestFetchWorkflowFailure(t *testing.T) {
 			}, nil).
 			Once()
 
-		result := fetchWorkflowFailure(
+		result, _ := fetchWorkflowFailure(
 			context.Background(),
 			mockClient,
 			"wf-structured",
@@ -239,7 +240,7 @@ func TestFetchWorkflowFailure(t *testing.T) {
 			}, nil).
 			Once()
 
-		result := fetchWorkflowFailure(
+		result, _ := fetchWorkflowFailure(
 			context.Background(),
 			mockClient,
 			"wf-activity-wrapper",
@@ -283,10 +284,72 @@ func TestFetchWorkflowFailure(t *testing.T) {
 			}, nil).
 			Once()
 
-		result := fetchWorkflowFailure(context.Background(), mockClient, "wf-4", "run-4")
+		result, _ := fetchWorkflowFailure(context.Background(), mockClient, "wf-4", "run-4")
 		require.NotNil(t, result)
 		require.Equal(t, "StepCI checks failed: One or more StepCI assertions failed.", *result)
 		mockClient.AssertExpectations(t)
+	})
+}
+
+func TestRunStepFailures(t *testing.T) {
+	t.Parallel()
+
+	step := func(id string) workflowengine.WorkflowError {
+		return workflowengine.WorkflowError{
+			Code:    "CRE301",
+			Summary: "Command execution failed",
+			Details: map[string]any{"step_id": id},
+		}
+	}
+
+	t.Run("child pipeline steps are flattened", func(t *testing.T) {
+		t.Parallel()
+		child := workflowengine.WorkflowError{
+			Code:    "CRE229",
+			Summary: "Pipeline failed",
+			Details: map[string]any{
+				"step_id": "child",
+				"errors":  []workflowengine.WorkflowError{step("inner-a"), step("inner-b")},
+			},
+		}
+		failure := workflowengine.WorkflowError{
+			Code: "CRE229",
+			Details: map[string]any{
+				"errors": []workflowengine.WorkflowError{step("first"), child, step("last")},
+			},
+		}
+
+		got := runStepFailures(failure)
+		ids := make([]string, 0, len(got))
+		for _, entry := range got {
+			ids = append(ids, entry.StepID)
+		}
+		require.Equal(t, []string{"first", "inner-a", "inner-b", "last"}, ids)
+	})
+
+	t.Run("capped at fifty", func(t *testing.T) {
+		t.Parallel()
+		steps := make([]workflowengine.WorkflowError, 0, 60)
+		for i := range 60 {
+			steps = append(steps, step(fmt.Sprintf("step-%d", i)))
+		}
+		failure := workflowengine.WorkflowError{Details: map[string]any{"errors": steps}}
+
+		require.Len(t, runStepFailures(failure), maxRunStepFailures)
+	})
+
+	t.Run("stderr becomes the output tail", func(t *testing.T) {
+		t.Parallel()
+		entry := step("build")
+		entry.Details["stderr"] = "error: device offline"
+		failure := workflowengine.WorkflowError{
+			Details: map[string]any{"errors": []workflowengine.WorkflowError{entry}},
+		}
+
+		got := runStepFailures(failure)
+		require.Len(t, got, 1)
+		require.Empty(t, got[0].FailedCommand)
+		require.Equal(t, "error: device offline", got[0].OutputTail)
 	})
 }
 

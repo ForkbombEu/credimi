@@ -838,7 +838,7 @@ func buildWorkflowExecutionSummary(
 	}
 
 	if c != nil && summary.Status == string(WorkflowStatusFailed) {
-		if failure := fetchWorkflowFailure(
+		if failure, _ := fetchWorkflowFailure(
 			ctx,
 			c,
 			exec.Execution.WorkflowID,

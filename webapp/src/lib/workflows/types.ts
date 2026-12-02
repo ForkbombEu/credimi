@@ -27,10 +27,22 @@ export const workflowExecutionInfoSchema = z
 
 export type WorkflowExecutionInfo = z.infer<typeof workflowExecutionInfoSchema>;
 
+/** One failed step of a failed pipeline run. */
+export const runStepFailureSchema = z.object({
+	step_id: z.string(),
+	code: z.string(),
+	cause: z.string(),
+	failed_command: z.string().optional(),
+	output_tail: z.string().optional()
+});
+
+export type RunStepFailure = z.infer<typeof runStepFailureSchema>;
+
 export const workflowResponseSchema = z
 	.object({
 		workflowExecutionInfo: workflowExecutionInfoSchema,
 		failure_reason: z.string().optional(),
+		failed_steps: z.array(runStepFailureSchema).optional(),
 		devices: z
 			.array(
 				z.object({
