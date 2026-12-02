@@ -1425,6 +1425,40 @@ func TestCodeWalksBoundAliases(t *testing.T) {
 	assert.Contains(t, ValidateCode(code, chat), evalScript)
 }
 
+// codeBodyChain is an action of levels runFlows without `when`, each listing
+// the previous one twice through an alias, the first one running body, then
+// a screenshot.
+func codeBodyChain(levels int, body string) string {
+	var code strings.Builder
+	code.WriteString("appId: eu.europa.ec.euidi\n---\n- launchApp\n" +
+		"- runFlow: &a0\n    commands:\n" + body)
+	for i := 1; i <= levels; i++ {
+		fmt.Fprintf(&code, "- runFlow: &a%d\n    commands:\n      - runFlow: *a%d\n"+
+			"      - runFlow: *a%d\n", i, i-1, i-1)
+	}
+	code.WriteString("- takeScreenshot: request-refused\n")
+	return code.String()
+}
+
+// TestValidateCodeShortAliasChains pins that the FCAF tap-anchor scan decides
+// each shared list once: alias chains of 8 or 9 levels, which the runner's
+// validation accepts, are checked whole and get no CodeTooLargeProblem.
+func TestValidateCodeShortAliasChains(t *testing.T) {
+	role, ok := fcafTestScope(t).Contract.Role("fcaf-expect-request-rejected")
+	require.True(t, ok)
+	for name, code := range map[string]string{
+		"when-tap branch, 8 levels": codeAliasChain(8),
+		"wait body, 9 levels":       codeBodyChain(9, "      - waitForAnimationToEnd\n"),
+		"when-tap body, 8 levels": codeBodyChain(8, "      - runFlow:\n"+
+			"          when:\n            visible: \"Later\"\n          commands:\n"+
+			"            - tapOn: \"Later\"\n"),
+	} {
+		t.Run(name, func(t *testing.T) {
+			assert.NotContains(t, ValidateCode(code, fcafRoleCodeScope(role)), CodeTooLargeProblem)
+		})
+	}
+}
+
 // TestValidateCodeAcceptsAliases pins that ordinary anchors and aliases, a
 // selector and a command reused, stay far below the walk budget: the action
 // is valid, with no CodeTooLargeProblem.

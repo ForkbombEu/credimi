@@ -1104,7 +1104,7 @@ func (v *codeValidator) fcafTapAnchors(commands *yaml.Node, role walletroles.Rol
 		(role.Presents == 0 && role.Outcome != walletroles.OutcomeRejection) {
 		return
 	}
-	v.whenTaps(v.guard(yamlwalk.New()), commands)
+	v.whenTaps(newCodeTapScan(v.guard(yamlwalk.New())), commands)
 	flat := codeFlattenInto(v.guard(yamlwalk.New()), commands,
 		func(string, *yaml.Node) bool { return true })
 	for i, item := range flat {
@@ -1142,22 +1142,47 @@ func (v *codeValidator) fcafTapAnchors(commands *yaml.Node, role walletroles.Rol
 	}
 }
 
+// codeTapScan is the state of one whenTaps scan: guard bounds it, and since
+// neither whenTaps on a list nor the decision of a nested command list
+// (codeTapScan.decides) depends on how the list is reached, each list is
+// scanned once and decided once, however many aliases reach it.
+type codeTapScan struct {
+	guard   *yamlwalk.Guard
+	scanned map[*yaml.Node]bool
+	decided map[*yaml.Node]codeDecision
+}
+
+// codeDecision is what codeTapScan.interactsBeforeAnchor found in a list.
+type codeDecision struct {
+	decided, interacts bool
+}
+
+func newCodeTapScan(guard *yamlwalk.Guard) *codeTapScan {
+	return &codeTapScan{
+		guard:   guard,
+		scanned: map[*yaml.Node]bool{},
+		decided: map[*yaml.Node]codeDecision{},
+	}
+}
+
 // whenTaps runs whenTap on every runFlow of the commands, in run order, nested
-// bodies included, within guard's budget. One pass from the end of each list
-// first finds, for each command, whether an interaction follows it before
-// another strict anchor (codeDecides).
-func (v *codeValidator) whenTaps(guard *yamlwalk.Guard, commands *yaml.Node) {
-	if commands == nil || commands.Kind != yaml.SequenceNode || !guard.Enter(commands) {
+// bodies included, each list once, within the scan's budget. One pass from
+// the end of each list first finds, for each command, whether an interaction
+// follows it before another strict anchor (codeTapScan.decides).
+func (v *codeValidator) whenTaps(s *codeTapScan, commands *yaml.Node) {
+	if commands == nil || commands.Kind != yaml.SequenceNode || s.scanned[commands] ||
+		!s.guard.Enter(commands) {
 		return
 	}
-	defer guard.Leave(commands)
+	s.scanned[commands] = true
+	defer s.guard.Leave(commands)
 	items := commands.Content
 	interactsAfter := make([]bool, len(items))
 	interacts := false
 	for j := len(items) - 1; j >= 0; j-- {
 		interactsAfter[j] = interacts
-		decided, itemInteracts := codeDecides(guard, items[j])
-		if guard.Stopped() {
+		decided, itemInteracts := s.decides(items[j])
+		if s.guard.Stopped() {
 			return
 		}
 		if decided {
@@ -1170,10 +1195,10 @@ func (v *codeValidator) whenTaps(guard *yamlwalk.Guard, commands *yaml.Node) {
 			continue
 		}
 		if name == "runFlow" {
-			v.whenTap(guard, arg, interactsAfter[j])
+			v.whenTap(s.guard, arg, interactsAfter[j])
 		}
-		v.whenTaps(guard, codeLookup(arg, "commands"))
-		if guard.Stopped() {
+		v.whenTaps(s, codeLookup(arg, "commands"))
+		if s.guard.Stopped() {
 			return
 		}
 	}
@@ -1217,12 +1242,13 @@ func (v *codeValidator) whenTap(guard *yamlwalk.Guard, arg *yaml.Node, interacts
 	}
 }
 
-// codeDecides reports whether a command decides codeInteractsBeforeAnchor (it
-// is a strict anchor or an interaction, or the body of a `retry` or of a
-// `runFlow` without `when` holds one) and whether an interaction comes first;
-// guard pays for the command and bounds the nested bodies.
-func codeDecides(guard *yamlwalk.Guard, item *yaml.Node) (bool, bool) {
-	if !guard.Pay(item) {
+// decides reports whether a command decides interactsBeforeAnchor (it is a
+// strict anchor or an interaction, or the body of a `retry` or of a `runFlow`
+// without `when` holds one) and whether an interaction comes first. The scan
+// pays for the command each time; a nested body is decided once and its
+// decision reused.
+func (s *codeTapScan) decides(item *yaml.Node) (bool, bool) {
+	if !s.guard.Pay(item) {
 		return false, false
 	}
 	name, arg, ok := codeCommand(item)
@@ -1235,22 +1261,32 @@ func codeDecides(guard *yamlwalk.Guard, item *yaml.Node) (bool, bool) {
 		return true, true
 	case codeUnconditionalBody(name, arg):
 		nested := codeLookup(arg, "commands")
-		if nested == nil || nested.Kind != yaml.SequenceNode || !guard.Enter(nested) {
+		if nested == nil || nested.Kind != yaml.SequenceNode {
 			return false, false
 		}
-		defer guard.Leave(nested)
-		return codeInteractsBeforeAnchor(guard, nested.Content)
+		if d, ok := s.decided[nested]; ok {
+			return d.decided, d.interacts
+		}
+		if !s.guard.Enter(nested) {
+			return false, false
+		}
+		defer s.guard.Leave(nested)
+		decided, interacts := s.interactsBeforeAnchor(nested.Content)
+		if !s.guard.Stopped() {
+			s.decided[nested] = codeDecision{decided: decided, interacts: interacts}
+		}
+		return decided, interacts
 	}
 	return false, false
 }
 
-// codeInteractsBeforeAnchor scans the commands in run order, into the bodies
-// of `retry` and of `runFlow` without `when`, and reports whether it decided
+// interactsBeforeAnchor scans the commands in run order, into the bodies of
+// `retry` and of `runFlow` without `when`, and reports whether it decided
 // (met a strict anchor or an interaction) and whether an interaction came
-// first; guard bounds the scan (codeDecides).
-func codeInteractsBeforeAnchor(guard *yamlwalk.Guard, items []*yaml.Node) (bool, bool) {
+// first (decides).
+func (s *codeTapScan) interactsBeforeAnchor(items []*yaml.Node) (bool, bool) {
 	for _, item := range items {
-		if decided, interacts := codeDecides(guard, item); decided || guard.Stopped() {
+		if decided, interacts := s.decides(item); decided || s.guard.Stopped() {
 			return decided, interacts
 		}
 	}
