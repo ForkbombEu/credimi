@@ -1896,6 +1896,8 @@ components:
           items:
             $ref: '#/components/schemas/HandlersRunStepFailure'
           type: array
+        failed_steps_total:
+          type: integer
         failure_reason:
           nullable: true
           type: string

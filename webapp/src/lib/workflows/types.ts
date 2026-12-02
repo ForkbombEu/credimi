@@ -43,6 +43,7 @@ export const workflowResponseSchema = z
 		workflowExecutionInfo: workflowExecutionInfoSchema,
 		failure_reason: z.string().optional(),
 		failed_steps: z.array(runStepFailureSchema).optional(),
+		failed_steps_total: z.number().int().optional(),
 		devices: z
 			.array(
 				z.object({

@@ -658,6 +658,7 @@ func TestHandleGetMyWorkflowRunListsFailedSteps(t *testing.T) {
 				Summary: "Command execution failed",
 				Details: map[string]any{
 					"step_id": "verify",
+					"args":    []string{"test", "-e", "BUTTON=Share", "flow.yaml"},
 					"stdout":  "Launch app \"wallet\"... COMPLETED\nTap on \"Share\"... FAILED\n",
 				},
 			},
@@ -718,19 +719,21 @@ func TestHandleGetMyWorkflowRunListsFailedSteps(t *testing.T) {
 	require.Equal(t, http.StatusOK, rec.Code)
 
 	var response struct {
-		FailureReason string           `json:"failure_reason"`
-		FailedSteps   []RunStepFailure `json:"failed_steps"`
+		FailureReason    string           `json:"failure_reason"`
+		FailedSteps      []RunStepFailure `json:"failed_steps"`
+		FailedStepsTotal int              `json:"failed_steps_total"`
 	}
 	require.NoError(t, json.NewDecoder(rec.Body).Decode(&response))
 	require.NotEmpty(t, response.FailureReason)
 	require.Len(t, response.FailedSteps, 2)
+	require.Equal(t, 2, response.FailedStepsTotal)
 
 	verify := response.FailedSteps[0]
 	require.Equal(t, "verify", verify.StepID)
 	require.Equal(t, "CRE301", verify.Code)
 	require.Equal(t, "Command execution failed", verify.Cause)
-	require.Equal(t, `Tap on "Share"`, verify.FailedCommand)
-	require.Contains(t, verify.OutputTail, `Tap on "Share"... FAILED`)
+	require.Equal(t, `Tap on "${BUTTON}"`, verify.FailedCommand)
+	require.Contains(t, verify.OutputTail, `Tap on "${BUTTON}"... FAILED`)
 
 	notify := response.FailedSteps[1]
 	require.Equal(t, "notify", notify.StepID)

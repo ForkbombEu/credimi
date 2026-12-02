@@ -45,6 +45,7 @@ SPDX-License-Identifier: AGPL-3.0-or-later
 		status,
 		failure_reason: failureMessage,
 		failed_steps: failedSteps,
+		failed_steps_total: failedStepsTotal,
 		memo,
 		devices
 	} = $derived(workflow);
@@ -235,7 +236,7 @@ SPDX-License-Identifier: AGPL-3.0-or-later
 		{/if}
 
 		{#if failedSteps?.length}
-			<RunFailedSteps steps={failedSteps} />
+			<RunFailedSteps steps={failedSteps} total={failedStepsTotal} />
 		{:else if failureMessage}
 			<Alert variant="destructive" class="mt-2 block border border-destructive p-3!">
 				<span class="font-bold">{m.reason()}:</span>

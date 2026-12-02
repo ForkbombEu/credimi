@@ -614,6 +614,7 @@ Errors:
 - Activities return Temporal `ApplicationError` through `workflowengine.BaseActivity` helpers, usually embedding a CRE code.
 - Workflows wrap app errors with `workflowengine.NewWorkflowError`, adding metadata such as Temporal UI links.
 - API endpoints sometimes parse workflow errors through `workflowengine.ParseWorkflowError`.
+- The run page's `failed_steps` (`GET /api/my/workflows/{workflowId}/runs/{runId}`, `runStepFailures` in `pkg/internal/apis/handlers/shared.go`; first 50, `failed_steps_total` counts all) shows each failed step's cause, stopped command and a redacted 40-line output tail (`-e` parameter values as `${NAME}`, wallet-link queries stripped) to all members of the owning organization.
 
 HTTP errors have two families, split by surface:
 

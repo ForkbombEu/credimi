@@ -15,15 +15,22 @@ SPDX-License-Identifier: AGPL-3.0-or-later
 
 	type Props = {
 		steps: RunStepFailure[];
+		/** All failed steps of the run; steps may list only the first of them. */
+		total?: number;
 	};
 
-	let { steps }: Props = $props();
+	let { steps, total }: Props = $props();
+
+	let count = $derived(total ?? steps.length);
 </script>
 
 <Alert variant="destructive" class="mt-2 block border border-destructive p-3!">
 	<p class="font-bold">
-		{steps.length === 1 ? m.Run_failed_step() : m.Run_failed_steps({ count: steps.length })}
+		{count === 1 ? m.Run_failed_step() : m.Run_failed_steps({ count })}
 	</p>
+	{#if count > steps.length}
+		<p class="text-sm">{m.Run_failed_steps_shown({ shown: steps.length, total: count })}</p>
+	{/if}
 	<ul class="mt-2 space-y-3">
 		{#each steps as step, index (index)}
 			<li class="space-y-1 text-sm" data-testid="run-failed-step">

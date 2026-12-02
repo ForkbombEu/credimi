@@ -230,6 +230,7 @@
 	"Run_failed_steps": "{count} trin mislykkedes:",
 	"Run_failed_stopped_at": "Stoppede ved:",
 	"Run_failed_show_output": "Vis output",
+	"Run_failed_steps_shown": "Viser de første {shown} af {total}",
 	"Sign_out_and_switch_account": "Log ud og skift konto",
 	"Membership_request_declined_successfully": "Medlemskabsanmodning afvist",
 	"Invite_accepted_succesfully": "Invitationen er accepteret!",

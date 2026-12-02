@@ -230,6 +230,7 @@
 	"Run_failed_steps": "{count} pasos han fallado:",
 	"Run_failed_stopped_at": "Detenido en:",
 	"Run_failed_show_output": "Mostrar salida",
+	"Run_failed_steps_shown": "Se muestran los primeros {shown} de {total}",
 	"Sign_out_and_switch_account": "Cerrar sesión y cambiar de cuenta",
 	"Membership_request_declined_successfully": "Solicitud de membresía rechazada exitosamente",
 	"Invite_accepted_succesfully": "¡Invitación aceptada exitosamente!",

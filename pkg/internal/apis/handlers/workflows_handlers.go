@@ -500,8 +500,9 @@ func HandleGetMyWorkflowRun() func(*core.RequestEvent) error {
 				finalJSON["failure_reason"] = *reason
 			}
 			if failure != nil {
-				if steps := runStepFailures(*failure); len(steps) > 0 {
+				if steps, total := runStepFailures(*failure); len(steps) > 0 {
 					finalJSON["failed_steps"] = steps
+					finalJSON["failed_steps_total"] = total
 				}
 			}
 		}

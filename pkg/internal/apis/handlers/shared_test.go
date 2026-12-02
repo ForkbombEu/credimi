@@ -9,6 +9,7 @@ import (
 	"encoding/base64"
 	"encoding/json"
 	"fmt"
+	"strings"
 	"testing"
 	"time"
 
@@ -319,7 +320,8 @@ func TestRunStepFailures(t *testing.T) {
 			},
 		}
 
-		got := runStepFailures(failure)
+		got, total := runStepFailures(failure)
+		require.Equal(t, 4, total)
 		ids := make([]string, 0, len(got))
 		for _, entry := range got {
 			ids = append(ids, entry.StepID)
@@ -335,7 +337,9 @@ func TestRunStepFailures(t *testing.T) {
 		}
 		failure := workflowengine.WorkflowError{Details: map[string]any{"errors": steps}}
 
-		require.Len(t, runStepFailures(failure), maxRunStepFailures)
+		got, total := runStepFailures(failure)
+		require.Len(t, got, maxRunStepFailures)
+		require.Equal(t, 60, total)
 	})
 
 	t.Run("stderr becomes the output tail", func(t *testing.T) {
@@ -346,10 +350,79 @@ func TestRunStepFailures(t *testing.T) {
 			Details: map[string]any{"errors": []workflowengine.WorkflowError{entry}},
 		}
 
-		got := runStepFailures(failure)
+		got, _ := runStepFailures(failure)
 		require.Len(t, got, 1)
 		require.Empty(t, got[0].FailedCommand)
 		require.Equal(t, "error: device offline", got[0].OutputTail)
+	})
+
+	t.Run("parameter values and request links are redacted", func(t *testing.T) {
+		t.Parallel()
+		entry := step("present")
+		entry.Message = "Opened openid4vp://authorize?request_uri=https%3A%2F%2Fverifier%2Fr%2F1 for 1234-5678"
+		entry.Details["args"] = []any{
+			"test", "--udid", "emulator-5554",
+			"-e", "PIN=123456",
+			"-e", "PIN_PREFIX=1234",
+			"-e", "SHORT=abc",
+			"-e", "LINK=haip-vp://open?request=secret#frag",
+			"flow.yaml",
+		}
+		entry.Details["stdout"] = strings.Join([]string{
+			`Open link haip-vp://open?request=secret#frag... COMPLETED`,
+			`Open link https://wallet.example/start?request_uri=https://v/r/2&state=s COMPLETED`,
+			`Open link https://wallet.example/help?topic=pin... COMPLETED`,
+			`Input text 123456... FAILED`,
+			`abc stays`,
+		}, "\n")
+		failure := workflowengine.WorkflowError{
+			Details: map[string]any{"errors": []workflowengine.WorkflowError{entry}},
+		}
+
+		got, _ := runStepFailures(failure)
+		require.Len(t, got, 1)
+		require.Equal(
+			t,
+			"Command execution failed: Opened openid4vp://authorize?… for ${PIN_PREFIX}-5678",
+			got[0].Cause,
+		)
+		require.Equal(t, "Input text ${PIN}", got[0].FailedCommand)
+		require.Equal(t, strings.Join([]string{
+			`Open link ${LINK}... COMPLETED`,
+			`Open link https://wallet.example/start?… COMPLETED`,
+			`Open link https://wallet.example/help?topic=pin... COMPLETED`,
+			`Input text ${PIN}... FAILED`,
+			`abc stays`,
+		}, "\n"), got[0].OutputTail)
+	})
+
+	t.Run("stderr is redacted", func(t *testing.T) {
+		t.Parallel()
+		entry := step("install")
+		entry.Details["args"] = []string{"-e", "TOKEN=s3cr3t-value"}
+		entry.Details["stderr"] = "error: s3cr3t-value rejected at eu-eaap://x/y?offer=1"
+		failure := workflowengine.WorkflowError{
+			Details: map[string]any{"errors": []workflowengine.WorkflowError{entry}},
+		}
+
+		got, _ := runStepFailures(failure)
+		require.Len(t, got, 1)
+		require.Equal(t, "error: ${TOKEN} rejected at eu-eaap://x/y?…", got[0].OutputTail)
+	})
+
+	t.Run("cause and command are capped", func(t *testing.T) {
+		t.Parallel()
+		entry := step("long")
+		entry.Message = strings.Repeat("x", 5000)
+		entry.Details["stdout"] = "Tap on \"" + strings.Repeat("y", 5000) + "\"... FAILED"
+		failure := workflowengine.WorkflowError{
+			Details: map[string]any{"errors": []workflowengine.WorkflowError{entry}},
+		}
+
+		got, _ := runStepFailures(failure)
+		require.Len(t, got, 1)
+		require.Len(t, []rune(got[0].Cause), maxRunStepFailureText)
+		require.Len(t, []rune(got[0].FailedCommand), maxRunStepFailureText)
 	})
 }
 

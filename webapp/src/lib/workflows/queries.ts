@@ -43,6 +43,8 @@ export type WorkflowRunDetails = {
 	status: WorkflowStatus;
 	failure_reason?: string;
 	failed_steps?: RunStepFailure[];
+	/** Number of failed steps; failed_steps lists at most the first fifty. */
+	failed_steps_total?: number;
 	devices: NonNullable<WorkflowResponse['devices']>;
 };
 
@@ -84,6 +86,7 @@ export async function fetchWorkflowExecution(
 			status: toReadableWorkflowStatus(parsed.workflowExecutionInfo.status),
 			failure_reason: parsed.failure_reason,
 			failed_steps: parsed.failed_steps,
+			failed_steps_total: parsed.failed_steps_total,
 			devices: parsed.devices ?? []
 		};
 	}, 'Failed to fetch workflow');

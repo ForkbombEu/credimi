@@ -8,6 +8,7 @@ import (
 	"context"
 	"encoding/base64"
 	"regexp"
+	"sort"
 	"strings"
 	"time"
 
@@ -233,8 +234,10 @@ type GetMyWorkflowRunResponse struct {
 	Callbacks              *Callbacks                           `json:"callbacks,omitempty"`
 	PendingWorkflowTask    *PendingWorkflowTaskInfo             `json:"pendingWorkflowTask,omitempty"`
 	FailureReason          *string                              `json:"failure_reason,omitempty"`
-	// FailedSteps lists the failed steps of a failed pipeline run.
-	FailedSteps []RunStepFailure `json:"failed_steps,omitempty"`
+	// FailedSteps lists the failed steps of a failed pipeline run, at most
+	// maxRunStepFailures; FailedStepsTotal counts all of them.
+	FailedSteps      []RunStepFailure `json:"failed_steps,omitempty"`
+	FailedStepsTotal int              `json:"failed_steps_total,omitempty"`
 	// Devices lists the mobile devices of a pipeline execution; live_view
 	// marks the ones Credimi can open a live view for.
 	Devices []PipelineExecutionDevice `json:"devices,omitempty"`
@@ -597,50 +600,137 @@ type RunStepFailure struct {
 const (
 	maxRunStepFailures     = 50
 	maxRunStepFailureDepth = 3
+	// maxRunStepFailureText caps Cause and FailedCommand like the Maestro
+	// output tail.
+	maxRunStepFailureText = 4000
+	// minRedactedParameterLength keeps short values such as "1" or "yes" from
+	// garbling unrelated text, as credimi-extra's timeline does.
+	minRedactedParameterLength = 4
 )
 
 // runStepFailures lists the failed steps of a pipeline failure, in order: a
 // step that ran a child pipeline is replaced by the child's failed steps, up
-// to maxRunStepFailureDepth levels; at most maxRunStepFailures entries.
-func runStepFailures(failure workflowengine.WorkflowError) []RunStepFailure {
-	return appendRunStepFailures(nil, failure, 1)
+// to maxRunStepFailureDepth levels; at most maxRunStepFailures entries. It
+// also returns how many failed steps there are in all.
+func runStepFailures(failure workflowengine.WorkflowError) ([]RunStepFailure, int) {
+	return appendRunStepFailures(nil, 0, workflowengine.StepFailures(failure), 1)
 }
 
 func appendRunStepFailures(
 	out []RunStepFailure,
-	failure workflowengine.WorkflowError,
+	total int,
+	steps []workflowengine.WorkflowError,
 	depth int,
-) []RunStepFailure {
-	for _, step := range workflowengine.StepFailures(failure) {
-		if len(out) >= maxRunStepFailures {
-			return out
+) ([]RunStepFailure, int) {
+	for _, step := range steps {
+		if depth < maxRunStepFailureDepth {
+			if children := workflowengine.StepFailures(step); len(children) > 0 {
+				out, total = appendRunStepFailures(out, total, children, depth+1)
+				continue
+			}
 		}
-		if depth < maxRunStepFailureDepth && len(workflowengine.StepFailures(step)) > 0 {
-			out = appendRunStepFailures(out, step, depth+1)
-			continue
+		total++
+		if len(out) < maxRunStepFailures {
+			out = append(out, runStepFailure(step))
 		}
-		out = append(out, runStepFailure(step))
 	}
-	return out
+	return out, total
 }
 
 func runStepFailure(step workflowengine.WorkflowError) RunStepFailure {
+	redact := runStepRedactor(step.Details["args"])
 	stepID, _ := step.Details["step_id"].(string)
-	entry := RunStepFailure{StepID: stepID, Code: step.Code, Cause: step.Summary}
+	cause := step.Summary
 	if step.Message != "" && step.Message != step.Summary {
-		if entry.Cause == "" {
-			entry.Cause = step.Message
+		if cause == "" {
+			cause = step.Message
 		} else {
-			entry.Cause += ": " + step.Message
+			cause += ": " + step.Message
 		}
 	}
+	entry := RunStepFailure{
+		StepID: stepID,
+		Code:   step.Code,
+		Cause:  capRunStepFailureText(redact(cause)),
+	}
 	if stdout, _ := step.Details["stdout"].(string); stdout != "" {
-		entry.FailedCommand = actionauthor.FailedMaestroCommand(stdout)
+		stdout = redact(stdout)
+		entry.FailedCommand = capRunStepFailureText(actionauthor.FailedMaestroCommand(stdout))
 		_, entry.OutputTail = actionauthor.MaestroFailure(stdout)
 	} else if stderr, _ := step.Details["stderr"].(string); stderr != "" {
-		_, entry.OutputTail = actionauthor.MaestroFailure(stderr)
+		_, entry.OutputTail = actionauthor.MaestroFailure(redact(stderr))
 	}
 	return entry
+}
+
+func capRunStepFailureText(text string) string {
+	runes := []rune(text)
+	if len(runes) <= maxRunStepFailureText {
+		return text
+	}
+	return string(runes[:maxRunStepFailureText-1]) + "…"
+}
+
+// sensitiveLinkSchemes are the wallet deep links whose query carries the
+// request or credential offer.
+var sensitiveLinkSchemes = map[string]bool{
+	"openid4vp":               true,
+	"openid-credential-offer": true,
+	"haip-vp":                 true,
+	"haip":                    true,
+	"eu-eaap":                 true,
+}
+
+var runStepLinkPattern = regexp.MustCompile(`[A-Za-z][A-Za-z0-9+.-]*://[^\s"'<>]*`)
+
+// runStepRedactor returns a function that replaces the values of the step's
+// Maestro `-e NAME=VALUE` arguments with ${NAME} (longest first, values of at
+// least minRedactedParameterLength characters) and strips the query and
+// fragment of wallet deep links and of URLs carrying a request_uri.
+func runStepRedactor(args any) func(string) string {
+	var list []string
+	switch typed := args.(type) {
+	case []string:
+		list = typed
+	case []any:
+		for _, arg := range typed {
+			text, _ := arg.(string)
+			list = append(list, text)
+		}
+	}
+	type parameter struct{ name, value string }
+	var parameters []parameter
+	for i := 0; i+1 < len(list); i++ {
+		if list[i] != "-e" {
+			continue
+		}
+		i++
+		name, value, ok := strings.Cut(list[i], "=")
+		if ok && name != "" && len(value) >= minRedactedParameterLength {
+			parameters = append(parameters, parameter{name, value})
+		}
+	}
+	sort.SliceStable(parameters, func(i, j int) bool {
+		return len(parameters[i].value) > len(parameters[j].value)
+	})
+	return func(text string) string {
+		for _, p := range parameters {
+			text = strings.ReplaceAll(text, p.value, "${"+p.name+"}")
+		}
+		return runStepLinkPattern.ReplaceAllStringFunc(text, stripSensitiveLink)
+	}
+}
+
+func stripSensitiveLink(link string) string {
+	scheme, _, _ := strings.Cut(link, "://")
+	if !sensitiveLinkSchemes[strings.ToLower(scheme)] && !strings.Contains(link, "request_uri=") {
+		return link
+	}
+	end := strings.IndexAny(link, "?#")
+	if end < 0 {
+		return link
+	}
+	return link[:end] + "?…"
 }
 
 // calculateDuration calculates the duration between startTime and endTime

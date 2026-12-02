@@ -230,6 +230,7 @@
 	"Run_failed_steps": "{count} étapes ont échoué :",
 	"Run_failed_stopped_at": "Arrêté à :",
 	"Run_failed_show_output": "Afficher la sortie",
+	"Run_failed_steps_shown": "Affichage des {shown} premières sur {total}",
 	"Sign_out_and_switch_account": "Se déconnecter et changer de compte",
 	"Membership_request_declined_successfully": "Demande d'adhésion refusée avec succès",
 	"Invite_accepted_succesfully": "Invitation acceptée avec succès !",
