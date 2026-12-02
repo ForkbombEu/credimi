@@ -128,6 +128,50 @@ export type FcafRoleCoverage = {
 	discard_restores: boolean;
 	/** Whether the replaced version was too large to keep: Discard answers 409. */
 	discard_blocked: boolean;
+	/** Whether the wallet's action can run the role in the FCAF pipeline. Test results live in the pipeline's report. */
+	readiness: FcafReadiness;
+	readiness_detail: FcafReadinessDetail;
+};
+
+/**
+ * Whether a role's action can run in the FCAF pipeline: broken (it stopped in a run since its last
+ * save), to_write (no action for the role), out_of_date (the role changed since), partly_checked
+ * (the agent replayed it on some kinds of request only), not_possible (the agent found the wallet
+ * cannot do it), not_run (written, no pipeline ran it since) or ready (it went through a run).
+ */
+export type FcafReadiness =
+	| 'broken'
+	| 'to_write'
+	| 'out_of_date'
+	| 'partly_checked'
+	| 'not_possible'
+	| 'not_run'
+	| 'ready';
+
+/** What the coverage sheet says of a role's readiness; fields of other states are empty. */
+export type FcafReadinessDetail = {
+	/** broken: the Maestro command the action stopped at. */
+	failed_command: string;
+	/** broken: how many requests the action stopped on. */
+	broken_steps: number;
+	/** broken: how many requests the action ran. */
+	steps_run: number;
+	/** broken: the readable names of the scenarios it stopped in. */
+	scenarios: string[];
+	/** broken, ready: the run's page. */
+	run_url: string;
+	/** broken, ready: when the run started (RFC 3339). */
+	run_date: string;
+	/** partly_checked: the kinds of request the agent replayed the action on, of total_kinds. */
+	checked_kinds: number;
+	total_kinds: number;
+	/** not_possible: the first sentence of the agent's note, empty without one. */
+	note: string;
+	/**
+	 * The agent's notes on an action no pipeline ran since its last save (never for not_possible),
+	 * with fixture IDs written out as scenario names; empty otherwise.
+	 */
+	notes: string;
 };
 
 /** The verdict the pipeline gives a role it covered. */
@@ -202,6 +246,8 @@ export type FcafCoverage = {
 	run_summary: FcafRunSummary | null;
 	/** The link of the wallet's last finished FCAF run, empty when none. */
 	run_url: string;
+	/** How many roles are in each readiness state; every state is present. */
+	readiness_counts: Record<FcafReadiness, number>;
 };
 
 /** A scenario an FCAF run left out, with the roles the wallet has no action for. */

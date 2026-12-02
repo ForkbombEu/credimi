@@ -5,12 +5,14 @@
 package actionauthor
 
 import (
+	"cmp"
 	"fmt"
 	"regexp"
 	"slices"
 	"strings"
 	"time"
 
+	"github.com/forkbombeu/credimi/pkg/fcaf/aggregate"
 	"github.com/forkbombeu/credimi/pkg/fcaf/walletroles"
 	"github.com/pocketbase/dbx"
 	"github.com/pocketbase/pocketbase/core"
@@ -202,6 +204,229 @@ type FCAFRoleCoverage struct {
 	// DiscardBlocked: the replaced version was too large to keep: Discard
 	// answers 409.
 	DiscardBlocked bool `json:"discard_blocked"`
+	// Readiness is whether the wallet's action can run the role in the FCAF
+	// pipeline (fcafReadiness): one of FCAFReadinessStates. Test results are
+	// not part of it: they live in the pipeline's report.
+	Readiness       string              `json:"readiness"`
+	ReadinessDetail FCAFReadinessDetail `json:"readiness_detail"`
+	// kinds is the size of the role's current authoring set, read for an
+	// incomplete action (fcafMissingFixtures).
+	kinds int
+}
+
+// The readiness of an FCAF role (FCAFRoleCoverage.Readiness, fcafReadiness),
+// in the order the coverage sheet sorts them.
+const (
+	FCAFReadinessBroken        = "broken"
+	FCAFReadinessToWrite       = "to_write"
+	FCAFReadinessOutOfDate     = "out_of_date"
+	FCAFReadinessPartlyChecked = "partly_checked"
+	FCAFReadinessNotPossible   = "not_possible"
+	FCAFReadinessNotRun        = "not_run"
+	FCAFReadinessReady         = "ready"
+)
+
+// FCAFReadinessStates are the readiness states, in the coverage sheet's order.
+var FCAFReadinessStates = []string{
+	FCAFReadinessBroken,
+	FCAFReadinessToWrite,
+	FCAFReadinessOutOfDate,
+	FCAFReadinessPartlyChecked,
+	FCAFReadinessNotPossible,
+	FCAFReadinessNotRun,
+	FCAFReadinessReady,
+}
+
+// FCAFReadinessDetail is what the coverage sheet says of a role's readiness.
+// For broken: FailedCommand (the first broken step's), BrokenSteps (every
+// broken step), StepsRun, Scenarios and the run's RunURL and RunDate; for
+// ready: RunURL and RunDate; for partly_checked: CheckedKinds of TotalKinds
+// (the role's current authoring set); for not_possible: Note. Other fields
+// are empty; Scenarios is never nil.
+type FCAFReadinessDetail struct {
+	FailedCommand string `json:"failed_command"`
+	BrokenSteps   int    `json:"broken_steps"`
+	StepsRun      int    `json:"steps_run"`
+	// Scenarios are the readable names (walletroles Contract.ScenarioNames)
+	// of the scenarios of every broken step, once each in step order.
+	Scenarios []string `json:"scenarios"`
+	RunURL    string   `json:"run_url"`
+	// RunDate is when the pipeline result that ran the action was created
+	// (RFC 3339).
+	RunDate      string `json:"run_date"`
+	CheckedKinds int    `json:"checked_kinds"`
+	TotalKinds   int    `json:"total_kinds"`
+	// Note is the first sentence of the agent's cleaned note (cleanFCAFNote),
+	// at most maxFCAFReadinessNote runes.
+	Note string `json:"note"`
+	// Notes are the agent's cleaned note with every fixture ID replaced by
+	// readable text (fcafReadableNote), set for a role with an action and a
+	// note that no run ran since its last save, other than not_possible: the
+	// agent's observations, which no pipeline verified.
+	Notes string `json:"notes"`
+}
+
+// maxFCAFReadinessNote bounds FCAFReadinessDetail.Note, in runes.
+const maxFCAFReadinessNote = 160
+
+// fcafRunEvidence is the wallet's last FCAF run's outcome of a role's action
+// when that run ran the action after its last save (FCAFLastRun.evidence),
+// when it was created, and the scenario base names of every broken step.
+type fcafRunEvidence struct {
+	run             FCAFRoleRun
+	ranAt           types.DateTime
+	brokenScenarios []string
+}
+
+// fcafReadiness is the readiness of a coverage entry (fcafReadinessState)
+// and, when no run ran the action since its last save (evidence nil), the
+// agent's notes on it (FCAFReadinessDetail.Notes). scenarioName gives a
+// scenario's readable name (fcafScenarioNames); nil spells out the base
+// names.
+func fcafReadiness(
+	entry FCAFRoleCoverage,
+	evidence *fcafRunEvidence,
+	scenarioName func(base string) string,
+) (string, FCAFReadinessDetail) {
+	if scenarioName == nil {
+		scenarioName = func(base string) string { return strings.ReplaceAll(base, "-", " ") }
+	}
+	readiness, detail := fcafReadinessState(entry, evidence, scenarioName)
+	if readiness != FCAFReadinessNotPossible && entry.Action != "" && evidence == nil {
+		detail.Notes = fcafReadableNote(entry.Note, scenarioName)
+	}
+	return readiness, detail
+}
+
+// fcafFixtureID matches a fixture ID in an agent's note: a scenario base
+// name (full or short, with or without .yaml), "#" and a step id.
+var fcafFixtureID = regexp.MustCompile(
+	`\b([a-z0-9][a-z0-9-]*?)(?:\.yaml)?#([A-Za-z0-9][A-Za-z0-9_-]*)`,
+)
+
+// fcafReadableNote replaces every fixture ID of note by its scenario's
+// readable name and its step id spelled out ("<name> (<step words>)").
+func fcafReadableNote(note string, scenarioName func(base string) string) string {
+	return fcafFixtureID.ReplaceAllStringFunc(note, func(id string) string {
+		parts := fcafFixtureID.FindStringSubmatch(id)
+		step := strings.Join(strings.FieldsFunc(parts[2], func(r rune) bool {
+			return r == '-' || r == '_'
+		}), " ")
+		return scenarioName(parts[1]) + " (" + step + ")"
+	})
+}
+
+// fcafReadinessState is the readiness of a coverage entry, first match wins:
+// a missing action is to_write, a stale one out_of_date, an action of the
+// role's name not saved for it (unmanaged) to_write; with no run evidence
+// (nil: no run ran the action since its last save), an agent's unsupported
+// result is not_possible; a run that found the action failing (a broken
+// step) makes it broken, never a lost device or a step not run; an
+// incomplete action is partly_checked; a run where the action went through
+// (ok or finding) makes it ready; anything else is not_run.
+func fcafReadinessState(
+	entry FCAFRoleCoverage,
+	evidence *fcafRunEvidence,
+	scenarioName func(base string) string,
+) (string, FCAFReadinessDetail) {
+	detail := FCAFReadinessDetail{Scenarios: []string{}}
+	switch entry.Status {
+	case FCAFMissing, FCAFUnmanaged:
+		return FCAFReadinessToWrite, detail
+	case FCAFStale:
+		return FCAFReadinessOutOfDate, detail
+	}
+	if evidence == nil && entry.Result == FCAFResultUnsupported {
+		detail.Note = fcafFirstSentence(entry.Note)
+		return FCAFReadinessNotPossible, detail
+	}
+	if evidence != nil && evidence.run.Status == FCAFRunFailing {
+		run := evidence.run
+		detail.FailedCommand = run.FailedCommand
+		detail.BrokenSteps = max(run.FailedSteps, 1)
+		detail.StepsRun = max(run.StepsRun, detail.BrokenSteps)
+		for _, scenario := range evidence.brokenScenarios {
+			name := scenarioName(scenario)
+			if !slices.Contains(detail.Scenarios, name) {
+				detail.Scenarios = append(detail.Scenarios, name)
+			}
+		}
+		detail.RunURL = run.RunURL
+		detail.RunDate = fcafRunDate(evidence.ranAt)
+		return FCAFReadinessBroken, detail
+	}
+	if entry.Status == FCAFIncomplete {
+		detail.TotalKinds = entry.kinds
+		detail.CheckedKinds = max(entry.kinds-len(entry.MissingFixtures), 0)
+		return FCAFReadinessPartlyChecked, detail
+	}
+	if evidence != nil &&
+		(evidence.run.Status == FCAFRunOK || evidence.run.Status == FCAFRunFinding) {
+		detail.RunURL = evidence.run.RunURL
+		detail.RunDate = fcafRunDate(evidence.ranAt)
+		return FCAFReadinessReady, detail
+	}
+	return FCAFReadinessNotRun, detail
+}
+
+// fcafScenarioNames looks up the readable name of a scenario of suite in
+// names (walletroles Contract.ScenarioNames, keyed by file base name), by its
+// base name or by its short form without the suite's file prefix
+// ("fcaf-<aggregate.SuiteSlug>-", as the webapp's shortFixture shows it); an
+// unknown scenario is its short form with dashes spelled as spaces.
+func fcafScenarioNames(names map[string]string, suite string) func(string) string {
+	prefix := "fcaf-" + aggregate.SuiteSlug(suite) + "-"
+	return func(scenario string) string {
+		return cmp.Or(names[scenario], names[prefix+scenario],
+			strings.ReplaceAll(strings.TrimPrefix(scenario, prefix), "-", " "))
+	}
+}
+
+// fcafRunDate is a pipeline result's created time in RFC 3339, empty when
+// unset.
+func fcafRunDate(created types.DateTime) string {
+	if created.IsZero() {
+		return ""
+	}
+	return created.Time().UTC().Format(time.RFC3339)
+}
+
+// fcafFirstSentence is the text up to its first sentence end (".", "!" or
+// "?" followed by a space or the end) or line break, cut to
+// maxFCAFReadinessNote runes with "…" when longer.
+func fcafFirstSentence(text string) string {
+	if end := fcafSentenceEnd.FindStringIndex(text); end != nil {
+		text = text[:end[0]+1]
+	}
+	text = strings.TrimSpace(text)
+	if runes := []rune(text); len(runes) > maxFCAFReadinessNote {
+		text = strings.TrimSpace(string(runes[:maxFCAFReadinessNote-1])) + "…"
+	}
+	return text
+}
+
+// fcafSentenceEnd matches the end of a note's first sentence: its closing
+// punctuation before whitespace, or a line break.
+var fcafSentenceEnd = regexp.MustCompile(`[.!?](\s|$)|\n`)
+
+// SetFCAFAgentReadiness sets the readiness of a coverage entry as coverage
+// without runs gives it (from the agent's evidence alone), for a listing
+// that drops what the runs say.
+func SetFCAFAgentReadiness(entry *FCAFRoleCoverage) {
+	entry.Readiness, entry.ReadinessDetail = fcafReadiness(*entry, nil, nil)
+}
+
+// FCAFReadinessCounts counts the roles of coverage per readiness, every
+// state of FCAFReadinessStates present.
+func FCAFReadinessCounts(coverage []FCAFRoleCoverage) map[string]int {
+	counts := make(map[string]int, len(FCAFReadinessStates))
+	for _, state := range FCAFReadinessStates {
+		counts[state] = 0
+	}
+	for _, entry := range coverage {
+		counts[entry.Readiness]++
+	}
+	return counts
 }
 
 // Where FCAFRoleCoverage.Verdict comes from.
@@ -286,7 +511,7 @@ func fcafCoverage(
 			case provenance.FCAFRoleSHA256 == entry.RoleSHA256:
 				entry.Status = FCAFCurrent
 				var classes map[string]string
-				entry.MissingFixtures, classes, err = fcafMissingFixtures(
+				entry.MissingFixtures, classes, entry.kinds, err = fcafMissingFixtures(
 					scope,
 					role,
 					provenance.FCAFReplays,
@@ -312,6 +537,7 @@ func fcafCoverage(
 				entry.Verdict, entry.VerdictSource = entry.Result, FCAFVerdictFromAuthoring
 			}
 		}
+		SetFCAFAgentReadiness(&entry)
 		coverage = append(coverage, entry)
 	}
 	return coverage, updated, profile, nil
@@ -384,6 +610,11 @@ func fcafCoverageWithRun(
 	if err != nil {
 		return nil, nil, nil, nil, err
 	}
+	names, err := scope.Contract.ScenarioNames(scope.Root, scope.Suite)
+	if err != nil {
+		return nil, nil, nil, nil, err
+	}
+	scenarioName := fcafScenarioNames(names, scope.Suite)
 	lastRun, err := ReadFCAFLastRun(app, selection, resetAction, scope.Contract, roleTests, state)
 	if err != nil {
 		return nil, nil, nil, nil, err
@@ -396,6 +627,11 @@ func fcafCoverageWithRun(
 			lastRun.RanAfter(entry.Action, updated[entry.Action]) {
 			entry.Verdict, entry.VerdictSource = entry.Run.Verdict, FCAFVerdictFromPipeline
 		}
+		entry.Readiness, entry.ReadinessDetail = fcafReadiness(
+			*entry,
+			lastRun.evidence(entry.Action, updated[entry.Action]),
+			scenarioName,
+		)
 	}
 	return coverage, updated, profile, lastRun, nil
 }
@@ -571,23 +807,24 @@ func CheckFCAFReplays(scope *FCAFScope, replays []FCAFReplay, fcafRole string) e
 }
 
 // fcafMissingFixtures returns the fixtures of the role's authoring set that
-// no replay covers, in authoring set order, never nil, and the current class
-// of each fixture of the set, nil when the set was not read (no replays and
-// none can be missing). The injected PID issuance needs none: its fixtures
-// are alternative PID issuers.
+// no replay covers, in authoring set order, never nil, the current class of
+// each fixture of the set, nil when the set was not read (no replays and
+// none can be missing), and the size of the set, 0 when not read. The
+// injected PID issuance needs none: its fixtures are alternative PID
+// issuers.
 func fcafMissingFixtures(
 	scope *FCAFScope,
 	role walletroles.Role,
 	replays []FCAFReplay,
-) ([]string, map[string]string, error) {
+) ([]string, map[string]string, int, error) {
 	missing := []string{}
 	needed := role.Injected == "" && len(role.Parameters) > 0
 	if !needed && len(replays) == 0 {
-		return missing, nil, nil
+		return missing, nil, 0, nil
 	}
 	set, err := scope.Contract.AuthoringSet(scope.Root, scope.Suite, role.Name)
 	if err != nil {
-		return nil, nil, err
+		return nil, nil, 0, err
 	}
 	classes := make(map[string]string, len(set))
 	for _, fixture := range set {
@@ -599,7 +836,7 @@ func fcafMissingFixtures(
 			missing = append(missing, fixture.ID)
 		}
 	}
-	return missing, classes, nil
+	return missing, classes, len(set), nil
 }
 
 // fcafCurrentReplays returns copies of replays whose Class is the current

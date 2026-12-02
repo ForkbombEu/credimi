@@ -1153,6 +1153,32 @@ components:
         wallet_name:
           type: string
       type: object
+    ActionauthorFCAFReadinessDetail:
+      properties:
+        broken_steps:
+          type: integer
+        checked_kinds:
+          type: integer
+        failed_command:
+          type: string
+        note:
+          type: string
+        notes:
+          type: string
+        run_date:
+          type: string
+        run_url:
+          type: string
+        scenarios:
+          items:
+            type: string
+          nullable: true
+          type: array
+        steps_run:
+          type: integer
+        total_kinds:
+          type: integer
+      type: object
     ActionauthorFCAFReplay:
       properties:
         class:
@@ -1203,6 +1229,10 @@ components:
           type: string
         outcome:
           type: string
+        readiness:
+          type: string
+        readiness_detail:
+          $ref: '#/components/schemas/ActionauthorFCAFReadinessDetail'
         result:
           type: string
         role:
@@ -1481,6 +1511,11 @@ components:
       type: object
     HandlersActionAuthorFCAFCoverageResponse:
       properties:
+        readiness_counts:
+          additionalProperties:
+            type: integer
+          nullable: true
+          type: object
         roles:
           items:
             $ref: '#/components/schemas/ActionauthorFCAFRoleCoverage'

@@ -9,6 +9,8 @@ import type {
 	FcafCoverageStatus,
 	FcafPipelineRun,
 	FcafPipelineVerdict,
+	FcafReadiness,
+	FcafReadinessDetail,
 	FcafRoleCoverage,
 	FcafRoleProgress,
 	FcafRoleRun,
@@ -18,40 +20,52 @@ import type {
 
 import {
 	affectedScenarios,
-	coverageCounts,
-	coverageLabel,
-	coverageVariant,
-	coverageVerdict,
+	brokenScenarios,
 	fcafDeviceRecords,
 	fcafPreferredDevice,
 	fixableRoles,
-	groupFixtures,
-	headlineMono,
-	headlineRequests,
-	headlineRequestsLabel,
-	headlineRequestsScenarios,
 	modePlatforms,
-	percent,
 	pipelineRunLink,
 	progressDone,
 	queueStatusLabel,
+	readinessBadge,
+	readinessHeadline,
+	readinessLabel,
+	readinessReason,
 	replayStatusLabel,
 	replayStatusVariant,
-	roleHeadline,
-	roleRunBadge,
 	roleStatusLabel,
 	roleStatusVariant,
-	runSummaryLine,
+	runSummaryCounts,
 	shortFixture,
-	shortTestId,
-	verifiedByPipeline
+	sortByReadiness
 } from './fcaf';
 
 function progress(role: string, status: FcafRoleStatus): FcafRoleProgress {
 	return { role, status, key: '', note: '' };
 }
 
-/** A coverage entry whose verdict follows the backend: the run's when it covered a written action, else the agent's. */
+/** An empty readiness detail, as the backend sends for a state that needs none. */
+function detail(fields: Partial<FcafReadinessDetail> = {}): FcafReadinessDetail {
+	return {
+		failed_command: '',
+		broken_steps: 0,
+		steps_run: 0,
+		scenarios: [],
+		run_url: '',
+		run_date: '',
+		checked_kinds: 0,
+		total_kinds: 0,
+		note: '',
+		notes: '',
+		...fields
+	};
+}
+
+/**
+ * A coverage entry whose verdict and readiness follow the backend: the run's when it covered a
+ * written action (as if it ran after the save), else the agent's.
+ */
 function coverage(
 	role: string,
 	status: FcafCoverageStatus,
@@ -60,6 +74,12 @@ function coverage(
 ): FcafRoleCoverage {
 	const written = status === 'current' || status === 'incomplete';
 	const verified = written && run !== null && run.verdict !== 'not_run';
+	let readiness: FcafReadiness = 'not_run';
+	if (!written) readiness = status === 'stale' ? 'out_of_date' : 'to_write';
+	else if (!verified && result === 'unsupported') readiness = 'not_possible';
+	else if (verified && run.status === 'failing') readiness = 'broken';
+	else if (status === 'incomplete') readiness = 'partly_checked';
+	else if (verified) readiness = 'ready';
 	return {
 		role,
 		summary: '',
@@ -79,7 +99,9 @@ function coverage(
 		verdict_source: verified ? 'pipeline' : written && result ? 'authoring' : '',
 		unreviewed: false,
 		discard_restores: false,
-		discard_blocked: false
+		discard_blocked: false,
+		readiness,
+		readiness_detail: detail()
 	};
 }
 
@@ -124,35 +146,6 @@ function device(
 	};
 }
 
-describe('roleRunBadge', () => {
-	it('shows a role failing in the last run as the pipeline verdict, without a run badge', () => {
-		const role = coverage('a', 'current', 'passed', roleRun('failing'));
-		expect(roleRunBadge(role)).toBeUndefined();
-		expect(coverageVerdict(role)).toBe('failing');
-		expect(coverageLabel('failing')).toBe('Failing in the last run');
-		expect(coverageVariant('failing')).toBe('destructive');
-	});
-
-	it('keeps the run badge of a role whose verdict does not come from the run', () => {
-		expect(roleRunBadge(coverage('a', 'stale', 'passed', roleRun('failing')))).toEqual({
-			label: 'Failing in the last run',
-			variant: 'destructive'
-		});
-		expect(roleRunBadge(coverage('a', 'stale', '', roleRun('ok')))).toEqual({
-			label: 'Ran in the last run',
-			variant: 'secondary'
-		});
-		expect(roleRunBadge(coverage('a', 'current', 'passed', roleRun('not_run')))).toEqual({
-			label: 'Not run in the last run',
-			variant: 'outline'
-		});
-	});
-
-	it('shows no badge for a role the last run did not include', () => {
-		expect(roleRunBadge(coverage('a', 'current'))).toBeUndefined();
-	});
-});
-
 describe('row helpers', () => {
 	it('shortens fixture IDs of both suites', () => {
 		expect(
@@ -165,197 +158,174 @@ describe('row helpers', () => {
 		);
 		expect(shortFixture('other#x')).toBe('other#x');
 	});
+});
 
-	it('groups fixtures by scenario in first-seen order', () => {
-		expect(
-			groupFixtures([
-				'fcaf-wallet-solution-relying-party-b#1',
-				'fcaf-wallet-solution-relying-party-a#1',
-				'fcaf-wallet-solution-relying-party-b#2'
-			])
-		).toEqual([
-			{ scenario: 'b', count: 2 },
-			{ scenario: 'a', count: 1 }
+/** A role in a readiness state with its detail. */
+function inState(
+	role: string,
+	readiness: FcafReadiness,
+	fields: Partial<FcafReadinessDetail> = {},
+	status: FcafCoverageStatus = 'current'
+): FcafRoleCoverage {
+	return { ...coverage(role, status), readiness, readiness_detail: detail(fields) };
+}
+
+describe('readiness', () => {
+	it('labels, colours and explains each state', () => {
+		const url = 'https://example.org/my/tests/runs/w/r';
+		const cases: [FcafRoleCoverage, string, string, string][] = [
+			[
+				inState('a', 'broken', {
+					failed_command: 'Tap on "Share"',
+					broken_steps: 3,
+					steps_run: 9,
+					run_url: url
+				}),
+				'Broken',
+				'destructive',
+				'Stopped at Tap on "Share" on 3 of 9 requests'
+			],
+			[
+				inState('a', 'broken', { broken_steps: 1, steps_run: 1 }),
+				'Broken',
+				'destructive',
+				'Stopped on 1 of 1 requests'
+			],
+			[inState('a', 'to_write', {}, 'missing'), 'To write', 'outline', 'No action yet.'],
+			[
+				inState('a', 'to_write', {}, 'unmanaged'),
+				'To write',
+				'outline',
+				'An action with this name exists, but it was not written for this role.'
+			],
+			[
+				inState('a', 'out_of_date', {}, 'stale'),
+				'Out of date',
+				'outline',
+				'The role changed since this action was written.'
+			],
+			[
+				inState('a', 'partly_checked', { checked_kinds: 1, total_kinds: 3 }, 'incomplete'),
+				'Partly checked',
+				'outline',
+				'Checked by the agent on 1 of 3 kinds of request.'
+			],
+			[
+				inState('a', 'not_possible', { note: 'No control to deselect a claim.' }),
+				'Not possible',
+				'secondary',
+				'No control to deselect a claim.'
+			],
+			[
+				inState('a', 'not_possible'),
+				'Not possible',
+				'secondary',
+				'The agent found the wallet cannot do this role.'
+			],
+			[
+				{ ...inState('a', 'not_run'), result: 'passed' },
+				'Not run yet',
+				'secondary',
+				'Checked by the agent; not run in a pipeline yet.'
+			],
+			[
+				inState('a', 'not_run'),
+				'Not run yet',
+				'secondary',
+				'Written; not run in a pipeline yet.'
+			],
+			[
+				inState('a', 'ready', { run_url: url, run_date: '2026-11-30T09:15:00Z' }),
+				'Ready',
+				'outline',
+				'Works: ran in the pipeline of 30/11/2026 without stopping.'
+			]
+		];
+		for (const [role, label, variant, reason] of cases) {
+			expect(readinessLabel(role.readiness)).toBe(label);
+			expect(readinessBadge(role.readiness).variant).toBe(variant);
+			expect(readinessReason(role)).toBe(reason);
+		}
+		expect(readinessBadge('ready').class).toContain('green');
+		expect(readinessBadge('partly_checked').class).toContain('yellow');
+	});
+
+	it('says where a broken role stopped, and nothing for other rows', () => {
+		const broken = inState('a', 'broken', { scenarios: ['Alpha', 'Beta'] });
+		expect(brokenScenarios(broken)).toBe('in: Alpha · Beta');
+		expect(brokenScenarios(inState('a', 'broken'))).toBeUndefined();
+		expect(brokenScenarios(inState('a', 'ready', { scenarios: ['Alpha'] }))).toBeUndefined();
+	});
+
+	it('sorts what needs work first, then by name', () => {
+		const roles = [
+			inState('z', 'ready'),
+			inState('b', 'not_run'),
+			inState('a', 'not_run'),
+			inState('c', 'not_possible'),
+			inState('d', 'partly_checked'),
+			inState('e', 'out_of_date'),
+			inState('f', 'to_write'),
+			inState('g', 'broken')
+		];
+		expect(sortByReadiness(roles).map((r) => r.role)).toEqual([
+			'g',
+			'f',
+			'e',
+			'd',
+			'c',
+			'a',
+			'b',
+			'z'
 		]);
 	});
 
-	it('shortens test IDs', () => {
-		expect(shortTestId('WS_RP_STATUS_01')).toBe('STATUS_01');
-		expect(shortTestId('WS_AP_PAR_02')).toBe('PAR_02');
-		expect(shortTestId('OTHER_WS_RP_1')).toBe('OTHER_WS_RP_1');
+	it('heads the sheet with the ready roles and what is left, leaving out zero counts', () => {
+		const counts: Record<FcafReadiness, number> = {
+			broken: 2,
+			to_write: 3,
+			out_of_date: 1,
+			partly_checked: 4,
+			not_possible: 1,
+			not_run: 2,
+			ready: 7
+		};
+		expect(readinessHeadline(counts, 20)).toBe(
+			'7 of 20 roles ready · 3 to write · 2 to fix · 5 to check'
+		);
+		expect(
+			readinessHeadline(
+				{ ...counts, ready: 0, to_write: 0, broken: 0, out_of_date: 0, partly_checked: 0 },
+				3
+			)
+		).toBe('0 of 3 roles ready');
 	});
 });
 
-describe('roleHeadline', () => {
-	it('says on how many requests the wallet failed the role check', () => {
-		const role = coverage('a', 'current', 'finding', {
-			...roleRun('finding'),
-			finding_steps: 2,
-			finding_fixtures: ['s#1', 's#2'],
-			steps_run: 3
-		});
-		role.fails_when = 'the wallet confirms that the credential was stored';
-		expect(roleHeadline(role)).toBe(
-			'On 2 of 3 requests the wallet failed the check: the wallet confirms that the credential was stored.'
-		);
-		expect(headlineMono(role)).toBeUndefined();
-		expect(headlineRequests(role)).toEqual(['s#1', 's#2']);
-		expect(headlineRequestsLabel(role)).toBe('Show the 2 requests');
+describe('runSummaryCounts', () => {
+	const summary: FcafRunSummary = {
+		pass: 10,
+		fail: 2,
+		blocked: 0,
+		skipped: 0,
+		inconclusive: 0,
+		not_applicable: 0,
+		error: 0,
+		total: 12,
+		pipeline: 'org/fcaf-relying-party-validation-w',
+		created: '2026-11-25 10:00:00.000Z',
+		status: ''
+	};
+
+	it('counts passed and failed tests, and blocked ones only when some are', () => {
+		expect(runSummaryCounts(summary)).toBe('10 passed, 2 failed');
+		expect(runSummaryCounts({ ...summary, blocked: 3 })).toBe('10 passed, 2 failed, 3 blocked');
 	});
 
-	it('counts every request of a wallet finding beyond the listed ones', () => {
-		const fixtures = Array.from({ length: 32 }, (_, i) => `s#${i}`);
-		const role = coverage('a', 'current', 'finding', {
-			...roleRun('finding'),
-			finding_steps: 50,
-			finding_fixtures: fixtures,
-			steps_run: 60
-		});
-		role.fails_when = 'the wallet accepts it';
-		expect(roleHeadline(role)).toBe(
-			'On 50 of 60 requests the wallet failed the check: the wallet accepts it.'
-		);
-		expect(headlineRequests(role)).toEqual(fixtures);
-		expect(headlineRequestsLabel(role)).toBe('Show the 50 requests (showing the first 32)');
-		expect(headlineRequestsScenarios(role)).toBe('s ×32 (showing the first 32)');
-	});
-
-	it('says the list was cut only when the run listed its 32 requests', () => {
-		const role = coverage('a', 'current', '', {
-			...roleRun('failing'),
-			failed_steps: 3,
-			failed_fixtures: ['s#1', 't#1']
-		});
-		expect(headlineRequestsLabel(role)).toBe('Show the 3 requests');
-		expect(headlineRequestsScenarios(role)).toBe('s ×1 · t ×1');
-	});
-
-	it('names the failed tests of a pipeline finding', () => {
-		const role = coverage('a', 'current', '', roleRun('ok', 'finding', ['WS_RP_A', 'WS_RP_B']));
-		expect(roleHeadline(role)).toBe('2 FCAF tests failed: A, B.');
-		expect(headlineMono(role)).toBe('A, B');
-		expect(headlineRequests(role)).toEqual([]);
-	});
-
-	it('counts every failed test beyond the listed ones', () => {
-		const ids = Array.from({ length: 20 }, (_, i) => `WS_RP_T${i}`);
-		const role = coverage('a', 'current', '', {
-			...roleRun('ok', 'finding', ids),
-			tests_failed: 25,
-			tests_run: 30
-		});
-		expect(roleHeadline(role)).toMatch(/^25 FCAF tests failed: T0, T1, .*, T19\.$/);
-	});
-
-	it('says where the action stopped', () => {
-		const run = {
-			...roleRun('failing'),
-			failed_command: 'Tap on "Accept"',
-			failed_steps: 40,
-			failed_fixtures: Array.from({ length: 32 }, (_, i) => `s#${i}`)
-		};
-		const role = coverage('a', 'current', '', run);
-		expect(roleHeadline(role)).toBe('The action stopped on 40 requests at: Tap on "Accept".');
-		expect(headlineMono(role)).toBe('Tap on "Accept"');
-		expect(headlineRequests(role)).toHaveLength(32);
-		expect(headlineRequestsLabel(role)).toBe('Show the 40 requests (showing the first 32)');
-		const short = coverage('a', 'current', '', {
-			...run,
-			failed_steps: 2,
-			failed_fixtures: ['s#1', 's#2']
-		});
-		expect(roleHeadline(short)).toBe('The action stopped on 2 requests at: Tap on "Accept".');
-		expect(headlineRequestsLabel(short)).toBe('Show the 2 requests');
-		expect(roleHeadline(coverage('a', 'current', '', roleRun('failing')))).toBe(
-			'The action stopped on 1 requests.'
-		);
-	});
-
-	it('says how many tests passed, or that none checks the role', () => {
-		const passed = { ...roleRun('ok'), tests_run: 4 };
-		expect(roleHeadline(coverage('a', 'current', '', passed))).toBe('Passed 4 FCAF tests.');
-		expect(roleHeadline(coverage('a', 'current', '', roleRun('ok')))).toBe(
-			'The action ran; no FCAF test checks this role on its own.'
-		);
-	});
-
-	it('says a role is blocked or was not run', () => {
-		expect(roleHeadline(coverage('a', 'current', '', roleRun('ok', 'blocked')))).toBe(
-			'Blocked: evidence the tests need was missing.'
-		);
-		expect(roleHeadline(coverage('a', 'current', 'passed', roleRun('not_run')))).toBe(
-			'Not run in the last pipeline.'
-		);
-	});
-
-	it('has no headline for an unverified, stale or incomplete role', () => {
-		expect(roleHeadline(coverage('a', 'current', 'passed'))).toBeUndefined();
-		expect(roleHeadline(coverage('a', 'stale', 'passed'))).toBeUndefined();
-		const incomplete = coverage('a', 'incomplete', 'passed');
-		incomplete.missing_fixtures = ['s#1'];
-		expect(roleHeadline(incomplete)).toBeUndefined();
-		expect(headlineRequests(incomplete)).toEqual(['s#1']);
-		expect(headlineRequestsLabel(incomplete)).toBe('Show the 1 requests');
-	});
-});
-
-describe('pipeline verdicts', () => {
-	it('shows a finding of the pipeline over a passed agent verdict', () => {
-		const role = coverage('a', 'current', 'passed', roleRun('ok', 'finding', ['T1']));
-		expect(verifiedByPipeline(role)).toBe(true);
-		expect(coverageVerdict(role)).toBe('finding');
-	});
-
-	it('shows the pipeline verdict of an incomplete action', () => {
-		const role = coverage('a', 'incomplete', '', roleRun('ok', 'blocked'));
-		expect(coverageVerdict(role)).toBe('blocked');
-		expect(coverageLabel('blocked')).toBe('Blocked');
-	});
-
-	it('keeps the agent verdict of a role the run did not cover', () => {
-		const role = coverage('a', 'current', 'passed', roleRun('not_run'));
-		expect(verifiedByPipeline(role)).toBe(false);
-		expect(role.verdict_source).toBe('authoring');
-		expect(coverageVerdict(role)).toBe('passed');
-	});
-});
-
-describe('runSummaryLine', () => {
-	it('shows the passed tests over the total', () => {
-		const summary: FcafRunSummary = {
-			pass: 10,
-			fail: 2,
-			blocked: 1,
-			skipped: 0,
-			inconclusive: 0,
-			not_applicable: 0,
-			error: 0,
-			total: 13,
-			pipeline: 'org/fcaf-relying-party-validation-w',
-			created: '2026-11-25 10:00:00.000Z',
-			status: ''
-		};
-		expect(runSummaryLine(summary)).toBe('10 over 13 tests passed');
-	});
-
-	it('shows how a run without a report ended', () => {
-		const summary: FcafRunSummary = {
-			pass: 0,
-			fail: 0,
-			blocked: 0,
-			skipped: 0,
-			inconclusive: 0,
-			not_applicable: 0,
-			error: 0,
-			total: 0,
-			pipeline: 'org/fcaf-relying-party-validation-w',
-			created: '2026-11-25 10:00:00.000Z',
-			status: 'timed_out'
-		};
-		expect(runSummaryLine(summary)).toBe('Timed out before validating any test');
-		expect(runSummaryLine({ ...summary, status: 'failed' })).toBe(
-			'Failed before validating any test'
-		);
+	it('shows how a run without a report ended instead of counts', () => {
+		expect(
+			runSummaryCounts({ ...summary, pass: 0, fail: 0, total: 0, status: 'timed_out' })
+		).toBe('Timed out before validating any test');
 	});
 });
 
@@ -487,123 +457,16 @@ describe('replayStatusLabel and replayStatusVariant', () => {
 	});
 });
 
-describe('coverageVerdict', () => {
-	it('shows the verdict of a current action', () => {
-		expect(coverageVerdict(coverage('a', 'current', 'unsupported'))).toBe('unsupported');
-		expect(coverageVerdict(coverage('a', 'current', 'passed'))).toBe('passed');
-		expect(coverageVerdict(coverage('a', 'current', 'finding'))).toBe('finding');
-	});
-
-	it('labels a finding coverage as a destructive wallet finding', () => {
-		expect(coverageLabel('finding')).toBe('Wallet finding');
-		expect(coverageVariant('finding')).toBe('destructive');
-	});
-
-	it('marks a current action without a verdict as unrecorded', () => {
-		expect(coverageVerdict(coverage('a', 'current'))).toBe('unrecorded');
-	});
-
-	it('keeps the status of a stale, missing or unmanaged role', () => {
-		expect(coverageVerdict(coverage('a', 'stale', 'passed'))).toBe('stale');
-		expect(coverageVerdict(coverage('a', 'missing'))).toBe('missing');
-		expect(coverageVerdict(coverage('a', 'unmanaged'))).toBe('unmanaged');
-	});
-
-	it('shows an incomplete action as not replayed on every request', () => {
-		const role = coverage('a', 'incomplete', 'passed');
-		expect(coverageVerdict(role)).toBe('incomplete');
-		expect(coverageLabel('incomplete')).toBe('Not replayed on every request');
-		expect(coverageVariant('incomplete')).toBe('outline');
-	});
-});
-
-describe('coverageCounts', () => {
-	const none = { passed: 0, finding: 0, failing: 0, blocked: 0 };
-
-	it('counts the written, the recorded and the supported roles', () => {
-		const roles = [
-			coverage('a', 'current', 'passed'),
-			coverage('b', 'current', 'unsupported'),
-			coverage('c', 'current'),
-			coverage('d', 'missing')
-		];
-		expect(coverageCounts(roles)).toEqual({
-			total: 4,
-			written: 3,
-			incomplete: 0,
-			recorded: 2,
-			supported: 1,
-			verified: 0,
-			verdicts: none,
-			unreviewed: 0
-		});
-	});
-
-	it('counts a wallet finding as recorded, not supported', () => {
-		const roles = [coverage('a', 'current', 'passed'), coverage('b', 'current', 'finding')];
-		expect(coverageCounts(roles)).toEqual({
-			total: 2,
-			written: 2,
-			incomplete: 0,
-			recorded: 2,
-			supported: 1,
-			verified: 0,
-			verdicts: none,
-			unreviewed: 0
-		});
-	});
-
-	it('counts an incomplete action as written, not recorded', () => {
-		const roles = [coverage('a', 'current', 'passed'), coverage('b', 'incomplete', 'passed')];
-		expect(coverageCounts(roles)).toEqual({
-			total: 2,
-			written: 2,
-			incomplete: 1,
-			recorded: 1,
-			supported: 1,
-			verified: 0,
-			verdicts: none,
-			unreviewed: 0
-		});
-	});
-
-	it('counts the roles the pipeline verified, per verdict', () => {
-		const roles = [
-			coverage('a', 'current', 'passed', roleRun('ok', 'finding', ['T1'])),
-			coverage('b', 'incomplete', '', roleRun('ok')),
-			coverage('c', 'current', 'passed', roleRun('failing')),
-			coverage('d', 'current', 'passed', roleRun('not_run')),
-			coverage('e', 'stale', 'passed', roleRun('ok'))
-		];
-		const counts = coverageCounts(roles);
-		expect(counts.written).toBe(4);
-		expect(counts.verified).toBe(3);
-		expect(counts.verdicts).toEqual({ passed: 1, finding: 1, failing: 1, blocked: 0 });
-	});
-
-	it('counts the actions saved without a review', () => {
-		const roles = [
-			{ ...coverage('a', 'current', 'passed'), unreviewed: true },
-			{ ...coverage('b', 'current', 'finding'), unreviewed: true, discard_restores: true },
-			coverage('c', 'current', 'passed')
-		];
-		expect(coverageCounts(roles).unreviewed).toBe(2);
-	});
-});
-
-describe('percent', () => {
-	it('rounds the percentage', () => {
-		expect(percent(2, 3)).toBe(67);
-	});
-
-	it('is 0 without roles', () => {
-		expect(percent(0, 0)).toBe(0);
-	});
-});
-
-/** A role whose action was saved after the last run: the run stays, the verdict is the agent's. */
+/** A role whose action was saved after the last run: the run stays, verdict and readiness are the agent's. */
 function savedAfterRun(role: FcafRoleCoverage): FcafRoleCoverage {
-	return { ...role, verdict: role.result, verdict_source: role.result ? 'authoring' : '' };
+	const readiness = role.status === 'incomplete' ? 'partly_checked' : 'not_run';
+	return {
+		...role,
+		verdict: role.result,
+		verdict_source: role.result ? 'authoring' : '',
+		readiness:
+			role.status === 'current' || role.status === 'incomplete' ? readiness : role.readiness
+	};
 }
 
 describe('fixableRoles', () => {

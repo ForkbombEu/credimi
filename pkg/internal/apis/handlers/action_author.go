@@ -888,6 +888,9 @@ type ActionAuthorFCAFCoverageResponse struct {
 	// run, null without one; RunURL its link, empty without one.
 	RunSummary *actionauthor.FCAFRunSummary `json:"run_summary"`
 	RunURL     string                       `json:"run_url"`
+	// ReadinessCounts counts the roles per readiness
+	// (actionauthor.FCAFReadinessCounts), every state present.
+	ReadinessCounts map[string]int `json:"readiness_counts"`
 }
 
 // ActionAuthorTranscriptResponse is the transcript of a session's chat, in event order.
@@ -1603,9 +1606,10 @@ func HandleActionAuthorFCAFCoverage() func(*core.RequestEvent) error {
 			return authoringAPIError(e, err)
 		}
 		response := ActionAuthorFCAFCoverageResponse{
-			Suite:    actionauthor.FCAFRelyingPartySuite,
-			Roles:    roles,
-			Warnings: actionauthor.FCAFWarnings(profile),
+			Suite:           actionauthor.FCAFRelyingPartySuite,
+			Roles:           roles,
+			Warnings:        actionauthor.FCAFWarnings(profile),
+			ReadinessCounts: actionauthor.FCAFReadinessCounts(roles),
 		}
 		if lastRun != nil {
 			response.RunSummary = &lastRun.Summary

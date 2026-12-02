@@ -555,6 +555,10 @@ type FCAFLastRun struct {
 	NotRun  *FCAFRoleRun
 	// ranAt is when the run that gave each outcome of Actions was created.
 	ranAt map[string]types.DateTime
+	// brokenScenarios are, per action of Actions, the scenario base names
+	// (FCAFContractFixture before "#") of all its broken steps, uncapped,
+	// once each in step order (roleRunOf).
+	brokenScenarios map[string][]string
 }
 
 // Run is how the wallet action at path did in the last run; nil when the
@@ -583,6 +587,21 @@ func (l *FCAFLastRun) RanAfter(path string, updated types.DateTime) bool {
 	}
 	ranAt, ran := l.ranAt[path]
 	return ran && !updated.After(ranAt)
+}
+
+// evidence is the outcome of the action at path when the run that gave it
+// ran the action after updated, its record's last save (RanAfter): only
+// then is the pipeline's word on the action current. Nil otherwise.
+func (l *FCAFLastRun) evidence(path string, updated types.DateTime) *fcafRunEvidence {
+	run := l.Run(path)
+	if run == nil || !l.RanAfter(path, updated) {
+		return nil
+	}
+	return &fcafRunEvidence{
+		run:             *run,
+		ranAt:           l.ranAt[path],
+		brokenScenarios: l.brokenScenarios[path],
+	}
 }
 
 // FCAFRunState is how a pipeline run stands in Temporal: Finished once it
@@ -707,9 +726,10 @@ func ReadFCAFLastRun(
 		shown = runs[0]
 	}
 	last := &FCAFLastRun{
-		RunURL:  shown.url,
-		Actions: map[string]FCAFRoleRun{},
-		ranAt:   map[string]types.DateTime{},
+		RunURL:          shown.url,
+		Actions:         map[string]FCAFRoleRun{},
+		ranAt:           map[string]types.DateTime{},
+		brokenScenarios: map[string][]string{},
 	}
 	if shown.report != nil {
 		last.Summary = shown.report.Summary
@@ -802,7 +822,7 @@ func (r fcafFinishedRun) apply(
 			if outcome.Action == "" {
 				continue
 			}
-			last.Actions[outcome.Action] = roleRunOf(
+			last.Actions[outcome.Action], last.brokenScenarios[outcome.Action] = roleRunOf(
 				outcome,
 				steps,
 				walletChecks(outcome.Action),
@@ -825,6 +845,7 @@ func (r fcafFinishedRun) apply(
 			RunURL:        r.url,
 		}
 		last.ranAt[resetAction] = r.result.GetDateTime("created")
+		delete(last.brokenScenarios, resetAction) // the prelude is no scenario
 	}
 }
 
@@ -832,13 +853,16 @@ func (r fcafFinishedRun) apply(
 // run's steps: each failing step of the action is a finding step when it
 // failed at one of checks (the action's wallet check failure commands),
 // else a broken step. Without stored steps for the action (a report written
-// before steps were stored) the outcome's status and failure are kept.
+// before steps were stored) the outcome's status and failure are kept. The
+// second value lists the scenario base names of the broken steps, every one
+// (FailedFixtures stops at MaxFCAFFailedFixtures), once each in step order;
+// without stored steps, the scenario of the outcome's fixture when failing.
 func roleRunOf(
 	outcome FCAFRoleOutcome,
 	steps []FCAFStepOutcome,
 	checks []string,
 	url string,
-) FCAFRoleRun {
+) (FCAFRoleRun, []string) {
 	run := FCAFRoleRun{
 		Status:    outcome.Status,
 		FixtureID: FCAFContractFixture(outcome.FixtureID),
@@ -864,7 +888,10 @@ func roleRunOf(
 	}) {
 		run.FailedSteps = outcome.Failing
 		run.FailedCommand = outcome.FailedCommand
-		return run
+		if run.Status != FCAFRunFailing {
+			return run, nil
+		}
+		return run, fixtureScenarios([]string{run.FixtureID})
 	}
 	run.FailedFixtures = failedFixtures(steps, outcome.Action, func(step FCAFStepOutcome) bool {
 		return !isFinding(step)
@@ -881,7 +908,25 @@ func roleRunOf(
 		run.Status = FCAFRunFinding
 		run.FixtureID = FCAFContractFixture(finding[0].FixtureID)
 	}
-	return run
+	fixtures := make([]string, len(broken))
+	for i, step := range broken {
+		fixtures[i] = FCAFContractFixture(step.FixtureID)
+	}
+	return run, fixtureScenarios(fixtures)
+}
+
+// fixtureScenarios returns the scenario base names of contract fixture IDs
+// ("<scenario base name>#<step id>"), once each in order; an empty ID has
+// none.
+func fixtureScenarios(fixtures []string) []string {
+	scenarios := []string{}
+	for _, fixture := range fixtures {
+		scenario, _, _ := strings.Cut(fixture, "#")
+		if scenario != "" && !slices.Contains(scenarios, scenario) {
+			scenarios = append(scenarios, scenario)
+		}
+	}
+	return scenarios
 }
 
 // walletCheckFailures gives the failed commands of the wallet checks

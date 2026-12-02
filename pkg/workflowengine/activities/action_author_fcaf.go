@@ -160,8 +160,8 @@ func (a *ListActionAuthorFCAFRolesActivity) list(
 }
 
 // withoutRuns drops from coverage what the wallet's FCAF runs say: each
-// role's run, and a pipeline verdict, replaced by the agent's recorded one
-// as coverage without runs gives it.
+// role's run, and a pipeline verdict and readiness, replaced by the agent's
+// as coverage without runs gives them.
 func withoutRuns(coverage []actionauthor.FCAFRoleCoverage) {
 	for i := range coverage {
 		entry := &coverage[i]
@@ -171,6 +171,7 @@ func withoutRuns(coverage []actionauthor.FCAFRoleCoverage) {
 			(entry.Status == actionauthor.FCAFCurrent || entry.Status == actionauthor.FCAFIncomplete) {
 			entry.Verdict, entry.VerdictSource = entry.Result, actionauthor.FCAFVerdictFromAuthoring
 		}
+		actionauthor.SetFCAFAgentReadiness(entry)
 	}
 }
 

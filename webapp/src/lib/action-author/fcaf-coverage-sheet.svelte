@@ -12,12 +12,10 @@ SPDX-License-Identifier: AGPL-3.0-or-later
 
 	import type { OrganizationsResponse, WalletsResponse } from '@/pocketbase/types';
 
-	import Alert from '@/components/ui-custom/alert.svelte';
 	import Button from '@/components/ui-custom/button.svelte';
 	import Sheet from '@/components/ui-custom/sheet.svelte';
 	import Spinner from '@/components/ui-custom/spinner.svelte';
 	import T from '@/components/ui-custom/t.svelte';
-	import { Badge } from '@/components/ui/badge';
 	import { m } from '@/i18n';
 	import { verifyUserRole } from '@/organizations';
 
@@ -31,25 +29,7 @@ SPDX-License-Identifier: AGPL-3.0-or-later
 		type FcafRoleCoverage
 	} from './api';
 	import { walletPath } from './builds';
-	import {
-		affectedScenarios,
-		coverageCounts,
-		coverageLabel,
-		coverageVariant,
-		coverageVerdict,
-		headlineMono,
-		headlineRequests,
-		headlineRequestsLabel,
-		headlineRequestsScenarios,
-		percent,
-		roleHeadline,
-		roleRunBadge,
-		runSummaryLine,
-		shortFixture,
-		verifiedByPipeline
-	} from './fcaf';
-	import FcafRoleNote from './fcaf-role-note.svelte';
-	import FcafRunForm from './fcaf-run-form.svelte';
+	import FcafCoverageRoles from './fcaf-coverage-roles.svelte';
 
 	//
 
@@ -128,14 +108,6 @@ SPDX-License-Identifier: AGPL-3.0-or-later
 	{/snippet}
 
 	{#snippet content()}
-		<div class="mb-3">
-			{#if isOwner}
-				<FcafRunForm {wallet} {walletOwner} />
-			{:else if isOwner === false}
-				<p class="text-xs text-muted-foreground">{m.Fcaf_run_owners_only()}</p>
-			{/if}
-		</div>
-
 		{#await coverage}
 			<div class="flex items-center justify-center gap-2 py-6">
 				<Spinner size={16} />
@@ -143,240 +115,16 @@ SPDX-License-Identifier: AGPL-3.0-or-later
 			</div>
 		{:then result}
 			{#if result}
-				{@const {
-					total,
-					written,
-					incomplete,
-					recorded,
-					supported,
-					verified,
-					verdicts,
-					unreviewed
-				} = coverageCounts(result.roles)}
-				{@const scenarios = affectedScenarios(result.roles)}
-				<div class="space-y-3 text-sm">
-					{#each result.warnings as warning (warning)}
-						<Alert variant="warning">
-							<p class="break-words">{warning}</p>
-						</Alert>
-					{/each}
-
-					{#if result.run_summary}
-						<p class="flex flex-wrap items-baseline gap-x-2">
-							<span class="font-medium">{m.Fcaf_run_last()}</span>
-							<span>{runSummaryLine(result.run_summary)}</span>
-							{#if result.run_url}
-								<a
-									href={result.run_url}
-									target="_blank"
-									rel="noreferrer"
-									class="text-primary hover:underline"
-								>
-									{m.Fcaf_run_see()}
-								</a>
-							{/if}
-						</p>
-					{/if}
-
-					{#if scenarios.length && isOwner}
-						<div class="space-y-2 rounded-md border p-3">
-							<p class="font-medium">{m.Fcaf_rerun_affected()}</p>
-							<p class="text-xs text-muted-foreground">
-								{m.Fcaf_rerun_affected_description()}
-							</p>
-							<p class="text-xs break-words">
-								{scenarios.map(shortFixture).join(' · ')}
-							</p>
-							<FcafRunForm
-								{wallet}
-								{walletOwner}
-								{scenarios}
-								label={m.Fcaf_rerun_scenarios()}
-							/>
-						</div>
-					{/if}
-
-					<div class="text-xs text-muted-foreground">
-						<p>
-							{m.Fcaf_coverage_written({
-								written,
-								total,
-								percent: percent(written, total)
-							})}
-						</p>
-						<p>
-							{m.Fcaf_coverage_verified({
-								verified,
-								written,
-								percent: percent(verified, written)
-							})}
-						</p>
-						{#if verified > 0}
-							<p>{m.Fcaf_coverage_pipeline_verdicts(verdicts)}</p>
-						{/if}
-						<p>
-							{m.Fcaf_coverage_supported({
-								supported,
-								recorded,
-								percent: percent(supported, recorded)
-							})}
-						</p>
-						{#if written - incomplete > recorded}
-							<p>
-								{m.Fcaf_coverage_unrecorded_count({
-									count: written - incomplete - recorded
-								})}
-							</p>
-						{/if}
-						{#if unreviewed > 0}
-							<p>{m.Fcaf_coverage_unreviewed({ count: unreviewed })}</p>
-						{/if}
-					</div>
-
-					<ul class="space-y-2">
-						{#each result.roles as role (role.role)}
-							{@const verdict = coverageVerdict(role)}
-							{@const runBadge = roleRunBadge(role)}
-							{@const pipeline = verifiedByPipeline(role)}
-							{@const headline = roleHeadline(role)}
-							{@const mono = headlineMono(role)}
-							{@const requests = headlineRequests(role)}
-							<li class="space-y-1 rounded-md border p-3">
-								<div class="flex items-center justify-between gap-2">
-									<span class="truncate font-mono text-xs">{role.role}</span>
-									<div class="flex shrink-0 flex-wrap justify-end gap-1">
-										<Badge variant={coverageVariant(verdict)}>
-											{coverageLabel(verdict)}
-										</Badge>
-										{#if role.unreviewed}
-											<Badge
-												variant="outline"
-												class="border-yellow-600/50 text-yellow-600 dark:border-yellow-600"
-												>{m.Fcaf_not_reviewed()}</Badge
-											>
-										{/if}
-										{#if runBadge}
-											<Badge variant={runBadge.variant}
-												>{runBadge.label}</Badge
-											>
-										{/if}
-									</div>
-								</div>
-								{#if headline}
-									<p class="text-sm break-words">
-										{#if mono && headline.includes(mono)}
-											{@const at = headline.indexOf(mono)}
-											{headline.slice(0, at)}<span class="font-mono text-xs"
-												>{mono}</span
-											>{headline.slice(at + mono.length)}
-										{:else}
-											{headline}
-										{/if}
-									</p>
-								{/if}
-								{#if requests.length}
-									<div class="space-y-1 text-xs text-muted-foreground">
-										<p class="break-words">
-											{m.Fcaf_row_requests()}
-											{headlineRequestsScenarios(role)}
-										</p>
-										<details>
-											<summary class="cursor-pointer">
-												{headlineRequestsLabel(role)}
-											</summary>
-											<ul class="mt-1 font-mono break-all">
-												{#each requests as id (id)}
-													<li>{shortFixture(id)}</li>
-												{/each}
-											</ul>
-										</details>
-									</div>
-								{/if}
-								{#if pipeline && role.run}
-									<p class="text-xs text-muted-foreground">
-										{m.Fcaf_verdict_pipeline()} ·
-										<a
-											href={role.run.run_url}
-											target="_blank"
-											rel="noreferrer"
-											class="text-primary hover:underline"
-										>
-											{m.Fcaf_run_see()}
-										</a>
-										{#if role.result && role.result !== role.verdict}
-											<span class="ml-1">
-												{m.Fcaf_row_agent_judged({
-													verdict: coverageLabel(
-														role.result
-													).toLowerCase()
-												})}
-											</span>
-										{/if}
-									</p>
-								{:else if role.verdict_source === 'authoring'}
-									<p class="text-xs text-muted-foreground">
-										{#if verdict === 'incomplete' && role.result}
-											{m.Fcaf_verdict_not_verified_named({
-												verdict: coverageLabel(role.result)
-											})}
-										{:else}
-											{m.Fcaf_verdict_not_verified()}
-										{/if}
-									</p>
-								{/if}
-								{#if role.note}
-									<FcafRoleNote note={role.note} />
-								{/if}
-								{#if role.summary}
-									<details class="text-xs text-muted-foreground">
-										<summary class="cursor-pointer">
-											{m.Fcaf_row_what_it_checks()}
-										</summary>
-										<p class="mt-1">{role.summary}</p>
-									</details>
-								{/if}
-								{#if verdict === 'stale'}
-									<p class="text-xs text-muted-foreground">
-										{m.Fcaf_coverage_stale_hint()}
-									</p>
-								{/if}
-								{#if role.unreviewed && isOwner}
-									<div class="flex flex-wrap justify-end gap-2 pt-1">
-										<Button
-											variant="outline"
-											size="sm"
-											disabled={reviewing !== ''}
-											onclick={() => review(role, keepFcafAction)}
-										>
-											{m.Fcaf_keep_action()}
-										</Button>
-										{#if role.discard_blocked}
-											<p class="text-xs text-muted-foreground">
-												{m.Fcaf_discard_blocked()}
-											</p>
-										{:else}
-											<Button
-												variant="destructive"
-												size="sm"
-												disabled={reviewing !== ''}
-												onclick={() => discard(role)}
-											>
-												{role.discard_restores
-													? m.Fcaf_discard_restore_action()
-													: m.Fcaf_discard_action()}
-											</Button>
-										{/if}
-									</div>
-									{#if reviewErrors[role.role]}
-										<p class="text-sm text-destructive" role="alert">
-											{reviewErrors[role.role]}
-										</p>
-									{/if}
-								{/if}
-							</li>
-						{/each}
-					</ul>
-				</div>
+				<FcafCoverageRoles
+					coverage={result}
+					{wallet}
+					{walletOwner}
+					{isOwner}
+					{reviewing}
+					{reviewErrors}
+					onKeep={(role) => review(role, keepFcafAction)}
+					onDiscard={discard}
+				/>
 			{/if}
 		{:catch error}
 			<p class="text-sm text-destructive" role="alert">{error.message}</p>

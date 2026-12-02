@@ -246,13 +246,17 @@ type suiteScenarios struct {
 	tests     *testLoader
 	// roleTests is RoleTests of the suite, set on first use under fixturesMu.
 	roleTests map[string][]string
+	// names is ScenarioNames of the suite, set on first use under fixturesMu.
+	names map[string]string
 }
 
-// fixtureScenario is a scenario's path and file base name without .yaml,
-// and its steps with their fixture values substituted, also by step id.
+// fixtureScenario is a scenario's path and file base name without .yaml, its
+// readable title (ScenarioNames), and its steps with their fixture values
+// substituted, also by step id.
 type fixtureScenario struct {
 	path  string
 	name  string
+	title string
 	steps []map[string]any
 	byID  map[string]map[string]any
 }
@@ -344,6 +348,27 @@ func (c *Contract) RoleTests(fcafRoot, suite string) (map[string][]string, error
 	return loaded.roleTests, nil
 }
 
+// ScenarioNames maps the file base name without .yaml of each scenario of
+// the suite under fcafRoot (the scenario part of a fixture ID,
+// "<base name>#<step id>") to its readable name: the scenario's name without
+// a leading "FCAF ". The contract computes it once per (fcafRoot, suite);
+// callers must not modify the map.
+func (c *Contract) ScenarioNames(fcafRoot, suite string) (map[string]string, error) {
+	loaded, err := c.suiteScenarios(fcafRoot, suite)
+	if err != nil {
+		return nil, err
+	}
+	c.fixturesMu.Lock()
+	defer c.fixturesMu.Unlock()
+	if loaded.names == nil {
+		loaded.names = make(map[string]string, len(loaded.scenarios))
+		for _, scenario := range loaded.scenarios {
+			loaded.names[scenario.name] = scenario.title
+		}
+	}
+	return loaded.names, nil
+}
+
 // suiteScenarios returns the scenarios of the suite under fcafRoot, read on
 // first use; a failed read is not kept.
 func (c *Contract) suiteScenarios(fcafRoot, suite string) (*suiteScenarios, error) {
@@ -383,6 +408,7 @@ func substitutedScenario(path string, scenario Scenario) fixtureScenario {
 	parsed := fixtureScenario{
 		path:  path,
 		name:  strings.TrimSuffix(filepath.Base(path), filepath.Ext(path)),
+		title: strings.TrimPrefix(strings.TrimSpace(scenario.Name), "FCAF "),
 		steps: make([]map[string]any, len(scenario.Steps)),
 		byID:  make(map[string]map[string]any, len(scenario.Steps)),
 	}

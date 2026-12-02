@@ -11,7 +11,7 @@ SPDX-License-Identifier: AGPL-3.0-or-later
 	//
 
 	type Props = {
-		/** The agent's note on the role. */
+		/** The agent's notes on the role, clamped to 4 lines. */
 		note: string;
 	};
 
@@ -37,10 +37,9 @@ SPDX-License-Identifier: AGPL-3.0-or-later
 </script>
 
 <div class="text-xs">
-	<p class="font-medium">{m.Review_agent_note()}:</p>
 	<p
 		bind:this={paragraph}
-		class={['break-words whitespace-pre-line', !expanded && 'line-clamp-3']}
+		class={['break-words whitespace-pre-line', !expanded && 'line-clamp-4']}
 	>
 		{note}
 	</p>
