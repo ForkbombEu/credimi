@@ -5,6 +5,7 @@
 package walletroles
 
 import (
+	"fmt"
 	"maps"
 	"os"
 	"path/filepath"
@@ -456,4 +457,18 @@ func lastCommand(commands []any) map[string]any {
 		return command
 	}
 	return nil
+}
+
+// flowCommands returns the command list of a Maestro flow: the second YAML
+// document, after the header.
+func flowCommands(code string) ([]any, error) {
+	list, err := flowCommandList(code)
+	if err != nil {
+		return nil, err
+	}
+	var commands []any
+	if err := list.Decode(&commands); err != nil {
+		return nil, fmt.Errorf("parse Maestro flow: %w", err)
+	}
+	return commands, nil
 }

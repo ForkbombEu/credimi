@@ -7,10 +7,8 @@ tags:
   - rejected
 ---
 # Shared terminal flow for negative cases whose accepted outcome is an error
-# screen, a no-match notice, or a silent return to Home. It deliberately differs
-# from fcaf-exercise-wallet-generic, whose post-openLink wait excludes Home and
-# Documents so that positive flows cannot skip the consent screen. Do not add
-# Home or Documents to that action; use this one instead.
+# screen, a no-match notice, or a silent return to Home; positive flows must not
+# accept Home or Documents as an outcome.
 #
 # The Wallet is still showing Home the instant after openLink, so a screenshot
 # taken then is not evidence that it reacted: only a decisive screen (consent

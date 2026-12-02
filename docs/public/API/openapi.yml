@@ -437,16 +437,17 @@ paths:
       description: 'Read the authoring session session_id (ActionAuthorSession-<runner
         record id>-<ticket uuid>, the session_id of the start response) that the caller
         started for their organization, running or closed: its run, agent chat workflow
-        (chat_workflow_id), Temporal status, times, build, device, runner and model.
-        live_view is true while a session runs on an Android device that streams its
-        screen (POST /api/pipeline/live-view opens it with the session ID and run).
-        For a running session, chat_ready reports whether the agent chat has started
-        its first turn, closes_at (RFC 3339, empty while a turn runs or when unknown)
-        when the idle session closes to free the device, fcaf_progress the campaign
-        of an FCAF session (the role being written and each role''s status: pending,
-        working, passed, unsupported, blocked or skipped, with the agent''s note),
-        null otherwise or when the agent does not answer it, and pending_review the
-        review waiting for the caller''s decisions (POST /api/action-author/reviews),
+        (chat_workflow_id), Temporal status, times, build, device, runner and model,
+        and fcaf_auto_save, true for an FCAF session that saves its actions without
+        a review. live_view is true while a session runs on an Android device that
+        streams its screen (POST /api/pipeline/live-view opens it with the session
+        ID and run). For a running session, chat_ready reports whether the agent chat
+        has started its first turn, closes_at (RFC 3339, empty while a turn runs or
+        when unknown) when the idle session closes to free the device, fcaf_progress
+        the campaign of an FCAF session (the role being written and each role''s status:
+        pending, working, passed, unsupported, finding, blocked or skipped, with the
+        agent''s note), null otherwise or when the agent does not answer it, and pending_review
+        the review waiting for the caller''s decisions (POST /api/action-author/reviews),
         null otherwise: its tool_id and its actions, one per candidate key, each with
         its name, build, code, candidate_sha256, plan, the candidate keys among its
         plan''s prerequisites (starts_from) and their names (starts_from_names: the
@@ -1166,6 +1167,8 @@ components:
           type: string
         category:
           type: string
+        discard_blocked:
+          type: boolean
         discard_restores:
           type: boolean
         failed_command:
@@ -1688,6 +1691,8 @@ components:
           type: string
         device_name:
           type: string
+        fcaf_auto_save:
+          type: boolean
         fcaf_progress:
           $ref: '#/components/schemas/HandlersActionAuthorFCAFProgress'
         live_view:

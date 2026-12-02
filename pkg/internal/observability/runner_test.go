@@ -15,6 +15,7 @@ import (
 	commonpb "go.opentelemetry.io/proto/otlp/common/v1"
 	resourcepb "go.opentelemetry.io/proto/otlp/resource/v1"
 	tracepb "go.opentelemetry.io/proto/otlp/trace/v1"
+	"golang.org/x/time/rate"
 	"google.golang.org/protobuf/proto"
 )
 
@@ -82,4 +83,17 @@ func TestStampRunnerIdentityBoundsExpandedSizeForEverySignal(t *testing.T) {
 			require.ErrorContains(t, err, "stamped batch exceeds size limit")
 		})
 	}
+}
+
+func TestRunnerLimiterTakesABacklogOfSmallBatches(t *testing.T) {
+	limiter := &ipLimiter{
+		limiters: map[string]*rate.Limiter{},
+		rate:     runnerRate,
+		burst:    runnerBurst,
+	}
+	for i := range 500 {
+		require.True(t, limiter.allow("owner"), "request %d", i+1)
+	}
+	require.False(t, limiter.allow("owner"))
+	require.True(t, limiter.allow("other-owner"))
 }

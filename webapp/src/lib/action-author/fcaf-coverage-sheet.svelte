@@ -102,7 +102,9 @@ SPDX-License-Identifier: AGPL-3.0-or-later
 	async function discard(role: FcafRoleCoverage) {
 		const ok = await confirm({
 			title: m.Fcaf_discard_title(),
-			message: m.Fcaf_discard_warning(),
+			message: role.discard_restores
+				? m.Fcaf_discard_restore_warning()
+				: m.Fcaf_discard_warning(),
 			confirmLabel: m.Fcaf_discard_action(),
 			cancelLabel: m.Cancel(),
 			destructive: true
@@ -344,16 +346,22 @@ SPDX-License-Identifier: AGPL-3.0-or-later
 										>
 											{m.Fcaf_keep_action()}
 										</Button>
-										<Button
-											variant="destructive"
-											size="sm"
-											disabled={reviewing !== ''}
-											onclick={() => discard(role)}
-										>
-											{role.discard_restores
-												? m.Fcaf_discard_restore_action()
-												: m.Fcaf_discard_action()}
-										</Button>
+										{#if role.discard_blocked}
+											<p class="text-xs text-muted-foreground">
+												{m.Fcaf_discard_blocked()}
+											</p>
+										{:else}
+											<Button
+												variant="destructive"
+												size="sm"
+												disabled={reviewing !== ''}
+												onclick={() => discard(role)}
+											>
+												{role.discard_restores
+													? m.Fcaf_discard_restore_action()
+													: m.Fcaf_discard_action()}
+											</Button>
+										{/if}
 									</div>
 									{#if reviewErrors[role.role]}
 										<p class="text-sm text-destructive" role="alert">

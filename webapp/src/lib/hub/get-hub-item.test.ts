@@ -19,10 +19,10 @@ vi.mock('@/pocketbase', () => ({
 }));
 
 import {
-	getHubItemById,
 	getHubItemByPath,
-	invalidateHubItemByIdCache,
-	invalidateHubItemByPathCache
+	getWalletHubItemById,
+	invalidateHubItemByPathCache,
+	invalidateWalletHubItemByIdCache
 } from './get-hub-item.js';
 
 describe('getHubItem cache (shared)', () => {
@@ -30,7 +30,7 @@ describe('getHubItem cache (shared)', () => {
 		getOne.mockReset();
 		getFirstListItem.mockReset();
 		filter.mockClear();
-		await invalidateHubItemByIdCache();
+		await invalidateWalletHubItemByIdCache();
 		await invalidateHubItemByPathCache();
 	});
 
@@ -44,9 +44,9 @@ describe('getHubItem cache (shared)', () => {
 		);
 
 		const pending = Promise.all([
-			getHubItemById('wallet-1'),
-			getHubItemById('wallet-1'),
-			getHubItemById('wallet-1')
+			getWalletHubItemById('wallet-1'),
+			getWalletHubItemById('wallet-1'),
+			getWalletHubItemById('wallet-1')
 		]);
 
 		await vi.waitFor(() => expect(getOne).toHaveBeenCalledTimes(1));
@@ -65,11 +65,11 @@ describe('getHubItem cache (shared)', () => {
 	it('reuses a successful lookup on later calls', async () => {
 		getOne.mockResolvedValue({ id: 'wallet-2', name: 'Cached Wallet' });
 
-		await expect(getHubItemById('wallet-2')).resolves.toEqual({
+		await expect(getWalletHubItemById('wallet-2')).resolves.toEqual({
 			id: 'wallet-2',
 			name: 'Cached Wallet'
 		});
-		await expect(getHubItemById('wallet-2')).resolves.toEqual({
+		await expect(getWalletHubItemById('wallet-2')).resolves.toEqual({
 			id: 'wallet-2',
 			name: 'Cached Wallet'
 		});
@@ -81,8 +81,8 @@ describe('getHubItem cache (shared)', () => {
 		getOne.mockRejectedValueOnce(new Error('429'));
 		getOne.mockResolvedValueOnce({ id: 'wallet-3', name: 'Recovered Wallet' });
 
-		await expect(getHubItemById('wallet-3')).rejects.toThrow('429');
-		await expect(getHubItemById('wallet-3')).resolves.toEqual({
+		await expect(getWalletHubItemById('wallet-3')).rejects.toThrow('429');
+		await expect(getWalletHubItemById('wallet-3')).resolves.toEqual({
 			id: 'wallet-3',
 			name: 'Recovered Wallet'
 		});
@@ -95,7 +95,10 @@ describe('getHubItem cache (shared)', () => {
 			.mockResolvedValueOnce({ id: 'a', name: 'A' })
 			.mockResolvedValueOnce({ id: 'b', name: 'B' });
 
-		const [left, right] = await Promise.all([getHubItemById('a'), getHubItemById('b')]);
+		const [left, right] = await Promise.all([
+			getWalletHubItemById('a'),
+			getWalletHubItemById('b')
+		]);
 
 		expect(left).toEqual({ id: 'a', name: 'A' });
 		expect(right).toEqual({ id: 'b', name: 'B' });
@@ -103,17 +106,17 @@ describe('getHubItem cache (shared)', () => {
 	});
 });
 
-describe('getHubItemById lookup', () => {
+describe('getWalletHubItemById lookup', () => {
 	beforeEach(async () => {
 		getOne.mockReset();
 		getFirstListItem.mockReset();
-		await invalidateHubItemByIdCache();
+		await invalidateWalletHubItemByIdCache();
 	});
 
 	it('resolves via collection getOne', async () => {
 		getOne.mockResolvedValue({ id: 'wallet-1', name: 'Demo Wallet' });
 
-		await expect(getHubItemById('wallet-1')).resolves.toEqual({
+		await expect(getWalletHubItemById('wallet-1')).resolves.toEqual({
 			id: 'wallet-1',
 			name: 'Demo Wallet'
 		});

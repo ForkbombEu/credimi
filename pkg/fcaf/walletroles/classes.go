@@ -55,22 +55,36 @@ var ClassFields = []string{
 // apart.
 const anyRequestClass = "any request"
 
+// IsPresentationRequest reports whether a fixture request body is a verifier
+// presentation request: it has a presentation_request map or a top-level
+// dcql_query map. Any other body is a credential offer.
+func IsPresentationRequest(body any) bool {
+	request, _ := body.(map[string]any)
+	if _, ok := request["presentation_request"].(map[string]any); ok {
+		return true
+	}
+	_, ok := request["dcql_query"].(map[string]any)
+	return ok
+}
+
 // Class returns the behaviour class of a fixture request body: a short
 // label built only from the contract's authoring_class_fields, never empty.
-// A body without presentation_request and dcql_query is a credential offer
-// (offerClass). The DCQL query is presentation_request.dcql_query when
-// present, else the top-level dcql_query; the scheme is the top-level one,
-// else OpenID4VPRequestScheme (Capture ignores a nested scheme).
+// A body that is not a presentation request (IsPresentationRequest) is a
+// credential offer (offerClass). The DCQL query is
+// presentation_request.dcql_query when present, else the top-level
+// dcql_query; the scheme is the top-level one, else OpenID4VPRequestScheme
+// (Capture ignores a nested scheme). A DC API request (response_mode
+// dc_api…) has no scheme: Capture delivers it through the browser API.
 func (c *Contract) Class(body any) string {
 	request, _ := body.(map[string]any)
 	listed := func(field string) bool { return slices.Contains(c.AuthoringClassFields, field) }
-	presentation, isPresentation := request["presentation_request"].(map[string]any)
+	if !IsPresentationRequest(body) {
+		return offerClass(request, listed)
+	}
+	presentation, _ := request["presentation_request"].(map[string]any)
 	query, ok := presentation["dcql_query"].(map[string]any)
 	if !ok {
-		query, ok = request["dcql_query"].(map[string]any)
-	}
-	if !isPresentation && !ok {
-		return offerClass(request, listed)
+		query, _ = request["dcql_query"].(map[string]any)
 	}
 	parts := []string{}
 	if listed(ClassFieldFormats) {
@@ -79,7 +93,8 @@ func (c *Contract) Class(body any) string {
 	if listed(ClassFieldCredentialSets) && query["credential_sets"] != nil {
 		parts = append(parts, "with credential_sets")
 	}
-	if listed(ClassFieldScheme) {
+	if mode, _ := request["response_mode"].(string); listed(ClassFieldScheme) &&
+		!strings.HasPrefix(mode, "dc_api") {
 		parts = append(parts, requestScheme(request))
 	}
 	response, _ := request["response_scenario"].(map[string]any)

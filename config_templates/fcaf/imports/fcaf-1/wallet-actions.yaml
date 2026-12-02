@@ -1,6 +1,5 @@
 organization: fcaf-1
 wallet: eudiw-beta-wallet
-version: 2026-06-38-demo
 actions:
   - name: getcredential-generic-credential-without-authentication
     category: get-credential-generic
@@ -22,10 +21,6 @@ actions:
     category: verify-credential
     tags: fcaf, ws_rp, ws_ap, engagement, haip-vp
     file: wallet/fcaf-engagement-haip-vp.yaml
-  - name: fcaf-exercise-wallet-generic
-    category: verify-credential
-    tags: fcaf, ws_rp, exercise, generic
-    file: wallet/fcaf-exercise-wallet-generic.yaml
   - name: fcaf-expect-request-rejected
     category: verify-credential
     tags: fcaf, ws_rp, expect, rejected

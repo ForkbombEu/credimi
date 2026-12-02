@@ -35,9 +35,12 @@ const RunnerServiceName = "credimi-runner"
 const (
 	maxRunnerBatchBytes     = 4 << 20
 	maxRunnerResourceGroups = 4096
-	// Traces and logs every few seconds, metrics every minute, per runner.
-	runnerRate  = rate.Limit(5)
-	runnerBurst = 50
+	// credimi-runner exports at most 8 log records or 4 spans per request (to
+	// stay under the 4 MiB batch limit), so a backlog after an outage arrives
+	// as hundreds of requests per key owner; admin-managed runners share the
+	// internal admin key's bucket.
+	runnerRate  = rate.Limit(20)
+	runnerBurst = 500
 	// Before authentication, per client IP: bounds the key-verification work
 	// of invalid keys. Several runners can share one IP.
 	runnerPreAuthRate  = rate.Limit(50)

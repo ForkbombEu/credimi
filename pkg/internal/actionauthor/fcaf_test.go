@@ -8,6 +8,7 @@ import (
 	"testing"
 
 	"github.com/forkbombeu/credimi/pkg/fcaf/walletroles"
+	"github.com/pocketbase/pocketbase/core"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 )
@@ -158,25 +159,6 @@ func TestCheckFCAFPlan(t *testing.T) {
 			message: "fcaf_role: fcaf-engagement-haip-vp starts from " +
 				"[fcaf-reset-and-onboard fcaf-issue-pid], in that order",
 		},
-		{
-			name: "prerequisites out of order",
-			edit: func(s *Spec) {
-				s.Prerequisites = []PrerequisiteSpec{
-					{Action: "org/wallet/fcaf-issue-pid"},
-					{Action: "org/wallet/fcaf-reset-and-onboard"},
-				}
-			},
-			message: "fcaf_role: fcaf-engagement-haip-vp starts from " +
-				"[fcaf-reset-and-onboard fcaf-issue-pid], in that order",
-		},
-		{
-			name: "replaces another action",
-			edit: func(s *Spec) {
-				s.Replaces = &ReplaceSpec{Action: "org/wallet/verify-pid"}
-			},
-			message: "replaces: an FCAF fcaf-engagement-haip-vp action replaces only " +
-				"the wallet's fcaf-engagement-haip-vp action",
-		},
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
@@ -190,6 +172,72 @@ func TestCheckFCAFPlan(t *testing.T) {
 			if tc.message == "" {
 				require.NoError(t, err)
 				assert.Equal(t, spec.FCAFRole, role.Name)
+				return
+			}
+			require.ErrorIs(t, err, ErrInvalid)
+			assert.Equal(t, ErrInvalid.Error()+": "+tc.message, err.Error())
+		})
+	}
+}
+
+func TestCheckFCAFRecords(t *testing.T) {
+	scope := fcafTestScope(t)
+	app, request, namespace := authoringFixture(t)
+	selection, err := Select(app, namespace, request)
+	require.NoError(t, err)
+	const code = "appId: eu.europa.ec.euidi\n---\n- launchApp\n"
+	owner := selection.Organization.Id
+	haip, _ := seedWalletAction(t, app, owner, selection.Wallet,
+		"fcaf-engagement-haip-vp", "verify-credential", code, false)
+	other, _ := seedWalletAction(t, app, owner, selection.Wallet,
+		"verify-pid", "verify-credential", code, false)
+	reset := ResolvedPrerequisite{Action: "org/wallet/fcaf-reset-and-onboard-1",
+		Name: "fcaf-reset-and-onboard"}
+	issue := ResolvedPrerequisite{Action: "org/wallet/fcaf-issue-pid-2", Name: "fcaf-issue-pid"}
+	const startsFrom = "fcaf_role: fcaf-engagement-haip-vp starts from " +
+		"[fcaf-reset-and-onboard fcaf-issue-pid], in that order"
+	cases := []struct {
+		name          string
+		prerequisites []ResolvedPrerequisite
+		target        *core.Record
+		message       string
+	}{
+		{
+			name:          "suffixed paths of records named after the roles",
+			prerequisites: []ResolvedPrerequisite{reset, issue},
+			target:        haip,
+		},
+		{
+			name:          "an unsaved candidate passes",
+			prerequisites: []ResolvedPrerequisite{reset, {Candidate: "a1"}},
+		},
+		{
+			name:          "prerequisites out of order",
+			prerequisites: []ResolvedPrerequisite{issue, reset},
+			message:       startsFrom,
+		},
+		{
+			name: "a prerequisite named otherwise",
+			prerequisites: []ResolvedPrerequisite{
+				reset,
+				{Action: "org/wallet/fcaf-issue-pid", Name: "issue-pid"},
+			},
+			message: startsFrom,
+		},
+		{
+			name:          "replaces another action",
+			prerequisites: []ResolvedPrerequisite{reset, issue},
+			target:        other,
+			message: "replaces: an FCAF fcaf-engagement-haip-vp action replaces only " +
+				"the wallet's fcaf-engagement-haip-vp action",
+		},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			spec := haipPlan()
+			err := CheckFCAFRecords(scope, &spec, tc.prerequisites, tc.target)
+			if tc.message == "" {
+				require.NoError(t, err)
 				return
 			}
 			require.ErrorIs(t, err, ErrInvalid)

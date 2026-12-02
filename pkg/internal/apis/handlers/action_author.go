@@ -146,7 +146,7 @@ var ActionAuthorRoutes = routing.RouteGroup{
 			Handler:        HandleActionAuthorSession,
 			OperationID:    "actionAuthor.getSession",
 			Summary:        "Read an authoring session",
-			Description:    "Read the authoring session session_id (ActionAuthorSession-<runner record id>-<ticket uuid>, the session_id of the start response) that the caller started for their organization, running or closed: its run, agent chat workflow (chat_workflow_id), Temporal status, times, build, device, runner and model. live_view is true while a session runs on an Android device that streams its screen (POST /api/pipeline/live-view opens it with the session ID and run). For a running session, chat_ready reports whether the agent chat has started its first turn, closes_at (RFC 3339, empty while a turn runs or when unknown) when the idle session closes to free the device, fcaf_progress the campaign of an FCAF session (the role being written and each role's status: pending, working, passed, unsupported, blocked or skipped, with the agent's note), null otherwise or when the agent does not answer it, and pending_review the review waiting for the caller's decisions (POST /api/action-author/reviews), null otherwise: its tool_id and its actions, one per candidate key, each with its name, build, code, candidate_sha256, plan, the candidate keys among its plan's prerequisites (starts_from) and their names (starts_from_names: the review's action of that key, else the action the session saved for it, else the key), the action it replaces with the pipelines using it (used_by), and why its previous accept did not save (error). A session that has not started yet, an unknown session and one another user started all answer 404 session_not_found (follow a queued session's ticket in the device queue).",
+			Description:    "Read the authoring session session_id (ActionAuthorSession-<runner record id>-<ticket uuid>, the session_id of the start response) that the caller started for their organization, running or closed: its run, agent chat workflow (chat_workflow_id), Temporal status, times, build, device, runner and model, and fcaf_auto_save, true for an FCAF session that saves its actions without a review. live_view is true while a session runs on an Android device that streams its screen (POST /api/pipeline/live-view opens it with the session ID and run). For a running session, chat_ready reports whether the agent chat has started its first turn, closes_at (RFC 3339, empty while a turn runs or when unknown) when the idle session closes to free the device, fcaf_progress the campaign of an FCAF session (the role being written and each role's status: pending, working, passed, unsupported, finding, blocked or skipped, with the agent's note), null otherwise or when the agent does not answer it, and pending_review the review waiting for the caller's decisions (POST /api/action-author/reviews), null otherwise: its tool_id and its actions, one per candidate key, each with its name, build, code, candidate_sha256, plan, the candidate keys among its plan's prerequisites (starts_from) and their names (starts_from_names: the review's action of that key, else the action the session saved for it, else the key), the action it replaces with the pipelines using it (used_by), and why its previous accept did not save (error). A session that has not started yet, an unknown session and one another user started all answer 404 session_not_found (follow a queued session's ticket in the device queue).",
 			ResponseSchema: ActionAuthorSessionResponse{},
 		},
 		{
@@ -775,12 +775,15 @@ type ActionAuthorSessionResponse struct {
 	WalletVersionIdentifier string `json:"wallet_version_identifier"`
 	Platform                string `json:"platform"`
 	// Mode is "fcaf" for an FCAF authoring session, else "chat".
-	Mode        string `json:"mode"`
-	DeviceID    string `json:"device_id"`
-	DeviceName  string `json:"device_name"`
-	RunnerName  string `json:"runner_name"`
-	RunnerOwner string `json:"runner_owner"`
-	Model       string `json:"model"`
+	Mode string `json:"mode"`
+	// FCAFAutoSave reports an FCAF session started with fcaf_auto_save, which
+	// saves its actions without a review.
+	FCAFAutoSave bool   `json:"fcaf_auto_save"`
+	DeviceID     string `json:"device_id"`
+	DeviceName   string `json:"device_name"`
+	RunnerName   string `json:"runner_name"`
+	RunnerOwner  string `json:"runner_owner"`
+	Model        string `json:"model"`
 	// LiveView reports a running session on an Android device that streams its
 	// screen and that the session still holds (its release ends the live view).
 	LiveView bool `json:"live_view"`
@@ -819,7 +822,7 @@ type ActionAuthorFCAFProgress struct {
 }
 
 // ActionAuthorFCAFRole is one role of the campaign: pending, working,
-// passed, unsupported, blocked or skipped, with the agent's note.
+// passed, unsupported, finding, blocked or skipped, with the agent's note.
 type ActionAuthorFCAFRole struct {
 	Role   string `json:"role"`
 	Status string `json:"status"`
@@ -991,6 +994,7 @@ func HandleActionAuthorSession() func(*core.RequestEvent) error {
 			WalletVersionIdentifier: info.Session.WalletVersionIdentifier,
 			Platform:                info.Session.Platform,
 			Mode:                    actionAuthorSessionMode(info.Mode),
+			FCAFAutoSave:            info.FCAFAutoSave,
 			DeviceID:                info.DeviceID,
 		}
 		if !info.CloseTime.IsZero() {

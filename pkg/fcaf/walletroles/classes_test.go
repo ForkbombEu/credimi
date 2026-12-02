@@ -56,6 +56,18 @@ func TestClass(t *testing.T) {
 			want: "no dcql credentials, openid4vp://",
 		},
 		{
+			name:     "a DC API request has no scheme",
+			contract: all,
+			body: map[string]any{
+				"response_mode": "dc_api.jwt",
+				"scheme":        "haip-vp://",
+				"presentation_request": map[string]any{
+					"dcql_query": map[string]any{"credentials": []any{mdoc}},
+				},
+			},
+			want: "mso_mdoc",
+		},
+		{
 			name:     "only listed fields",
 			contract: &Contract{AuthoringClassFields: []string{ClassFieldScheme}},
 			body: map[string]any{

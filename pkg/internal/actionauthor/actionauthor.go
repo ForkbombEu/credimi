@@ -14,7 +14,6 @@ import (
 	"fmt"
 	"io"
 	"net/url"
-	"path"
 	"regexp"
 	"slices"
 	"sort"
@@ -513,7 +512,10 @@ func Resolve(app core.App, organization string, in BuildRequest) (Build, error) 
 
 // SaveRequest carries the trusted workflow's accepted candidate, the
 // Credimi-signed approval of its human review and the plan Check action
-// author plan returned, which the activity checks again for the session.
+// author plan returned, which the activity checks again for the session. The
+// caller is the review handler after verifying the approval, or the
+// automatic save of an fcaf_auto_save session, which refuses to replace a
+// published action.
 // BatchKey is the candidate's key in the session; Candidates maps the key of
 // each candidate prerequisite of the plan to its saved record id.
 type SaveRequest struct {
@@ -555,8 +557,9 @@ type ProvenanceParameter struct {
 	Source string `json:"source,omitempty"`
 }
 
-// Provenance identifies the exact build, spec, workflow and human approval
-// that validated an action. Store builds have no version or installer digest:
+// Provenance identifies the exact build, spec, workflow and the approval (a
+// reviewer's, or the session actor's for an automatic save) that validated
+// an action. Store builds have no version or installer digest:
 // InstalledVersion is the store app version the session reported.
 type Provenance struct {
 	WalletVersionID         string   `json:"wallet_version_id"`
@@ -812,13 +815,19 @@ func validateAcceptedAction(in *SaveRequest, selection Selection) (*walletroles.
 	return role, nil
 }
 
-// fcafProvenance checks the resolved starting actions of an FCAF action
-// against its role and records the role in the provenance.
-func fcafProvenance(provenance *Provenance, in *SaveRequest, role walletroles.Role) error {
+// fcafProvenance checks the resolved starting action records of an FCAF
+// action against its role by record name and records the role in the
+// provenance.
+func fcafProvenance(
+	provenance *Provenance,
+	in *SaveRequest,
+	role walletroles.Role,
+	prerequisites []*core.Record,
+) error {
 	starts := in.FCAF.Contract.StartsFrom(role)
-	matches := len(provenance.Prerequisites) == len(starts)
+	matches := len(prerequisites) == len(starts)
 	for i := 0; matches && i < len(starts); i++ {
-		matches = path.Base(provenance.Prerequisites[i]) == starts[i]
+		matches = prerequisites[i] != nil && prerequisites[i].GetString("name") == starts[i]
 	}
 	if !matches {
 		return fmt.Errorf("%w: an FCAF %s action starts from %v", ErrInvalid, role.Name, starts)
@@ -969,9 +978,10 @@ func checkSessionKeyFree(tx core.App, organizationID, workflowID, key, except st
 // provenance in place, keeping its id and published flag, when the target
 // still has the code the plan was checked against. Either way a workflow
 // saves each candidate key as one record only.
-// The caller is the trusted workflow's explicit human-confirmation handler,
-// after verifying the approval; organization is the session's organization,
-// as for Select.
+// The caller is the review handler after verifying the approval, or the
+// automatic save of an fcaf_auto_save session, which refuses to replace a
+// published action; organization is the session's organization, as for
+// Select.
 func Save(
 	app core.App,
 	organization, workflowID, runID string,
@@ -1032,7 +1042,7 @@ func Save(
 	}
 	provenanceSpec(&provenance, in.Spec, prerequisites)
 	if role != nil {
-		if err := fcafProvenance(&provenance, &in, *role); err != nil {
+		if err := fcafProvenance(&provenance, &in, *role, prerequisites); err != nil {
 			return receipt, err
 		}
 	}
@@ -1143,6 +1153,9 @@ func replaceAction(
 	// not-reviewed mark.
 	if in.AutoSaved && record.GetBool("published") {
 		return Receipt{}, fmt.Errorf("%w: a published action needs a review", ErrForbidden)
+	}
+	if role != nil && record.GetString("name") != role.Name {
+		return Receipt{}, fcafReplacesMismatch(*role)
 	}
 	if previous, ok := savedBy(record, workflowID, runID, in); ok {
 		return Receipt{

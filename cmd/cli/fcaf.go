@@ -175,7 +175,6 @@ type fcafIssuerImport struct {
 type fcafWalletActionsManifest struct {
 	Organization string                `yaml:"organization"`
 	Wallet       string                `yaml:"wallet"`
-	Version      string                `yaml:"version"`
 	Actions      []fcafWalletActionRef `yaml:"actions"`
 }
 

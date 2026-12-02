@@ -42,6 +42,7 @@ func TestNotifyActionAuthorCampaignNotifiesTheSessionStarter(t *testing.T) {
 	t.Setenv(webpush.EnvVAPIDPrivateKey, "")
 	app, session, _ := authorSaveFixture(t)
 
+	t.Cleanup(notifiedCampaigns.Clear)
 	var mu sync.Mutex
 	var paths []string
 	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
@@ -65,6 +66,13 @@ func TestNotifyActionAuthorCampaignNotifiesTheSessionStarter(t *testing.T) {
 	require.Equal(t, NotifyActionAuthorCampaignOutput{Sent: 1}, output)
 	require.Equal(t, []string{"/starter"}, paths)
 
+	// The campaign of a session is notified once.
+	a.authorSessionLookup = fcafAutoSaveSessionLookup(t, app, session).lookup()
+	_, err = a.notify(t.Context(), authorTestCaller(), NotifyActionAuthorCampaignInput{Saved: 2})
+	requireActivityError(t, err, errorcodes.RecordNotAccessible, true)
+	require.ErrorContains(t, err, "this session's campaign was already notified")
+	require.Equal(t, []string{"/starter"}, paths)
+
 	chat := NewNotifyActionAuthorCampaignActivity(app)
 	chat.authorSessionLookup = buildSessionLookup(t, app, session).lookup()
 	_, err = chat.notify(t.Context(), authorTestCaller(), NotifyActionAuthorCampaignInput{})
@@ -77,4 +85,14 @@ func TestNotifyActionAuthorCampaignNotifiesTheSessionStarter(t *testing.T) {
 	requireActivityError(t, err, errorcodes.RecordNotAccessible, true)
 	require.ErrorContains(t, err, "only a session started with fcaf_auto_save")
 	require.Equal(t, []string{"/starter"}, paths)
+}
+
+func TestNotifyActionAuthorCampaignDisplaysNegativeCountsAsZero(t *testing.T) {
+	require.Equal(
+		t,
+		"0 saved, 1 blocked, 0 skipped",
+		campaignSummary(NotifyActionAuthorCampaignInput{
+			Saved: -3, Blocked: 1, Skipped: -1,
+		}),
+	)
 }

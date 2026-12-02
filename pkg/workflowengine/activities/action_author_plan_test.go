@@ -14,6 +14,7 @@ import (
 	"time"
 
 	"github.com/forkbombeu/credimi/pkg/internal/actionauthor"
+	"github.com/forkbombeu/credimi/pkg/internal/canonify"
 	"github.com/forkbombeu/credimi/pkg/internal/errorcodes"
 	"github.com/forkbombeu/credimi/pkg/workflowengine"
 	"github.com/pocketbase/pocketbase/core"
@@ -408,16 +409,18 @@ func TestListActionAuthorWalletActions(t *testing.T) {
 		"appId: eu.wallet\n---\n- launchApp\n",
 	)
 	getPID := seedAuthorAction(t, app, session, "Get PID", "appId: eu.wallet\n---\n- back\n")
+	selection, err := actionauthor.Select(app, "", session)
+	require.NoError(t, err)
+	credentialPath := seedOwnCredential(t, app, selection.Organization.Id)
 	recordProvenance(t, app, getPID, actionauthor.Provenance{
 		Prerequisites: []string{onboarding},
 		Parameters: []actionauthor.ProvenanceParameter{
-			{Name: "deeplink", Kind: actionauthor.SourceCredentialOffer, Source: "org/creds/x"},
+			{Name: "deeplink", Kind: actionauthor.SourceCredentialOffer, Source: credentialPath},
 			{Name: "pin", Kind: actionauthor.SourceLiteral},
+			// A missing source is left out.
 			{Name: "request", Kind: actionauthor.SourceUseCaseVerification, Source: "org/v/age"},
 		},
 	})
-	selection, err := actionauthor.Select(app, "", session)
-	require.NoError(t, err)
 	other, err := app.FindFirstRecordByData("organizations", "name", "userB's organization")
 	require.NoError(t, err)
 	collection, err := app.FindCollectionByNameOrId("wallet_actions")
@@ -446,8 +449,7 @@ func TestListActionAuthorWalletActions(t *testing.T) {
 		Parameters: []string{},
 		StartsFrom: []string{onboarding},
 		ParameterSources: []actionauthor.ParameterSource{
-			{Name: "deeplink", Kind: actionauthor.SourceCredentialOffer, Source: "org/creds/x"},
-			{Name: "request", Kind: actionauthor.SourceUseCaseVerification, Source: "org/v/age"},
+			{Name: "deeplink", Kind: actionauthor.SourceCredentialOffer, Source: credentialPath},
 		},
 	}, {
 		Path:             onboarding,
@@ -471,7 +473,7 @@ func TestListActionAuthorWalletActions(t *testing.T) {
 	require.Contains(
 		t,
 		string(encoded),
-		`"parameter_sources":[{"name":"deeplink","kind":"credential_offer","source":"org/creds/x"},`,
+		`"parameter_sources":[{"name":"deeplink","kind":"credential_offer","source":"`+credentialPath+`"}]`,
 	)
 	encoded, err = json.Marshal(output.Actions[1])
 	require.NoError(t, err)
@@ -486,6 +488,40 @@ func TestListActionAuthorWalletActions(t *testing.T) {
 	output, err = list("verify-credential")
 	require.NoError(t, err)
 	require.Equal(t, []actionauthor.WalletAction{}, output.Actions)
+}
+
+// seedOwnCredential saves an unpublished credential of the organization
+// orgID and returns its canonified path.
+func seedOwnCredential(t *testing.T, app core.App, orgID string) string {
+	t.Helper()
+	save := func(collection string, fields map[string]any) *core.Record {
+		c, err := app.FindCollectionByNameOrId(collection)
+		require.NoError(t, err)
+		record := core.NewRecord(c)
+		for key, value := range fields {
+			record.Set(key, value)
+		}
+		require.NoError(t, app.SaveNoValidate(record))
+		return record
+	}
+	issuer := save("credential_issuers", map[string]any{
+		"owner": orgID,
+		"name":  "Listed source issuer",
+		"url":   "https://issuer.listed-source.test/",
+	})
+	credential := save("credentials", map[string]any{
+		"owner":             orgID,
+		"credential_issuer": issuer.Id,
+		"name":              "listed-pid",
+	})
+	credentialPath, err := canonify.BuildPath(
+		app,
+		credential,
+		canonify.CanonifyPaths["credentials"],
+		credential.GetString("canonified_name"),
+	)
+	require.NoError(t, err)
+	return credentialPath
 }
 
 func TestCheckActionAuthorPlan(t *testing.T) {

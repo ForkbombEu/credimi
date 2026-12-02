@@ -81,7 +81,7 @@ Every implemented test must include:
 ```sh
 go test ./pkg/fcaf/... ./cmd/cli
 git diff --check
-make fcaf-sync FCAF_RUNNER_ID=forkbomb-bv-andrea/usb CREDIMI_API_KEY="$CREDIMI_API_KEY"
+make fcaf-sync FCAF_DEVICE_ID=fcaf-1/usb/device API_KEY="$CREDIMI_API_KEY"
 ```
 
 Only tests whose pipeline, evidence mapping, and validators pass these gates

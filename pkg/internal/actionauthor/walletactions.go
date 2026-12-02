@@ -110,9 +110,14 @@ func (s savedStart) matches(record *core.Record) bool {
 	return len(stored) == 3 && stored[2] == record.GetString("canonified_name")
 }
 
+// hiddenStartPath stands for a start that is another organization's
+// unpublished action, whose path its owner keeps private.
+const hiddenStartPath = "(an action your organization cannot see)"
+
 // savedStartPath returns the current path of the record a start's ID
-// resolves to when that record is published or owned by orgID, else its
-// stored path.
+// resolves to when that record is published or owned by orgID, and
+// hiddenStartPath when it is another organization's unpublished action. A
+// start without an ID, or whose record is gone, returns its stored path.
 func savedStartPath(app core.App, orgID string, start savedStart) (string, error) {
 	if start.ID == "" {
 		return start.Path, nil
@@ -125,7 +130,7 @@ func savedStartPath(app core.App, orgID string, start savedStart) (string, error
 		return "", fmt.Errorf("find wallet action %s: %w", start.ID, err)
 	}
 	if !record.GetBool("published") && record.GetString("owner") != orgID {
-		return start.Path, nil
+		return hiddenStartPath, nil
 	}
 	return walletActionPath(app, record)
 }
@@ -146,16 +151,30 @@ func currentStartsFrom(app core.App, orgID string, provenance Provenance) ([]str
 	return paths, nil
 }
 
-// parameterSources returns the provenance parameters that have a source, in
-// order. It is empty, never nil.
-func parameterSources(provenance Provenance) []ParameterSource {
+// parameterSources returns the provenance parameters that have a source
+// orgID owns or that is published, in order: another organization's
+// unpublished or a missing source is left out. It is empty, never nil.
+func parameterSources(
+	app core.App,
+	orgID string,
+	provenance Provenance,
+) ([]ParameterSource, error) {
 	sources := make([]ParameterSource, 0, len(provenance.Parameters))
 	for _, parameter := range provenance.Parameters {
-		if parameter.Source != "" {
-			sources = append(sources, ParameterSource(parameter))
+		collection, ok := sourceCollections[parameter.Kind]
+		if parameter.Source == "" || !ok {
+			continue
 		}
+		_, err := CheckRecordAccess(app, collection, parameter.Source, orgID)
+		if errors.Is(err, ErrInvalid) {
+			continue
+		}
+		if err != nil {
+			return nil, err
+		}
+		sources = append(sources, ParameterSource(parameter))
 	}
-	return sources
+	return sources, nil
 }
 
 // ListWalletActions returns the selected wallet's actions that the caller's
@@ -184,6 +203,10 @@ func ListWalletActions(app core.App, selection Selection, category string) ([]Wa
 		if err != nil {
 			return nil, err
 		}
+		sources, err := parameterSources(app, selection.Organization.Id, provenance)
+		if err != nil {
+			return nil, err
+		}
 		actions = append(actions, WalletAction{
 			Path:             path,
 			Name:             record.GetString("name"),
@@ -192,7 +215,7 @@ func ListWalletActions(app core.App, selection Selection, category string) ([]Wa
 			Owned:            record.GetString("owner") == selection.Organization.Id,
 			Parameters:       ActionParameters(record.GetString("code")),
 			StartsFrom:       starts,
-			ParameterSources: parameterSources(provenance),
+			ParameterSources: sources,
 		})
 	}
 	return actions, nil
