@@ -17,7 +17,7 @@ This End-User License Agreement ("Agreement") is a legal agreement between **you
 
 By accessing or using Credimi, you agree to be bound by this Agreement.
 
-The [Privacy Policy](/legal/privacy-policy/) describes how Forkbomb B.V. processes personal data when you use hosted Credimi.
+The [Privacy Policy](https://docs.credimi.io/legal/privacy-policy/) describes how Forkbomb B.V. processes personal data when you use hosted Credimi.
 
 ---
 
