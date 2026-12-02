@@ -10,6 +10,8 @@ type Heartbeats = Record<string, { status: number }[]>;
 /** Overall state of a status page, from the latest heartbeat of each of its monitors. */
 export function overallStatus(heartbeatList: Heartbeats | undefined): ServiceStatus {
 	const latest = Object.values(heartbeatList ?? {}).map((beats) => beats.at(-1)?.status);
-	if (!latest.length || latest.includes(undefined)) return 'unknown';
-	return latest.every((status) => status === 1 || status === 3) ? 'up' : 'degraded';
+	if (!latest.length || latest.some((status) => status === undefined || status === 3)) {
+		return 'unknown';
+	}
+	return latest.every((status) => status === 1) ? 'up' : 'degraded';
 }

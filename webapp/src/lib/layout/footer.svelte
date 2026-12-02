@@ -21,10 +21,27 @@ SPDX-License-Identifier: AGPL-3.0-or-later
 
 	// Same-origin: the Uptime Kuma API sends no CORS headers, so /status.json reads it server-side.
 	let status = $state<ServiceStatus>('unknown');
-	onMount(async () => {
-		status = await fetch('/status.json')
-			.then((response) => response.json())
-			.catch(() => 'unknown');
+	onMount(() => {
+		const controller = new AbortController();
+		let timer: ReturnType<typeof setTimeout>;
+
+		async function refresh() {
+			const next: ServiceStatus = await fetch('/status.json', {
+				cache: 'no-cache',
+				signal: AbortSignal.any([controller.signal, AbortSignal.timeout(10_000)])
+			})
+				.then((response) => (response.ok ? response.json() : 'unknown'))
+				.catch(() => 'unknown');
+			if (controller.signal.aborted) return;
+			status = next;
+			timer = setTimeout(refresh, 60_000);
+		}
+
+		void refresh();
+		return () => {
+			controller.abort();
+			clearTimeout(timer);
+		};
 	});
 
 	// One link per destination: product, guides, companion tools, company.

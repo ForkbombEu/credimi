@@ -24,9 +24,9 @@ export const tools: Record<
 > = {
 	'capture-wallet': {
 		problem: 'What does my wallet actually send?',
-		does: 'A test issuer and verifier for a PID in SD-JWT VC or mdoc format. It records the exchange while your wallet receives or presents the credential.',
-		limit: 'A successful issuance says nothing about EUDI trust or interoperability.',
-		screen: 'The start page of the wallet recorder: choose a flow, issue or present, choose a credential, and start a session.',
+		does: 'An OpenID4VCI test issuer and OpenID4VP test verifier that log the wallet exchange for debugging. Use built-in PID schemas for SD-JWT VC or mDoc, or enable the experimental Attestation Rulebook integration to issue and request SD-JWT VC types from a published rulebook.',
+		limit: 'For debugging only. A successful exchange does not establish EUDI trust or interoperability.',
+		screen: 'The test issuer and verifier form, with Issue and Present options, a credential selector and a Start button.',
 		input: 'A QR code scanned by your wallet',
 		output: 'OpenID4VCI requests, proof keys, the OpenID4VP response',
 		for: 'Wallet builders, and auditors collecting evidence.'
@@ -35,7 +35,7 @@ export const tools: Record<
 		problem: 'What is this issuer or verifier asking for?',
 		does: 'Resolves a credential offer or a presentation request without a wallet or a device, so you can compare what a service advertises with what you expected.',
 		limit: 'It reads what a service publishes. It does not complete the exchange.',
-		screen: 'Two extractors side by side: one takes a credential offer and returns issuer and authorization metadata, the other takes a presentation request and returns its DCQL.',
+		screen: 'The metadata extractor form, with separate Issuer and Verifier tabs and a field for a credential offer or Credimi credential URL.',
 		input: 'A credential offer or a presentation request',
 		output: 'Issuer and authorization-server metadata, DCQL details',
 		for: 'Wallet builders, issuers, verifiers and auditors.'
@@ -51,10 +51,10 @@ export const tools: Record<
 	},
 	lote: {
 		problem: 'How does my product react to a broken trusted list?',
-		does: 'Publishes versioned test lists: healthy ones, and ones with a known defect such as an expired next update. Providers can ask to be onboarded on a list.',
+		does: 'Create healthy or deliberately broken test trusted lists across multiple list families, onboard services into one or more compatible lists, then publish signed, versioned artifacts.',
 		limit: 'For testing only. Nothing it publishes has legal effect.',
 		screen: 'The catalogue of published test trusted lists: each row shows the list family, sequence number, issue date, signature result and whether the list is deliberately broken.',
-		input: 'A provider to onboard, or a list to download',
+		input: 'A list family and optional defects, or a service to onboard',
 		output: 'Signed JSON LoTE and XML Trusted List artifacts',
 		for: 'Wallet builders, issuers, verifiers and list operators.'
 	},
@@ -62,7 +62,7 @@ export const tools: Record<
 		problem: 'Does revoking a credential change the outcome?',
 		does: 'Creates test credentials with a status entry, revokes them, and decodes the signed Token Status List that carries the result.',
 		limit: 'Simplified test infrastructure. The explorer does not verify signatures.',
-		screen: 'The status list server console: a table of status lists by country and document type, with the number of allocated entries, beside an output panel.',
+		screen: 'The token status list console showing a list’s country, document type, ID, expiry and counts for allocated and revoked entries.',
 		input: 'A test credential, or a status list token',
 		output: 'The list URI and index, and the decoded JWT or CWT list',
 		for: 'Wallet builders, issuers and verifiers.'
@@ -71,14 +71,14 @@ export const tools: Record<
 		problem: 'Can my implementation build a trust chain?',
 		does: 'An OpenID Federation 1.0 Trust Anchor for testing. It signs statements about its registered issuers and verifiers, pinning their approved public keys.',
 		limit: 'A test federation. Membership confers no accreditation.',
-		screen: 'The decoded Entity Configuration of the Trust Anchor: its JOSE header with algorithm and key ID, followed by its claims.',
+		screen: 'The decoded claims of the Trust Anchor’s Entity Configuration, including its issuer, expiry and public signing key.',
 		input: 'The entity ID of a registered member',
 		output: 'Signed Entity Configuration and Subordinate Statements',
 		for: 'Wallet builders, issuers and verifiers.'
 	},
 	attestbook: {
 		problem: 'Does this credential match its rulebook?',
-		does: 'A catalogue of attestation rulebooks with their version history, and a playground that validates an SD-JWT VC against one pinned version.',
+		does: 'Browse published attestation rulebooks and their version history, or validate an SD-JWT VC against one pinned version. The test issuer and verifier can use published rulebook definitions for test issuance and presentation.',
 		limit: 'Checks structure. Cryptography and issuer trust are reported as not tested.',
 		screen: 'The rulebook catalogue: searchable rows with provider, version, publication status and attestation types.',
 		input: 'A compact SD-JWT VC and a rulebook version',

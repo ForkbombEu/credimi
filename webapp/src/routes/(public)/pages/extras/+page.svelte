@@ -163,7 +163,7 @@ SPDX-License-Identifier: AGPL-3.0-or-later
 						</dl>
 
 						<div class="mt-8 flex items-center gap-5">
-							<Button {href} {...external} size="lg" aria-label="Open {title}">
+							<Button {href} {...external} size="lg" aria-label="Open tool: {title}">
 								Open tool
 								<SquareArrowOutUpRight aria-hidden="true" />
 							</Button>

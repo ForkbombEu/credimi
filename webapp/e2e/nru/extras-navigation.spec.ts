@@ -5,13 +5,13 @@
 import { expect, test } from '@playwright/test';
 
 const tools = [
-	['Wallet recorder', 'capture-wallet', 'credimi-capture-wallet'],
+	['Recording issuer and verifier', 'capture-wallet', 'credimi-capture-wallet'],
 	['Issuer and verifier inspector', 'capture-issuer-verifier', 'eudi-conformance-evidence'],
 	['Trusted list inspector', 'trust-inspector', 'eudi-trusted-lists-inspector'],
-	['Trusted list publisher', 'lote', 'eudi-trusted-list-publisher'],
+	['Trusted Lists Manager', 'lote', 'eudi-trusted-list-publisher'],
 	['Status list server', 'tsl', 'capture-status-list'],
 	['Federation trust anchor', 'federation', 'credimi-federation'],
-	['Rulebook catalogue', 'attestbook', 'credimi-attestbook'],
+	['Attestation Rulebook', 'attestbook', 'credimi-attestbook'],
 	['Atlas', 'atlas', 'eudi-conformance-atlas']
 ];
 
@@ -54,7 +54,7 @@ for (const width of [1440, 390]) {
 		// Each tool's own section launches it too, and links its source.
 		for (const [name, host, repo] of tools) {
 			await expect(
-				page.getByRole('link', { name: `Open ${name}`, exact: true })
+				page.getByRole('link', { name: `Open tool: ${name}`, exact: true })
 			).toHaveAttribute('href', `https://${host}.credimi.io/`);
 			await expect(
 				page.getByRole('link', { name: `${name} on GitHub`, exact: true })
@@ -67,3 +67,15 @@ for (const width of [1440, 390]) {
 		expect(overflows).toBe(false);
 	});
 }
+
+test('refreshes service status without reloading the page', async ({ page }) => {
+	await page.clock.install();
+	let status = 'up';
+	await page.route('**/status.json', (route) => route.fulfill({ json: status }));
+	await page.goto('/pages/extras');
+	await expect(page.getByRole('link', { name: 'All systems operational' })).toBeVisible();
+
+	status = 'degraded';
+	await page.clock.fastForward(60_000);
+	await expect(page.getByRole('link', { name: 'Some systems are down' })).toBeVisible();
+});
