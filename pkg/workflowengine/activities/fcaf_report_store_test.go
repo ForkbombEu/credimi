@@ -265,6 +265,7 @@ func TestLoadPipelineFCAFReportImages(t *testing.T) {
 				app,
 				record,
 				report,
+				map[string]bool{filename: true},
 			)
 			require.NoError(t, err)
 			require.Len(t, images, tc.wantImages)

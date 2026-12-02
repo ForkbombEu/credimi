@@ -80,7 +80,7 @@ func (EvidenceScreenshotNamedValidator) Validate(_ context.Context, input Input)
 				),
 			}
 		}
-		if stem, ok := screenshotStoredStem(name); ok && len(stem) >= screenshotStemLimit {
+		if stem, ok := ScreenshotStoredStem(name); ok && len(stem) >= screenshotStemLimit {
 			truncated = true
 		}
 	}
@@ -115,11 +115,11 @@ func (EvidenceScreenshotNamedValidator) Validate(_ context.Context, input Input)
 	}
 }
 
-// screenshotStoredStem returns the stem PocketBase kept of a stored screenshot
+// ScreenshotStoredStem returns the stem PocketBase kept of a stored screenshot
 // file name. A stored name is `<stem>_<10 random characters><extension>`, so the
 // extension and the random part are stripped; a stem of screenshotStemLimit
 // characters is one that reached PocketBase's cap and may have been truncated.
-func screenshotStoredStem(fileName string) (string, bool) {
+func ScreenshotStoredStem(fileName string) (string, bool) {
 	stem := fileName
 	if index := strings.LastIndexByte(stem, '.'); index >= 0 {
 		stem = stem[:index]
