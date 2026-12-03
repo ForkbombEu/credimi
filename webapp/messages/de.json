@@ -231,6 +231,7 @@
 	"Run_failed_stopped_at": "Angehalten bei:",
 	"Run_failed_show_output": "Ausgabe anzeigen",
 	"Run_failed_steps_shown": "Die ersten {shown} von {total} werden angezeigt",
+	"Run_failed_show_steps": "Fehlgeschlagene Schritte anzeigen",
 	"Sign_out_and_switch_account": "Abmelden und Konto wechseln",
 	"Membership_request_declined_successfully": "Mitgliedschaftsantrag erfolgreich abgelehnt",
 	"Invite_accepted_succesfully": "Einladung erfolgreich angenommen!",

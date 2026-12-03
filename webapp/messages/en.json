@@ -232,6 +232,7 @@
 	"Run_failed_stopped_at": "Stopped at:",
 	"Run_failed_show_output": "Show output",
 	"Run_failed_steps_shown": "Showing the first {shown} of {total}",
+	"Run_failed_show_steps": "Show the failed steps",
 	"Sign_out_and_switch_account": "Sign out and switch account",
 	"Membership_request_declined_successfully": "Membership request declined successfully",
 	"Invite_accepted_succesfully": "Invite accepted succesfully!",
