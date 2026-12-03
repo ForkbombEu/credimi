@@ -616,9 +616,9 @@ func (MDocNamespaceElementPresentValidator) Validate(_ context.Context, input In
 	if err != nil {
 		return Result{Status: StatusError, Message: err.Error()}
 	}
-	presentation, ok := mdocPresentation(input.Value)
-	if !ok {
-		return wrongMDocInput(input.Value)
+	presentation, err := mdocPresentation(input.Value)
+	if err != nil {
+		return wrongMDocInput(input.Value, err)
 	}
 	if document, exists := presentation.Document(pidMDocType); exists {
 		if code, hasError := document.Errors[params.Namespace][params.Element]; hasError {

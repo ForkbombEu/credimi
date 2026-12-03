@@ -31,9 +31,9 @@ func (SDJWTClaimNonEmptyUTF8StringValidator) Validate(_ context.Context, input I
 	if err != nil {
 		return Result{Status: StatusError, Message: err.Error()}
 	}
-	value, ok := sdjwtClaim(input.Value, claim)
-	if !ok {
-		return missingClaim(claim)
+	value, failure := sdjwtClaim(input.Value, claim)
+	if failure != nil {
+		return *failure
 	}
 	text, err := requireUTF8String(value)
 	if err != nil {
@@ -65,9 +65,9 @@ func (SDJWTClaimInternationalPhoneValidator) Validate(_ context.Context, input I
 	if params.MinLength < 1 {
 		return Result{Status: StatusError, Message: "min_length must be greater than zero"}
 	}
-	value, ok := sdjwtClaim(input.Value, params.Claim)
-	if !ok {
-		return missingClaim(params.Claim)
+	value, failure := sdjwtClaim(input.Value, params.Claim)
+	if failure != nil {
+		return *failure
 	}
 	text, err := requireUTF8String(value)
 	if err != nil {
@@ -94,9 +94,9 @@ func (SDJWTClaimCountryCodeValidator) Validate(_ context.Context, input Input) R
 	if err != nil {
 		return Result{Status: StatusError, Message: err.Error()}
 	}
-	value, ok := sdjwtClaim(input.Value, claim)
-	if !ok {
-		return missingClaim(claim)
+	value, failure := sdjwtClaim(input.Value, claim)
+	if failure != nil {
+		return *failure
 	}
 	text, err := requireUTF8String(value)
 	if err != nil {
@@ -216,9 +216,9 @@ func (SDJWTClaimObjectValidator) Validate(_ context.Context, input Input) Result
 	if err != nil {
 		return Result{Status: StatusError, Message: err.Error()}
 	}
-	value, ok := sdjwtClaim(input.Value, claim)
-	if !ok {
-		return missingClaim(claim)
+	value, failure := sdjwtClaim(input.Value, claim)
+	if failure != nil {
+		return *failure
 	}
 	if _, ok := value.(map[string]any); !ok {
 		return invalidClaim(claim, fmt.Errorf("value is %T, expected object", value))
@@ -323,9 +323,9 @@ func (SDJWTClaimNestedStringMaxLengthValidator) Validate(_ context.Context, inpu
 			Message: "claim, member and positive max_length params are required",
 		}
 	}
-	value, ok := sdjwtClaim(input.Value, params.Claim+"."+params.Member)
-	if !ok {
-		return missingClaim(params.Claim + "." + params.Member)
+	value, failure := sdjwtClaim(input.Value, params.Claim+"."+params.Member)
+	if failure != nil {
+		return *failure
 	}
 	text, err := requireUTF8String(value)
 	if err != nil {
@@ -358,9 +358,9 @@ func (SDJWTClaimIntegerAllowedValidator) Validate(_ context.Context, input Input
 	if params.Claim == "" || len(params.Allowed) == 0 {
 		return Result{Status: StatusError, Message: "claim and allowed params are required"}
 	}
-	value, ok := sdjwtClaim(input.Value, params.Claim)
-	if !ok {
-		return missingClaim(params.Claim)
+	value, failure := sdjwtClaim(input.Value, params.Claim)
+	if failure != nil {
+		return *failure
 	}
 	number, ok := integralNumber(value)
 	if !ok {
@@ -398,15 +398,15 @@ type SDJWTDomesticNamespaceValidator struct{}
 func (SDJWTDomesticNamespaceValidator) ID() string { return "sdjwt.domestic_namespace" }
 
 func (SDJWTDomesticNamespaceValidator) Validate(_ context.Context, input Input) Result {
-	if _, ok := sdjwtClaims(input.Value); !ok {
-		return Result{
-			Status:  StatusFail,
-			Message: fmt.Sprintf("input is %T, expected SD-JWT claims", input.Value),
-		}
+	if _, err := sdjwtClaims(input.Value); err != nil {
+		return sdjwtEvidenceFailure(
+			err,
+			fmt.Sprintf("input is %T, expected SD-JWT claims", input.Value),
+		)
 	}
-	value, ok := sdjwtClaim(input.Value, "vct")
-	if !ok {
-		return Result{Status: StatusFail, Message: `claim "vct" is missing`}
+	value, failure := sdjwtClaim(input.Value, "vct")
+	if failure != nil {
+		return *failure
 	}
 	vct, ok := value.(string)
 	if !ok {
@@ -448,17 +448,17 @@ func (SDJWTClaimCountrySubdivisionValidator) Validate(_ context.Context, input I
 	if params.Claim == "" || params.CountryClaim == "" {
 		return Result{Status: StatusError, Message: "claim and country_claim params are required"}
 	}
-	value, ok := sdjwtClaim(input.Value, params.Claim)
-	if !ok {
-		return missingClaim(params.Claim)
+	value, failure := sdjwtClaim(input.Value, params.Claim)
+	if failure != nil {
+		return *failure
 	}
 	text, err := requireUTF8String(value)
 	if err != nil {
 		return invalidClaim(params.Claim, err)
 	}
-	countryValue, ok := sdjwtClaim(input.Value, params.CountryClaim)
-	if !ok {
-		return missingClaim(params.CountryClaim)
+	countryValue, failure := sdjwtClaim(input.Value, params.CountryClaim)
+	if failure != nil {
+		return *failure
 	}
 	country, err := requireUTF8String(countryValue)
 	if err != nil {
@@ -495,10 +495,9 @@ func sdjwtStringClaim(input Input) (string, string, *Result) {
 		result := Result{Status: StatusError, Message: err.Error()}
 		return "", "", &result
 	}
-	value, ok := sdjwtClaim(input.Value, claim)
-	if !ok {
-		result := missingClaim(claim)
-		return claim, "", &result
+	value, failure := sdjwtClaim(input.Value, claim)
+	if failure != nil {
+		return claim, "", failure
 	}
 	text, err := requireUTF8String(value)
 	if err != nil {
@@ -509,10 +508,9 @@ func sdjwtStringClaim(input Input) (string, string, *Result) {
 }
 
 func sdjwtArrayClaim(value any, claim string) ([]any, *Result) {
-	raw, ok := sdjwtClaim(value, claim)
-	if !ok {
-		result := missingClaim(claim)
-		return nil, &result
+	raw, failure := sdjwtClaim(value, claim)
+	if failure != nil {
+		return nil, failure
 	}
 	values, ok := raw.([]any)
 	if !ok {
@@ -523,10 +521,9 @@ func sdjwtArrayClaim(value any, claim string) ([]any, *Result) {
 }
 
 func sdjwtObjectClaim(value any, claim string) (map[string]any, *Result) {
-	raw, ok := sdjwtClaim(value, claim)
-	if !ok {
-		result := missingClaim(claim)
-		return nil, &result
+	raw, failure := sdjwtClaim(value, claim)
+	if failure != nil {
+		return nil, failure
 	}
 	object, ok := raw.(map[string]any)
 	if !ok {
@@ -536,15 +533,15 @@ func sdjwtObjectClaim(value any, claim string) (map[string]any, *Result) {
 	return object, nil
 }
 
-func sdjwtClaims(value any) (map[string]any, bool) {
+func sdjwtClaims(value any) (map[string]any, error) {
 	if claims, ok := value.(map[string]any); ok {
-		return claims, true
+		return claims, nil
 	}
-	presentation, ok := sdjwtPresentation(value)
-	if !ok {
-		return nil, false
+	presentation, err := sdjwtPresentation(value)
+	if err != nil {
+		return nil, err
 	}
-	return presentation.Claims, true
+	return presentation.Claims, nil
 }
 
 func missingClaim(claim string) Result {

@@ -171,11 +171,7 @@ func decode(raw any, decoder string) (any, error) {
 		if !ok {
 			return nil, fmt.Errorf("wrong decoder sdjwt.vp_token_json for %T", raw)
 		}
-		token, err := extractPresentationTokenFromVPTokenJSON(value, "query_0")
-		if err != nil {
-			return nil, err
-		}
-		return ParseSDJWTPresentation(token)
+		return ParseSDJWTVPTokenJSON(value)
 	case "sdjwt.vp_token_presentations_json":
 		value, ok := raw.(string)
 		if !ok {
@@ -189,30 +185,36 @@ func decode(raw any, decoder string) (any, error) {
 		if !ok {
 			return nil, fmt.Errorf("wrong decoder mdoc.vp_token_json for %T", raw)
 		}
-		token, err := extractPresentationTokenFromVPTokenJSON(value, "")
-		if err != nil {
-			return nil, err
-		}
-		return ParseMDocPresentation(token)
+		return ParseMDocVPTokenJSON(value)
 	default:
 		return nil, fmt.Errorf("unsupported decoder %q", decoder)
 	}
 }
 
-func extractPresentationTokenFromVPTokenJSON(raw string, preferredKey string) (string, error) {
-	presentations, err := extractPresentationTokensFromVPTokenJSON(raw, preferredKey)
-	if err != nil {
-		return "", err
-	}
-	return presentations[0], nil
+// VPTokenPresentationError reports a presentation the vp_token carried that
+// its parser rejected, as opposed to a vp_token that carries no presentation.
+type VPTokenPresentationError struct {
+	Key   string
+	Index int
+	Err   error
 }
 
+func (e *VPTokenPresentationError) Error() string {
+	return fmt.Sprintf("vp_token %q[%d]: %v", e.Key, e.Index, e.Err)
+}
+
+func (e *VPTokenPresentationError) Unwrap() error { return e.Err }
+
 func ParseSDJWTVPTokenJSON(raw string) (*SDJWTPresentation, error) {
-	token, err := extractPresentationTokenFromVPTokenJSON(raw, "query_0")
+	key, tokens, err := extractPresentationTokensFromVPTokenJSON(raw, "query_0")
 	if err != nil {
 		return nil, err
 	}
-	return ParseSDJWTPresentation(token)
+	presentation, err := ParseSDJWTPresentation(tokens[0])
+	if err != nil {
+		return nil, &VPTokenPresentationError{Key: key, Index: 0, Err: err}
+	}
+	return presentation, nil
 }
 
 func ParseSDJWTVPTokenPresentationsJSON(raw string) ([]*SDJWTPresentation, error) {
@@ -220,15 +222,19 @@ func ParseSDJWTVPTokenPresentationsJSON(raw string) ([]*SDJWTPresentation, error
 }
 
 func ParseMDocVPTokenJSON(raw string) (*MDocPresentation, error) {
-	token, err := extractPresentationTokenFromVPTokenJSON(raw, "")
+	key, tokens, err := extractPresentationTokensFromVPTokenJSON(raw, "")
 	if err != nil {
 		return nil, err
 	}
-	return ParseMDocPresentation(token)
+	presentation, err := ParseMDocPresentation(tokens[0])
+	if err != nil {
+		return nil, &VPTokenPresentationError{Key: key, Index: 0, Err: err}
+	}
+	return presentation, nil
 }
 
 func parseVPTokenJSONPresentations(raw string) ([]*SDJWTPresentation, error) {
-	tokens, err := extractPresentationTokensFromVPTokenJSON(raw, "query_0")
+	key, tokens, err := extractPresentationTokensFromVPTokenJSON(raw, "query_0")
 	if err != nil {
 		return nil, err
 	}
@@ -236,21 +242,20 @@ func parseVPTokenJSONPresentations(raw string) ([]*SDJWTPresentation, error) {
 	for index, token := range tokens {
 		presentation, parseErr := ParseSDJWTPresentation(token)
 		if parseErr != nil {
-			return nil, fmt.Errorf(
-				"decode sdjwt.vp_token_presentations_json[%d]: %w",
-				index,
-				parseErr,
-			)
+			return nil, &VPTokenPresentationError{Key: key, Index: index, Err: parseErr}
 		}
 		presentations[index] = presentation
 	}
 	return presentations, nil
 }
 
-func extractPresentationTokensFromVPTokenJSON(raw string, preferredKey string) ([]string, error) {
+func extractPresentationTokensFromVPTokenJSON(
+	raw string,
+	preferredKey string,
+) (string, []string, error) {
 	var parsed map[string]any
 	if err := json.Unmarshal([]byte(raw), &parsed); err != nil {
-		return nil, fmt.Errorf("decode vp_token json: %w", err)
+		return "", nil, fmt.Errorf("decode vp_token json: %w", err)
 	}
 
 	key := preferredKey
@@ -262,34 +267,34 @@ func extractPresentationTokensFromVPTokenJSON(raw string, preferredKey string) (
 
 	if key == "" {
 		if preferredKey == "" {
-			return nil, errors.New("vp_token json must contain exactly one credential entry")
+			return "", nil, errors.New("vp_token json must contain exactly one credential entry")
 		}
-		return nil, fmt.Errorf(
+		return "", nil, fmt.Errorf(
 			"vp_token json must contain %q or exactly one credential entry",
 			preferredKey,
 		)
 	}
 	rawQuery, ok := parsed[key]
 	if !ok {
-		return nil, fmt.Errorf("vp_token json missing %q", key)
+		return "", nil, fmt.Errorf("vp_token json missing %q", key)
 	}
 
 	query, ok := rawQuery.([]any)
 	if !ok {
-		return nil, fmt.Errorf("vp_token %q must be an array", key)
+		return "", nil, fmt.Errorf("vp_token %q must be an array", key)
 	}
 	if len(query) == 0 {
-		return nil, fmt.Errorf("vp_token %q is empty", key)
+		return "", nil, fmt.Errorf("vp_token %q is empty", key)
 	}
 	tokens := make([]string, len(query))
 	for index, rawToken := range query {
 		token, ok := rawToken.(string)
 		if !ok {
-			return nil, fmt.Errorf("vp_token %q[%d] must be a string", key, index)
+			return "", nil, fmt.Errorf("vp_token %q[%d] must be a string", key, index)
 		}
 		tokens[index] = token
 	}
-	return tokens, nil
+	return key, tokens, nil
 }
 
 func onlyVPTokenCredentialKey(parsed map[string]any) string {
@@ -348,7 +353,7 @@ func ParseSDJWTPresentation(token string) (*SDJWTPresentation, error) {
 			return nil, err
 		}
 		if _, exists := disclosures[digest]; exists {
-			return nil, fmt.Errorf("duplicate SD-JWT disclosure")
+			return nil, duplicateDisclosureError(disclosure, segment, disclosureSegments)
 		}
 		disclosures[digest] = disclosure
 	}
@@ -379,6 +384,30 @@ func ParseSDJWTPresentation(token string) (*SDJWTPresentation, error) {
 		KeyBinding:       keyBinding,
 		DisclosureCount:  len(disclosures),
 	}, nil
+}
+
+// duplicateDisclosureError names the repeated disclosure and how many times
+// the presentation carries it.
+func duplicateDisclosureError(
+	disclosure disclosureValue,
+	segment string,
+	segments []string,
+) error {
+	count := 0
+	for _, candidate := range segments {
+		if candidate == segment {
+			count++
+		}
+	}
+	subject := "an array element"
+	if !disclosure.IsArray {
+		subject = strconv.Quote(disclosure.Name)
+	}
+	return fmt.Errorf(
+		"duplicate SD-JWT disclosure: disclosure for %s repeated %d times",
+		subject,
+		count,
+	)
 }
 
 type disclosureValue struct {

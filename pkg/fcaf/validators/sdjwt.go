@@ -45,9 +45,9 @@ func (SDJWTClaimPresentValidator) Validate(_ context.Context, input Input) Resul
 	if err != nil {
 		return Result{Status: StatusError, Message: err.Error()}
 	}
-	_, ok := sdjwtClaim(input.Value, claim)
-	if !ok {
-		return Result{Status: StatusFail, Message: fmt.Sprintf("claim %q is missing", claim)}
+	_, failure := sdjwtClaim(input.Value, claim)
+	if failure != nil {
+		return *failure
 	}
 	return Result{Status: StatusPass, Message: fmt.Sprintf("claim %q is present", claim)}
 }
@@ -73,15 +73,23 @@ func (SDJWTClaimPresenceValidator) Validate(_ context.Context, input Input) Resu
 	if _, ok := input.Params["present"]; !ok {
 		return Result{Status: StatusError, Message: "present param is required"}
 	}
-	if _, ok := sdjwtPresentation(input.Value); !ok {
-		if _, ok := input.Value.(map[string]any); !ok {
-			return Result{
-				Status:  StatusFail,
-				Message: "evidence does not contain an SD-JWT presentation",
-			}
+	// A rejected presentation fails both ways: its claims are unknown, so an
+	// absent check must not pass on it.
+	presentation, err := sdjwtPresentation(input.Value)
+	if err != nil && !errors.Is(err, errNoPresentation) {
+		return rejectedSDJWT(err)
+	}
+	claims, isClaimsObject := input.Value.(map[string]any)
+	if err != nil && !isClaimsObject {
+		return Result{
+			Status:  StatusFail,
+			Message: "evidence does not contain an SD-JWT presentation",
 		}
 	}
-	_, found := sdjwtClaim(input.Value, params.Claim)
+	_, found := resolveObjectPath(claims, params.Claim)
+	if !found && presentation != nil {
+		_, found = resolveObjectPath(presentation.Claims, params.Claim)
+	}
 	expectation := "absent"
 	if params.Present {
 		expectation = "present"
@@ -110,9 +118,9 @@ func (SDJWTClaimTypeValidator) Validate(_ context.Context, input Input) Result {
 	if err != nil {
 		return Result{Status: StatusError, Message: err.Error()}
 	}
-	value, ok := sdjwtClaim(input.Value, params.Claim)
-	if !ok {
-		return Result{Status: StatusFail, Message: fmt.Sprintf("claim %q is missing", params.Claim)}
+	value, failure := sdjwtClaim(input.Value, params.Claim)
+	if failure != nil {
+		return *failure
 	}
 	if valueTypeName(value) != params.Type {
 		return Result{
@@ -149,9 +157,9 @@ func (SDJWTClaimStringPrefixValidator) Validate(_ context.Context, input Input) 
 	if params.Prefix == "" {
 		return Result{Status: StatusError, Message: "prefix param is required"}
 	}
-	value, ok := sdjwtClaim(input.Value, params.Claim)
-	if !ok {
-		return Result{Status: StatusFail, Message: fmt.Sprintf("claim %q is missing", params.Claim)}
+	value, failure := sdjwtClaim(input.Value, params.Claim)
+	if failure != nil {
+		return *failure
 	}
 	text, ok := value.(string)
 	if !ok {
@@ -181,9 +189,9 @@ func (SDJWTClaimUTF8StringValidator) Validate(_ context.Context, input Input) Re
 	if err != nil {
 		return Result{Status: StatusError, Message: err.Error()}
 	}
-	value, ok := sdjwtClaim(input.Value, claim)
-	if !ok {
-		return Result{Status: StatusFail, Message: fmt.Sprintf("claim %q is missing", claim)}
+	value, failure := sdjwtClaim(input.Value, claim)
+	if failure != nil {
+		return *failure
 	}
 	text, ok := value.(string)
 	if !ok {
@@ -216,9 +224,9 @@ func (SDJWTClaimRFC5322EmailValidator) Validate(_ context.Context, input Input) 
 	if err != nil {
 		return Result{Status: StatusError, Message: err.Error()}
 	}
-	value, ok := sdjwtClaim(input.Value, claim)
-	if !ok {
-		return Result{Status: StatusFail, Message: fmt.Sprintf("claim %q is missing", claim)}
+	value, failure := sdjwtClaim(input.Value, claim)
+	if failure != nil {
+		return *failure
 	}
 	text, ok := value.(string)
 	if !ok {
@@ -253,9 +261,9 @@ type SDJWTIssuerX509HeaderValidator struct{}
 func (SDJWTIssuerX509HeaderValidator) ID() string { return "sdjwt.issuer_x509_header" }
 
 func (SDJWTIssuerX509HeaderValidator) Validate(_ context.Context, input Input) Result {
-	headers, ok := sdjwtProtectedHeaders(input.Value)
-	if !ok {
-		return Result{Status: StatusFail, Message: "SD-JWT issuer protected headers are missing"}
+	headers, err := sdjwtProtectedHeaders(input.Value)
+	if err != nil {
+		return sdjwtEvidenceFailure(err, "SD-JWT issuer protected headers are missing")
 	}
 	rawChain, ok := headers["x5c"].([]any)
 	if !ok || len(rawChain) == 0 {
@@ -297,9 +305,9 @@ type SDJWTCNFConformsValidator struct{}
 func (SDJWTCNFConformsValidator) ID() string { return "sdjwt.cnf_conforms" }
 
 func (SDJWTCNFConformsValidator) Validate(_ context.Context, input Input) Result {
-	presentations, ok := sdjwtPresentations(input.Value)
-	if !ok || len(presentations) == 0 {
-		return Result{Status: StatusFail, Message: "SD-JWT issuer payload is missing"}
+	presentations, err := sdjwtPresentations(input.Value)
+	if err != nil {
+		return sdjwtEvidenceFailure(err, "SD-JWT issuer payload is missing")
 	}
 	for index, presentation := range presentations {
 		result := validateSDJWTCNF(presentation)
@@ -415,9 +423,9 @@ func (SDJWTKBJWTAlgorithmAllowedValidator) Validate(_ context.Context, input Inp
 	if len(params.Allowed) == 0 {
 		return Result{Status: StatusError, Message: "allowed param is required"}
 	}
-	presentations, ok := sdjwtPresentations(input.Value)
-	if !ok || len(presentations) == 0 {
-		return Result{Status: StatusFail, Message: "SD-JWT presentation evidence is missing"}
+	presentations, err := sdjwtPresentations(input.Value)
+	if err != nil {
+		return sdjwtEvidenceFailure(err, "SD-JWT presentation evidence is missing")
 	}
 	algorithms := make([]string, 0, len(presentations))
 	for index, presentation := range presentations {
@@ -450,9 +458,9 @@ func (SDJWTKBJWTAlgorithmAllowedValidator) Validate(_ context.Context, input Inp
 }
 
 func (SDJWTKBJWTPresentValidator) Validate(_ context.Context, input Input) Result {
-	presentations, ok := sdjwtPresentations(input.Value)
-	if !ok || len(presentations) == 0 {
-		return Result{Status: StatusFail, Message: "SD-JWT presentation evidence is missing"}
+	presentations, err := sdjwtPresentations(input.Value)
+	if err != nil {
+		return sdjwtEvidenceFailure(err, "SD-JWT presentation evidence is missing")
 	}
 	algorithms := make([]string, 0, len(presentations))
 	for index, presentation := range presentations {
@@ -589,9 +597,9 @@ func validateSDJWTKBJWTStructure(presentation *evidence.SDJWTPresentation) Resul
 }
 
 func (SDJWTKeyBindingMatchesCNFValidator) Validate(_ context.Context, input Input) Result {
-	presentations, ok := sdjwtPresentations(input.Value)
-	if !ok || len(presentations) == 0 {
-		return Result{Status: StatusFail, Message: "SD-JWT presentation evidence is missing"}
+	presentations, err := sdjwtPresentations(input.Value)
+	if err != nil {
+		return sdjwtEvidenceFailure(err, "SD-JWT presentation evidence is missing")
 	}
 	algorithms := make([]string, 0, len(presentations))
 	var blocked *Result
@@ -942,99 +950,127 @@ func requiredString(object map[string]any, member string) (string, error) {
 	return text, nil
 }
 
-func sdjwtPresentation(value any) (*evidence.SDJWTPresentation, bool) {
+// errNoPresentation reports evidence that carries no presentation at all, as
+// opposed to a presentation the parser rejected: the first keeps each
+// validator's own "missing" outcome, the second reports the parser's reason.
+var errNoPresentation = errors.New("evidence carries no presentation")
+
+// rejectedSDJWT reports a presented SD-JWT the parser rejected, so a claim
+// check names the reason instead of calling every claim missing.
+func rejectedSDJWT(err error) Result {
+	return Result{Status: StatusFail, Message: "presented SD-JWT rejected: " + err.Error()}
+}
+
+// sdjwtEvidenceFailure is the result for a presentation helper error: the
+// rejection reason, or missing when the evidence carries no presentation.
+func sdjwtEvidenceFailure(err error, missing string) Result {
+	if errors.Is(err, errNoPresentation) {
+		return Result{Status: StatusFail, Message: missing}
+	}
+	return rejectedSDJWT(err)
+}
+
+// fromDecodedVPToken keeps the parser's reason for a presentation a decoded
+// vp_token object carried and reports any other shape as no presentation: the
+// object may be a claims map rather than a vp_token.
+func fromDecodedVPToken[T any](value T, err error) (T, error) {
+	var rejected *evidence.VPTokenPresentationError
+	if err != nil && !errors.As(err, &rejected) {
+		var zero T
+		return zero, errNoPresentation
+	}
+	return value, err
+}
+
+// sdjwtPresentation reads one SD-JWT presentation from evidence. A string is a
+// compact presentation unless it is JSON, then a vp_token JSON document; the
+// error is the one of the form the string has.
+func sdjwtPresentation(value any) (*evidence.SDJWTPresentation, error) {
 	switch typed := value.(type) {
 	case *evidence.SDJWTPresentation:
-		return typed, typed != nil
-	case evidence.SDJWTPresentation:
-		return &typed, true
-	case string:
-		presentation, err := evidence.ParseSDJWTPresentation(typed)
-		if err == nil {
-			return presentation, true
+		if typed == nil {
+			return nil, errNoPresentation
 		}
-		presentation, err = evidence.ParseSDJWTVPTokenJSON(typed)
-		return presentation, err == nil
+		return typed, nil
+	case evidence.SDJWTPresentation:
+		return &typed, nil
+	case string:
+		text := strings.TrimSpace(typed)
+		if text == "" {
+			return nil, errNoPresentation
+		}
+		if !json.Valid([]byte(text)) {
+			return evidence.ParseSDJWTPresentation(typed)
+		}
+		return evidence.ParseSDJWTVPTokenJSON(typed)
 	case map[string]any:
 		encoded, err := json.Marshal(typed)
 		if err != nil {
-			return nil, false
+			return nil, errNoPresentation
 		}
-		presentation, err := evidence.ParseSDJWTVPTokenJSON(string(encoded))
-		return presentation, err == nil
+		return fromDecodedVPToken(evidence.ParseSDJWTVPTokenJSON(string(encoded)))
 	default:
-		return nil, false
+		return nil, errNoPresentation
 	}
 }
 
-func sdjwtPresentations(value any) ([]*evidence.SDJWTPresentation, bool) {
+func sdjwtPresentations(value any) ([]*evidence.SDJWTPresentation, error) {
 	switch typed := value.(type) {
 	case []*evidence.SDJWTPresentation:
-		if len(typed) == 0 {
-			return nil, false
+		if len(typed) == 0 || slices.Contains(typed, nil) {
+			return nil, errNoPresentation
 		}
-		for _, presentation := range typed {
-			if presentation == nil {
-				return nil, false
-			}
-		}
-		return typed, true
+		return typed, nil
 	case []evidence.SDJWTPresentation:
 		if len(typed) == 0 {
-			return nil, false
+			return nil, errNoPresentation
 		}
 		presentations := make([]*evidence.SDJWTPresentation, len(typed))
 		for index := range typed {
 			presentations[index] = &typed[index]
 		}
-		return presentations, true
+		return presentations, nil
 	case []any:
 		if len(typed) == 0 {
-			return nil, false
+			return nil, errNoPresentation
 		}
 		presentations := make([]*evidence.SDJWTPresentation, len(typed))
 		for index, raw := range typed {
 			encoded, ok := raw.(string)
 			if !ok {
-				return nil, false
+				return nil, errNoPresentation
 			}
 			presentation, err := evidence.ParseSDJWTPresentation(encoded)
 			if err != nil {
-				return nil, false
+				return nil, fmt.Errorf("presentation[%d]: %w", index, err)
 			}
 			presentations[index] = presentation
 		}
-		return presentations, true
+		return presentations, nil
 	case string:
-		presentations, err := evidence.ParseSDJWTVPTokenPresentationsJSON(typed)
-		if err == nil && len(presentations) > 0 {
-			return presentations, true
+		if json.Valid([]byte(strings.TrimSpace(typed))) {
+			return evidence.ParseSDJWTVPTokenPresentationsJSON(typed)
 		}
 	case map[string]any:
 		encoded, err := json.Marshal(typed)
 		if err != nil {
-			return nil, false
+			return nil, errNoPresentation
 		}
-		presentations, err := evidence.ParseSDJWTVPTokenPresentationsJSON(string(encoded))
-		if err == nil && len(presentations) > 0 {
-			return presentations, true
-		}
-	default:
-		presentation, ok := sdjwtPresentation(value)
-		if !ok {
-			return nil, false
-		}
-		return []*evidence.SDJWTPresentation{presentation}, true
+		return fromDecodedVPToken(evidence.ParseSDJWTVPTokenPresentationsJSON(string(encoded)))
 	}
-	return nil, false
+	presentation, err := sdjwtPresentation(value)
+	if err != nil {
+		return nil, err
+	}
+	return []*evidence.SDJWTPresentation{presentation}, nil
 }
 
-func sdjwtProtectedHeaders(value any) (map[string]any, bool) {
-	presentation, ok := sdjwtPresentation(value)
-	if !ok {
-		return nil, false
+func sdjwtProtectedHeaders(value any) (map[string]any, error) {
+	presentation, err := sdjwtPresentation(value)
+	if err != nil {
+		return nil, err
 	}
-	return presentation.ProtectedHeaders, true
+	return presentation.ProtectedHeaders, nil
 }
 
 const pidSDJWTVCTPrefix = "urn:eudi:pid:"
@@ -1042,9 +1078,9 @@ const pidSDJWTVCTPrefix = "urn:eudi:pid:"
 func (PIDSDJWTVCTValidator) ID() string { return "pid.sdjwt_vct_pid" }
 
 func (PIDSDJWTVCTValidator) Validate(_ context.Context, input Input) Result {
-	value, ok := sdjwtClaim(input.Value, "vct")
-	if !ok {
-		return Result{Status: StatusFail, Message: `claim "vct" is missing`}
+	value, failure := sdjwtClaim(input.Value, "vct")
+	if failure != nil {
+		return *failure
 	}
 	text, ok := value.(string)
 	if !ok {
@@ -1087,7 +1123,11 @@ func (PIDSDJWTMandatoryClaimsValidator) Validate(_ context.Context, input Input)
 
 	missing := []string{}
 	for _, claim := range params.RequiredElements {
-		if _, ok := claimFromValue(input.Value, claim); !ok {
+		_, found, err := claimFromValue(input.Value, claim)
+		if err != nil {
+			return rejectedSDJWT(err)
+		}
+		if !found {
 			missing = append(missing, claim)
 		}
 	}
@@ -1116,29 +1156,50 @@ func decodeClaimParam(params map[string]any) (string, error) {
 	return decoded.Claim, nil
 }
 
-// sdjwtClaim resolves a dotted claim path against evidence that is either a
-// decoded claims object, a compact SD-JWT presentation, or the decoded
-// vp_token object the capture pipeline binds.
-func sdjwtClaim(value any, claim string) (any, bool) {
+// lookupSDJWTClaim resolves a dotted claim path against evidence that is
+// either a decoded claims object, a compact SD-JWT presentation, or the
+// decoded vp_token object the capture pipeline binds. The error is set only
+// when the evidence carries a presentation the parser rejected.
+func lookupSDJWTClaim(value any, claim string) (any, bool, error) {
 	if claims, ok := value.(map[string]any); ok {
 		if resolved, found := resolveObjectPath(claims, claim); found {
-			return resolved, true
+			return resolved, true, nil
 		}
 	}
-	presentation, ok := sdjwtPresentation(value)
-	if !ok {
-		return nil, false
+	presentation, err := sdjwtPresentation(value)
+	if errors.Is(err, errNoPresentation) {
+		return nil, false, nil
 	}
-	return resolveObjectPath(presentation.Claims, claim)
+	if err != nil {
+		return nil, false, err
+	}
+	resolved, found := resolveObjectPath(presentation.Claims, claim)
+	return resolved, found, nil
 }
 
-func claimFromValue(value any, claim string) (any, bool) {
-	if got, ok := sdjwtClaim(value, claim); ok {
-		return got, true
+// sdjwtClaim resolves a claim like lookupSDJWTClaim and returns the failing
+// result when the claim is missing or the presented SD-JWT was rejected.
+func sdjwtClaim(value any, claim string) (any, *Result) {
+	resolved, found, err := lookupSDJWTClaim(value, claim)
+	if err != nil {
+		result := rejectedSDJWT(err)
+		return nil, &result
+	}
+	if !found {
+		result := missingClaim(claim)
+		return nil, &result
+	}
+	return resolved, nil
+}
+
+func claimFromValue(value any, claim string) (any, bool, error) {
+	got, found, err := lookupSDJWTClaim(value, claim)
+	if err != nil || found {
+		return got, found, err
 	}
 	root, ok := value.(map[string]any)
 	if !ok {
-		return nil, false
+		return nil, false, nil
 	}
 	if namespaces, ok := root["namespaces"].(map[string]any); ok {
 		for _, rawNamespace := range namespaces {
@@ -1147,11 +1208,11 @@ func claimFromValue(value any, claim string) (any, bool) {
 				continue
 			}
 			if got, ok := namespace[claim]; ok {
-				return got, true
+				return got, true, nil
 			}
 		}
 	}
-	return nil, false
+	return nil, false, nil
 }
 
 func valueTypeName(value any) string {

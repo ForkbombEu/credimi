@@ -9,6 +9,7 @@ import (
 	"context"
 	"encoding/hex"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"net/mail"
 	"regexp"
@@ -32,9 +33,9 @@ type PIDMDocTypeValidator struct{}
 func (PIDMDocTypeValidator) ID() string { return "pid.mdoc_doc_type" }
 
 func (PIDMDocTypeValidator) Validate(_ context.Context, input Input) Result {
-	presentation, ok := mdocPresentation(input.Value)
-	if !ok {
-		return wrongMDocInput(input.Value)
+	presentation, err := mdocPresentation(input.Value)
+	if err != nil {
+		return wrongMDocInput(input.Value, err)
 	}
 	if _, ok := presentation.Document(pidMDocType); !ok {
 		return Result{
@@ -83,9 +84,9 @@ func (MDocExactNamespaceElementsValidator) Validate(_ context.Context, input Inp
 		}
 		expected[element] = struct{}{}
 	}
-	presentation, ok := mdocPresentation(input.Value)
-	if !ok {
-		return wrongMDocInput(input.Value)
+	presentation, err := mdocPresentation(input.Value)
+	if err != nil {
+		return wrongMDocInput(input.Value, err)
 	}
 	if len(presentation.Namespaces) != 1 {
 		return Result{
@@ -140,9 +141,9 @@ func (MDocDigestAlgorithmValidator) Validate(_ context.Context, input Input) Res
 	if params.Algorithm == "" {
 		return Result{Status: StatusError, Message: "algorithm param is required"}
 	}
-	presentation, ok := mdocPresentation(input.Value)
-	if !ok {
-		return wrongMDocInput(input.Value)
+	presentation, err := mdocPresentation(input.Value)
+	if err != nil {
+		return wrongMDocInput(input.Value, err)
 	}
 	if presentation.SelectedDocument < 0 ||
 		presentation.SelectedDocument >= len(presentation.Documents) {
@@ -179,9 +180,9 @@ func (PIDMDocMandatoryElementsValidator) Validate(_ context.Context, input Input
 			Message: "namespace and required_elements params are required",
 		}
 	}
-	presentation, ok := mdocPresentation(input.Value)
-	if !ok {
-		return wrongMDocInput(input.Value)
+	presentation, err := mdocPresentation(input.Value)
+	if err != nil {
+		return wrongMDocInput(input.Value, err)
 	}
 	missing := make([]string, 0)
 	for _, identifier := range params.RequiredElements {
@@ -807,9 +808,9 @@ type MDocDomesticNamespaceValidator struct{}
 func (MDocDomesticNamespaceValidator) ID() string { return "mdoc.domestic_namespace" }
 
 func (MDocDomesticNamespaceValidator) Validate(_ context.Context, input Input) Result {
-	presentation, ok := mdocPresentation(input.Value)
-	if !ok {
-		return wrongMDocInput(input.Value)
+	presentation, err := mdocPresentation(input.Value)
+	if err != nil {
+		return wrongMDocInput(input.Value, err)
 	}
 	for namespace, elements := range presentation.Namespaces {
 		parts := mdocDomesticNamespacePattern.FindStringSubmatch(namespace)
@@ -896,35 +897,42 @@ func decodeMDocElementParams(params map[string]any) (mdocElementParams, error) {
 	return decoded, nil
 }
 
-func mdocPresentation(value any) (*evidence.MDocPresentation, bool) {
+// mdocPresentation reads one mdoc presentation from evidence. A string is an
+// encoded DeviceResponse unless it is JSON, then a vp_token JSON document; the
+// error is the one of the form the string has.
+func mdocPresentation(value any) (*evidence.MDocPresentation, error) {
 	switch typed := value.(type) {
 	case *evidence.MDocPresentation:
-		return typed, typed != nil
-	case evidence.MDocPresentation:
-		return &typed, true
-	case string:
-		presentation, err := evidence.ParseMDocPresentation(typed)
-		if err == nil {
-			return presentation, true
+		if typed == nil {
+			return nil, errNoPresentation
 		}
-		presentation, err = evidence.ParseMDocVPTokenJSON(typed)
-		return presentation, err == nil
+		return typed, nil
+	case evidence.MDocPresentation:
+		return &typed, nil
+	case string:
+		text := strings.TrimSpace(typed)
+		if text == "" {
+			return nil, errNoPresentation
+		}
+		if !json.Valid([]byte(text)) {
+			return evidence.ParseMDocPresentation(typed)
+		}
+		return evidence.ParseMDocVPTokenJSON(typed)
 	case map[string]any:
 		encoded, err := json.Marshal(typed)
 		if err != nil {
-			return nil, false
+			return nil, errNoPresentation
 		}
-		presentation, err := evidence.ParseMDocVPTokenJSON(string(encoded))
-		return presentation, err == nil
+		return fromDecodedVPToken(evidence.ParseMDocVPTokenJSON(string(encoded)))
 	default:
-		return nil, false
+		return nil, errNoPresentation
 	}
 }
 
 func requireMDocElement(value any, params mdocElementParams) (evidence.MDocElement, *Result) {
-	presentation, ok := mdocPresentation(value)
-	if !ok {
-		result := wrongMDocInput(value)
+	presentation, err := mdocPresentation(value)
+	if err != nil {
+		result := wrongMDocInput(value, err)
 		return evidence.MDocElement{}, &result
 	}
 	if document, ok := presentation.Document(pidMDocType); ok {
@@ -1084,7 +1092,13 @@ func mdocMapMember(input Input) (mdocElementParams, string, any, *Result) {
 	return params, memberParams.Member, value, nil
 }
 
-func wrongMDocInput(value any) Result {
+// wrongMDocInput is the result for an mdocPresentation error: the parser's
+// reason for a rejected presentation, or the input type when the evidence
+// carries none.
+func wrongMDocInput(value any, err error) Result {
+	if !errors.Is(err, errNoPresentation) {
+		return Result{Status: StatusFail, Message: "presented mdoc rejected: " + err.Error()}
+	}
 	return Result{
 		Status:  StatusFail,
 		Message: fmt.Sprintf("input is %T, expected decoded mdoc presentation", value),

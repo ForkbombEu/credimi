@@ -9,6 +9,7 @@ import (
 	"crypto/x509"
 	"encoding/base64"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"reflect"
 	"regexp"
@@ -2122,8 +2123,19 @@ func validateMDocWithoutClaimDisclosures(query map[string]any, responseValue any
 			}
 		}
 		for presentationIndex, rawPresentation := range presentations {
-			presentation, ok := mdocPresentation(rawPresentation)
-			if !ok {
+			presentation, err := mdocPresentation(rawPresentation)
+			if err != nil {
+				if !errors.Is(err, errNoPresentation) {
+					return Result{
+						Status: StatusFail,
+						Message: fmt.Sprintf(
+							"presented mdoc rejected: vp_token[%q][%d]: %v",
+							id,
+							presentationIndex,
+							err,
+						),
+					}
+				}
 				return Result{
 					Status: StatusFail,
 					Message: fmt.Sprintf(
