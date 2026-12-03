@@ -231,6 +231,7 @@
 	"Run_failed_stopped_at": "Interrotto a:",
 	"Run_failed_show_output": "Mostra output",
 	"Run_failed_steps_shown": "Vengono mostrati i primi {shown} di {total}",
+	"Run_failed_show_steps": "Mostra gli step non riusciti",
 	"Sign_out_and_switch_account": "Esci e cambia account",
 	"Membership_request_declined_successfully": "Richiesta di iscrizione rifiutata con successo",
 	"Invite_accepted_succesfully": "Invito accettato con successo!",

@@ -24,34 +24,46 @@ SPDX-License-Identifier: AGPL-3.0-or-later
 	let count = $derived(total ?? steps.length);
 </script>
 
+<!-- One line by default, so the run's Temporal timeline stays in view; the steps are one
+     click away, in a bounded list with its own scrollbar. -->
 <Alert variant="destructive" class="mt-2 block border border-destructive p-3!">
-	<p class="font-bold">
-		{count === 1 ? m.Run_failed_step() : m.Run_failed_steps({ count })}
-	</p>
-	{#if count > steps.length}
-		<p class="text-sm">{m.Run_failed_steps_shown({ shown: steps.length, total: count })}</p>
-	{/if}
-	<ul class="mt-2 space-y-3">
-		{#each steps as step, index (index)}
-			<li class="space-y-1 text-sm" data-testid="run-failed-step">
-				<p class="font-mono font-medium break-all">{step.step_id}</p>
-				<p class="break-words">{step.cause}</p>
-				{#if step.failed_command}
+	<details>
+		<summary class="cursor-pointer text-sm">
+			<span class="font-bold">
+				{count === 1 ? m.Run_failed_step() : m.Run_failed_steps({ count })}
+			</span>
+			{m.Run_failed_show_steps()}
+		</summary>
+		{#if count > steps.length}
+			<p class="mt-2 text-xs">
+				{m.Run_failed_steps_shown({ shown: steps.length, total: count })}
+			</p>
+		{/if}
+		<ul class="mt-2 max-h-72 space-y-1 overflow-y-auto pr-2">
+			{#each steps as step, index (index)}
+				<li class="text-sm" data-testid="run-failed-step">
 					<p class="break-words">
-						{m.Run_failed_stopped_at()}
-						<span class="font-mono">{step.failed_command}</span>
+						<span class="font-mono font-medium break-all">{step.step_id}</span>
+						·
+						{#if step.failed_command}
+							{m.Run_failed_stopped_at()}
+							<span class="font-mono">{step.failed_command}</span>
+						{:else}
+							{step.cause}
+						{/if}
 					</p>
-				{/if}
-				{#if step.output_tail}
-					<details>
-						<summary class="cursor-pointer">{m.Run_failed_show_output()}</summary>
-						<FailureText class="mt-1 font-mono! text-xs!"
-							>{step.output_tail}</FailureText
-						>
-					</details>
-				{/if}
-				<p class="text-xs text-muted-foreground">{step.code}</p>
-			</li>
-		{/each}
-	</ul>
+					{#if step.output_tail}
+						<details class="ml-4">
+							<summary class="cursor-pointer text-xs"
+								>{m.Run_failed_show_output()}</summary
+							>
+							<FailureText class="mt-1 font-mono! text-xs!"
+								>{step.output_tail}</FailureText
+							>
+						</details>
+					{/if}
+				</li>
+			{/each}
+		</ul>
+	</details>
 </Alert>
