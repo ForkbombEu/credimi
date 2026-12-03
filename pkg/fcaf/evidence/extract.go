@@ -386,6 +386,10 @@ func ParseSDJWTPresentation(token string) (*SDJWTPresentation, error) {
 	}, nil
 }
 
+// disclosureNameLimit caps the wallet-controlled claim name a duplicate
+// disclosure error quotes.
+const disclosureNameLimit = 64
+
 // duplicateDisclosureError names the repeated disclosure and how many times
 // the presentation carries it.
 func duplicateDisclosureError(
@@ -401,13 +405,26 @@ func duplicateDisclosureError(
 	}
 	subject := "an array element"
 	if !disclosure.IsArray {
-		subject = strconv.Quote(disclosure.Name)
+		subject = strconv.Quote(Abbreviate(disclosure.Name, disclosureNameLimit))
 	}
 	return fmt.Errorf(
 		"duplicate SD-JWT disclosure: disclosure for %s repeated %d times",
 		subject,
 		count,
 	)
+}
+
+// Abbreviate cuts text to its first limit runes followed by "…", so a message
+// quoting wallet-controlled text stays readable whatever the wallet sent.
+func Abbreviate(text string, limit int) string {
+	runes := 0
+	for index := range text {
+		if runes == limit {
+			return text[:index] + "…"
+		}
+		runes++
+	}
+	return text
 }
 
 type disclosureValue struct {

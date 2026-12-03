@@ -163,6 +163,31 @@ func TestSDJWTValidatorsReportRejectedPresentation(t *testing.T) {
 			wantMessage: `presented SD-JWT rejected: duplicate SD-JWT disclosure: disclosure for "address" repeated 7 times`,
 		},
 		{
+			name:        "vp_token json string",
+			validator:   SDJWTClaimPresentValidator{},
+			params:      map[string]any{"claim": "vct"},
+			value:       `{"pid":["` + repeated + `"]}`,
+			wantMessage: reason,
+		},
+		{
+			name:        "kb-jwt in a vp_token json string",
+			validator:   SDJWTKBJWTPresentValidator{},
+			value:       `{"pid":["` + repeated + `"]}`,
+			wantMessage: reason,
+		},
+		{
+			name:        "json string without a presentation is still missing",
+			validator:   PIDSDJWTVCTValidator{},
+			value:       `{"a":1}`,
+			wantMessage: `claim "vct" is missing`,
+		},
+		{
+			name:        "kb-jwt json string without a presentation is still missing",
+			validator:   SDJWTKBJWTPresentValidator{},
+			value:       `{"a":1}`,
+			wantMessage: "SD-JWT presentation evidence is missing",
+		},
+		{
 			name:        "absent evidence is still missing",
 			validator:   PIDSDJWTVCTValidator{},
 			value:       nil,
@@ -185,6 +210,30 @@ func TestSDJWTValidatorsReportRejectedPresentation(t *testing.T) {
 			require.Equal(t, test.wantMessage, result.Message)
 		})
 	}
+}
+
+func TestSDJWTRejectionCapsWalletText(t *testing.T) {
+	name := strings.Repeat("é", 10000)
+	token := testSDJWT(t, map[string]any{name: "x"})
+	segments := strings.Split(strings.TrimSuffix(token, "~"), "~")
+	require.Len(t, segments, 2)
+	repeated := token + segments[1] + "~"
+
+	result := SDJWTClaimPresentValidator{}.Validate(context.Background(), Input{
+		Value:  map[string]any{"pid": []any{repeated}},
+		Params: map[string]any{"claim": "vct"},
+	})
+	require.Equal(t, StatusFail, result.Status)
+	require.LessOrEqual(t, len(result.Message), 400, result.Message)
+	require.Contains(t, result.Message, `…" repeated 2 times`)
+}
+
+func TestSDJWTClaimPresenceReadsClaimsMapFirst(t *testing.T) {
+	result := SDJWTClaimPresenceValidator{}.Validate(context.Background(), Input{
+		Value:  map[string]any{"nationalities": []any{"IT"}},
+		Params: map[string]any{"claim": "nationalities", "present": true},
+	})
+	require.Equal(t, StatusPass, result.Status, result.Message)
 }
 
 func TestDCQLMultipleFalseMode(t *testing.T) {

@@ -73,22 +73,23 @@ func (SDJWTClaimPresenceValidator) Validate(_ context.Context, input Input) Resu
 	if _, ok := input.Params["present"]; !ok {
 		return Result{Status: StatusError, Message: "present param is required"}
 	}
-	// A rejected presentation fails both ways: its claims are unknown, so an
-	// absent check must not pass on it.
-	presentation, err := sdjwtPresentation(input.Value)
-	if err != nil && !errors.Is(err, errNoPresentation) {
-		return rejectedSDJWT(err)
-	}
 	claims, isClaimsObject := input.Value.(map[string]any)
-	if err != nil && !isClaimsObject {
-		return Result{
-			Status:  StatusFail,
-			Message: "evidence does not contain an SD-JWT presentation",
-		}
-	}
 	_, found := resolveObjectPath(claims, params.Claim)
-	if !found && presentation != nil {
-		_, found = resolveObjectPath(presentation.Claims, params.Claim)
+	if !found {
+		// A rejected presentation fails both ways: its claims are unknown, so
+		// an absent check must not pass on it.
+		presentation, err := sdjwtPresentation(input.Value)
+		switch {
+		case err == nil:
+			_, found = resolveObjectPath(presentation.Claims, params.Claim)
+		case !errors.Is(err, errNoPresentation):
+			return rejectedSDJWT(err)
+		case !isClaimsObject:
+			return Result{
+				Status:  StatusFail,
+				Message: "evidence does not contain an SD-JWT presentation",
+			}
+		}
 	}
 	expectation := "absent"
 	if params.Present {
@@ -955,10 +956,20 @@ func requiredString(object map[string]any, member string) (string, error) {
 // validator's own "missing" outcome, the second reports the parser's reason.
 var errNoPresentation = errors.New("evidence carries no presentation")
 
+// rejectedReasonLimit caps the parser reason a rejection message carries: the
+// reason may quote wallet-controlled text.
+const rejectedReasonLimit = 300
+
 // rejectedSDJWT reports a presented SD-JWT the parser rejected, so a claim
 // check names the reason instead of calling every claim missing.
 func rejectedSDJWT(err error) Result {
-	return Result{Status: StatusFail, Message: "presented SD-JWT rejected: " + err.Error()}
+	return Result{
+		Status: StatusFail,
+		Message: "presented SD-JWT rejected: " + evidence.Abbreviate(
+			err.Error(),
+			rejectedReasonLimit,
+		),
+	}
 }
 
 // sdjwtEvidenceFailure is the result for a presentation helper error: the
@@ -970,9 +981,9 @@ func sdjwtEvidenceFailure(err error, missing string) Result {
 	return rejectedSDJWT(err)
 }
 
-// fromDecodedVPToken keeps the parser's reason for a presentation a decoded
-// vp_token object carried and reports any other shape as no presentation: the
-// object may be a claims map rather than a vp_token.
+// fromDecodedVPToken keeps the parser's reason for a presentation a vp_token
+// JSON document or decoded object carried and reports any other shape as no
+// presentation: the document may be a claims map rather than a vp_token.
 func fromDecodedVPToken[T any](value T, err error) (T, error) {
 	var rejected *evidence.VPTokenPresentationError
 	if err != nil && !errors.As(err, &rejected) {
@@ -1002,7 +1013,7 @@ func sdjwtPresentation(value any) (*evidence.SDJWTPresentation, error) {
 		if !json.Valid([]byte(text)) {
 			return evidence.ParseSDJWTPresentation(typed)
 		}
-		return evidence.ParseSDJWTVPTokenJSON(typed)
+		return fromDecodedVPToken(evidence.ParseSDJWTVPTokenJSON(typed))
 	case map[string]any:
 		encoded, err := json.Marshal(typed)
 		if err != nil {
@@ -1049,7 +1060,7 @@ func sdjwtPresentations(value any) ([]*evidence.SDJWTPresentation, error) {
 		return presentations, nil
 	case string:
 		if json.Valid([]byte(strings.TrimSpace(typed))) {
-			return evidence.ParseSDJWTVPTokenPresentationsJSON(typed)
+			return fromDecodedVPToken(evidence.ParseSDJWTVPTokenPresentationsJSON(typed))
 		}
 	case map[string]any:
 		encoded, err := json.Marshal(typed)

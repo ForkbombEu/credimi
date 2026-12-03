@@ -917,7 +917,7 @@ func mdocPresentation(value any) (*evidence.MDocPresentation, error) {
 		if !json.Valid([]byte(text)) {
 			return evidence.ParseMDocPresentation(typed)
 		}
-		return evidence.ParseMDocVPTokenJSON(typed)
+		return fromDecodedVPToken(evidence.ParseMDocVPTokenJSON(typed))
 	case map[string]any:
 		encoded, err := json.Marshal(typed)
 		if err != nil {
@@ -1097,7 +1097,13 @@ func mdocMapMember(input Input) (mdocElementParams, string, any, *Result) {
 // carries none.
 func wrongMDocInput(value any, err error) Result {
 	if !errors.Is(err, errNoPresentation) {
-		return Result{Status: StatusFail, Message: "presented mdoc rejected: " + err.Error()}
+		return Result{
+			Status: StatusFail,
+			Message: "presented mdoc rejected: " + evidence.Abbreviate(
+				err.Error(),
+				rejectedReasonLimit,
+			),
+		}
 	}
 	return Result{
 		Status:  StatusFail,
