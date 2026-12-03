@@ -211,7 +211,9 @@ type DescribeActionAuthorFCAFRoleOutput struct {
 
 // FCAFFixtureOption is a fixture of an FCAF scenario that exercises the role,
 // with its behaviour class and the plan whose parameter it generates.
-// PIDIssuer is set only for the injected issuance's fixtures. Setup is what
+// PIDIssuer is set only for the injected issuance's fixtures. Offer is set
+// when a stored Credimi credential's offer generates the parameter (the plan's
+// source is then that credential_offer). Setup is what
 // the start state holds beyond StartsFrom, never nil; Complete is set when it
 // holds all of it. Fix is set, in a fix session, on the fixtures the role's
 // action failed on in the wallet's last FCAF run.
@@ -223,6 +225,7 @@ type FCAFFixtureOption struct {
 	Standalone   bool                       `json:"standalone"`
 	PIDFormat    string                     `json:"pid_format"`
 	PIDIssuer    string                     `json:"pid_issuer"`
+	Offer        *walletroles.FixtureOffer  `json:"offer,omitempty"`
 	TestIDs      []string                   `json:"test_ids"`
 	Setup        []walletroles.FixtureSetup `json:"setup"`
 	Complete     bool                       `json:"complete"`
@@ -350,8 +353,9 @@ func (t *fcafRequestTwinner) twin(
 
 // describeFCAFRole describes the role name of the scope suite. With issuer
 // jwt-proof, every fixture plan and setup request issues the jwt-proof twin
-// of its credential; a PID issuance fixture always issues from its own
-// PIDIssuer.
+// of its credential, and every stored credential offer is its published
+// jwt-proof twin record (walletroles.JWTProofRecordPath); a PID issuance
+// fixture always issues from its own PIDIssuer.
 func describeFCAFRole(
 	ctx context.Context,
 	scope *actionauthor.FCAFScope,
@@ -433,11 +437,21 @@ func describeFCAFRole(
 			fixtures = append(fixtures, fixture)
 		}
 	}
+	// offer is the stored credential offer a plan or setup sends for o.
+	offer := func(o *walletroles.FixtureOffer) *walletroles.FixtureOffer {
+		if o == nil || issuer != walletroles.CredentialIssuerJWTProof {
+			return o
+		}
+		return &walletroles.FixtureOffer{
+			CredentialID: walletroles.JWTProofRecordPath(o.CredentialID),
+		}
+	}
 	for _, fixture := range fixtures {
 		fixture.Request, err = request(fixture, fixture.Request)
 		if err != nil {
 			return DescribeActionAuthorFCAFRoleOutput{}, err
 		}
+		fixture.Offer = offer(fixture.Offer)
 		setup := make([]walletroles.FixtureSetup, len(fixture.Setup))
 		for i, entry := range fixture.Setup {
 			if entry.Request != nil {
@@ -447,6 +461,7 @@ func describeFCAFRole(
 				}
 				entry.Request = &twinned
 			}
+			entry.Offer = offer(entry.Offer)
 			setup[i] = entry
 		}
 		output.Fixtures = append(output.Fixtures, FCAFFixtureOption{
@@ -457,6 +472,7 @@ func describeFCAFRole(
 			Standalone:   fixture.Standalone,
 			PIDFormat:    fixture.PIDFormat,
 			PIDIssuer:    fixture.PIDIssuer,
+			Offer:        fixture.Offer,
 			TestIDs:      nonNil(fixture.TestIDs),
 			Setup:        setup,
 			Complete:     fixture.Complete,
@@ -481,9 +497,19 @@ func fcafRolePlan(role walletroles.Role) actionauthor.Spec {
 
 // fixturePlan is the role's plan whose parameter the fixture's request
 // generates, capturing the protocol session its fetches read and the fields of
-// the request's response its tests read.
+// the request's response its tests read, or the offer of its stored credential.
 func fixturePlan(role walletroles.Role, fixture walletroles.Fixture) actionauthor.Spec {
 	plan := fcafRolePlan(role)
+	if fixture.Offer != nil {
+		plan.Parameters = []actionauthor.ParameterSpec{{
+			Name: fixture.Parameter,
+			Source: actionauthor.SourceSpec{
+				Kind:       actionauthor.SourceCredentialOffer,
+				Identifier: fixture.Offer.CredentialID,
+			},
+		}}
+		return plan
+	}
 	if fixture.Request.Method == "" {
 		return plan
 	}

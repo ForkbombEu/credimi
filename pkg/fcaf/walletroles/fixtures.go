@@ -96,7 +96,12 @@ type Fixture struct {
 	// with CredentialTwins.Request.
 	PIDIssuer string
 	Parameter string
-	Request   FixtureRequest
+	// Request is the self-contained POST that generates the parameter; empty
+	// (Method "") when Offer does.
+	Request FixtureRequest
+	// Offer is set when the parameter is the offer of a stored Credimi
+	// credential record (a credential-offer step).
+	Offer     *FixtureOffer `json:"offer,omitempty"`
 	ValuePath string
 	Fetches   []FixtureFetch
 	// CreateStepID is the step that creates the request (its response holds
@@ -120,13 +125,21 @@ type Fixture struct {
 	Class string `json:"class"`
 }
 
+// FixtureOffer is a stored Credimi credential record whose offer generates a
+// parameter, as a scenario's credential-offer step issues it.
+type FixtureOffer struct {
+	// CredentialID is the record's canonified path, without a leading slash.
+	CredentialID string `json:"credential_id"`
+}
+
 // FixtureSetup is one credential a fixture's start state holds beyond the
 // role's starting actions: an injected PID of PIDFormat, or a scenario offer
-// that Role accepted, whose parameter Request generates.
+// that Role accepted, whose parameter Request or Offer generates.
 type FixtureSetup struct {
 	Role      string          `json:"role"`              // issuance role, or the role that ran the offer
 	PIDFormat string          `json:"pid_format"`        // set for an injected PID; the runner picks the wallet's issuer
-	Request   *FixtureRequest `json:"request,omitempty"` // set for a scenario offer
+	Request   *FixtureRequest `json:"request,omitempty"` // set for a scenario offer of a POST request
+	Offer     *FixtureOffer   `json:"offer,omitempty"`   // set for a scenario offer of a stored credential
 	ValuePath string          `json:"value_path,omitempty"`
 }
 
@@ -134,7 +147,10 @@ var (
 	fixtureParameterSource = regexp.MustCompile(
 		`^\$\{\{\s*([A-Za-z0-9_.-]+)\.outputs\.body\.([A-Za-z0-9_.]+)\s*\}\}$`,
 	)
-	fixtureHeaders = []string{"content-type", "accept", "accept-language"}
+	// fixtureOfferSource is the only shape the scenarios pass a credential-offer
+	// step's deeplink in: its whole outputs.
+	fixtureOfferSource = regexp.MustCompile(`^\$\{\{\s*([A-Za-z0-9_.-]+)\.outputs\s*\}\}$`)
+	fixtureHeaders     = []string{"content-type", "accept", "accept-language"}
 )
 
 // PIDIssuance is the key-attestation issuer session request of the injected
@@ -258,7 +274,8 @@ type fixtureScenario struct {
 
 // Fixtures returns the fixtures of a role in the scenarios of a suite under
 // fcafRoot: every step of a scenario that runs the role's reference action
-// with a parameter a self-contained POST request produces, each with its
+// with a parameter a self-contained POST request or a stored credential's
+// offer produces (stepSource), each with its
 // behaviour Class. Standalone fixtures come first; file and step order is
 // kept otherwise. The contract reads the scenarios and tests of each
 // (fcafRoot, suite) once.
@@ -270,7 +287,7 @@ func (c *Contract) Fixtures(fcafRoot, suite, roleName string) ([]Fixture, error)
 	if role.Injected == InjectedIssuance {
 		fixtures := pidFixtures(role)
 		for i := range fixtures {
-			fixtures[i].Class = c.Class(fixtures[i].Request.Body)
+			fixtures[i].Class = c.Class(fixtures[i].classBody())
 		}
 		return fixtures, nil
 	}
@@ -293,7 +310,7 @@ func (c *Contract) Fixtures(fcafRoot, suite, roleName string) ([]Fixture, error)
 		return fixtures[i].Standalone && !fixtures[j].Standalone
 	})
 	for i := range fixtures {
-		fixtures[i].Class = c.Class(fixtures[i].Request.Body)
+		fixtures[i].Class = c.Class(fixtures[i].classBody())
 	}
 	return fixtures, nil
 }
@@ -513,8 +530,9 @@ func (c *Contract) scenarioFixtures(
 // fixtureSetup returns the setup of a fixture whose role step comes after
 // earlier, and whether it reproduces the fixture's start state. For a
 // non-standalone fixture it lists the offers of earlier steps whose role issues
-// a credential and is not injected, when a self-contained POST generates their
-// parameter; offers of a strict-rejection role or of the fixture's own role
+// a credential and is not injected, when a self-contained POST or a stored
+// credential's offer generates their parameter; offers of a strict-rejection
+// role or of the fixture's own role
 // leave nothing a conforming wallet holds and are skipped. For a role that
 // starts from the injected PID, a PID of each further format its request asks
 // for and no offer issues comes first. An issuing step whose offer cannot be
@@ -541,17 +559,17 @@ func (c *Contract) fixtureSetup(
 				offerRole.Outcome == OutcomeRejection || offerRole.Name == role.Name {
 				continue
 			}
-			_, valuePath, request, ok := stepRequest(step, offerRole, scenario.byID)
+			source, ok := stepSource(step, offerRole, scenario.byID)
 			if !ok {
 				complete = false
 				continue
 			}
-			offers = append(offers, FixtureSetup{
-				Role:      offerRole.Name,
-				Request:   &request,
-				ValuePath: valuePath,
-			})
-			offered[offerFormat(request.Body)] = true
+			entry := FixtureSetup{Role: offerRole.Name, Offer: source.offer}
+			if source.offer == nil {
+				entry.Request, entry.ValuePath = &source.request, source.valuePath
+			}
+			offers = append(offers, entry)
+			offered[offerFormat(source.body())] = true
 		}
 	}
 	setup := []FixtureSetup{}
@@ -582,6 +600,21 @@ func offerFormat(body any) string {
 	return pidFormatSDJWT
 }
 
+// offerBody is the body Class and offerFormat read for a stored credential
+// offer: its record path as credential_id.
+func offerBody(offer *FixtureOffer) map[string]any {
+	return map[string]any{"credential_id": offer.CredentialID}
+}
+
+// classBody is the request body the fixture's class is built from: its
+// Request's, or offerBody for a stored credential offer.
+func (f Fixture) classBody() any {
+	if f.Offer != nil {
+		return offerBody(f.Offer)
+	}
+	return f.Request.Body
+}
+
 func substituteFixture(value any, values map[string]string) any {
 	switch typed := value.(type) {
 	case map[string]any:
@@ -604,57 +637,103 @@ func substituteFixture(value any, values map[string]string) any {
 }
 
 // stepFixture builds the fixture of a mobile step whose only parameter comes
-// from a self-contained POST request, mirroring the generator's
-// deeplinkSourceStep.
+// from a self-contained POST request or a stored credential's offer
+// (stepSource), mirroring the generator's deeplinkSourceStep.
 func stepFixture(
 	step map[string]any,
 	role Role,
 	byID map[string]map[string]any,
 	steps []map[string]any,
 ) (Fixture, bool) {
-	createID, valuePath, request, ok := stepRequest(step, role, byID)
+	source, ok := stepSource(step, role, byID)
 	if !ok {
 		return Fixture{}, false
 	}
 	stepID, _ := step["id"].(string)
-	return Fixture{
+	fixture := Fixture{
 		MobileStepID: stepID,
-		PIDFormat:    requestPIDFormat(request.Body),
+		PIDFormat:    requestPIDFormat(source.request.Body),
 		Parameter:    role.Parameters[0],
-		Request:      request,
-		ValuePath:    valuePath,
-		Fetches:      sessionFetches(createID, steps),
-		CreateStepID: createID,
+		Request:      source.request,
+		Offer:        source.offer,
+		ValuePath:    source.valuePath,
+		Fetches:      []FixtureFetch{},
 		CreateFields: []string{},
 		TestIDs:      []string{},
 		Setup:        []FixtureSetup{},
-	}, true
+	}
+	if source.offer == nil {
+		fixture.Fetches = sessionFetches(source.createID, steps)
+		fixture.CreateStepID = source.createID
+	}
+	return fixture, true
 }
 
-// stepRequest returns the step that creates a mobile step's only parameter,
-// the path of the parameter's value in its response body, and its request,
-// when that request is a self-contained POST.
-func stepRequest(
+// parameterSource is what generates a mobile step's only parameter: the
+// self-contained POST request of the step createID, with the path of the
+// value in its response body, or the stored credential that createID, a
+// credential-offer step, offers.
+type parameterSource struct {
+	createID  string
+	valuePath string
+	request   FixtureRequest
+	offer     *FixtureOffer
+}
+
+// body is the body offerFormat reads for the source.
+func (s parameterSource) body() any {
+	if s.offer != nil {
+		return offerBody(s.offer)
+	}
+	return s.request.Body
+}
+
+// stepSource returns the source of a mobile step's only parameter: a
+// self-contained POST request whose response body holds it, or a
+// credential-offer step of a fixed stored credential whose whole outputs are
+// the deeplink.
+func stepSource(
 	step map[string]any,
 	role Role,
 	byID map[string]map[string]any,
-) (string, string, FixtureRequest, bool) {
+) (parameterSource, bool) {
 	with, _ := step["with"].(map[string]any)
 	parameters, _ := with["parameters"].(map[string]any)
 	if len(parameters) != 1 || len(role.Parameters) != 1 {
-		return "", "", FixtureRequest{}, false
+		return parameterSource{}, false
 	}
 	text, _ := parameters[role.Parameters[0]].(string)
-	match := fixtureParameterSource.FindStringSubmatch(text)
-	if match == nil {
-		return "", "", FixtureRequest{}, false
+	if match := fixtureParameterSource.FindStringSubmatch(text); match != nil {
+		request, ok := fixtureRequest(byID[match[1]])
+		if !ok {
+			return parameterSource{}, false
+		}
+		return parameterSource{createID: match[1], valuePath: match[2], request: request}, true
 	}
-	createID, valuePath := match[1], match[2]
-	request, ok := fixtureRequest(byID[createID])
-	if !ok {
-		return "", "", FixtureRequest{}, false
+	if match := fixtureOfferSource.FindStringSubmatch(text); match != nil {
+		offer, ok := fixtureOffer(byID[match[1]])
+		if !ok {
+			return parameterSource{}, false
+		}
+		return parameterSource{createID: match[1], offer: offer}, true
 	}
-	return createID, valuePath, request, true
+	return parameterSource{}, false
+}
+
+// fixtureOffer returns the stored credential of a credential-offer step that
+// names nothing but a fixed credential_id, its path canonified as
+// canonify.NormalizePath does.
+func fixtureOffer(step map[string]any) (*FixtureOffer, bool) {
+	if use, _ := step["use"].(string); use != credentialOfferUse {
+		return nil, false
+	}
+	with, _ := step["with"].(map[string]any)
+	id, _ := with["credential_id"].(string)
+	id = strings.TrimLeft(strings.TrimSpace(id), "/")
+	if len(with) != 1 || id == "" || unresolved(id) {
+		return nil, false
+	}
+	return &FixtureOffer{CredentialID: id}, true
 }
 
 // fixtureRequest returns the request of a POST http-request step that needs

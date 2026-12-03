@@ -39,9 +39,17 @@ func TestRepositoryFixturesCoverEveryRelyingPartyRole(t *testing.T) {
 			for _, fixture := range fixtures {
 				assert.Equal(t, fixture.Scenario+"#"+fixture.MobileStepID, fixture.ID)
 				assert.Equal(t, role.Parameters[0], fixture.Parameter)
-				assert.Equal(t, "POST", fixture.Request.Method)
-				assert.NotContains(t, fixture.Request.URL, "${")
-				assert.NotEmpty(t, fixture.ValuePath)
+				if fixture.Offer != nil {
+					// A stored credential's offer: no request, no session to read.
+					assert.Empty(t, fixture.Request)
+					assert.NotEmpty(t, fixture.Offer.CredentialID)
+					assert.False(t, strings.HasPrefix(fixture.Offer.CredentialID, "/"))
+					assert.Empty(t, fixture.Fetches)
+				} else {
+					assert.Equal(t, "POST", fixture.Request.Method)
+					assert.NotContains(t, fixture.Request.URL, "${")
+					assert.NotEmpty(t, fixture.ValuePath)
+				}
 				assert.NotNil(t, fixture.Fetches)
 				assert.NotNil(t, fixture.TestIDs)
 				for _, fetch := range fixture.Fetches {
@@ -270,8 +278,8 @@ func TestRepositoryFixtureCompleteness(t *testing.T) {
 	contract, err := Load(repositoryRoot)
 	require.NoError(t, err)
 
-	// The PID this step presents was issued from a credential-offer step,
-	// which no setup reproduces.
+	// The PIDs this step presents were issued by credential-offer steps of
+	// stored credentials, which its setup reproduces.
 	afterOffer := repositoryFixture(
 		t,
 		contract,
@@ -279,11 +287,202 @@ func TestRepositoryFixtureCompleteness(t *testing.T) {
 		"fcaf-wallet-solution-relying-party-dcql-credential-formats#credential-formats-036-present-pid-sdjwt",
 	)
 	assert.False(t, afterOffer.Standalone)
-	assert.False(t, afterOffer.Complete)
+	assert.True(t, afterOffer.Complete)
+	const getCredential = "getcredential-generic-credential-without-authentication"
+	require.Len(t, afterOffer.Setup, 3)
+	assert.Equal(t, FixtureSetup{
+		Role: getCredential,
+		Offer: &FixtureOffer{
+			CredentialID: "fcaf-1/misc-issuer-integration-demo/capture-issuer-pid-mdoc",
+		},
+	}, afterOffer.Setup[0])
+	assert.Equal(t, getCredential, afterOffer.Setup[1].Role)
+	assert.NotNil(t, afterOffer.Setup[1].Request, "the person-b issuance is an HTTP offer")
+	assert.Equal(t, FixtureSetup{
+		Role: getCredential,
+		Offer: &FixtureOffer{
+			CredentialID: "fcaf-1/misc-issuer-integration-demo/capture-issuer-pid-dc-sd-jwt",
+		},
+	}, afterOffer.Setup[2])
 
 	standalone := repositoryFixture(t, contract, "fcaf-engagement-haip-vp",
 		"fcaf-wallet-solution-relying-party-dcql-baseline#exercise-wallet")
 	assert.True(t, standalone.Complete)
+}
+
+func TestRepositoryFixturesOfStoredCredentialOffers(t *testing.T) {
+	contract, err := Load(repositoryRoot)
+	require.NoError(t, err)
+	const role = "getcredential-generic-credential-without-authentication"
+
+	tests := []struct {
+		id         string
+		credential string
+		class      string
+	}{
+		{
+			id:         "fcaf-wallet-solution-relying-party-engagement-haip-vp#obtain-pid-sdjwt",
+			credential: "fcaf-1/misc-issuer-integration-demo/capture-issuer-pid-dc-sd-jwt",
+			class:      "credential offer, dc+sd-jwt, openid-credential-offer://",
+		},
+		{
+			id:         "fcaf-wallet-solution-relying-party-pid-mdoc-data-model#obtain-pid-mdoc",
+			credential: "fcaf-1/misc-issuer-integration-demo/capture-issuer-pid-mdoc",
+			class:      "credential offer, mso_mdoc, openid-credential-offer://",
+		},
+	}
+	for _, tc := range tests {
+		t.Run(tc.id, func(t *testing.T) {
+			fixture := repositoryFixture(t, contract, role, tc.id)
+			require.NotNil(t, fixture.Offer)
+			assert.Equal(t, tc.credential, fixture.Offer.CredentialID)
+			assert.Empty(t, fixture.Request.Method)
+			assert.Empty(t, fixture.CreateStepID)
+			assert.Empty(t, fixture.Fetches)
+			assert.True(t, fixture.Standalone)
+			assert.True(t, fixture.Complete)
+			assert.Equal(t, tc.class, fixture.Class)
+		})
+	}
+
+	// The haip-vp presentation after it starts from the stored offer.
+	presentation := repositoryFixture(t, contract, "fcaf-engagement-haip-vp",
+		"fcaf-wallet-solution-relying-party-engagement-haip-vp#invoke-wallet-with-haip-vp")
+	assert.True(t, presentation.Complete)
+	assert.Equal(t, []FixtureSetup{{
+		Role: role,
+		Offer: &FixtureOffer{
+			CredentialID: "fcaf-1/misc-issuer-integration-demo/capture-issuer-pid-dc-sd-jwt",
+		},
+	}}, presentation.Setup)
+}
+
+// storedOfferScenariosYAML are two scenarios whose issuing steps take their
+// deeplink from credential-offer steps: offers.yaml only in the accepted
+// shape, rejected.yaml in the shapes that are not fixtures.
+var storedOfferScenariosYAML = map[string]string{
+	"offers.yaml": `name: Offers
+steps:
+- id: offer-sdjwt
+  use: credential-offer
+  with: { credential_id: /org/issuer/pid-dc-sd-jwt }
+- id: run-sdjwt
+  use: mobile-automation
+  with: { action_id: org/wallet/fcaf-issue, parameters: { deeplink: "${{ offer-sdjwt.outputs }}" } }
+- id: offer-mdoc
+  use: credential-offer
+  with: { credential_id: org/issuer/pid-mdoc }
+- id: run-mdoc
+  use: mobile-automation
+  with: { action_id: org/wallet/fcaf-issue, parameters: { deeplink: "${{offer-mdoc.outputs}}" } }
+- id: create-presentation
+  use: http-request
+  with:
+    method: POST
+    url: https://verifier.example/sessions
+    body: { presentation_request: { dcql_query: { credentials: [{ id: a, format: mso_mdoc }, { id: b, format: dc+sd-jwt }] } } }
+- id: run-present
+  use: mobile-automation
+  with: { action_id: org/wallet/fcaf-present, parameters: { deeplink: "${{ create-presentation.outputs.body.deeplink }}" } }
+`,
+	"rejected.yaml": `name: Rejected
+steps:
+- id: offer-extra
+  use: credential-offer
+  with: { credential_id: /org/issuer/pid-mdoc, other: x }
+- id: run-extra
+  use: mobile-automation
+  with: { action_id: org/wallet/fcaf-issue, parameters: { deeplink: "${{ offer-extra.outputs }}" } }
+- id: offer-chained
+  use: credential-offer
+  with: { credential_id: "${{ run-extra.outputs.id }}" }
+- id: run-chained
+  use: mobile-automation
+  with: { action_id: org/wallet/fcaf-issue, parameters: { deeplink: "${{ offer-chained.outputs }}" } }
+- id: offer-plain
+  use: credential-offer
+  with: { credential_id: /org/issuer/pid-dc-sd-jwt }
+- id: run-nested
+  use: mobile-automation
+  with: { action_id: org/wallet/fcaf-issue, parameters: { deeplink: "${{ offer-plain.outputs.deeplink }}" } }
+- id: create-presentation
+  use: http-request
+  with:
+    method: POST
+    url: https://verifier.example/sessions
+    body: { presentation_request: { dcql_query: { credentials: [{ id: a, format: mso_mdoc }] } } }
+- id: run-present
+  use: mobile-automation
+  with: { action_id: org/wallet/fcaf-present, parameters: { deeplink: "${{ create-presentation.outputs.body.deeplink }}" } }
+`,
+}
+
+func TestFixturesOfStoredCredentialOffers(t *testing.T) {
+	root := t.TempDir()
+	suiteRoot := filepath.Join(root, filepath.FromSlash(relyingPartySuite))
+	require.NoError(t, os.MkdirAll(filepath.Join(suiteRoot, "scenarios"), 0o755))
+	for name, content := range storedOfferScenariosYAML {
+		require.NoError(t, os.WriteFile(
+			filepath.Join(suiteRoot, "scenarios", name), []byte(content), 0o600,
+		))
+	}
+	contract := &Contract{
+		ReferencePrefix:      "org/wallet/",
+		AuthoringClassFields: ClassFields,
+		Roles: []Role{
+			{Name: "fcaf-issue", Parameters: []string{"deeplink"}, IssuesCredential: true},
+			{Name: "fcaf-present", Parameters: []string{"deeplink"}, Category: "verify-credential"},
+			{Name: "fcaf-issue-pid", Parameters: []string{"deeplink"}, Injected: InjectedIssuance},
+		},
+	}
+	sdJWT := &FixtureOffer{CredentialID: "org/issuer/pid-dc-sd-jwt"}
+	mdoc := &FixtureOffer{CredentialID: "org/issuer/pid-mdoc"}
+
+	issues, err := contract.Fixtures(root, relyingPartySuite, "fcaf-issue")
+	require.NoError(t, err)
+	assert.Equal(t, []Fixture{
+		{
+			ID:              "offers#run-sdjwt",
+			Scenario:        "offers",
+			MobileStepID:    "run-sdjwt",
+			Standalone:      true,
+			Parameter:       "deeplink",
+			Offer:           sdJWT,
+			Fetches:         []FixtureFetch{},
+			CreateFields:    []string{},
+			TestIDs:         []string{},
+			PipelineOutputs: map[string]any{},
+			Setup:           []FixtureSetup{},
+			Complete:        true,
+			Class:           "credential offer, dc+sd-jwt, openid-credential-offer://",
+		},
+		{
+			ID:              "offers#run-mdoc",
+			Scenario:        "offers",
+			MobileStepID:    "run-mdoc",
+			Parameter:       "deeplink",
+			Offer:           mdoc,
+			Fetches:         []FixtureFetch{},
+			CreateFields:    []string{},
+			TestIDs:         []string{},
+			PipelineOutputs: map[string]any{},
+			Setup:           []FixtureSetup{},
+			Complete:        true,
+			Class:           "credential offer, mso_mdoc, openid-credential-offer://",
+		},
+	}, issues, "an extra with field, a chained credential_id and a nested outputs path are not fixtures")
+
+	presents, err := contract.Fixtures(root, relyingPartySuite, "fcaf-present")
+	require.NoError(t, err)
+	require.Len(t, presents, 2)
+	assert.Equal(t, "offers#run-present", presents[0].ID)
+	assert.True(t, presents[0].Complete, "every earlier issuance is a stored offer")
+	assert.Equal(t, []FixtureSetup{
+		{Role: "fcaf-issue", Offer: sdJWT},
+		{Role: "fcaf-issue", Offer: mdoc},
+	}, presents[0].Setup, "the sd-jwt offer stands for the sd-jwt PID")
+	assert.Equal(t, "rejected#run-present", presents[1].ID)
+	assert.False(t, presents[1].Complete)
 }
 
 func TestFixtureSetupCountsOfferedPIDFormats(t *testing.T) {
