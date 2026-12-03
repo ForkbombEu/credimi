@@ -16,6 +16,7 @@ import (
 	"unicode/utf8"
 
 	"github.com/forkbombeu/credimi/pkg/fcaf/walletroles"
+	"github.com/forkbombeu/credimi/pkg/internal/yamlwalk"
 	"gopkg.in/yaml.v3"
 )
 
@@ -194,12 +195,15 @@ func ValidateCode(code string, scope CodeScope) []string {
 	}
 
 	var foreign []string
+	foreignSeen := map[string]bool{}
+	guard := v.guard(yamlwalk.NewOnce())
 	for _, doc := range docs {
-		codeStrings(doc, func(text string) {
+		codeStrings(guard, doc, func(text string) {
 			for _, m := range codeSubstitution.FindAllStringSubmatch(text, -1) {
 				ok := strings.HasSuffix(m[0], "}") && codeIdentifier.MatchString(m[1]) &&
 					slices.Contains(parameters, m[1])
-				if !ok && !slices.Contains(foreign, m[0]) {
+				if !ok && !foreignSeen[m[0]] {
+					foreignSeen[m[0]] = true
 					foreign = append(foreign, m[0])
 				}
 			}
@@ -217,12 +221,12 @@ func ValidateCode(code string, scope CodeScope) []string {
 		v.fcafLaunch(header, commands, scope.FCAF)
 	}
 
-	v.walk(commands, "commands", v.command)
-	for _, problem := range codeForeignIDs(commands, scope.AppIDs) {
+	v.walk(v.guard(yamlwalk.NewOnce()), commands, "commands", v.command)
+	for _, problem := range codeForeignIDs(v.guard(yamlwalk.NewOnce()), commands, scope.AppIDs) {
 		v.add(problem)
 	}
 	if scope.FCAF != nil {
-		if codeStateCondition(commands) {
+		if codeStateCondition(v.guard(yamlwalk.NewOnce()), commands) {
 			v.add(fcafStateConditionProblem)
 		}
 		v.fcafStart(commands, scope.FCAF.Role)
@@ -230,8 +234,17 @@ func ValidateCode(code string, scope CodeScope) []string {
 	}
 
 	v.final(code, commands, scope)
-	return v.problems
+	if slices.ContainsFunc(v.guards, (*yamlwalk.Guard).Stopped) {
+		v.problems.last(CodeTooLargeProblem)
+	}
+	return v.problems.list
 }
+
+// CodeTooLargeProblem refuses an action that a validation walk could not
+// check whole: it spent its yamlwalk budget, so commands it did not reach
+// could hold a problem.
+const CodeTooLargeProblem = "the action's commands are too many, or repeat themselves " +
+	"through YAML aliases too often, to be checked; write them out without aliases"
 
 // final checks how the action ends: the outcome assertion of a chat action,
 // the wait of a wait action, and the contract screenshots of an FCAF role.
@@ -270,7 +283,7 @@ func (v *codeValidator) final(code string, commands *yaml.Node, scope CodeScope)
 		case !selector.id && codeMatchesAny(selector.value):
 			v.add("the final assertion checks \"" + selector.value + "\", which matches any " +
 				"screen; assert text the outcome shows")
-		case codeReachedBeforeLastInteraction(commands, selector):
+		case codeReachedBeforeLastInteraction(v.guard(yamlwalk.New()), commands, selector):
 			v.add("the final assertion checks \"" + selector.String() + "\", which the action " +
 				"already reached before its last interaction; assert the screen the outcome shows")
 		}
@@ -284,19 +297,62 @@ func codeWaitProblem(waitSeconds int) string {
 		waitSeconds, waitSeconds*1000)
 }
 
-// codeValidator collects deduplicated problems for one action.
+// codeValidator collects deduplicated problems for one action, and the
+// guards of its walks.
 type codeValidator struct {
 	appIDs     []string
 	parameters []string
 	storeLinks []string
 	fcaf       *FCAFCodeScope
-	problems   []string
+	problems   codeProblems
+	guards     []*yamlwalk.Guard
 }
 
 func (v *codeValidator) add(problem string) {
-	if !slices.Contains(v.problems, problem) {
-		v.problems = append(v.problems, problem)
+	v.problems.add(problem)
+}
+
+// guard returns guard, the guard of one validation walk: when it stops,
+// ValidateCode reports CodeTooLargeProblem.
+func (v *codeValidator) guard(guard *yamlwalk.Guard) *yamlwalk.Guard {
+	v.guards = append(v.guards, guard)
+	return guard
+}
+
+// maxCodeProblems is how many problems ValidateCode reports at most: later
+// ones are dropped, except CodeTooLargeProblem, which takes the last slot.
+const maxCodeProblems = 50
+
+// codeProblems is a list of distinct problems, in discovery order, of at most
+// maxCodeProblems.
+type codeProblems struct {
+	list []string
+	seen map[string]bool
+}
+
+func (p *codeProblems) add(problem string) {
+	if p.full() || p.seen[problem] {
+		return
 	}
+	if p.seen == nil {
+		p.seen = map[string]bool{}
+	}
+	p.seen[problem] = true
+	p.list = append(p.list, problem)
+}
+
+// last adds problem after every other one, in place of the last one when the
+// list is full.
+func (p *codeProblems) last(problem string) {
+	if p.full() {
+		p.list = p.list[:maxCodeProblems-1]
+	}
+	p.add(problem)
+}
+
+// full reports whether the list holds maxCodeProblems problems.
+func (p *codeProblems) full() bool {
+	return len(p.list) >= maxCodeProblems
 }
 
 func (v *codeValidator) header(header *yaml.Node) {
@@ -353,16 +409,22 @@ func (v *codeValidator) header(header *yaml.Node) {
 	}
 }
 
-// walk visits every command, nested ones included, as (name, argument, location).
+// walk visits every command, nested ones included, as (name, argument, location);
+// guard bounds it (yamlwalk), and it stops once the problem list is full.
 func (v *codeValidator) walk(
+	guard *yamlwalk.Guard,
 	commands *yaml.Node,
 	path string,
 	visit func(string, *yaml.Node, string),
 ) {
-	if commands == nil {
+	if commands == nil || !guard.Enter(commands) {
 		return
 	}
+	defer guard.Leave(commands)
 	for i, item := range commands.Content {
+		if v.problems.full() || !guard.Pay(item) {
+			return
+		}
 		where := fmt.Sprintf("%s[%d]", path, i)
 		name, arg, ok := codeCommand(item)
 		if !ok {
@@ -385,7 +447,7 @@ func (v *codeValidator) walk(
 			v.add(fmt.Sprintf("%s %s: needs a non-empty inline `commands` list", where, name))
 			continue
 		}
-		v.walk(nested, fmt.Sprintf("%s.%s.commands", where, name), visit)
+		v.walk(guard, nested, fmt.Sprintf("%s.%s.commands", where, name), visit)
 	}
 }
 
@@ -515,12 +577,8 @@ func codeDocuments(code string) ([]*yaml.Node, error) {
 // document, in document order: either makes the mapping Credimi checks differ
 // from the one Maestro runs. Aliased nodes are checked where they are defined.
 func codeKeyProblems(docs []*yaml.Node) []string {
-	var problems []string
-	add := func(problem string) {
-		if !slices.Contains(problems, problem) {
-			problems = append(problems, problem)
-		}
-	}
+	var problems codeProblems
+	add := problems.add
 	var visit func(*yaml.Node)
 	visit = func(node *yaml.Node) {
 		if node == nil || node.Kind == yaml.AliasNode {
@@ -550,7 +608,7 @@ func codeKeyProblems(docs []*yaml.Node) []string {
 	for _, doc := range docs {
 		visit(doc)
 	}
-	return problems
+	return problems.list
 }
 
 // codeCommand returns the name and argument of one list item: `- back` or `- tapOn: ...`.
@@ -640,23 +698,33 @@ func codeMatchesAny(value string) bool {
 
 // codeFlatten lists the top-level commands in run order, each `runFlow`
 // followed by its inline commands (never `retry` or `repeat` bodies, and never
-// a `when:` condition).
-func codeFlatten(commands *yaml.Node) []*yaml.Node {
-	return codeFlattenInto(commands, func(name string, _ *yaml.Node) bool {
+// a `when:` condition), within guard's budget.
+func codeFlatten(guard *yamlwalk.Guard, commands *yaml.Node) []*yaml.Node {
+	return codeFlattenInto(guard, commands, func(name string, _ *yaml.Node) bool {
 		return name == "runFlow"
 	})
 }
 
 // codeFlattenInto lists the commands in run order, each nested command whose
-// mapping argument into accepts followed by its inline commands, recursively.
-func codeFlattenInto(commands *yaml.Node, into func(string, *yaml.Node) bool) []*yaml.Node {
+// mapping argument into accepts followed by its inline commands, recursively,
+// within guard's budget, which also pays for reading each listed command
+// once or twice more.
+func codeFlattenInto(
+	guard *yamlwalk.Guard,
+	commands *yaml.Node,
+	into func(string, *yaml.Node) bool,
+) []*yaml.Node {
 	var flat []*yaml.Node
 	var flatten func(*yaml.Node)
 	flatten = func(list *yaml.Node) {
-		if list == nil || list.Kind != yaml.SequenceNode {
+		if list == nil || list.Kind != yaml.SequenceNode || !guard.Enter(list) {
 			return
 		}
+		defer guard.Leave(list)
 		for _, item := range list.Content {
+			if !guard.Pay(item) {
+				return
+			}
 			flat = append(flat, item)
 			if name, arg, ok := codeCommand(item); ok && codeNestedCommands[name] &&
 				arg != nil && arg.Kind == yaml.MappingNode && into(name, arg) {
@@ -669,9 +737,17 @@ func codeFlattenInto(commands *yaml.Node, into func(string, *yaml.Node) bool) []
 }
 
 // codeReachedBeforeLastInteraction reports whether selector was asserted or
-// waited for before the last interaction, over codeFlatten's commands.
-func codeReachedBeforeLastInteraction(commands *yaml.Node, selector codeSelector) bool {
-	flat := codeFlatten(commands)
+// waited for before the last interaction, over codeFlatten's commands; false
+// when guard stops the flattening, which may have missed the last interaction.
+func codeReachedBeforeLastInteraction(
+	guard *yamlwalk.Guard,
+	commands *yaml.Node,
+	selector codeSelector,
+) bool {
+	flat := codeFlatten(guard, commands)
+	if guard.Stopped() {
+		return false
+	}
 	last := -1
 	for i, item := range flat {
 		if name, _, ok := codeCommand(item); ok && codeInteractions[name] {
@@ -729,18 +805,20 @@ func codePlainScalar(node *yaml.Node, tag string) (string, bool) {
 	return node.Value, true
 }
 
-// codeStrings calls visit with every scalar, mapping keys included, at any depth.
-func codeStrings(node *yaml.Node, visit func(string)) {
+// codeStrings calls visit with every scalar, mapping keys included, at any
+// depth, as guard lets it (yamlwalk).
+func codeStrings(guard *yamlwalk.Guard, node *yaml.Node, visit func(string)) {
 	node = codeResolve(node)
-	if node == nil {
+	if !guard.Enter(node) {
 		return
 	}
+	defer guard.Leave(node)
 	if node.Kind == yaml.ScalarNode {
 		visit(node.Value)
 		return
 	}
 	for _, child := range node.Content {
-		codeStrings(child, visit)
+		codeStrings(guard, child, visit)
 	}
 }
 
@@ -752,26 +830,32 @@ var codeIDPackage = regexp.MustCompile(`^([A-Za-z][A-Za-z0-9_]*(?:\.[A-Za-z0-9_]
 // commands (`when:` conditions, nested bodies and relative selectors
 // included), whose package is not one of appIDs: such ids, like a keyboard's
 // keys, break on another device. One problem per package, in discovery order,
-// naming its first id.
-func codeForeignIDs(commands *yaml.Node, appIDs []string) []string {
-	var packages, problems []string
+// naming its first id. guard bounds the walk; a yamlwalk.NewOnce guard walks
+// each node once.
+func codeForeignIDs(guard *yamlwalk.Guard, commands *yaml.Node, appIDs []string) []string {
+	var problems []string
+	packages := map[string]bool{}
 	var visit func(*yaml.Node)
 	visit = func(node *yaml.Node) {
 		node = codeResolve(node)
-		if node == nil {
+		if !guard.Enter(node) {
 			return
 		}
+		defer guard.Leave(node)
 		if node.Kind == yaml.MappingNode {
+			if !guard.Pay(node) {
+				return
+			}
 			for i := 0; i+1 < len(node.Content); i += 2 {
 				key, value := codeResolve(node.Content[i]), codeResolve(node.Content[i+1])
 				if !codeIsString(key) || key.Value != "id" || !codeIsString(value) {
 					continue
 				}
 				m := codeIDPackage.FindStringSubmatch(value.Value)
-				if m == nil || slices.Contains(appIDs, m[1]) || slices.Contains(packages, m[1]) {
+				if m == nil || slices.Contains(appIDs, m[1]) || packages[m[1]] {
 					continue
 				}
-				packages = append(packages, m[1])
+				packages[m[1]] = true
 				problems = append(
 					problems,
 					"selector id \""+value.Value+"\" belongs to another app ("+
@@ -882,7 +966,11 @@ func (v *codeValidator) fcafLaunch(header, commands *yaml.Node, scope *FCAFCodeS
 		}
 	}
 	launched := false
+	guard := v.guard(yamlwalk.New())
 	for _, item := range commands.Content {
+		if !guard.Pay(item) {
+			return
+		}
 		name, arg, ok := codeCommand(item)
 		if !ok || name != "launchApp" {
 			continue
@@ -920,28 +1008,38 @@ const fcafStateConditionProblem = "a when condition checks the state of a contro
 var codeStateKeys = []string{"enabled", "checked", "focused", "selected"}
 
 // codeStateCondition reports whether a runFlow `when:`, at any depth of the
-// commands, has a visible or notVisible selector that checks a control's state.
-func codeStateCondition(commands *yaml.Node) bool {
-	node := codeResolve(commands)
-	if node == nil {
-		return false
-	}
-	if node.Kind == yaml.MappingNode {
-		if run := codeLookup(node, "runFlow"); run != nil && run.Kind == yaml.MappingNode {
-			if when := codeLookup(run, "when"); when != nil && when.Kind == yaml.MappingNode {
-				for _, key := range []string{"visible", "notVisible"} {
-					selector := codeLookup(when, key)
-					if selector != nil && selector.Kind == yaml.MappingNode &&
-						slices.ContainsFunc(codeStateKeys, func(k string) bool {
-							return codeLookup(selector, k) != nil
-						}) {
-						return true
+// commands, has a visible or notVisible selector that checks a control's
+// state; guard bounds the walk, and a yamlwalk.NewOnce guard walks each node
+// once.
+func codeStateCondition(guard *yamlwalk.Guard, commands *yaml.Node) bool {
+	var found func(*yaml.Node) bool
+	found = func(node *yaml.Node) bool {
+		node = codeResolve(node)
+		if !guard.Enter(node) {
+			return false
+		}
+		defer guard.Leave(node)
+		if node.Kind == yaml.MappingNode {
+			if !guard.Pay(node) {
+				return false
+			}
+			if run := codeLookup(node, "runFlow"); run != nil && run.Kind == yaml.MappingNode {
+				if when := codeLookup(run, "when"); when != nil && when.Kind == yaml.MappingNode {
+					for _, key := range []string{"visible", "notVisible"} {
+						selector := codeLookup(when, key)
+						if selector != nil && selector.Kind == yaml.MappingNode &&
+							slices.ContainsFunc(codeStateKeys, func(k string) bool {
+								return codeLookup(selector, k) != nil
+							}) {
+							return true
+						}
 					}
 				}
 			}
 		}
+		return slices.ContainsFunc(node.Content, found)
 	}
-	return slices.ContainsFunc(node.Content, codeStateCondition)
+	return found(commands)
 }
 
 // fcafStartProblem refuses an action that does not stop the app first when
@@ -1006,8 +1104,9 @@ func (v *codeValidator) fcafTapAnchors(commands *yaml.Node, role walletroles.Rol
 		(role.Presents == 0 && role.Outcome != walletroles.OutcomeRejection) {
 		return
 	}
-	v.whenTaps(commands)
-	flat := codeFlattenInto(commands, func(string, *yaml.Node) bool { return true })
+	v.whenTaps(newCodeTapScan(v.guard(yamlwalk.New())), commands)
+	flat := codeFlattenInto(v.guard(yamlwalk.New()), commands,
+		func(string, *yaml.Node) bool { return true })
 	for i, item := range flat {
 		name, arg, ok := codeCommand(item)
 		if !ok {
@@ -1043,29 +1142,74 @@ func (v *codeValidator) fcafTapAnchors(commands *yaml.Node, role walletroles.Rol
 	}
 }
 
+// codeTapScan is the state of one whenTaps scan: guard bounds it, and since
+// neither whenTaps on a list nor the decision of a nested command list
+// (codeTapScan.decides) depends on how the list is reached, each list is
+// scanned once and decided once, however many aliases reach it.
+type codeTapScan struct {
+	guard   *yamlwalk.Guard
+	scanned map[*yaml.Node]bool
+	decided map[*yaml.Node]codeDecision
+}
+
+// codeDecision is what codeTapScan.interactsBeforeAnchor found in a list.
+type codeDecision struct {
+	decided, interacts bool
+}
+
+func newCodeTapScan(guard *yamlwalk.Guard) *codeTapScan {
+	return &codeTapScan{
+		guard:   guard,
+		scanned: map[*yaml.Node]bool{},
+		decided: map[*yaml.Node]codeDecision{},
+	}
+}
+
 // whenTaps runs whenTap on every runFlow of the commands, in run order, nested
-// bodies included, with the commands that follow it in its list.
-func (v *codeValidator) whenTaps(commands *yaml.Node) {
-	if commands == nil || commands.Kind != yaml.SequenceNode {
+// bodies included, each list once, within the scan's budget. One pass from
+// the end of each list first finds, for each command, whether an interaction
+// follows it before another strict anchor (codeTapScan.decides).
+func (v *codeValidator) whenTaps(s *codeTapScan, commands *yaml.Node) {
+	if commands == nil || commands.Kind != yaml.SequenceNode || s.scanned[commands] ||
+		!s.guard.Enter(commands) {
 		return
 	}
-	for j, item := range commands.Content {
+	s.scanned[commands] = true
+	defer s.guard.Leave(commands)
+	items := commands.Content
+	interactsAfter := make([]bool, len(items))
+	interacts := false
+	for j := len(items) - 1; j >= 0; j-- {
+		interactsAfter[j] = interacts
+		decided, itemInteracts := s.decides(items[j])
+		if s.guard.Stopped() {
+			return
+		}
+		if decided {
+			interacts = itemInteracts
+		}
+	}
+	for j, item := range items {
 		name, arg, ok := codeCommand(item)
 		if !ok || !codeNestedCommands[name] || arg == nil || arg.Kind != yaml.MappingNode {
 			continue
 		}
 		if name == "runFlow" {
-			v.whenTap(arg, commands.Content[j+1:])
+			v.whenTap(s.guard, arg, interactsAfter[j])
 		}
-		v.whenTaps(codeLookup(arg, "commands"))
+		v.whenTaps(s, codeLookup(arg, "commands"))
+		if s.guard.Stopped() {
+			return
+		}
 	}
 }
 
 // whenTap refuses the taps of a runFlow whose `when: visible` is the tapped
 // text or lists it among its `|` alternatives, unless the runFlow only
 // dismisses the control: no `notVisible`, no interaction after the tap in its
-// body, and none in the commands after it before another strict anchor.
-func (v *codeValidator) whenTap(arg *yaml.Node, after []*yaml.Node) {
+// body, and none in the commands after it before another strict anchor
+// (interactsAfter).
+func (v *codeValidator) whenTap(guard *yamlwalk.Guard, arg *yaml.Node, interactsAfter bool) {
 	when, inner := codeLookup(arg, "when"), codeLookup(arg, "commands")
 	if when == nil || when.Kind != yaml.MappingNode || inner == nil ||
 		inner.Kind != yaml.SequenceNode {
@@ -1075,46 +1219,75 @@ func (v *codeValidator) whenTap(arg *yaml.Node, after []*yaml.Node) {
 	if !ok {
 		return
 	}
+	alternatives := map[string]bool{}
+	for _, alternative := range strings.Split(visible, "|") {
+		alternatives[alternative] = true
+	}
 	for k, item := range inner.Content {
+		if !guard.Pay(item) {
+			return
+		}
 		name, tapArg, ok := codeCommand(item)
 		if !ok {
 			continue
 		}
 		text, ok := codeTapText(name, tapArg)
-		if !ok || !codeAlternates(visible, text) {
+		if !ok || !alternatives[text] {
 			continue
 		}
-		_, interactsAfter := codeInteractsBeforeAnchor(after)
-		if codeLookup(when, "notVisible") != nil || codeInteracts(inner.Content[k+1:]) ||
-			interactsAfter {
+		if codeLookup(when, "notVisible") != nil || interactsAfter ||
+			codeInteracts(guard, inner.Content[k+1:]) {
 			v.add(fcafTapAnchorProblem(text))
 		}
 	}
 }
 
-// codeInteractsBeforeAnchor scans the commands in run order, into the bodies
-// of `retry` and of `runFlow` without `when`, and reports whether it decided
+// decides reports whether a command decides interactsBeforeAnchor (it is a
+// strict anchor or an interaction, or the body of a `retry` or of a `runFlow`
+// without `when` holds one) and whether an interaction comes first. The scan
+// pays for the command each time; a nested body is decided once and its
+// decision reused.
+func (s *codeTapScan) decides(item *yaml.Node) (bool, bool) {
+	if !s.guard.Pay(item) {
+		return false, false
+	}
+	name, arg, ok := codeCommand(item)
+	switch {
+	case !ok:
+		return false, false
+	case codeAnchor(name, arg) != nil:
+		return true, false
+	case codeInteractions[name]:
+		return true, true
+	case codeUnconditionalBody(name, arg):
+		nested := codeLookup(arg, "commands")
+		if nested == nil || nested.Kind != yaml.SequenceNode {
+			return false, false
+		}
+		if d, ok := s.decided[nested]; ok {
+			return d.decided, d.interacts
+		}
+		if !s.guard.Enter(nested) {
+			return false, false
+		}
+		defer s.guard.Leave(nested)
+		decided, interacts := s.interactsBeforeAnchor(nested.Content)
+		if !s.guard.Stopped() {
+			s.decided[nested] = codeDecision{decided: decided, interacts: interacts}
+		}
+		return decided, interacts
+	}
+	return false, false
+}
+
+// interactsBeforeAnchor scans the commands in run order, into the bodies of
+// `retry` and of `runFlow` without `when`, and reports whether it decided
 // (met a strict anchor or an interaction) and whether an interaction came
-// first.
-func codeInteractsBeforeAnchor(items []*yaml.Node) (bool, bool) {
+// first (decides).
+func (s *codeTapScan) interactsBeforeAnchor(items []*yaml.Node) (bool, bool) {
 	for _, item := range items {
-		name, arg, ok := codeCommand(item)
-		if !ok {
-			continue
-		}
-		if codeAnchor(name, arg) != nil {
-			return true, false
-		}
-		if codeInteractions[name] {
-			return true, true
-		}
-		if codeUnconditionalBody(name, arg) {
-			nested := codeLookup(arg, "commands")
-			if nested != nil && nested.Kind == yaml.SequenceNode {
-				if decided, interacts := codeInteractsBeforeAnchor(nested.Content); decided {
-					return true, interacts
-				}
-			}
+		if decided, interacts := s.decides(item); decided || s.guard.Stopped() {
+			return decided, interacts
 		}
 	}
 	return false, false
@@ -1130,9 +1303,13 @@ func codeUnconditionalBody(name string, arg *yaml.Node) bool {
 }
 
 // codeInteracts reports whether any of the commands, nested bodies included,
-// is an interaction.
-func codeInteracts(items []*yaml.Node) bool {
+// is an interaction; guard pays for each command and bounds the nested
+// bodies, and a scan that spends it reports false.
+func codeInteracts(guard *yamlwalk.Guard, items []*yaml.Node) bool {
 	for _, item := range items {
+		if !guard.Pay(item) {
+			return false
+		}
 		name, arg, ok := codeCommand(item)
 		if !ok {
 			continue
@@ -1141,8 +1318,13 @@ func codeInteracts(items []*yaml.Node) bool {
 			return true
 		}
 		if codeNestedCommands[name] && arg != nil && arg.Kind == yaml.MappingNode {
-			if nested := codeLookup(arg, "commands"); nested != nil &&
-				nested.Kind == yaml.SequenceNode && codeInteracts(nested.Content) {
+			nested := codeLookup(arg, "commands")
+			if nested == nil || nested.Kind != yaml.SequenceNode || !guard.Enter(nested) {
+				continue
+			}
+			interacts := codeInteracts(guard, nested.Content)
+			guard.Leave(nested)
+			if interacts {
 				return true
 			}
 		}
@@ -1224,10 +1406,12 @@ var fcafScreenshotPhrases = map[walletroles.ScreenshotCondition]string{
 // fcafScreenshots checks the screenshots of an FCAF action against its role:
 // a silent role takes none, another role stores at least one unless it
 // waits, every contract screenshot is stored under its condition, and the
-// other names fit the role's diagnostic name budget.
+// other names fit the role's diagnostic name budget. A walk that stops checks
+// nothing: a screenshot it did not reach would read as missing.
 func (v *codeValidator) fcafScreenshots(code string, role walletroles.Role) {
-	conditions, err := walletroles.ScreenshotConditions(code)
-	if err != nil {
+	guard := v.guard(yamlwalk.New())
+	conditions, err := walletroles.ScreenshotConditions(guard, code)
+	if err != nil || guard.Stopped() {
 		return
 	}
 	if role.Silent {
@@ -1310,6 +1494,221 @@ func codeIsDeliberateFailure(arg *yaml.Node) bool {
 		}
 	}
 	return codeLookup(arg, "condition") != nil
+}
+
+// WalletCheckFailureMaestroText is what Maestro prints when an unlabelled wallet check
+// (assertTrue: false) fails the flow.
+const WalletCheckFailureMaestroText = "Assert that false is true"
+
+// WalletCheckFailureCommands returns, in command order, what Maestro prints (a command's label
+// when it has one, else its description) when one of the wallet checks of an action for a role
+// whose outcome is outcome fails the flow. A wallet check fails only when the wallet does what
+// the role forbids, never because the action is wrong:
+//   - an assertTrue: false (or assertTrue: {condition: "false", label}) inside the commands of a
+//     runFlow with `when:`, at any depth: that branch runs only on the forbidden screen;
+//     unlabelled, it prints WalletCheckFailureMaestroText;
+//   - a labelled assertion in such a branch, after the last interaction of its list, when its
+//     list or an ancestor list within the branch holds such an assertTrue: false (such as an
+//     assertNotVisible that the wallet did not complete the presentation);
+//   - for a strict-rejection role, every non-optional assertNotVisible: it fails only when the
+//     forbidden text is on screen; unlabelled, it prints codeNotVisibleText.
+//
+// A label used by more than one command is ignored: another command would print it too. Code
+// that does not parse, or has no command list (the second document), has none, and so has code
+// whose label count or check walk spends its yamlwalk budget: an unseen command could share a
+// label, so no failure is read as a wallet check.
+func WalletCheckFailureCommands(code string, outcome walletroles.Outcome) []string {
+	docs, err := codeDocuments(code)
+	if err != nil || len(docs) < 2 {
+		return nil
+	}
+	counter := yamlwalk.NewOnce()
+	labels := map[string]int{}
+	codeCountLabels(counter, docs[1], labels)
+	w := codeWalletChecks{outcome: outcome, guard: yamlwalk.New()}
+	w.walk(docs[1], false, false)
+	if counter.Stopped() || w.guard.Stopped() {
+		return nil
+	}
+	var texts []string
+	seen := map[string]bool{}
+	for _, c := range w.checks {
+		if (!c.labeled || labels[c.text] == 1) && !seen[c.text] {
+			seen[c.text] = true
+			texts = append(texts, c.text)
+		}
+	}
+	return texts
+}
+
+// codeCountLabels counts, into labels, the label of every command of a
+// command list and its nested bodies, each list once (yamlwalk.NewOnce).
+func codeCountLabels(guard *yamlwalk.Guard, list *yaml.Node, labels map[string]int) {
+	if list == nil || list.Kind != yaml.SequenceNode || !guard.Enter(list) {
+		return
+	}
+	defer guard.Leave(list)
+	for _, item := range list.Content {
+		if !guard.Pay(item) {
+			return
+		}
+		name, arg, ok := codeCommand(item)
+		if !ok {
+			continue
+		}
+		if label := codeCommandLabel(arg); label != "" {
+			labels[label]++
+		}
+		if codeNestedCommands[name] && arg != nil && arg.Kind == yaml.MappingNode {
+			codeCountLabels(guard, codeLookup(arg, "commands"), labels)
+		}
+	}
+}
+
+// codeWalletCheck is one wallet check's text, labeled when it is a label.
+type codeWalletCheck struct {
+	text    string
+	labeled bool
+}
+
+// codeWalletChecks collects the wallet checks of one action
+// (WalletCheckFailureCommands).
+type codeWalletChecks struct {
+	outcome walletroles.Outcome
+	guard   *yamlwalk.Guard
+	checks  []codeWalletCheck
+}
+
+// walk collects the wallet checks of a command list and its nested bodies.
+// conditional: the list is inside the commands of a runFlow with `when:`;
+// checked: an ancestor list within that runFlow holds a deliberate failure.
+func (w *codeWalletChecks) walk(list *yaml.Node, conditional, checked bool) {
+	if list == nil || list.Kind != yaml.SequenceNode || !w.guard.Enter(list) {
+		return
+	}
+	defer w.guard.Leave(list)
+	last := -1
+	for i, item := range list.Content {
+		if !w.guard.Pay(item) {
+			return
+		}
+		name, arg, ok := codeCommand(item)
+		if !ok {
+			continue
+		}
+		if conditional && name == "assertTrue" && codeIsDeliberateFailure(arg) {
+			checked = true
+		}
+		if codeInteractions[name] || name == "launchApp" ||
+			codeNestedCommands[name] && codeInteracts(w.guard, []*yaml.Node{item}) {
+			last = i
+		}
+	}
+	if w.guard.Stopped() {
+		return
+	}
+	for i, item := range list.Content {
+		name, arg, ok := codeCommand(item)
+		if !ok {
+			continue
+		}
+		w.command(name, arg, conditional, checked && i > last)
+		if codeNestedCommands[name] && arg != nil && arg.Kind == yaml.MappingNode {
+			w.walk(codeLookup(arg, "commands"),
+				conditional || name == "runFlow" && codeLookup(arg, "when") != nil, checked)
+			if w.guard.Stopped() {
+				return
+			}
+		}
+	}
+}
+
+// command collects the command when it is a wallet check; settled: it sits
+// after the last interaction of a list that holds, or has an ancestor within
+// the conditional runFlow that holds, a deliberate failure.
+func (w *codeWalletChecks) command(name string, arg *yaml.Node, conditional, settled bool) {
+	label := codeCommandLabel(arg)
+	switch {
+	case name == "assertTrue" && codeIsDeliberateFailure(arg):
+		if !conditional {
+			return
+		}
+		if label == "" {
+			w.checks = append(w.checks, codeWalletCheck{WalletCheckFailureMaestroText, false})
+			return
+		}
+		w.checks = append(w.checks, codeWalletCheck{label, true})
+	case name == "assertNotVisible" && w.outcome == walletroles.OutcomeRejection &&
+		codeHolds(arg):
+		if label != "" {
+			w.checks = append(w.checks, codeWalletCheck{label, true})
+		} else if text, ok := codeNotVisibleText(arg); ok {
+			w.checks = append(w.checks, codeWalletCheck{text, false})
+		}
+	case label != "" && strings.HasPrefix(name, "assert") && settled:
+		w.checks = append(w.checks, codeWalletCheck{label, true})
+	}
+}
+
+// codeCommandLabel returns the trimmed string label of a command's mapping
+// argument, "" when it has none.
+func codeCommandLabel(arg *yaml.Node) string {
+	if arg == nil || arg.Kind != yaml.MappingNode {
+		return ""
+	}
+	if label := codeLookup(arg, "label"); codeIsString(label) {
+		return strings.TrimSpace(label.Value)
+	}
+	return ""
+}
+
+// codeNotVisibleText returns what Maestro prints for an unlabelled
+// assertNotVisible whose selector is a text, an id, or both: `Assert that
+// "<text>", id: <id> is not visible`, text and id as written (a regex too).
+// Maestro cli-2.13.0 builds it in AssertConditionCommand.originalDescription
+// ("Assert that ${condition.description()}"), Condition.description()
+// ("${it.description()} is not visible") and ElementSelector.description()
+// ("\"$textRegex\"", "id: $idRegex", joined by ", "). Any other selector key
+// has no text here.
+func codeNotVisibleText(arg *yaml.Node) (string, bool) {
+	var text, id *yaml.Node
+	switch {
+	case codeIsString(arg):
+		text = arg
+	case arg != nil && arg.Kind == yaml.MappingNode:
+		for i := 0; i+1 < len(arg.Content); i += 2 {
+			key, value := codeResolve(arg.Content[i]), codeResolve(arg.Content[i+1])
+			switch {
+			case !codeIsString(key):
+				return "", false
+			case key.Value == "text":
+				text = value
+			case key.Value == "id":
+				id = value
+			case key.Value != "label" && key.Value != "optional":
+				return "", false
+			}
+		}
+	default:
+		return "", false
+	}
+	var parts []string
+	if text != nil {
+		if !codeIsString(text) {
+			return "", false
+		}
+		parts = append(parts, "\""+text.Value+"\"")
+	}
+	if id != nil {
+		if !codeIsString(id) {
+			return "", false
+		}
+		parts = append(parts, "id: "+id.Value)
+	}
+	if len(parts) == 0 {
+		return "", false
+	}
+	return "Assert that " + strings.Join(parts, ", ") + " is not visible", true
 }
 
 // codeKeepsState reports whether a launchApp clearState value keeps the app

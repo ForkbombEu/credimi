@@ -1733,6 +1733,7 @@ func TestFCAFCoverage(t *testing.T) {
 	assert.Equal(t, FCAFRoleCoverage{
 		Role:            role.Name,
 		Summary:         role.Summary,
+		FailsWhen:       role.FailsWhen,
 		Outcome:         OutcomeSuccess,
 		Category:        "onboarding",
 		StartsFrom:      []string{},
@@ -1742,6 +1743,8 @@ func TestFCAFCoverage(t *testing.T) {
 		RoleSHA256:      role.SHA256(),
 		MissingFixtures: []string{},
 		Replays:         []FCAFReplay{},
+		Readiness:       FCAFReadinessToWrite,
+		ReadinessDetail: FCAFReadinessDetail{Scenarios: []string{}},
 	}, reset)
 	assert.Equal(t, FCAFMissing, issue.Status)
 	assert.Equal(t, []string{"fcaf-reset-and-onboard"}, issue.StartsFrom)

@@ -100,7 +100,7 @@ var ActionAuthorRoutes = routing.RouteGroup{
 			Handler:        HandleActionAuthorFCAFCoverage,
 			OperationID:    "actionAuthor.fcafCoverage",
 			Summary:        "FCAF coverage of a wallet",
-			Description:    "Lists the FCAF relying-party roles and, for each, the caller organization's action on the wallet: missing, current, incomplete, stale or unmanaged, and for a saved FCAF action the agent's verdict (passed, unsupported or finding) and note, with the warnings about the wallet. unreviewed marks an action an FCAF session saved automatically that no owner kept yet, discard_restores one whose discard restores the version it replaced, and discard_blocked one whose replaced version was too large to keep, so Discard answers 409. run_summary (null without one) and run_url are the test summary and link of the latest finished complete run of the wallet's FCAF pipelines (POST /api/action-author/fcaf-pipeline), else of its latest finished subset run, and each role's run how its action did in the latest finished run that ran it (the complete run, or a newer subset run): status ok, failing (the run failed inside the action, with the Maestro command and the fixture of its first failing step; failed_fixtures lists the fixtures <scenario>#<step> of every failing step, at most 32) or not_run, and the role's verdict from the run: failing, finding (the action ran and one of the role's tests failed, failed_tests lists at most 20), blocked, passed or not_run, with tests_run; null when no such run ran it. Test statuses merge across runs like the outcomes. A current or incomplete action the run covered has verdict_source pipeline and the run's verdict as verdict; otherwise a recorded agent verdict is the verdict with verdict_source authoring (not verified yet). Only the 20 newest runs of the caller's organization on the wallet's FCAF records are read. A failing run changes neither status nor result.",
+			Description:    "Lists the FCAF relying-party roles and, for each, the caller organization's action on the wallet: missing, current, incomplete, stale or unmanaged, the role's fails_when (what the wallet does when the action's wallet check trips), and for a saved FCAF action the agent's verdict (passed, unsupported or finding) and note (without a leading verdict prefix), with the warnings about the wallet. unreviewed marks an action an FCAF session saved automatically that no owner kept yet, discard_restores one whose discard restores the version it replaced, and discard_blocked one whose replaced version was too large to keep, so Discard answers 409. run_summary (null without one) and run_url are the test summary and link of the latest finished complete run of the wallet's FCAF pipelines (POST /api/action-author/fcaf-pipeline), else of its latest finished subset run, and each role's run how its action did in the latest finished run that ran it (the complete run, or a newer subset run): status ok, failing (the action stopped somewhere other than one of its wallet checks, the assertTrue: false it runs only when the wallet does what the role forbids and the labelled assertions of the same command list, with the Maestro command and the fixture of its first such step; failed_fixtures lists the fixtures <scenario>#<step> of every such step, at most 32), finding (the action failed only at its wallet checks: the wallet did what the role forbids; finding_fixtures lists the fixtures of those steps, at most 32) or not_run, with steps_run the requests the action ran, and the role's verdict from the run: failing, finding (a finding run, or the action ran and one of the role's tests failed, failed_tests lists at most 20), blocked, passed or not_run, with tests_run; null when no such run ran it. Test statuses merge across runs like the outcomes. A current or incomplete action the run covered has verdict_source pipeline and the run's verdict as verdict; otherwise a recorded agent verdict is the verdict with verdict_source authoring (not verified yet). Only the 20 newest runs of the caller's organization on the wallet's FCAF records are read. A failing run changes neither status nor result.",
 			ResponseSchema: ActionAuthorFCAFCoverageResponse{},
 			QuerySearchAttributes: []routing.QuerySearchAttribute{
 				{
@@ -888,6 +888,9 @@ type ActionAuthorFCAFCoverageResponse struct {
 	// run, null without one; RunURL its link, empty without one.
 	RunSummary *actionauthor.FCAFRunSummary `json:"run_summary"`
 	RunURL     string                       `json:"run_url"`
+	// ReadinessCounts counts the roles per readiness
+	// (actionauthor.FCAFReadinessCounts), every state present.
+	ReadinessCounts map[string]int `json:"readiness_counts"`
 }
 
 // ActionAuthorTranscriptResponse is the transcript of a session's chat, in event order.
@@ -1603,9 +1606,10 @@ func HandleActionAuthorFCAFCoverage() func(*core.RequestEvent) error {
 			return authoringAPIError(e, err)
 		}
 		response := ActionAuthorFCAFCoverageResponse{
-			Suite:    actionauthor.FCAFRelyingPartySuite,
-			Roles:    roles,
-			Warnings: actionauthor.FCAFWarnings(profile),
+			Suite:           actionauthor.FCAFRelyingPartySuite,
+			Roles:           roles,
+			Warnings:        actionauthor.FCAFWarnings(profile),
+			ReadinessCounts: actionauthor.FCAFReadinessCounts(roles),
 		}
 		if lastRun != nil {
 			response.RunSummary = &lastRun.Summary

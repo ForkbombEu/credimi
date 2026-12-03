@@ -5,6 +5,9 @@
 import type { DeviceRecord } from '$lib/pipeline/device/types';
 import type { Status as QueueStatus } from '$lib/pipeline/queue';
 
+import { formatExecutionDate } from '$lib/workflows/format-execution-time';
+import dayjs from 'dayjs';
+
 import type { BadgeVariant } from '@/components/ui/badge';
 
 import { m } from '@/i18n';
@@ -14,11 +17,10 @@ import type {
 	AuthorDevice,
 	AuthoringMode,
 	FcafPipelineRun,
-	FcafPipelineVerdict,
+	FcafReadiness,
 	FcafReplay,
 	FcafRoleCoverage,
 	FcafRoleProgress,
-	FcafRoleRun,
 	FcafRunStatus,
 	FcafRunSummary
 } from './api';
@@ -94,145 +96,171 @@ export function replayStatusVariant(status: string): BadgeVariant {
 		: 'outline';
 }
 
-/** What the wallet's coverage says of a role. */
-export type CoverageVerdict =
-	| 'passed'
-	| 'unsupported'
-	| 'finding'
-	| 'failing'
-	| 'blocked'
-	| 'unrecorded'
-	| 'incomplete'
-	| 'stale'
-	| 'missing'
-	| 'unmanaged';
+/** The readiness states in the coverage sheet's order: what needs work first. */
+export const READINESS_ORDER: readonly FcafReadiness[] = [
+	'broken',
+	'to_write',
+	'out_of_date',
+	'partly_checked',
+	'not_possible',
+	'not_run',
+	'ready'
+];
 
-/**
- * The coverage verdict of a role: a current or incomplete action the last pipeline run covered
- * shows the pipeline's verdict; otherwise a current action shows the agent's verdict on it.
- */
-export function coverageVerdict(role: FcafRoleCoverage): CoverageVerdict {
-	switch (role.status) {
-		case 'current':
-		case 'incomplete':
-			if (verifiedByPipeline(role)) return role.verdict as FcafPipelineVerdict;
-			return role.status === 'current' ? role.result || 'unrecorded' : 'incomplete';
-		case 'stale':
-			return 'stale';
-		case 'unmanaged':
-			return 'unmanaged';
-		default:
-			return 'missing';
-	}
-}
-
-/** Whether the role's verdict comes from the last pipeline run. */
-export function verifiedByPipeline(role: FcafRoleCoverage): boolean {
-	return role.verdict_source === 'pipeline' && role.verdict !== '';
-}
-
-/**
- * The roles with a current or incomplete action (written), those with an incomplete one
- * (incomplete: written, not replayed on every request), those whose current action has a
- * recorded verdict (recorded), those whose recorded verdict passed (supported), those the
- * pipeline verified (verified), how many of those got each pipeline verdict (verdicts) and those
- * whose action an FCAF session saved without a review (unreviewed).
- */
-export function coverageCounts(roles: FcafRoleCoverage[]): {
-	total: number;
-	written: number;
-	incomplete: number;
-	recorded: number;
-	supported: number;
-	verified: number;
-	verdicts: Record<FcafPipelineVerdict, number>;
-	unreviewed: number;
-} {
-	const current = roles.filter((r) => r.status === 'current');
-	const incomplete = roles.filter((r) => r.status === 'incomplete').length;
-	const recorded = current.filter((r) => r.result !== '');
-	const verified = roles.filter(
-		(r) => (r.status === 'current' || r.status === 'incomplete') && verifiedByPipeline(r)
+/** The roles sorted by readiness (READINESS_ORDER), then by name. */
+export function sortByReadiness(roles: FcafRoleCoverage[]): FcafRoleCoverage[] {
+	const rank = (r: FcafRoleCoverage) => READINESS_ORDER.indexOf(r.readiness);
+	return [...roles].sort(
+		(a, b) => rank(a) - rank(b) || (a.role < b.role ? -1 : a.role > b.role ? 1 : 0)
 	);
-	const verdicts: Record<FcafPipelineVerdict, number> = {
-		passed: 0,
-		finding: 0,
-		failing: 0,
-		blocked: 0
-	};
-	for (const role of verified) {
-		const verdict = role.verdict as FcafPipelineVerdict;
-		if (Object.hasOwn(verdicts, verdict)) verdicts[verdict]++;
-	}
-	return {
-		total: roles.length,
-		written: current.length + incomplete,
-		incomplete,
-		recorded: recorded.length,
-		supported: recorded.filter((r) => r.result === 'passed').length,
-		verified: verified.length,
-		verdicts,
-		unreviewed: roles.filter((r) => r.unreviewed).length
-	};
 }
 
-/** n over total as a rounded percentage; 0 when total is 0. */
-export function percent(n: number, total: number): number {
-	return total === 0 ? 0 : Math.round((100 * n) / total);
-}
-
-const COVERAGE_LABELS: Record<CoverageVerdict, () => string> = {
-	passed: m.Fcaf_role_passed,
-	unsupported: m.Fcaf_role_unsupported,
-	finding: m.Fcaf_role_finding,
-	failing: m.Fcaf_run_role_failing,
-	blocked: m.Fcaf_role_blocked,
-	unrecorded: m.Fcaf_coverage_unrecorded,
-	incomplete: m.Fcaf_coverage_incomplete,
-	stale: m.Fcaf_coverage_stale,
-	missing: m.Fcaf_coverage_missing,
-	unmanaged: m.Fcaf_coverage_unmanaged
+const READINESS_LABELS: Record<FcafReadiness, () => string> = {
+	broken: m.Fcaf_readiness_broken,
+	to_write: m.Fcaf_readiness_to_write,
+	out_of_date: m.Fcaf_readiness_out_of_date,
+	partly_checked: m.Fcaf_readiness_partly_checked,
+	not_possible: m.Fcaf_readiness_not_possible,
+	not_run: m.Fcaf_readiness_not_run,
+	ready: m.Fcaf_readiness_ready
 };
 
-const COVERAGE_VARIANTS: Record<CoverageVerdict, BadgeVariant> = {
-	passed: 'default',
-	unsupported: 'outline',
-	finding: 'destructive',
-	failing: 'destructive',
-	blocked: 'outline',
-	unrecorded: 'secondary',
-	incomplete: 'outline',
-	stale: 'outline',
-	missing: 'secondary',
-	unmanaged: 'outline'
+/** The badge label of a readiness state. */
+export function readinessLabel(readiness: FcafReadiness): string {
+	return READINESS_LABELS[readiness]();
+}
+
+const WARNING_BADGE = 'border-yellow-600/50 text-yellow-600 dark:border-yellow-600';
+const MUTED_BADGE = 'text-muted-foreground';
+
+const READINESS_BADGES: Record<FcafReadiness, { variant: BadgeVariant; class: string }> = {
+	broken: { variant: 'destructive', class: '' },
+	to_write: { variant: 'outline', class: WARNING_BADGE },
+	out_of_date: { variant: 'outline', class: WARNING_BADGE },
+	partly_checked: { variant: 'outline', class: WARNING_BADGE },
+	not_possible: { variant: 'secondary', class: MUTED_BADGE },
+	not_run: { variant: 'secondary', class: MUTED_BADGE },
+	ready: { variant: 'outline', class: 'border-green-700/50 text-green-700' }
 };
 
-/** The label of a coverage verdict. */
-export function coverageLabel(verdict: CoverageVerdict): string {
-	return COVERAGE_LABELS[verdict]();
-}
-
-/** The badge variant of a coverage verdict. */
-export function coverageVariant(verdict: CoverageVerdict): BadgeVariant {
-	return COVERAGE_VARIANTS[verdict];
-}
-
-/** Whether the role's action failed in the wallet's last FCAF run. */
-export function roleRunFailing(role: FcafRoleCoverage): boolean {
-	return role.run?.status === 'failing';
+/** The badge variant and colour of a readiness state. */
+export function readinessBadge(readiness: FcafReadiness): { variant: BadgeVariant; class: string } {
+	return READINESS_BADGES[readiness];
 }
 
 /**
- * The roles a fix session works on: a current or incomplete action the wallet's last FCAF run
- * found failing.
+ * A PocketBase or RFC 3339 date as `DD MMM YYYY, HH:mm` in the user's timezone; empty when it does
+ * not parse. PocketBase separates date and time with a space, which not every browser parses.
  */
+export function runDateTime(value: string): string {
+	const date = dayjs(value.replace(' ', 'T'));
+	return date.isValid() ? date.format('DD MMM YYYY, HH:mm') : '';
+}
+
+/**
+ * The reason line of a role's readiness. A broken role's line names the Maestro command it stopped
+ * at (readiness_detail.failed_command, shown in monospace); brokenScenarios lists where.
+ */
+export function readinessReason(role: FcafRoleCoverage): string {
+	const detail = role.readiness_detail;
+	switch (role.readiness) {
+		case 'to_write':
+			return role.status === 'unmanaged'
+				? m.Fcaf_reason_unmanaged()
+				: m.Fcaf_reason_to_write();
+		case 'out_of_date':
+			return m.Fcaf_reason_out_of_date();
+		case 'not_possible':
+			return detail.note || m.Fcaf_reason_not_possible();
+		case 'broken': {
+			const counts = { count: detail.broken_steps, total: detail.steps_run };
+			return detail.failed_command
+				? m.Fcaf_reason_broken({ command: detail.failed_command, ...counts })
+				: m.Fcaf_reason_broken_no_command(counts);
+		}
+		case 'partly_checked':
+			return m.Fcaf_reason_partly_checked({
+				done: detail.checked_kinds,
+				total: detail.total_kinds
+			});
+		case 'ready':
+			return m.Fcaf_reason_ready({
+				date: formatExecutionDate(detail.run_date) ?? ''
+			});
+		case 'not_run':
+			return role.fcaf_replays.length > 0 || role.result !== ''
+				? m.Fcaf_reason_not_run_checked()
+				: m.Fcaf_reason_not_run_written();
+	}
+}
+
+/** "in: …" with the scenarios a broken role stopped in; undefined for any other row or none. */
+export function brokenScenarios(role: FcafRoleCoverage): string | undefined {
+	if (role.readiness !== 'broken' || role.readiness_detail.scenarios.length === 0) {
+		return undefined;
+	}
+	return m.Fcaf_reason_broken_in({ scenarios: role.readiness_detail.scenarios.join(' · ') });
+}
+
+/**
+ * The coverage sheet's header: how many roles are ready of all, then how many to write, to fix
+ * (broken) and to check (partly checked or out of date), leaving out those that are none.
+ */
+export function readinessHeadline(counts: Record<FcafReadiness, number>, total: number): string {
+	const parts = [m.Fcaf_readiness_header_ready({ ready: counts.ready, total })];
+	if (counts.to_write) parts.push(m.Fcaf_readiness_header_to_write({ count: counts.to_write }));
+	if (counts.broken) parts.push(m.Fcaf_readiness_header_to_fix({ count: counts.broken }));
+	const check = counts.partly_checked + counts.out_of_date;
+	if (check) parts.push(m.Fcaf_readiness_header_to_check({ count: check }));
+	return parts.join(' · ');
+}
+
+const RUN_STATUS_LABELS: Record<FcafRunStatus, () => string> = {
+	completed: m.Fcaf_run_status_completed,
+	failed: m.Fcaf_run_status_failed,
+	canceled: m.Fcaf_run_status_canceled,
+	terminated: m.Fcaf_run_status_terminated,
+	timed_out: m.Fcaf_run_status_timed_out,
+	continued_as_new: m.Fcaf_run_status_continued_as_new
+};
+
+/**
+ * The test results of the last FCAF run, the only ones the coverage sheet shows: "N passed,
+ * M failed" (and "K blocked" when some were), or how the run ended when it ended without a report.
+ */
+export function runSummaryCounts(summary: FcafRunSummary): string {
+	if (summary.status) {
+		const status = Object.hasOwn(RUN_STATUS_LABELS, summary.status)
+			? RUN_STATUS_LABELS[summary.status]()
+			: summary.status;
+		return m.Fcaf_run_ended_without_report({ status });
+	}
+	const counts = m.Fcaf_run_counts({ pass: summary.pass, fail: summary.fail });
+	return summary.blocked > 0
+		? `${counts}, ${m.Fcaf_run_blocked_count({ count: summary.blocked })}`
+		: counts;
+}
+
+/** The suite prefixes of fixture IDs, which every fixture of the suite repeats. */
+const FIXTURE_PREFIXES = [
+	'fcaf-wallet-solution-relying-party-',
+	'fcaf-wallet-solution-attestation-provider-'
+];
+
+/**
+ * A fixture ID without its suite prefix and without the `.yaml` of its scenario file:
+ * `fcaf-wallet-solution-relying-party-status-reference-rejection#offer` becomes
+ * `status-reference-rejection#offer`.
+ */
+export function shortFixture(id: string): string {
+	const prefix = FIXTURE_PREFIXES.find((p) => id.startsWith(p));
+	const short = prefix ? id.slice(prefix.length) : id;
+	return short.replace(/\.yaml#/, '#');
+}
+
+/** The roles a fix session works on: those whose action is broken. */
 export function fixableRoles(roles: FcafRoleCoverage[]): FcafRoleCoverage[] {
-	return roles.filter(
-		(r) =>
-			(r.status === 'current' || r.status === 'incomplete') &&
-			r.verdict === 'failing' &&
-			r.verdict_source === 'pipeline'
-	);
+	return roles.filter((r) => r.readiness === 'broken');
 }
 
 /**
@@ -255,48 +283,6 @@ export function affectedScenarios(roles: FcafRoleCoverage[]): string[] {
 	return [...scenarios].sort();
 }
 
-const RUN_LABELS: Record<FcafRoleRun['status'], () => string> = {
-	ok: m.Fcaf_run_role_ok,
-	failing: m.Fcaf_run_role_failing,
-	not_run: m.Fcaf_run_role_not_run
-};
-
-const RUN_VARIANTS: Record<FcafRoleRun['status'], BadgeVariant> = {
-	ok: 'secondary',
-	failing: 'destructive',
-	not_run: 'outline'
-};
-
-/**
- * The badge of how a role's action did in the last FCAF run; none when that run did not include
- * it or when the role's verdict already comes from it.
- */
-export function roleRunBadge(
-	role: FcafRoleCoverage
-): { label: string; variant: BadgeVariant } | undefined {
-	const run = role.run;
-	if (!run || verifiedByPipeline(role) || !Object.hasOwn(RUN_LABELS, run.status)) {
-		return undefined;
-	}
-	return { label: RUN_LABELS[run.status](), variant: RUN_VARIANTS[run.status] };
-}
-
-const RUN_STATUS_LABELS: Record<FcafRunStatus, () => string> = {
-	completed: m.Fcaf_run_status_completed,
-	failed: m.Fcaf_run_status_failed,
-	canceled: m.Fcaf_run_status_canceled,
-	terminated: m.Fcaf_run_status_terminated,
-	timed_out: m.Fcaf_run_status_timed_out,
-	continued_as_new: m.Fcaf_run_status_continued_as_new
-};
-
-/** The label of a finished run's status; the status itself for an unknown one. */
-function runStatusLabel(status: string): string {
-	return Object.hasOwn(RUN_STATUS_LABELS, status)
-		? RUN_STATUS_LABELS[status as FcafRunStatus]()
-		: status;
-}
-
 const QUEUE_STATUS_LABELS: Record<QueueStatus, () => string> = {
 	queued: m.Fcaf_queue_status_queued,
 	starting: m.Fcaf_queue_status_starting,
@@ -311,17 +297,6 @@ export function queueStatusLabel(status: string): string {
 	return Object.hasOwn(QUEUE_STATUS_LABELS, status)
 		? QUEUE_STATUS_LABELS[status as QueueStatus]()
 		: status;
-}
-
-/**
- * The last FCAF run's summary line: "N over M tests passed", or how the run ended when it
- * stopped before validating any test.
- */
-export function runSummaryLine(summary: FcafRunSummary): string {
-	if (summary.total === 0 && summary.status) {
-		return m.Fcaf_run_ended_without_report({ status: runStatusLabel(summary.status) });
-	}
-	return m.Fcaf_run_summary({ pass: summary.pass, total: summary.total });
 }
 
 /** Where to follow a queued FCAF run: the run once it started, else its pipeline. */

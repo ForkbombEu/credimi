@@ -97,6 +97,8 @@ export type FcafCoverageStatus = 'missing' | 'current' | 'incomplete' | 'stale' 
 export type FcafRoleCoverage = {
 	role: string;
 	summary: string;
+	/** What the wallet does when the role's wallet check trips (the role's fails_when). */
+	fails_when: string;
 	outcome: string;
 	category: string;
 	starts_from: string[];
@@ -105,7 +107,7 @@ export type FcafRoleCoverage = {
 	role_sha256: string;
 	/** The agent's verdict on the saved FCAF action, empty when not recorded or no action. */
 	result: '' | 'passed' | 'unsupported' | 'finding';
-	/** The agent's note on the saved action. */
+	/** The agent's note on the saved action, without a leading verdict. */
 	note: string;
 	/** The fixtures of the role's authoring set an incomplete action was not replayed on. */
 	missing_fixtures: string[];
@@ -126,6 +128,50 @@ export type FcafRoleCoverage = {
 	discard_restores: boolean;
 	/** Whether the replaced version was too large to keep: Discard answers 409. */
 	discard_blocked: boolean;
+	/** Whether the wallet's action can run the role in the FCAF pipeline. Test results live in the pipeline's report. */
+	readiness: FcafReadiness;
+	readiness_detail: FcafReadinessDetail;
+};
+
+/**
+ * Whether a role's action can run in the FCAF pipeline: broken (it stopped in a run since its last
+ * save), to_write (no action for the role), out_of_date (the role changed since), partly_checked
+ * (the agent replayed it on some kinds of request only), not_possible (the agent found the wallet
+ * cannot do it), not_run (written, no pipeline ran it since) or ready (it went through a run).
+ */
+export type FcafReadiness =
+	| 'broken'
+	| 'to_write'
+	| 'out_of_date'
+	| 'partly_checked'
+	| 'not_possible'
+	| 'not_run'
+	| 'ready';
+
+/** What the coverage sheet says of a role's readiness; fields of other states are empty. */
+export type FcafReadinessDetail = {
+	/** broken: the Maestro command the action stopped at. */
+	failed_command: string;
+	/** broken: how many requests the action stopped on. */
+	broken_steps: number;
+	/** broken: how many requests the action ran. */
+	steps_run: number;
+	/** broken: the readable names of the scenarios it stopped in. */
+	scenarios: string[];
+	/** broken, ready: the run's page. */
+	run_url: string;
+	/** broken, ready: when the run started (RFC 3339). */
+	run_date: string;
+	/** partly_checked: the kinds of request the agent replayed the action on, of total_kinds. */
+	checked_kinds: number;
+	total_kinds: number;
+	/** not_possible: the first sentence of the agent's note, empty without one. */
+	note: string;
+	/**
+	 * The agent's notes on an action no pipeline ran since its last save (never for not_possible),
+	 * with fixture IDs written out as scenario names; empty otherwise.
+	 */
+	notes: string;
 };
 
 /** The verdict the pipeline gives a role it covered. */
@@ -133,21 +179,34 @@ export type FcafPipelineVerdict = 'passed' | 'finding' | 'failing' | 'blocked';
 
 /** How a role's action did in the wallet's last FCAF run. */
 export type FcafRoleRun = {
-	status: 'ok' | 'failing' | 'not_run';
+	/** finding: the action failed only at its wallet checks, so the wallet did what the role forbids. */
+	status: 'ok' | 'failing' | 'finding' | 'not_run';
 	/** The role's verdict from the run: the action's failure, else its tests' results. */
 	verdict: FcafPipelineVerdict | 'not_run';
+	/** How many requests the action stopped on somewhere other than its wallet checks. */
 	failed_steps: number;
-	/** The Maestro command the action failed on, empty when it did not fail. */
+	/** The Maestro command the action stopped at, empty when it did not stop. */
 	failed_command: string;
-	/** The fixture (scenario#request) the action failed on, empty when it did not fail. */
+	/** The fixture (scenario#request) of the first request where the action failed. */
 	fixture_id: string;
 	/**
-	 * The fixtures (scenario#request) of every step where the role's action failed in the run,
-	 * empty when it did not fail.
+	 * The fixtures (scenario#request) where the action stopped somewhere other than its wallet
+	 * checks (at most 32), empty when it did not.
 	 */
 	failed_fixtures: string[];
+	/** How many requests the wallet failed one of the action's wallet checks on. */
+	finding_steps: number;
+	/**
+	 * The fixtures (scenario#request) where the wallet failed one of the action's wallet checks
+	 * (at most 32).
+	 */
+	finding_fixtures: string[];
+	/** The requests the action ran. */
+	steps_run: number;
 	/** The role's failed tests (at most 20). */
 	failed_tests: string[];
+	/** How many of the role's tests failed. */
+	tests_failed: number;
 	/** How many of the role's tests passed, failed or were blocked. */
 	tests_run: number;
 	run_url: string;
@@ -187,6 +246,8 @@ export type FcafCoverage = {
 	run_summary: FcafRunSummary | null;
 	/** The link of the wallet's last finished FCAF run, empty when none. */
 	run_url: string;
+	/** How many roles are in each readiness state; every state is present. */
+	readiness_counts: Record<FcafReadiness, number>;
 };
 
 /** A scenario an FCAF run left out, with the roles the wallet has no action for. */

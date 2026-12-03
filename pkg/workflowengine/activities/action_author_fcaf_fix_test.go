@@ -115,11 +115,12 @@ func seedFCAFFixRun(
 				OK:     1,
 			}},
 			Steps: []actionauthor.FCAFStepOutcome{{
-				StepID:    "s1",
-				Action:    action,
-				Role:      fcafFixRole,
-				FixtureID: reported,
-				Status:    actionauthor.FCAFRunFailing,
+				StepID:        "s1",
+				Action:        action,
+				Role:          fcafFixRole,
+				FixtureID:     reported,
+				Status:        actionauthor.FCAFRunFailing,
+				FailedCommand: `Assert that "Request rejected" is visible`,
 			}},
 		},
 	})

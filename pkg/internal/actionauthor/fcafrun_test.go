@@ -5,6 +5,7 @@
 package actionauthor
 
 import (
+	"cmp"
 	"crypto/sha256"
 	"encoding/hex"
 	"encoding/json"
@@ -544,14 +545,16 @@ func TestFCAFCoverageReadsOnlyTheWalletsOwnRuns(t *testing.T) {
 	assert.Contains(t, lastRun.RunURL, "/my/tests/runs/own/run-own")
 	require.NotNil(t, byRole["fcaf-issue-pid"].Run)
 	assert.Equal(t, FCAFRoleRun{
-		Status:         FCAFRunFailing,
-		Verdict:        FCAFRunFailing,
-		FailedSteps:    2,
-		FailedCommand:  `Tap on "Accept"`,
-		FixtureID:      "f.yaml#present",
-		FailedFixtures: []string{},
-		FailedTests:    []string{},
-		RunURL:         lastRun.RunURL,
+		Status:          FCAFRunFailing,
+		Verdict:         FCAFRunFailing,
+		FailedSteps:     2,
+		FailedCommand:   `Tap on "Accept"`,
+		FixtureID:       "f#present",
+		FailedFixtures:  []string{},
+		FindingFixtures: []string{},
+		StepsRun:        2,
+		FailedTests:     []string{},
+		RunURL:          lastRun.RunURL,
 	}, *byRole["fcaf-issue-pid"].Run)
 	assert.Equal(t, FCAFRunFailing, byRole["fcaf-issue-pid"].Verdict)
 	assert.Equal(t, FCAFVerdictFromPipeline, byRole["fcaf-issue-pid"].VerdictSource)
@@ -583,12 +586,16 @@ func TestFCAFFixCoverageMarksTheRolesFailingInTheLastRun(t *testing.T) {
 	failing := f.outcome(role, FCAFRunFailing, 2)
 	failing.FailedCommand, failing.FixtureID = `Tap on "Share"`, reported
 	step := func(status, fixture string) FCAFStepOutcome {
-		return FCAFStepOutcome{
+		step := FCAFStepOutcome{
 			Action:    f.actions[role],
 			Role:      role,
 			FixtureID: fixture,
 			Status:    status,
 		}
+		if status == FCAFRunFailing {
+			step.FailedCommand = `Tap on "Share"`
+		}
+		return step
 	}
 	attachFCAFRun(t, f.app, f.selection.Organization.Id, f.complete, "fix", map[string]any{
 		"summary": map[string]any{"pass": 1},
@@ -692,13 +699,14 @@ func TestFCAFCoverageReadsARunThatEndedWithoutAReport(t *testing.T) {
 	assert.Zero(t, lastRun.Summary.Total)
 	assert.Contains(t, lastRun.RunURL, "/prelude-failed/")
 	assert.Equal(t, FCAFRoleRun{
-		Status:         FCAFRunFailing,
-		Verdict:        FCAFRunFailing,
-		FailedSteps:    1,
-		FailedCommand:  `Launch app "eu.wallet"`,
-		FailedFixtures: []string{},
-		FailedTests:    []string{},
-		RunURL:         lastRun.RunURL,
+		Status:          FCAFRunFailing,
+		Verdict:         FCAFRunFailing,
+		FailedSteps:     1,
+		FailedCommand:   `Launch app "eu.wallet"`,
+		FailedFixtures:  []string{},
+		FindingFixtures: []string{},
+		FailedTests:     []string{},
+		RunURL:          lastRun.RunURL,
 	}, *byRole["fcaf-reset-and-onboard"].Run)
 	for name, role := range byRole {
 		switch {
@@ -934,6 +942,184 @@ func TestFCAFCoverageJudgesRolesOnTheirTests(t *testing.T) {
 	assert.Equal(t, FCAFVerdictFromPipeline, byRole[tolerant].VerdictSource)
 }
 
+// TestFCAFCoverageReadsTrippedWalletChecksAsFindings pins that a request
+// whose action failed at one of its wallet checks (assertTrue: false in a
+// conditional runFlow, by Maestro's text or by its label, or an
+// assertNotVisible of a strict-rejection role) is a wallet finding, not a
+// broken action: the run is a finding and never a fix target; a request
+// failing elsewhere, or at a labelled anchor before the branch's tap, keeps
+// the action failing; a report without steps keeps its status.
+func TestFCAFCoverageReadsTrippedWalletChecksAsFindings(t *testing.T) {
+	const issuePID, rejected = "fcaf-issue-pid", "fcaf-expect-credential-rejected"
+	const unlabelled = "appId: eu.wallet\n---\n- launchApp\n- runFlow:\n    when:\n" +
+		"      visible: \"Accept\"\n    commands:\n      - assertTrue: false\n"
+	const labelled = "appId: eu.wallet\n---\n- launchApp\n- runFlow:\n    when:\n" +
+		"      visible: \"Accept\"\n    commands:\n      - assertTrue:\n" +
+		"          condition: \"false\"\n          label: \"The wallet accepted it\"\n"
+	const anchored = "appId: eu.wallet\n---\n- launchApp\n- runFlow:\n    when:\n" +
+		"      visible: \"Accept\"\n    commands:\n      - assertVisible:\n" +
+		"          text: \"Given Name\"\n          label: \"Consent lists the data\"\n" +
+		"      - tapOn: \"Share\"\n      - assertTrue: false\n"
+	const notVisible = "appId: eu.wallet\n---\n- launchApp\n- tapOn: \"Accept\"\n" +
+		"- assertNotVisible: \"View details\"\n"
+	const notVisibleText = `Assert that "View details" is not visible`
+	const tap = `Tap on "Accept"`
+	type request struct{ fixture, failedAt string }
+	cases := []struct {
+		name                    string
+		role                    string
+		code                    string
+		requests                []request
+		noSteps                 bool
+		status, verdict         string
+		failedFixtures, finding []string
+		failedCommand           string
+	}{
+		{
+			name: "unlabelled wallet check",
+			code: unlabelled,
+			requests: []request{
+				{"s.yaml#one", WalletCheckFailureMaestroText},
+				{"s.yaml#two", WalletCheckFailureMaestroText},
+			},
+			status: FCAFRunFinding, verdict: FCAFVerdictFinding,
+			failedFixtures: []string{}, finding: []string{"s#one", "s#two"},
+		},
+		{
+			name: "labelled wallet check",
+			code: labelled,
+			requests: []request{
+				{"s.yaml#one", "The wallet accepted it"},
+				{"s.yaml#two", "The wallet accepted it"},
+			},
+			status: FCAFRunFinding, verdict: FCAFVerdictFinding,
+			failedFixtures: []string{}, finding: []string{"s#one", "s#two"},
+		},
+		{
+			name:     "broken action",
+			code:     unlabelled,
+			requests: []request{{"s.yaml#one", tap}, {"s.yaml#two", tap}},
+			status:   FCAFRunFailing, verdict: FCAFRunFailing,
+			failedFixtures: []string{"s#one", "s#two"}, finding: []string{},
+			failedCommand: tap,
+		},
+		{
+			name: "one finding and one broken request",
+			code: unlabelled,
+			requests: []request{
+				{"s.yaml#one", WalletCheckFailureMaestroText},
+				{"s.yaml#two", tap},
+			},
+			status: FCAFRunFailing, verdict: FCAFRunFailing,
+			failedFixtures: []string{"s#two"}, finding: []string{"s#one"},
+			failedCommand: tap,
+		},
+		{
+			name:     "report without steps",
+			code:     unlabelled,
+			requests: []request{{"s.yaml#one", WalletCheckFailureMaestroText}},
+			noSteps:  true,
+			status:   FCAFRunFailing, verdict: FCAFRunFailing,
+			failedFixtures: []string{}, finding: []string{},
+			failedCommand: WalletCheckFailureMaestroText,
+		},
+		{
+			name: "labelled anchor before the tap",
+			code: anchored,
+			requests: []request{
+				{"s.yaml#one", "Consent lists the data"},
+				{"s.yaml#two", WalletCheckFailureMaestroText},
+			},
+			status: FCAFRunFailing, verdict: FCAFRunFailing,
+			failedFixtures: []string{"s#one"}, finding: []string{"s#two"},
+			failedCommand: "Consent lists the data",
+		},
+		{
+			name: "assertNotVisible of a strict-rejection role",
+			role: rejected,
+			code: notVisible,
+			requests: []request{
+				{"s.yaml#one", notVisibleText},
+				{"s.yaml#two", notVisibleText},
+			},
+			status: FCAFRunFinding, verdict: FCAFVerdictFinding,
+			failedFixtures: []string{}, finding: []string{"s#one", "s#two"},
+		},
+		{
+			name:     "assertNotVisible of another role",
+			code:     notVisible,
+			requests: []request{{"s.yaml#one", notVisibleText}},
+			status:   FCAFRunFailing, verdict: FCAFRunFailing,
+			failedFixtures: []string{"s#one"}, finding: []string{},
+			failedCommand: notVisibleText,
+		},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			f := newFCAFRunFixture(t)
+			role := cmp.Or(tc.role, issuePID)
+			if f.actions[role] == "" {
+				f.actions[role] = saveFCAFRunAction(t, f.app, f.selection.Organization.Id,
+					f.selection.Wallet.Id, f.scope, role)
+			}
+			record, err := f.app.FindFirstRecordByData("wallet_actions", "name", role)
+			require.NoError(t, err)
+			record.Set("code", tc.code)
+			require.NoError(t, f.app.Save(record))
+			time.Sleep(5 * time.Millisecond)
+
+			outcome := f.outcome(role, FCAFRunFailing, len(tc.requests))
+			outcome.FailedCommand = tc.requests[0].failedAt
+			outcome.FixtureID = tc.requests[0].fixture
+			steps := []FCAFStepOutcome{}
+			if !tc.noSteps {
+				for _, r := range tc.requests {
+					steps = append(steps, FCAFStepOutcome{
+						Action:        f.actions[role],
+						Role:          role,
+						FixtureID:     r.fixture,
+						Status:        FCAFRunFailing,
+						FailedCommand: r.failedAt,
+					})
+				}
+			}
+			attachFCAFRun(t, f.app, f.selection.Organization.Id, f.complete, "run",
+				map[string]any{
+					"summary": map[string]any{"pass": 1},
+					"role_outcomes": FCAFRoleOutcomes{
+						WalletPrefix: f.prefix,
+						Roles:        []FCAFRoleOutcome{outcome},
+						Steps:        steps,
+					},
+				})
+
+			byRole, _ := f.coverage(t, nil)
+			run := byRole[role].Run
+			require.NotNil(t, run)
+			assert.Equal(t, tc.status, run.Status)
+			assert.Equal(t, tc.verdict, run.Verdict)
+			assert.Equal(t, tc.verdict, byRole[role].Verdict)
+			assert.Equal(t, tc.failedFixtures, run.FailedFixtures)
+			assert.Equal(t, tc.finding, run.FindingFixtures)
+			assert.Equal(t, len(tc.finding), run.FindingSteps)
+			assert.Equal(t, tc.failedCommand, run.FailedCommand)
+			assert.Equal(t, len(tc.requests), run.StepsRun)
+			fixture := "s#one" // the first broken request, else the first finding
+			if len(tc.failedFixtures) > 0 {
+				fixture = tc.failedFixtures[0]
+			}
+			assert.Equal(t, fixture, run.FixtureID)
+
+			fixes, _, err := FCAFFixCoverage(f.app, f.selection, f.scope, nil, time.Now())
+			require.NoError(t, err)
+			fixed := slices.ContainsFunc(fixes, func(entry FCAFRoleCoverage) bool {
+				return entry.Role == role && entry.Fix
+			})
+			assert.Equal(t, tc.status == FCAFRunFailing, fixed)
+		})
+	}
+}
+
 func TestFCAFRoleRunJudgeBoundsFailedTests(t *testing.T) {
 	tests := make([]string, 30)
 	statuses := map[string]string{}
@@ -946,6 +1132,7 @@ func TestFCAFRoleRunJudgeBoundsFailedTests(t *testing.T) {
 	assert.Equal(t, FCAFVerdictFinding, run.Verdict)
 	assert.Len(t, run.FailedTests, MaxFCAFFailedTests)
 	assert.Equal(t, 30, run.TestsRun)
+	assert.Equal(t, 30, run.TestsFailed)
 }
 
 // TestFCAFCoverageReadsOnlyTheNewestResults pins that coverage reads only
@@ -1038,4 +1225,135 @@ func TestFCAFWrittenActions(t *testing.T) {
 			{Role: "e", Status: FCAFUnmanaged, Action: "o/w/e"},
 		},
 	))
+}
+
+// TestFCAFCoverageReadiness pins the readiness of a run's roles: a broken
+// action names every scenario it broke in (past the fixture cap) by its
+// readable name and no fixture ID, an action that went through is ready, a
+// finding included, an incomplete one counts its checked kinds of request,
+// and a fix session fixes exactly the broken roles.
+func TestFCAFCoverageReadiness(t *testing.T) {
+	f := newFCAFRunFixture(t)
+	const broken, tap = "fcaf-engagement-haip-vp", `Tap on "Share"`
+	names, err := f.scope.Contract.ScenarioNames(f.scope.Root, f.scope.Suite)
+	require.NoError(t, err)
+	bases := slices.Sorted(maps.Keys(names))
+	require.Greater(t, len(bases), MaxFCAFFailedFixtures+3)
+	bases = bases[:MaxFCAFFailedFixtures+3]
+
+	// A role with two kinds of request, replayed on the first only.
+	var partly string
+	var set []walletroles.Fixture
+	for _, role := range fcafSuiteRoles(f.scope) {
+		if _, saved := f.actions[role.Name]; saved || role.Injected != "" ||
+			len(role.Parameters) == 0 {
+			continue
+		}
+		set, err = f.scope.Contract.AuthoringSet(f.scope.Root, f.scope.Suite, role.Name)
+		require.NoError(t, err)
+		if len(set) >= 2 {
+			partly = role.Name
+			break
+		}
+	}
+	require.NotEmpty(t, partly, "a role whose authoring set has two kinds of request")
+	f.actions[partly] = saveFCAFRunAction(t, f.app, f.selection.Organization.Id,
+		f.selection.Wallet.Id, f.scope, partly)
+	record, err := f.app.FindFirstRecordByData("wallet_actions", "name", partly)
+	require.NoError(t, err)
+	role, _ := f.scope.Contract.Role(partly)
+	record.Set("authoring_provenance", Provenance{
+		FCAFRole:       partly,
+		FCAFRoleSHA256: role.SHA256(),
+		FCAFReplays: []FCAFReplay{
+			{Fixture: set[0].ID, Class: set[0].Class, Status: FCAFReplayPassed},
+		},
+	})
+	require.NoError(t, f.app.Save(record))
+	time.Sleep(5 * time.Millisecond)
+
+	steps := make([]FCAFStepOutcome, 0, len(bases)+2)
+	for _, base := range bases {
+		steps = append(steps, FCAFStepOutcome{
+			Action: f.actions[broken], Role: broken, FixtureID: base + ".yaml#present",
+			Status: FCAFRunFailing, FailedCommand: tap,
+		})
+	}
+	for range 2 {
+		steps = append(steps, FCAFStepOutcome{
+			Action: f.actions[broken], Role: broken, FixtureID: bases[0] + ".yaml#again",
+			Status: FCAFRunOK,
+		})
+	}
+	failing := f.outcome(broken, FCAFRunFailing, len(bases))
+	failing.OK, failing.FailedCommand = 2, tap
+	attachFCAFRun(t, f.app, f.selection.Organization.Id, f.complete, "readiness",
+		map[string]any{
+			"summary": map[string]any{"pass": 3},
+			"role_outcomes": FCAFRoleOutcomes{
+				WalletPrefix: f.prefix,
+				Roles: []FCAFRoleOutcome{
+					f.outcome("fcaf-reset-and-onboard", FCAFRunOK),
+					f.outcome("fcaf-issue-pid", FCAFRunFinding),
+					failing,
+				},
+				Steps: steps,
+			},
+		})
+	result, err := f.app.FindFirstRecordByData("pipeline_results", "workflow_id", "readiness")
+	require.NoError(t, err)
+	runDate := result.GetDateTime("created").Time().UTC().Format(time.RFC3339)
+
+	byRole, lastRun := f.coverage(t, nil)
+	readable := make([]string, len(bases))
+	for i, base := range bases {
+		readable[i] = names[base]
+	}
+	assert.Equal(t, FCAFReadinessBroken, byRole[broken].Readiness)
+	assert.Len(t, byRole[broken].Run.FailedFixtures, MaxFCAFFailedFixtures)
+	assert.Equal(t, FCAFReadinessDetail{
+		FailedCommand: tap,
+		BrokenSteps:   len(bases),
+		StepsRun:      len(bases) + 2,
+		Scenarios:     readable,
+		RunURL:        lastRun.RunURL,
+		RunDate:       runDate,
+	}, byRole[broken].ReadinessDetail)
+	for _, name := range []string{"fcaf-reset-and-onboard", "fcaf-issue-pid"} {
+		assert.Equal(t, FCAFReadinessReady, byRole[name].Readiness, name)
+		assert.Equal(t, FCAFReadinessDetail{
+			Scenarios: []string{}, RunURL: lastRun.RunURL, RunDate: runDate,
+		}, byRole[name].ReadinessDetail, name)
+	}
+	assert.Equal(t, FCAFReadinessPartlyChecked, byRole[partly].Readiness)
+	assert.Equal(t, FCAFReadinessDetail{
+		Scenarios: []string{}, CheckedKinds: 1, TotalKinds: len(set),
+	}, byRole[partly].ReadinessDetail)
+	assert.Equal(t, FCAFReadinessToWrite, byRole["fcaf-expect-request-rejected"].Readiness)
+
+	sample := map[string]any{}
+	for _, name := range []string{broken, "fcaf-reset-and-onboard", partly} {
+		data, err := json.Marshal(byRole[name].ReadinessDetail)
+		require.NoError(t, err)
+		assert.NotContains(t, string(data), "#", "no fixture ID in the readiness of %s", name)
+		sample[name] = map[string]any{
+			"readiness":        byRole[name].Readiness,
+			"readiness_detail": byRole[name].ReadinessDetail,
+		}
+	}
+	data, err := json.MarshalIndent(sample, "", "  ")
+	require.NoError(t, err)
+	t.Logf("readiness of three roles:\n%s", data)
+
+	// The short scenario name the webapp shows finds the same readable name.
+	short := strings.TrimPrefix(bases[0], "fcaf-wallet-solution-relying-party-")
+	name, known := fcafScenarioNames(names, f.scope.Suite)(short)
+	assert.True(t, known)
+	assert.Equal(t, names[bases[0]], name)
+
+	fixes, _, err := FCAFFixCoverage(f.app, f.selection, f.scope, nil, time.Now())
+	require.NoError(t, err)
+	for _, entry := range fixes {
+		assert.Equal(t, entry.Readiness == FCAFReadinessBroken, entry.Fix, entry.Role)
+	}
 }

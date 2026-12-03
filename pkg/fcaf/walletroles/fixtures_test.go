@@ -755,3 +755,24 @@ func TestRoleTests(t *testing.T) {
 	require.NoError(t, err)
 	assert.Equal(t, roleTests, again)
 }
+
+// TestRepositoryScenarioNames pins that every relying-party scenario has a
+// readable name, its name: without "FCAF ", keyed by its file base name.
+func TestRepositoryScenarioNames(t *testing.T) {
+	contract, err := Load(repositoryRoot)
+	require.NoError(t, err)
+	names, err := contract.ScenarioNames(repositoryRoot, relyingPartySuite)
+	require.NoError(t, err)
+	paths, err := filepath.Glob(filepath.Join(repositoryRoot,
+		filepath.FromSlash(relyingPartySuite), "scenarios", "*.yaml"))
+	require.NoError(t, err)
+	require.Len(t, names, len(paths))
+	for name, title := range names {
+		assert.NotEmpty(t, title, name)
+		assert.False(t, strings.HasPrefix(title, "FCAF "), name)
+	}
+	assert.Equal(t, "TextualEncoding 004: reversed claim path",
+		names["fcaf-wallet-solution-relying-party-dcql-claim-path-reversed"])
+	assert.Equal(t, "response endpoint callback redirect",
+		names["fcaf-wallet-solution-relying-party-callback-redirect"])
+}
