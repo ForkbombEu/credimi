@@ -228,6 +228,20 @@ func TestSDJWTRejectionCapsWalletText(t *testing.T) {
 	require.Contains(t, result.Message, `…" repeated 2 times`)
 }
 
+func TestSDJWTRejectionKeepsRepeatCountForEscapedName(t *testing.T) {
+	token := testSDJWT(t, map[string]any{strings.Repeat("\x00", 64): "x"})
+	segments := strings.Split(strings.TrimSuffix(token, "~"), "~")
+	require.Len(t, segments, 2)
+	repeated := token + segments[1] + "~"
+
+	result := SDJWTClaimPresentValidator{}.Validate(context.Background(), Input{
+		Value:  map[string]any{"pid": []any{repeated}},
+		Params: map[string]any{"claim": "vct"},
+	})
+	require.Equal(t, StatusFail, result.Status)
+	require.True(t, strings.HasSuffix(result.Message, "repeated 2 times"), result.Message)
+}
+
 func TestSDJWTClaimPresenceReadsClaimsMapFirst(t *testing.T) {
 	result := SDJWTClaimPresenceValidator{}.Validate(context.Background(), Input{
 		Value:  map[string]any{"nationalities": []any{"IT"}},

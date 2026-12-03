@@ -2129,10 +2129,10 @@ func validateMDocWithoutClaimDisclosures(query map[string]any, responseValue any
 					return Result{
 						Status: StatusFail,
 						Message: fmt.Sprintf(
-							"presented mdoc rejected: vp_token[%q][%d]: %v",
+							"presented mdoc rejected: vp_token[%q][%d]: %s",
 							id,
 							presentationIndex,
-							err,
+							evidence.Abbreviate(err.Error(), rejectedReasonLimit),
 						),
 					}
 				}

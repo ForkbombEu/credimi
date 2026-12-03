@@ -386,8 +386,9 @@ func ParseSDJWTPresentation(token string) (*SDJWTPresentation, error) {
 	}, nil
 }
 
-// disclosureNameLimit caps the wallet-controlled claim name a duplicate
-// disclosure error quotes.
+// disclosureNameLimit caps the runes of the quoted, wallet-controlled claim
+// name a duplicate disclosure error carries, so the repeat count after it
+// survives a reason cut to a few hundred runes.
 const disclosureNameLimit = 64
 
 // duplicateDisclosureError names the repeated disclosure and how many times
@@ -405,13 +406,31 @@ func duplicateDisclosureError(
 	}
 	subject := "an array element"
 	if !disclosure.IsArray {
-		subject = strconv.Quote(Abbreviate(disclosure.Name, disclosureNameLimit))
+		subject = quoteAbbreviated(disclosure.Name, disclosureNameLimit)
 	}
 	return fmt.Errorf(
 		"duplicate SD-JWT disclosure: disclosure for %s repeated %d times",
 		subject,
 		count,
 	)
+}
+
+// quoteAbbreviated quotes text like strconv.Quote, ending the quoted text with
+// "…" before its escaped runes would exceed limit, so escapes that expand a
+// rune cannot grow the result past limit runes plus the quotes and ellipsis.
+func quoteAbbreviated(text string, limit int) string {
+	quoted := []byte{'"'}
+	runes := 0
+	for _, char := range text {
+		escaped := strconv.Quote(string(char))
+		escaped = escaped[1 : len(escaped)-1]
+		runes += utf8.RuneCountInString(escaped)
+		if runes > limit {
+			return string(append(quoted, `…"`...))
+		}
+		quoted = append(quoted, escaped...)
+	}
+	return string(append(quoted, '"'))
 }
 
 // Abbreviate cuts text to its first limit runes followed by "…", so a message
