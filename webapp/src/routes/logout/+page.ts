@@ -18,6 +18,7 @@ export const load = async () => {
 	// delete its record, so the next user does not get this user's notifications.
 	await disablePipelineNotifications();
 	localStorage.clear();
+	document.dispatchEvent(new Event('credimi:clear-analytics-consent'));
 	pb.authStore.clear();
 	currentUser.set(null);
 	userOrganization.current = undefined;

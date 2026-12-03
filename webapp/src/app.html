@@ -82,29 +82,56 @@ SPDX-License-Identifier: AGPL-3.0-or-later
 			(() => {
 				const key = 'credimi-analytics-consent';
 				const banner = document.getElementById('analytics-consent');
-				let choice;
+				let savedChoice;
 				try {
-					choice = localStorage.getItem(key);
+					savedChoice = localStorage.getItem(key);
 				} catch {
 					// Without storage, keep analytics off unless explicitly accepted on this page.
 				}
+				let choice;
+				let trackerReady = false;
+				function enableTracking() {
+					// Queue the current page view, discarding any link events from while opted out.
+					window._paq.push(['trackPageView'], ['setConsentGiven']);
+				}
 				let started = false;
 				function start() {
-					if (started) return;
+					if (started) {
+						if (trackerReady) enableTracking();
+						return;
+					}
 					started = true;
 					const url = 'https://matomo.dyne.org/';
 					window._paq = [
 						['setTrackerUrl', url + 'matomo.php'],
 						['setSiteId', '12'],
 						['requireConsent'],
-						['setConsentGiven'],
-						['trackPageView'],
 						['enableLinkTracking']
 					];
 					const script = document.createElement('script');
 					script.async = true;
 					script.src = url + 'matomo.js';
+					script.onload = () => {
+						trackerReady = true;
+						if (choice === 'accept') enableTracking();
+					};
 					document.head.append(script);
+				}
+				function applyChoice(value) {
+					banner.hidden = value === 'accept' || value === 'reject';
+					if (choice === value) return;
+					choice = value;
+					if (value === 'accept') {
+						start();
+					} else {
+						if (trackerReady) window._paq.push(['forgetConsentGiven']);
+						for (const cookie of document.cookie.split(';')) {
+							const name = cookie.split('=')[0].trim();
+							if (/^_pk_(id|ses|ref)\.12\./.test(name)) {
+								document.cookie = `${name}=; Max-Age=0; Path=/`;
+							}
+						}
+					}
 				}
 				function choose(value) {
 					try {
@@ -112,33 +139,28 @@ SPDX-License-Identifier: AGPL-3.0-or-later
 					} catch {
 						// The choice still applies to this page.
 					}
-					banner.hidden = true;
+					applyChoice(value);
 					document
 						.querySelector('[data-analytics-settings]')
 						?.focus({ preventScroll: true });
-					if (value === 'accept') {
-						start();
-					} else {
-						window._paq?.push(['forgetConsentGiven']);
-						for (const cookie of document.cookie.split(';')) {
-							const name = cookie.split('=')[0].trim();
-							if (/^_pk_(id|ses|ref)\.12\./.test(name)) {
-								document.cookie = `${name}=; Max-Age=0; Path=/`;
-							}
-						}
-						if (started) location.reload();
-					}
 				}
+				window.addEventListener('storage', (event) => {
+					if (event.key !== key && event.key !== null) return;
+					if (event.storageArea !== localStorage) return;
+					applyChoice(localStorage.getItem(key));
+				});
 				document.getElementById('analytics-accept').onclick = () => choose('accept');
 				document.addEventListener('credimi:accept-analytics', () => choose('accept'));
+				document.addEventListener('credimi:clear-analytics-consent', () =>
+					applyChoice(null)
+				);
 				document.getElementById('analytics-reject').onclick = () => choose('reject');
 				document.addEventListener('click', (event) => {
 					if (!event.target.closest('[data-analytics-settings]')) return;
 					banner.hidden = false;
 					document.getElementById('analytics-reject').focus();
 				});
-				banner.hidden = choice === 'accept' || choice === 'reject';
-				if (choice === 'accept') start();
+				applyChoice(savedChoice);
 			})();
 		</script>
 	</body>
