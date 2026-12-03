@@ -291,7 +291,10 @@ func TestFCAFReadiness(t *testing.T) {
 			kinds:           3,
 		}
 	}
-	names := func(base string) string { return map[string]string{"a": "Alpha", "b": "Beta"}[base] }
+	names := func(base string) (string, bool) {
+		name, ok := map[string]string{"a": "Alpha", "b": "Beta"}[base]
+		return name, ok
+	}
 	empty := FCAFReadinessDetail{Scenarios: []string{}}
 	ready := FCAFReadinessDetail{
 		Scenarios: []string{},
@@ -390,6 +393,11 @@ func TestFCAFFirstSentence(t *testing.T) {
 	assert.Equal(t, "No control to deselect a claim.",
 		fcafFirstSentence("No control to deselect a claim. It tried twice."))
 	assert.Equal(t, "v1.2 refuses it", fcafFirstSentence("v1.2 refuses it\nthen more"))
+	assert.Equal(t, "No control (e.g. a checkbox) to deselect a claim.",
+		fcafFirstSentence("No control (e.g. a checkbox) to deselect a claim."))
+	assert.Equal(t, "Steps 1. Open and 2. Share fail, i.e. Nothing is shared.",
+		fcafFirstSentence("Steps 1. Open and 2. Share fail, i.e. Nothing is shared. Then more."))
+	assert.Equal(t, "Refused!", fcafFirstSentence("Refused! Then it closed."))
 	long := strings.Repeat("é", 200)
 	cut := fcafFirstSentence(long)
 	assert.Equal(t, 160, utf8.RuneCountInString(cut))
@@ -428,18 +436,43 @@ func TestFCAFReadinessNotes(t *testing.T) {
 	_, detail := fcafReadiness(entry, nil, scenarioName)
 	assert.Equal(t, "On TextualEncoding 004: reversed claim path (present request) the wallet "+
 		"shared it; ProtocolMessages 076: empty DCQL metadata (exercise 2) and "+
-		"unknown thing (x) were refused.", detail.Notes)
-	assert.NotContains(t, detail.Notes, "#")
+		"unknown-thing#x were refused.", detail.Notes, "an unknown scenario stays as written")
 
 	_, detail = fcafReadiness(entry, &fcafRunEvidence{run: FCAFRoleRun{Status: FCAFRunOK}},
 		scenarioName)
 	assert.Empty(t, detail.Notes, "a run since the save holds the proven result")
 
+	// A run that did not run the action since its save is no evidence.
+	ranAt, err := types.ParseDateTime("2026-11-30 09:15:00.000Z")
+	require.NoError(t, err)
+	notRun := &FCAFLastRun{
+		Actions: map[string]FCAFRoleRun{"o/w/r": {Status: FCAFRunNotRun}},
+		ranAt:   map[string]types.DateTime{"o/w/r": ranAt},
+	}
+	_, detail = fcafReadiness(entry, notRun.evidence("o/w/r", ranAt.Add(-time.Minute)),
+		scenarioName)
+	assert.NotEmpty(t, detail.Notes, "a not_run run keeps the agent's notes")
+
 	entry.Result = FCAFResultUnsupported
 	readiness, detail := fcafReadiness(entry, nil, scenarioName)
 	assert.Equal(t, FCAFReadinessNotPossible, readiness)
 	assert.Empty(t, detail.Notes, "the note is the reason line")
+	readiness, _ = fcafReadiness(entry, notRun.evidence("o/w/r", ranAt.Add(-time.Minute)),
+		scenarioName)
+	assert.Equal(t, FCAFReadinessNotPossible, readiness, "a not_run run stays not_possible")
+
+	entry.Note = "dcql-meta-empty#exercise_2 has no control (e.g. a checkbox) to drop a claim."
+	_, detail = fcafReadiness(entry, nil, scenarioName)
+	assert.Equal(t, "ProtocolMessages 076: empty DCQL metadata (exercise 2) has no control "+
+		"(e.g. a checkbox) to drop a claim.", detail.Note)
+	assert.NotContains(t, detail.Note, "#")
 
 	_, detail = fcafReadiness(FCAFRoleCoverage{Status: FCAFMissing}, nil, scenarioName)
 	assert.Empty(t, detail.Notes)
+
+	for _, text := range []string{"See https://x.io/page#frag.", "Foo-bar#x refused."} {
+		assert.Equal(t, text, fcafReadableNote(text, scenarioName), "not a fixture ID")
+	}
+	assert.Equal(t, `Saw "ProtocolMessages 076: empty DCQL metadata (exercise 2)".`,
+		fcafReadableNote(`Saw "dcql-meta-empty#exercise_2".`, scenarioName))
 }

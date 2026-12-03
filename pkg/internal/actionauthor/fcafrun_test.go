@@ -1347,7 +1347,9 @@ func TestFCAFCoverageReadiness(t *testing.T) {
 
 	// The short scenario name the webapp shows finds the same readable name.
 	short := strings.TrimPrefix(bases[0], "fcaf-wallet-solution-relying-party-")
-	assert.Equal(t, names[bases[0]], fcafScenarioNames(names, f.scope.Suite)(short))
+	name, known := fcafScenarioNames(names, f.scope.Suite)(short)
+	assert.True(t, known)
+	assert.Equal(t, names[bases[0]], name)
 
 	fixes, _, err := FCAFFixCoverage(f.app, f.selection, f.scope, nil, time.Now())
 	require.NoError(t, err)

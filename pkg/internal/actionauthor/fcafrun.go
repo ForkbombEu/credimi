@@ -591,10 +591,11 @@ func (l *FCAFLastRun) RanAfter(path string, updated types.DateTime) bool {
 
 // evidence is the outcome of the action at path when the run that gave it
 // ran the action after updated, its record's last save (RanAfter): only
-// then is the pipeline's word on the action current. Nil otherwise.
+// then is the pipeline's word on the action current. Nil otherwise, and for
+// an action the run did not run (FCAFRunNotRun), which proves nothing.
 func (l *FCAFLastRun) evidence(path string, updated types.DateTime) *fcafRunEvidence {
 	run := l.Run(path)
-	if run == nil || !l.RanAfter(path, updated) {
+	if run == nil || run.Status == FCAFRunNotRun || !l.RanAfter(path, updated) {
 		return nil
 	}
 	return &fcafRunEvidence{

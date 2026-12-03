@@ -11,6 +11,8 @@ import (
 	"slices"
 	"strings"
 	"time"
+	"unicode"
+	"unicode/utf8"
 
 	"github.com/forkbombeu/credimi/pkg/fcaf/aggregate"
 	"github.com/forkbombeu/credimi/pkg/fcaf/walletroles"
@@ -281,15 +283,17 @@ type fcafRunEvidence struct {
 // fcafReadiness is the readiness of a coverage entry (fcafReadinessState)
 // and, when no run ran the action since its last save (evidence nil), the
 // agent's notes on it (FCAFReadinessDetail.Notes). scenarioName gives a
-// scenario's readable name (fcafScenarioNames); nil spells out the base
-// names.
+// scenario's readable name and whether the scenario is known
+// (fcafScenarioNames); nil spells out the base names and knows none.
 func fcafReadiness(
 	entry FCAFRoleCoverage,
 	evidence *fcafRunEvidence,
-	scenarioName func(base string) string,
+	scenarioName func(base string) (string, bool),
 ) (string, FCAFReadinessDetail) {
 	if scenarioName == nil {
-		scenarioName = func(base string) string { return strings.ReplaceAll(base, "-", " ") }
+		scenarioName = func(base string) (string, bool) {
+			return strings.ReplaceAll(base, "-", " "), false
+		}
 	}
 	readiness, detail := fcafReadinessState(entry, evidence, scenarioName)
 	if readiness != FCAFReadinessNotPossible && entry.Action != "" && evidence == nil {
@@ -298,22 +302,37 @@ func fcafReadiness(
 	return readiness, detail
 }
 
-// fcafFixtureID matches a fixture ID in an agent's note: a scenario base
-// name (full or short, with or without .yaml), "#" and a step id.
+// fcafFixtureID matches a fixture ID in an agent's note, at the start or
+// after whitespace or one of `(,;:"'` (group 1): a scenario base name (full
+// or short, with or without .yaml; group 2), "#" and a step id (group 3).
 var fcafFixtureID = regexp.MustCompile(
-	`\b([a-z0-9][a-z0-9-]*?)(?:\.yaml)?#([A-Za-z0-9][A-Za-z0-9_-]*)`,
+	`(^|[\s(,;:"'])([a-z0-9][a-z0-9-]*?)(?:\.yaml)?#([A-Za-z0-9][A-Za-z0-9_-]*)`,
 )
 
-// fcafReadableNote replaces every fixture ID of note by its scenario's
-// readable name and its step id spelled out ("<name> (<step words>)").
-func fcafReadableNote(note string, scenarioName func(base string) string) string {
-	return fcafFixtureID.ReplaceAllStringFunc(note, func(id string) string {
-		parts := fcafFixtureID.FindStringSubmatch(id)
-		step := strings.Join(strings.FieldsFunc(parts[2], func(r rune) bool {
+// fcafReadableNote replaces every fixture ID of note whose scenario is known
+// by its scenario's readable name and its step id spelled out
+// ("<name> (<step words>)"); any other text stays as it is.
+func fcafReadableNote(note string, scenarioName func(base string) (string, bool)) string {
+	var out strings.Builder
+	last := 0
+	for _, m := range fcafFixtureID.FindAllStringSubmatchIndex(note, -1) {
+		name, known := scenarioName(note[m[4]:m[5]])
+		if !known {
+			continue
+		}
+		out.WriteString(note[last:m[3]])
+		out.WriteString(name + " (")
+		out.WriteString(strings.Join(strings.FieldsFunc(note[m[6]:m[7]], func(r rune) bool {
 			return r == '-' || r == '_'
-		}), " ")
-		return scenarioName(parts[1]) + " (" + step + ")"
-	})
+		}), " "))
+		out.WriteString(")")
+		last = m[1]
+	}
+	if last == 0 {
+		return note
+	}
+	out.WriteString(note[last:])
+	return out.String()
 }
 
 // fcafReadinessState is the readiness of a coverage entry, first match wins:
@@ -327,7 +346,7 @@ func fcafReadableNote(note string, scenarioName func(base string) string) string
 func fcafReadinessState(
 	entry FCAFRoleCoverage,
 	evidence *fcafRunEvidence,
-	scenarioName func(base string) string,
+	scenarioName func(base string) (string, bool),
 ) (string, FCAFReadinessDetail) {
 	detail := FCAFReadinessDetail{Scenarios: []string{}}
 	switch entry.Status {
@@ -337,7 +356,7 @@ func fcafReadinessState(
 		return FCAFReadinessOutOfDate, detail
 	}
 	if evidence == nil && entry.Result == FCAFResultUnsupported {
-		detail.Note = fcafFirstSentence(entry.Note)
+		detail.Note = fcafFirstSentence(fcafReadableNote(entry.Note, scenarioName))
 		return FCAFReadinessNotPossible, detail
 	}
 	if evidence != nil && evidence.run.Status == FCAFRunFailing {
@@ -346,7 +365,7 @@ func fcafReadinessState(
 		detail.BrokenSteps = max(run.FailedSteps, 1)
 		detail.StepsRun = max(run.StepsRun, detail.BrokenSteps)
 		for _, scenario := range evidence.brokenScenarios {
-			name := scenarioName(scenario)
+			name, _ := scenarioName(scenario)
 			if !slices.Contains(detail.Scenarios, name) {
 				detail.Scenarios = append(detail.Scenarios, name)
 			}
@@ -372,13 +391,16 @@ func fcafReadinessState(
 // fcafScenarioNames looks up the readable name of a scenario of suite in
 // names (walletroles Contract.ScenarioNames, keyed by file base name), by its
 // base name or by its short form without the suite's file prefix
-// ("fcaf-<aggregate.SuiteSlug>-", as the webapp's shortFixture shows it); an
-// unknown scenario is its short form with dashes spelled as spaces.
-func fcafScenarioNames(names map[string]string, suite string) func(string) string {
+// ("fcaf-<aggregate.SuiteSlug>-", as the webapp's shortFixture shows it), and
+// reports whether it found it; an unknown scenario is its short form with
+// dashes spelled as spaces.
+func fcafScenarioNames(names map[string]string, suite string) func(string) (string, bool) {
 	prefix := "fcaf-" + aggregate.SuiteSlug(suite) + "-"
-	return func(scenario string) string {
-		return cmp.Or(names[scenario], names[prefix+scenario],
-			strings.ReplaceAll(strings.TrimPrefix(scenario, prefix), "-", " "))
+	return func(scenario string) (string, bool) {
+		if name := cmp.Or(names[scenario], names[prefix+scenario]); name != "" {
+			return name, true
+		}
+		return strings.ReplaceAll(strings.TrimPrefix(scenario, prefix), "-", " "), false
 	}
 }
 
@@ -391,12 +413,12 @@ func fcafRunDate(created types.DateTime) string {
 	return created.Time().UTC().Format(time.RFC3339)
 }
 
-// fcafFirstSentence is the text up to its first sentence end (".", "!" or
-// "?" followed by a space or the end) or line break, cut to
-// maxFCAFReadinessNote runes with "…" when longer.
+// fcafFirstSentence is the text up to its first sentence end
+// (fcafSentenceEndIndex), cut to maxFCAFReadinessNote runes with "…" when
+// longer.
 func fcafFirstSentence(text string) string {
-	if end := fcafSentenceEnd.FindStringIndex(text); end != nil {
-		text = text[:end[0]+1]
+	if end := fcafSentenceEndIndex(text); end >= 0 {
+		text = text[:end]
 	}
 	text = strings.TrimSpace(text)
 	if runes := []rune(text); len(runes) > maxFCAFReadinessNote {
@@ -405,9 +427,38 @@ func fcafFirstSentence(text string) string {
 	return text
 }
 
-// fcafSentenceEnd matches the end of a note's first sentence: its closing
-// punctuation before whitespace, or a line break.
-var fcafSentenceEnd = regexp.MustCompile(`[.!?](\s|$)|\n`)
+// fcafSentenceEnd matches a candidate end of a note's first sentence: ".",
+// "!" or "?" before whitespace and an uppercase letter or before the end of
+// the text, or a line break.
+var fcafSentenceEnd = regexp.MustCompile(`[.!?](\s+\p{Lu}|\s*$)|\n`)
+
+// fcafAbbreviations are words a "." after which ends no sentence.
+var fcafAbbreviations = []string{"approx", "cf", "eg", "etc", "fig", "ie", "vs"}
+
+// fcafSentenceEndIndex is the index just past the first sentence of text
+// (its closing punctuation, or before its first line break), -1 when text is
+// one sentence. A "." after a list number, a single letter or an
+// abbreviation ("e.g", fcafAbbreviations) ends no sentence.
+func fcafSentenceEndIndex(text string) int {
+	for _, loc := range fcafSentenceEnd.FindAllStringIndex(text, -1) {
+		if text[loc[0]] == '\n' {
+			return loc[0]
+		}
+		if text[loc[0]] == '.' {
+			before := text[:loc[0]]
+			word := before[strings.LastIndexFunc(before, unicode.IsSpace)+1:]
+			word = strings.TrimLeft(word, `("'`)
+			if word == "" || strings.Contains(word, ".") ||
+				utf8.RuneCountInString(word) == 1 ||
+				strings.Trim(word, "0123456789") == "" ||
+				slices.Contains(fcafAbbreviations, strings.ToLower(word)) {
+				continue
+			}
+		}
+		return loc[0] + 1
+	}
+	return -1
+}
 
 // SetFCAFAgentReadiness sets the readiness of a coverage entry as coverage
 // without runs gives it (from the agent's evidence alone), for a listing
