@@ -5,7 +5,9 @@
 package actionauthor
 
 import (
+	"errors"
 	"fmt"
+	"io"
 	"slices"
 	"strconv"
 	"strings"
@@ -16,6 +18,7 @@ import (
 	"github.com/forkbombeu/credimi/pkg/internal/yamlwalk"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
+	"gopkg.in/yaml.v3"
 )
 
 const (
@@ -1476,8 +1479,28 @@ func TestValidateCodeAcceptsAliases(t *testing.T) {
 	}))
 }
 
-// codeWithin fails the test when run does not return within 5 s.
-func codeWithin(t *testing.T, run func()) {
+// codeParseBound is how long a walk of code may take: four times the time
+// to decode its documents into yaml.Nodes, plus 2 s, so the bound scales
+// with the machine (and -race) rather than being a fixed wall-clock time.
+func codeParseBound(t *testing.T, code string) time.Duration {
+	t.Helper()
+	start := time.Now()
+	decoder := yaml.NewDecoder(strings.NewReader(code))
+	for {
+		var doc yaml.Node
+		err := decoder.Decode(&doc)
+		if errors.Is(err, io.EOF) {
+			break
+		}
+		require.NoError(t, err)
+	}
+	base := time.Since(start)
+	t.Logf("decoding took %s", base)
+	return 4*base + 2*time.Second
+}
+
+// codeWithin fails the test when run does not return within bound.
+func codeWithin(t *testing.T, bound time.Duration, run func()) {
 	t.Helper()
 	done := make(chan struct{})
 	go func() {
@@ -1486,8 +1509,8 @@ func codeWithin(t *testing.T, run func()) {
 	}()
 	select {
 	case <-done:
-	case <-time.After(5 * time.Second):
-		t.Fatal("did not return within 5 s")
+	case <-time.After(bound):
+		t.Fatalf("did not return within %s", bound)
 	}
 }
 
@@ -1522,18 +1545,21 @@ func TestCodeWalksBoundWork(t *testing.T) {
 	role, ok := fcafTestScope(t).Contract.Role("fcaf-expect-request-rejected")
 	require.True(t, ok)
 	wide := codeWideAliasChain(150000, 17)
+	wideBound := codeParseBound(t, wide)
 	t.Run("wide mapping: wallet checks", func(t *testing.T) {
-		codeWithin(t, func() { assert.Nil(t, WalletCheckFailureCommands(wide, role.Outcome)) })
+		codeWithin(t, wideBound, func() {
+			assert.Nil(t, WalletCheckFailureCommands(wide, role.Outcome))
+		})
 	})
 	t.Run("wide mapping: validation", func(t *testing.T) {
-		codeWithin(t, func() {
+		codeWithin(t, wideBound, func() {
 			problems := ValidateCode(wide, fcafRoleCodeScope(role))
 			require.NotEmpty(t, problems)
 			assert.Equal(t, CodeTooLargeProblem, problems[len(problems)-1])
 		})
 	})
 	t.Run("wide mapping: screenshots", func(t *testing.T) {
-		codeWithin(t, func() {
+		codeWithin(t, wideBound, func() {
 			guard := yamlwalk.New()
 			_, err := walletroles.ScreenshotConditions(guard, wide)
 			assert.NoError(t, err)
@@ -1544,7 +1570,11 @@ func TestCodeWalksBoundWork(t *testing.T) {
 		code := "appId: eu.europa.ec.euidi\n---\n- launchApp\n" +
 			"- runFlow: &r\n    when:\n      visible: \"Share\"\n    commands:\n" +
 			"      - tapOn: \"Share\"\n" + strings.Repeat("- runFlow: *r\n", 60000)
-		codeWithin(t, func() { ValidateCode(code, fcafRoleCodeScope(role)) })
+		codeWithin(
+			t,
+			codeParseBound(t, code),
+			func() { ValidateCode(code, fcafRoleCodeScope(role)) },
+		)
 	})
 	// 50000 commands are too many to check: the walks that enter each node
 	// (substitutions, foreign ids) pay 50001 visits for the list and one for
@@ -1552,7 +1582,7 @@ func TestCodeWalksBoundWork(t *testing.T) {
 	// and CodeTooLargeProblem takes the last slot.
 	t.Run("many problems", func(t *testing.T) {
 		code := "appId: eu.europa.ec.euidi\n---\n" + strings.Repeat("- x\n", 50000)
-		codeWithin(t, func() {
+		codeWithin(t, codeParseBound(t, code), func() {
 			problems := ValidateCode(code, CodeScope{AppIDs: []string{"eu.europa.ec.euidi"}})
 			require.Len(t, problems, maxCodeProblems)
 			assert.Equal(t, "commands[0]: command `x` is not allowed", problems[0])
