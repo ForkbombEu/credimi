@@ -527,3 +527,17 @@ func pdfHasBookmark(data []byte, title string) bool {
 	}
 	return bytes.Contains(data, encoded)
 }
+
+func TestRenderExplainsAJWTProofRun(t *testing.T) {
+	require.Empty(t, credentialIssuerNote(engine.Report{}))
+	report := engine.Report{
+		Status:           "passed",
+		CredentialIssuer: "jwt-proof",
+		ExecutedTests: []engine.ExecutedTest{
+			{TestID: "WS_RP_IA_MainInteraction__003", Status: "passed"},
+		},
+	}
+	require.Contains(t, credentialIssuerNote(report), "issued every credential with JWT proof")
+	_, err := Render(context.Background(), BuildDocument(Input{Report: report}))
+	require.NoError(t, err)
+}

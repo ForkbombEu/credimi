@@ -141,6 +141,7 @@ func seedFCAFFixRun(
 
 func TestFCAFFixSessionListsAndDescribesTheFailedFixtures(t *testing.T) {
 	setFCAFTestEnv(t)
+	serveTestCaptureTwins(t)
 	app, session, _ := authorSaveFixture(t)
 	failed := seedFCAFFixRun(t, app, session)
 	caller := authorTestCaller()

@@ -21,24 +21,22 @@ import (
 	"gopkg.in/yaml.v3"
 )
 
-// PID issuers of Capture the FCAF action author may issue the PID from.
+// Credential issuers of Capture a wallet's FCAF actions and pipelines issue
+// credentials from: the key-attestation issuer, or its jwt-proof twin for a
+// wallet without key attestation (CredentialTwins).
 const (
-	PIDIssuerKeyAttestation = "key-attestation" // eu-pid-device-bound, key attestation required
-	PIDIssuerJWTProof       = "jwt-proof"       // eu-pid-jwt-proof-only, plain JWT proof
+	CredentialIssuerKeyAttestation = "key-attestation" // eu-pid-device-bound, key attestation required
+	CredentialIssuerJWTProof       = "jwt-proof"       // eu-pid-jwt-proof-only, plain JWT proof
 )
 
-// PIDIssuers lists them, the one tried first first.
-var PIDIssuers = []string{PIDIssuerKeyAttestation, PIDIssuerJWTProof}
+// CredentialIssuers lists them, the one tried first first.
+var CredentialIssuers = []string{CredentialIssuerKeyAttestation, CredentialIssuerJWTProof}
 
-// pidIssuerConfigurations maps each PID issuer to its Capture issuer
-// configuration and the suffix of its credential configurations.
-var pidIssuerConfigurations = map[string]struct {
-	issuerConfigurationID string
-	credentialSuffix      string
-}{
-	PIDIssuerKeyAttestation: {"eu-pid-device-bound", "key-attestation-required"},
-	PIDIssuerJWTProof:       {"eu-pid-jwt-proof-only", "jwt-proof"},
-}
+// The key-attestation PID of the injected issuance.
+const (
+	pidKeyAttestationIssuer = "eu-pid-device-bound"
+	pidKeyAttestationSuffix = "key-attestation-required"
+)
 
 // The PID formats of the injected issuance fixtures.
 const (
@@ -93,7 +91,9 @@ type Fixture struct {
 	Standalone bool
 	// PIDFormat is "sd-jwt", "mdoc" or "".
 	PIDFormat string
-	// PIDIssuer is one of PIDIssuers for issuance fixtures, "" otherwise.
+	// PIDIssuer is one of CredentialIssuers for issuance fixtures, "" otherwise.
+	// A jwt-proof fixture carries the key-attestation Request: callers twin it
+	// with CredentialTwins.Request.
 	PIDIssuer string
 	Parameter string
 	Request   FixtureRequest
@@ -137,23 +137,18 @@ var (
 	fixtureHeaders = []string{"content-type", "accept", "accept-language"}
 )
 
-// PIDIssuance is the issuer session request of the injected PID issuance the
-// generator runs before a relying-party presentation, from one of PIDIssuers
-// in format "sd-jwt" or "mdoc". An unknown issuer panics: callers pass only
-// constants.
-func PIDIssuance(issuer, format string) FixtureRequest {
-	configuration, ok := pidIssuerConfigurations[issuer]
-	if !ok {
-		panic(fmt.Sprintf("walletroles: unknown PID issuer %q", issuer))
-	}
+// PIDIssuance is the key-attestation issuer session request of the injected
+// PID issuance the generator runs before a relying-party presentation, in
+// format "sd-jwt" or "mdoc". CredentialTwins.Request gives its jwt-proof twin.
+func PIDIssuance(format string) FixtureRequest {
 	return FixtureRequest{
 		Method:  "POST",
 		URL:     pipelineexpr.DefaultVerifierURL + "/sessions",
 		Headers: map[string]string{"Content-Type": "application/json"},
 		Body: map[string]any{
-			"issuer_configuration_id": configuration.issuerConfigurationID,
+			"issuer_configuration_id": pidKeyAttestationIssuer,
 			"credential_configuration_id": "urn:eu.europa.ec.eudi:pid:1." + format + "." +
-				configuration.credentialSuffix,
+				pidKeyAttestationSuffix,
 		},
 	}
 }
@@ -427,10 +422,10 @@ func pidFixtures(role Role) []Fixture {
 	if len(role.Parameters) > 0 {
 		parameter = role.Parameters[0]
 	}
-	fixtures := make([]Fixture, 0, len(PIDIssuers)*2)
-	for _, issuer := range PIDIssuers {
+	fixtures := make([]Fixture, 0, len(CredentialIssuers)*2)
+	for _, issuer := range CredentialIssuers {
 		prefix := "pid-"
-		if issuer != PIDIssuerKeyAttestation {
+		if issuer != CredentialIssuerKeyAttestation {
 			prefix += issuer + "-"
 		}
 		for _, format := range []string{pidFormatSDJWT, pidFormatMdoc} {
@@ -439,7 +434,7 @@ func pidFixtures(role Role) []Fixture {
 				PIDFormat:       format,
 				PIDIssuer:       issuer,
 				Parameter:       parameter,
-				Request:         PIDIssuance(issuer, format),
+				Request:         PIDIssuance(format),
 				ValuePath:       "deeplink",
 				Fetches:         []FixtureFetch{},
 				TestIDs:         []string{},

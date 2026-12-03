@@ -78,28 +78,28 @@ func TestRepositoryFixturesOfTheInjectedIssuance(t *testing.T) {
 	}{
 		{
 			id:                    "pid-sd-jwt",
-			issuer:                PIDIssuerKeyAttestation,
+			issuer:                CredentialIssuerKeyAttestation,
 			format:                "sd-jwt",
 			issuerConfigurationID: "eu-pid-device-bound",
 			configurationID:       "urn:eu.europa.ec.eudi:pid:1.sd-jwt.key-attestation-required",
 		},
 		{
 			id:                    "pid-mdoc",
-			issuer:                PIDIssuerKeyAttestation,
+			issuer:                CredentialIssuerKeyAttestation,
 			format:                "mdoc",
 			issuerConfigurationID: "eu-pid-device-bound",
 			configurationID:       "urn:eu.europa.ec.eudi:pid:1.mdoc.key-attestation-required",
 		},
 		{
 			id:                    "pid-jwt-proof-sd-jwt",
-			issuer:                PIDIssuerJWTProof,
+			issuer:                CredentialIssuerJWTProof,
 			format:                "sd-jwt",
 			issuerConfigurationID: "eu-pid-jwt-proof-only",
 			configurationID:       "urn:eu.europa.ec.eudi:pid:1.sd-jwt.jwt-proof",
 		},
 		{
 			id:                    "pid-jwt-proof-mdoc",
-			issuer:                PIDIssuerJWTProof,
+			issuer:                CredentialIssuerJWTProof,
 			format:                "mdoc",
 			issuerConfigurationID: "eu-pid-jwt-proof-only",
 			configurationID:       "urn:eu.europa.ec.eudi:pid:1.mdoc.jwt-proof",
@@ -113,21 +113,24 @@ func TestRepositoryFixturesOfTheInjectedIssuance(t *testing.T) {
 			assert.Equal(t, tc.issuer, fixture.PIDIssuer)
 			assert.Equal(t, "deeplink", fixture.Parameter)
 			assert.Equal(t, "deeplink", fixture.ValuePath)
-			assert.Equal(t, PIDIssuance(tc.issuer, tc.format), fixture.Request)
+			assert.Equal(t, PIDIssuance(tc.format), fixture.Request)
+			request, twinned := fixture.Request, true
+			if tc.issuer == CredentialIssuerJWTProof {
+				var err error
+				request, twinned, err = testCredentialTwins(t).Request(fixture.Request)
+				require.NoError(t, err)
+			}
+			assert.True(t, twinned)
 			assert.Equal(t, map[string]any{
 				"issuer_configuration_id":     tc.issuerConfigurationID,
 				"credential_configuration_id": tc.configurationID,
-			}, fixture.Request.Body)
-			assert.Equal(t, "https://capture-wallet.credimi.io/sessions", fixture.Request.URL)
+			}, request.Body)
+			assert.Equal(t, "https://capture-wallet.credimi.io/sessions", request.URL)
 			assert.Empty(t, fixture.Fetches)
 			assert.Empty(t, fixture.TestIDs)
 			assert.True(t, fixture.Complete)
 		})
 	}
-}
-
-func TestPIDIssuancePanicsOnAnUnknownIssuer(t *testing.T) {
-	assert.Panics(t, func() { PIDIssuance("unknown", "sd-jwt") })
 }
 
 func TestRepositoryFixturesOfARequestRejection(t *testing.T) {

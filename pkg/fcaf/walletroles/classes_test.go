@@ -162,7 +162,7 @@ func TestAuthoringSet(t *testing.T) {
 	all, err := contract.Fixtures(repositoryRoot, suite, issuance)
 	require.NoError(t, err)
 	assert.Equal(t, all, pids, "the PID issuance keeps every fixture, in order")
-	assert.Equal(t, PIDIssuerKeyAttestation, pids[0].PIDIssuer)
+	assert.Equal(t, CredentialIssuerKeyAttestation, pids[0].PIDIssuer)
 
 	set, err := contract.AuthoringSet(repositoryRoot, suite, roleName)
 	require.NoError(t, err)

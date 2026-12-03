@@ -1378,7 +1378,7 @@ func TestAuthoringSaveFCAFAction(t *testing.T) {
 				in.FCAFProfile = map[string]any{"pin": "12"}
 			},
 			message: "fcaf_profile: must be {pin: 4-8 digits, notes: at most 20 notes of up to 300 characters, " +
-				"pid_issuer: key-attestation or jwt-proof, request_scheme: openid4vp://}",
+				"credential_issuer: key-attestation or jwt-proof, request_scheme: openid4vp://}",
 		},
 		{
 			name: "profile of a chat plan",
@@ -1613,7 +1613,7 @@ func TestCheckFCAFResultStatuses(t *testing.T) {
 func TestCheckFCAFProfile(t *testing.T) {
 	const role = "fcaf-reset-and-onboard"
 	const schema = "fcaf_profile: must be {pin: 4-8 digits, notes: at most 20 notes of up to 300 characters, " +
-		"pid_issuer: key-attestation or jwt-proof, request_scheme: openid4vp://}"
+		"credential_issuer: key-attestation or jwt-proof, request_scheme: openid4vp://}"
 	manyNotes := make([]any, 21)
 	for index := range manyNotes {
 		manyNotes[index] = "note"
@@ -1631,24 +1631,32 @@ func TestCheckFCAFProfile(t *testing.T) {
 		{"pin": "1234", "notes": []any{"a"}, "pid_issuer": "jwt-proof"},
 		{"request_scheme": "openid4vp://"},
 		{"pin": "1234", "pid_issuer": "jwt-proof", "request_scheme": "openid4vp://"},
+		{"credential_issuer": "key-attestation"},
+		{"credential_issuer": "jwt-proof"},
+		{"credential_issuer": "jwt-proof", "pid_issuer": "jwt-proof"},
 	}
 	for _, profile := range accepted {
 		assert.NoError(t, CheckFCAFProfile(profile, role), "%v", profile)
 	}
 	refused := map[string]map[string]any{
-		"unknown key":         {"pin": "1234", "wallet": "x"},
-		"short pin":           {"pin": "123"},
-		"long pin":            {"pin": "123456789"},
-		"pin with letters":    {"pin": "12a4"},
-		"pin with newline":    {"pin": "1234\n"},
-		"numeric pin":         {"pin": float64(1234)},
-		"notes not a list":    {"notes": "a note"},
-		"too many notes":      {"notes": manyNotes},
-		"empty note":          {"notes": []any{""}},
-		"long note":           {"notes": []any{strings.Repeat("x", 301)}},
-		"unknown issuer":      {"pid_issuer": "eu-pid-jwt-proof-only"},
-		"empty issuer":        {"pid_issuer": ""},
-		"issuer not a string": {"pid_issuer": []any{"jwt-proof"}},
+		"unknown key":               {"pin": "1234", "wallet": "x"},
+		"short pin":                 {"pin": "123"},
+		"long pin":                  {"pin": "123456789"},
+		"pin with letters":          {"pin": "12a4"},
+		"pin with newline":          {"pin": "1234\n"},
+		"numeric pin":               {"pin": float64(1234)},
+		"notes not a list":          {"notes": "a note"},
+		"too many notes":            {"notes": manyNotes},
+		"empty note":                {"notes": []any{""}},
+		"long note":                 {"notes": []any{strings.Repeat("x", 301)}},
+		"unknown issuer":            {"pid_issuer": "eu-pid-jwt-proof-only"},
+		"empty issuer":              {"pid_issuer": ""},
+		"issuer not a string":       {"pid_issuer": []any{"jwt-proof"}},
+		"unknown credential issuer": {"credential_issuer": "eu-pid-jwt-proof-only"},
+		"issuers disagree": {
+			"credential_issuer": "jwt-proof",
+			"pid_issuer":        "key-attestation",
+		},
 		"haip scheme":         {"request_scheme": "haip-vp://"},
 		"empty scheme":        {"request_scheme": ""},
 		"other scheme":        {"request_scheme": "eu-eaap://"},

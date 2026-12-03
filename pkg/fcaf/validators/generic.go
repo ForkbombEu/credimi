@@ -12,6 +12,7 @@ import (
 	"errors"
 	"fmt"
 	"reflect"
+	"slices"
 	"strings"
 
 	"github.com/golang-jwt/jwt/v5"
@@ -528,16 +529,24 @@ func compactJWTPart(value any, index int) (map[string]any, error) {
 	return part, nil
 }
 
+// Validate checks that input[field] equals value, or, with one_of instead of
+// value, any of its elements.
 func (JSONFieldEqualsValidator) Validate(_ context.Context, input Input) Result {
 	params, err := DecodeParams[struct {
 		Field string `json:"field"`
 		Value any    `json:"value"`
+		OneOf []any  `json:"one_of"`
 	}](input.Params)
 	if err != nil {
 		return Result{Status: StatusError, Message: err.Error()}
 	}
 	if params.Field == "" {
 		return Result{Status: StatusError, Message: fieldParamRequired}
+	}
+	_, hasValue := input.Params["value"]
+	_, hasOneOf := input.Params["one_of"]
+	if hasValue && hasOneOf {
+		return Result{Status: StatusError, Message: "value and one_of are exclusive"}
 	}
 	obj, ok := input.Value.(map[string]any)
 	if !ok {
@@ -551,6 +560,25 @@ func (JSONFieldEqualsValidator) Validate(_ context.Context, input Input) Result 
 		return Result{
 			Status:  StatusFail,
 			Message: fmt.Sprintf("field %q is missing", params.Field),
+		}
+	}
+	if hasOneOf {
+		if !slices.ContainsFunc(params.OneOf, func(value any) bool {
+			return reflect.DeepEqual(actual, value)
+		}) {
+			return Result{
+				Status: StatusFail,
+				Message: fmt.Sprintf(
+					"field %q is %v, expected one of %v",
+					params.Field,
+					actual,
+					params.OneOf,
+				),
+			}
+		}
+		return Result{
+			Status:  StatusPass,
+			Message: fmt.Sprintf("field %q is one of %v", params.Field, params.OneOf),
 		}
 	}
 	if !reflect.DeepEqual(actual, params.Value) {
