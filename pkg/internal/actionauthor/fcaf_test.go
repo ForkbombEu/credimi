@@ -398,6 +398,11 @@ func TestFCAFFirstSentence(t *testing.T) {
 	assert.Equal(t, "Steps 1. Open and 2. Share fail, i.e. Nothing is shared.",
 		fcafFirstSentence("Steps 1. Open and 2. Share fail, i.e. Nothing is shared. Then more."))
 	assert.Equal(t, "Refused!", fcafFirstSentence("Refused! Then it closed."))
+	assert.Equal(t, "It fails at step 3.",
+		fcafFirstSentence("It fails at step 3. The next one works."))
+	assert.Equal(t, "It fails on iOS 17.", fcafFirstSentence("It fails on iOS 17. Android works."))
+	assert.Equal(t, "Steps 1. Open and 2. Share fail.",
+		fcafFirstSentence("Steps 1. Open and 2. Share fail."))
 	long := strings.Repeat("é", 200)
 	cut := fcafFirstSentence(long)
 	assert.Equal(t, 160, utf8.RuneCountInString(cut))
@@ -466,12 +471,30 @@ func TestFCAFReadinessNotes(t *testing.T) {
 	assert.Equal(t, "ProtocolMessages 076: empty DCQL metadata (exercise 2) has no control "+
 		"(e.g. a checkbox) to drop a claim.", detail.Note)
 	assert.NotContains(t, detail.Note, "#")
+	entry.Note = "`dcql-meta-empty#exercise_2` has no control. It tried twice."
+	_, detail = fcafReadiness(entry, nil, scenarioName)
+	assert.Equal(t, "`ProtocolMessages 076: empty DCQL metadata (exercise 2)` has no control.",
+		detail.Note)
 
 	_, detail = fcafReadiness(FCAFRoleCoverage{Status: FCAFMissing}, nil, scenarioName)
 	assert.Empty(t, detail.Notes)
 
 	for _, text := range []string{"See https://x.io/page#frag.", "Foo-bar#x refused."} {
 		assert.Equal(t, text, fcafReadableNote(text, scenarioName), "not a fixture ID")
+	}
+	for _, text := range []string{
+		"See https://h/dcql-meta-empty#a.", "In fixtures/dcql-meta-empty.yaml#a.",
+	} {
+		assert.Equal(t, text, fcafReadableNote(text, scenarioName), "a path or URL")
+	}
+	for _, text := range []string{
+		"Saw `dcql-meta-empty#exercise_2`.", "Saw [dcql-meta-empty#exercise_2].",
+		"Saw **dcql-meta-empty#exercise_2**.", "Saw “dcql-meta-empty#exercise_2”.",
+		"Saw <dcql-meta-empty#exercise_2>.",
+	} {
+		got := fcafReadableNote(text, scenarioName)
+		assert.NotContains(t, got, "#", text)
+		assert.Contains(t, got, "ProtocolMessages 076: empty DCQL metadata (exercise 2)", text)
 	}
 	assert.Equal(t, `Saw "ProtocolMessages 076: empty DCQL metadata (exercise 2)".`,
 		fcafReadableNote(`Saw "dcql-meta-empty#exercise_2".`, scenarioName))

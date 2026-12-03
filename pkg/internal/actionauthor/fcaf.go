@@ -9,6 +9,7 @@ import (
 	"fmt"
 	"regexp"
 	"slices"
+	"strconv"
 	"strings"
 	"time"
 	"unicode"
@@ -303,10 +304,11 @@ func fcafReadiness(
 }
 
 // fcafFixtureID matches a fixture ID in an agent's note, at the start or
-// after whitespace or one of `(,;:"'` (group 1): a scenario base name (full
-// or short, with or without .yaml; group 2), "#" and a step id (group 3).
+// after any character that cannot be part of a name, path or URL (group 1):
+// a scenario base name (full or short, with or without .yaml; group 2), "#"
+// and a step id (group 3).
 var fcafFixtureID = regexp.MustCompile(
-	`(^|[\s(,;:"'])([a-z0-9][a-z0-9-]*?)(?:\.yaml)?#([A-Za-z0-9][A-Za-z0-9_-]*)`,
+	`(^|[^A-Za-z0-9_./#-])([a-z0-9][a-z0-9-]*?)(?:\.yaml)?#([A-Za-z0-9][A-Za-z0-9_-]*)`,
 )
 
 // fcafReadableNote replaces every fixture ID of note whose scenario is known
@@ -437,8 +439,8 @@ var fcafAbbreviations = []string{"approx", "cf", "eg", "etc", "fig", "ie", "vs"}
 
 // fcafSentenceEndIndex is the index just past the first sentence of text
 // (its closing punctuation, or before its first line break), -1 when text is
-// one sentence. A "." after a list number, a single letter or an
-// abbreviation ("e.g", fcafAbbreviations) ends no sentence.
+// one sentence. A "." after a list number (fcafListNumber), a single letter
+// or an abbreviation ("e.g", fcafAbbreviations) ends no sentence.
 func fcafSentenceEndIndex(text string) int {
 	for _, loc := range fcafSentenceEnd.FindAllStringIndex(text, -1) {
 		if text[loc[0]] == '\n' {
@@ -448,9 +450,10 @@ func fcafSentenceEndIndex(text string) int {
 			before := text[:loc[0]]
 			word := before[strings.LastIndexFunc(before, unicode.IsSpace)+1:]
 			word = strings.TrimLeft(word, `("'`)
+			number := word != "" && strings.Trim(word, "0123456789") == ""
 			if word == "" || strings.Contains(word, ".") ||
-				utf8.RuneCountInString(word) == 1 ||
-				strings.Trim(word, "0123456789") == "" ||
+				(!number && utf8.RuneCountInString(word) == 1) ||
+				(number && fcafListNumber(text, loc[0]-len(word), word)) ||
 				slices.Contains(fcafAbbreviations, strings.ToLower(word)) {
 				continue
 			}
@@ -458,6 +461,39 @@ func fcafSentenceEndIndex(text string) int {
 		return loc[0] + 1
 	}
 	return -1
+}
+
+// fcafListNumber reports whether number, at text[at:] before a ".", numbers
+// a list: it is 1 and "2." follows later, or "<number-1>." comes earlier.
+func fcafListNumber(text string, at int, number string) bool {
+	n, err := strconv.Atoi(number)
+	if err != nil {
+		return false
+	}
+	if n == 1 {
+		return fcafHasNumberDot(text[at+len(number)+1:], 2)
+	}
+	return n > 1 && fcafHasNumberDot(text[:at], n-1)
+}
+
+// fcafHasNumberDot reports whether text has n followed by "." as a word of
+// its own: at the start or after whitespace or one of `("'`, and before
+// whitespace or the end.
+func fcafHasNumberDot(text string, n int) bool {
+	num := strconv.Itoa(n) + "."
+	for i := 0; ; {
+		j := strings.Index(text[i:], num)
+		if j < 0 {
+			return false
+		}
+		j += i
+		end := j + len(num)
+		if (j == 0 || strings.ContainsRune(" \t\n\r(\"'", rune(text[j-1]))) &&
+			(end == len(text) || strings.ContainsRune(" \t\n\r", rune(text[end]))) {
+			return true
+		}
+		i = j + 1
+	}
 }
 
 // SetFCAFAgentReadiness sets the readiness of a coverage entry as coverage
