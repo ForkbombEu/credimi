@@ -450,6 +450,72 @@ func TestActionAuthorFCAFPipelineRunsTheCallersActionsOnAForeignWallet(t *testin
 	}).Test(t)
 }
 
+// TestActionAuthorFCAFPipelineNamesTheStorePackage pins that a store build's
+// pipeline carries the wallet's Play Store package on its prelude, so Prepare
+// installs it from the store, and an installer build's does not.
+func TestActionAuthorFCAFPipelineNamesTheStorePackage(t *testing.T) {
+	const storeWallet = "usera-s-organization/authoring-handler-wallet"
+	for _, tc := range []struct {
+		name, version string
+		want, absent  []string
+	}{
+		{
+			name:    "store build",
+			version: storeWallet,
+			want: []string{
+				"version_id: installed_from_external_source",
+				"store_package_id: com.example.wallet",
+			},
+		},
+		{
+			name:    "installer build",
+			version: authoringAndroidVersion,
+			want:    []string{"version_id: " + authoringAndroidVersion},
+			absent:  []string{"store_package_id"},
+		},
+	} {
+		stubFCAFPipelineQueue(t)
+		(&tests.ApiScenario{
+			Name:   tc.name,
+			Method: http.MethodPost,
+			URL:    fcafPipelineURL,
+			Body: strings.NewReader(
+				fcafPipelineVersionBody(tc.version, fcafPipelineDevice, fcafPipelineHaipVP),
+			),
+			Headers: map[string]string{
+				"Authorization": "Bearer " + authoringToken(t, "userA"),
+				"Content-Type":  "application/json",
+			},
+			ExpectedStatus:  http.StatusOK,
+			ExpectedContent: []string{`"status":"queued"`},
+			TestAppFactory: func(t testing.TB) *tests.TestApp {
+				app := setupFCAFPipelineApp(t)
+				wallet, err := app.FindFirstRecordByData("wallets", "name", "Authoring handler wallet")
+				require.NoError(t, err)
+				wallet.Set("google_app_id", "com.example.wallet")
+				require.NoError(t, app.Save(wallet))
+				saveFCAFActions(t, app, wallet.GetString("owner"), wallet.Id)
+				return app
+			},
+			AfterTestFunc: func(t testing.TB, app *tests.TestApp, _ *http.Response) {
+				record, err := app.FindFirstRecordByData(
+					"pipelines",
+					"name",
+					actionauthor.FCAFPipelineName(storeWallet, []string{fcafPipelineHaipVP}),
+				)
+				require.NoError(t, err)
+				yaml := record.GetString("yaml")
+				for _, want := range tc.want {
+					require.Contains(t, yaml, want)
+				}
+				for _, absent := range tc.absent {
+					require.NotContains(t, yaml, absent)
+				}
+			},
+		}).Test(t)
+	}
+}
+
 // requireNoFCAFPipeline fails when any FCAF pipeline record was written.
 func requireNoFCAFPipeline(t testing.TB, app *tests.TestApp) {
 	t.Helper()

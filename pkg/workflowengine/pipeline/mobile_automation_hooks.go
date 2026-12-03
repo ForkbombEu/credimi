@@ -41,6 +41,12 @@ const (
 // Credimi, for example from the Play Store, instead of from an uploaded installer.
 const MobileExternalSourceVersionID = "installed_from_external_source"
 
+// MobileStorePackageConfigKey is the step config key naming the Play Store
+// package of a wallet installed from an external source: Prepare installs it
+// from the store. The FCAF pipeline generator writes it on the prelude of a
+// store build's pipeline.
+const MobileStorePackageConfigKey = "store_package_id"
+
 type mobileDeviceType string
 
 const (
@@ -551,12 +557,19 @@ func mobileDeviceRequestFor(
 		payload.DeviceID = globalDeviceID
 	}
 	SetPayloadValue(&step.With.Payload, "device_id", payload.DeviceID)
-	return mobiledevice.MobileDeviceRequest{
+	req := mobiledevice.MobileDeviceRequest{
 		DeviceID:          payload.DeviceID,
 		VersionIdentifier: payload.VersionID,
 		StepID:            step.ID,
 		RunIdentifier:     runIdentifier,
-	}, nil
+	}
+	if payload.VersionID == MobileExternalSourceVersionID {
+		if pkg, _ := step.With.Config[MobileStorePackageConfigKey].(string); pkg != "" {
+			req.PackageID = pkg
+			req.InstallFromStore = true
+		}
+	}
+	return req, nil
 }
 
 // applyPreparedDevice points a mobile-automation step at its prepared device,
@@ -725,6 +738,14 @@ func prepareMobileDevice(
 
 	installed, _ := deviceMap["installed"].(map[string]string)
 	if req.VersionIdentifier == MobileExternalSourceVersionID && req.PackageID != "" {
+		// Once per device: after the baseline cleanup, which would remove the
+		// app, and before the Play Store is disabled.
+		if req.InstallFromStore && !deviceType.IsIOS() &&
+			installed[MobileExternalSourceVersionID] == "" {
+			if err := installFromStore(ctx, mobileCtx, req, serial, deviceType); err != nil {
+				return mobiledevice.PreparedMobileDevice{}, err
+			}
+		}
 		if installed == nil {
 			installed = make(map[string]string)
 			deviceMap["installed"] = installed

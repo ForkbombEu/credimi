@@ -216,6 +216,35 @@ func TestBuildMovesEveryWalletActionToTheWalletsAction(t *testing.T) {
 	require.Equal(t, actions["fcaf-reset-and-onboard"], prelude["action_id"])
 }
 
+// TestBuildNamesTheStorePackageOnThePreludeOnly pins that a store build's
+// package reaches the prelude's config, which Prepare reads to install the
+// wallet from the Play Store, and no other step; without it the prelude has
+// no config.
+func TestBuildNamesTheStorePackageOnThePreludeOnly(t *testing.T) {
+	paths := testScenarioPaths(t)
+	steps := func(change func(*Options)) []map[string]any {
+		var definition walletroles.Scenario
+		require.NoError(t, yaml.Unmarshal(buildComplete(t, paths, change).YAML, &definition))
+		require.Equal(t, PreludeStepID, definition.Steps[0]["id"])
+		return definition.Steps
+	}
+
+	store := steps(func(o *Options) {
+		o.VersionID = "installed_from_external_source"
+		o.StorePackageID = "com.example.wallet"
+	})
+	prelude, _ := store[0]["with"].(map[string]any)
+	require.Equal(t, map[string]any{"store_package_id": "com.example.wallet"}, prelude["config"])
+	for _, step := range store[1:] {
+		with, _ := step["with"].(map[string]any)
+		config, _ := with["config"].(map[string]any)
+		require.NotContains(t, config, "store_package_id", "step %v", step["id"])
+	}
+
+	installer, _ := steps(nil)[0]["with"].(map[string]any)
+	require.NotContains(t, installer, "config")
+}
+
 // TestBuildLeavesOutTheScenariosOfAMissingRole pins that a scenario needing
 // a role the wallet lacks is left out whole, with its tests, and listed:
 // the pipeline is the one of the other scenarios alone.
