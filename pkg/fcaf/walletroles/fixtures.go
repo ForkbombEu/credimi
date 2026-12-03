@@ -569,7 +569,8 @@ func (c *Contract) fixtureSetup(
 				entry.Request, entry.ValuePath = &source.request, source.valuePath
 			}
 			offers = append(offers, entry)
-			offered[offerFormat(source.body())] = true
+			offered[offerFormat(Fixture{Request: source.request, Offer: source.offer}.classBody())] =
+				true
 		}
 	}
 	setup := []FixtureSetup{}
@@ -606,8 +607,8 @@ func offerBody(offer *FixtureOffer) map[string]any {
 	return map[string]any{"credential_id": offer.CredentialID}
 }
 
-// classBody is the request body the fixture's class is built from: its
-// Request's, or offerBody for a stored credential offer.
+// classBody is the request body the fixture's class and offerFormat are built
+// from: its Request's, or offerBody for a stored credential offer.
 func (f Fixture) classBody() any {
 	if f.Offer != nil {
 		return offerBody(f.Offer)
@@ -678,14 +679,6 @@ type parameterSource struct {
 	valuePath string
 	request   FixtureRequest
 	offer     *FixtureOffer
-}
-
-// body is the body offerFormat reads for the source.
-func (s parameterSource) body() any {
-	if s.offer != nil {
-		return offerBody(s.offer)
-	}
-	return s.request.Body
 }
 
 // stepSource returns the source of a mobile step's only parameter: a
