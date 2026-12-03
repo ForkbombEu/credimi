@@ -298,7 +298,7 @@ func actionStatuses(ids []string, result FCAFStepResult) ([]string, string) {
 		return statuses, ""
 	}
 	fill(FCAFRunNotRun)
-	command := failedMaestroCommand(result.Stdout)
+	command := FailedMaestroCommand(result.Stdout)
 	if len(ids) == 1 {
 		statuses[0] = FCAFRunFailing
 		return statuses, command
@@ -346,9 +346,9 @@ func maestroFlowFailed(code, stdout string) bool {
 	return false
 }
 
-// failedMaestroCommand is the first command Maestro reports as FAILED that
+// FailedMaestroCommand is the first command Maestro reports as FAILED that
 // is not the label of an action's block (MaestroFailure).
-func failedMaestroCommand(stdout string) string {
+func FailedMaestroCommand(stdout string) string {
 	for _, line := range strings.Split(stdout, "\n") {
 		match := maestroFailedLine.FindStringSubmatch(strings.TrimRight(line, "\r"))
 		if match == nil {
@@ -842,7 +842,7 @@ func (r fcafFinishedRun) apply(
 		last.Actions[resetAction] = FCAFRoleRun{
 			Status:        FCAFRunFailing,
 			FailedSteps:   1,
-			FailedCommand: failedMaestroCommand(failure.Stdout),
+			FailedCommand: FailedMaestroCommand(failure.Stdout),
 			RunURL:        r.url,
 		}
 		last.ranAt[resetAction] = r.result.GetDateTime("created")

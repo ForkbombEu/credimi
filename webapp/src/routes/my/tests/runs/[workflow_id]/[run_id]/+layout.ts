@@ -58,6 +58,8 @@ export async function _getWorkflow(
 		info: fetched.info,
 		status: fetched.status,
 		failure_reason: fetched.failure_reason,
+		failed_steps: fetched.failed_steps,
+		failed_steps_total: fetched.failed_steps_total,
 		memo,
 		devices: fetched.devices
 	};

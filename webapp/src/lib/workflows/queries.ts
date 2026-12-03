@@ -8,7 +8,12 @@ import { pb } from '@/pocketbase';
 import { warn } from '@/utils/other';
 
 import type { FetchWorkflowsResponse, WorkflowExecutionSummary } from './queries.types';
-import type { WorkflowExecutionInfo, WorkflowResponse, WorkflowStatus } from './types';
+import type {
+	RunStepFailure,
+	WorkflowExecutionInfo,
+	WorkflowResponse,
+	WorkflowStatus
+} from './types';
 
 import { toReadableWorkflowStatus } from './status';
 import { workflowResponseSchema } from './types';
@@ -37,6 +42,9 @@ export type WorkflowRunDetails = {
 	info: WorkflowExecutionInfo;
 	status: WorkflowStatus;
 	failure_reason?: string;
+	failed_steps?: RunStepFailure[];
+	/** Number of failed steps; failed_steps lists at most the first fifty. */
+	failed_steps_total?: number;
 	devices: NonNullable<WorkflowResponse['devices']>;
 };
 
@@ -77,6 +85,8 @@ export async function fetchWorkflowExecution(
 			info: parsed.workflowExecutionInfo,
 			status: toReadableWorkflowStatus(parsed.workflowExecutionInfo.status),
 			failure_reason: parsed.failure_reason,
+			failed_steps: parsed.failed_steps,
+			failed_steps_total: parsed.failed_steps_total,
 			devices: parsed.devices ?? []
 		};
 	}, 'Failed to fetch workflow');

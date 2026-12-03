@@ -490,13 +490,20 @@ func HandleGetMyWorkflowRun() func(*core.RequestEvent) error {
 		}
 		if info := workflowExecution.GetWorkflowExecutionInfo(); info != nil &&
 			info.GetStatus() == enums.WORKFLOW_EXECUTION_STATUS_FAILED {
-			if failure := fetchWorkflowFailure(
+			reason, failure := fetchWorkflowFailure(
 				e.Request.Context(),
 				c,
 				workflowID,
 				runID,
-			); failure != nil {
-				finalJSON["failure_reason"] = *failure
+			)
+			if reason != nil {
+				finalJSON["failure_reason"] = *reason
+			}
+			if failure != nil {
+				if steps, total := runStepFailures(*failure); len(steps) > 0 {
+					finalJSON["failed_steps"] = steps
+					finalJSON["failed_steps_total"] = total
+				}
 			}
 		}
 		if runnerNamespace == "" {

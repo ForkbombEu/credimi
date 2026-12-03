@@ -17,6 +17,7 @@ SPDX-License-Identifier: AGPL-3.0-or-later
 	import { formatExecutionTimestamp } from '$lib/scoreboard/extras/format-date';
 	import { isOpenIDConformanceStandard } from '$lib/wallet-test-pages/openidnet';
 	import { WorkflowQrPoller } from '$lib/workflows';
+	import RunFailedSteps from '$lib/workflows/run-failed-steps.svelte';
 	import WorkflowStatusBadge from '$lib/workflows/workflow-status.svelte';
 	import { onDestroy, untrack } from 'svelte';
 	import { fromStore } from 'svelte/store';
@@ -39,7 +40,15 @@ SPDX-License-Identifier: AGPL-3.0-or-later
 
 	let { data } = $props();
 	let { organization, workflow, namespace } = $derived(data);
-	let { info, status, failure_reason: failureMessage, memo, devices } = $derived(workflow);
+	let {
+		info,
+		status,
+		failure_reason: failureMessage,
+		failed_steps: failedSteps,
+		failed_steps_total: failedStepsTotal,
+		memo,
+		devices
+	} = $derived(workflow);
 	let workflowId = $derived(info.execution.workflowId);
 	let runId = $derived(info.execution.runId);
 	let workflowName = $derived(info.type.name);
@@ -226,7 +235,9 @@ SPDX-License-Identifier: AGPL-3.0-or-later
 			<WorkflowStatusBadge {status} />
 		{/if}
 
-		{#if failureMessage}
+		{#if failedSteps?.length}
+			<RunFailedSteps steps={failedSteps} total={failedStepsTotal} />
+		{:else if failureMessage}
 			<Alert variant="destructive" class="mt-2 block border border-destructive p-3!">
 				<span class="font-bold">{m.reason()}:</span>
 				<FailureText>{failureMessage}</FailureText>
