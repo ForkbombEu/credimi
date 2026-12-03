@@ -252,6 +252,12 @@ func TestRepositoryContract(t *testing.T) {
 					return f.ID == id
 				}), "role %q pins %q, which is not one of its fixtures", role.Name, id)
 			}
+			if role.AuthoringPrimary != "" {
+				assert.Truef(t, slices.ContainsFunc(fixtures, func(f Fixture) bool {
+					return f.ID == role.AuthoringPrimary
+				}), "role %q names primary %q, which is not one of its fixtures",
+					role.Name, role.AuthoringPrimary)
+			}
 			set, err := contract.AuthoringSet(repositoryRoot, suite, role.Name)
 			require.NoError(t, err, role.Name)
 			if role.Injected == InjectedIssuance || len(fixtures) == 0 {
@@ -260,7 +266,11 @@ func TestRepositoryContract(t *testing.T) {
 			require.NotEmptyf(t, set, "role %q has fixtures but no authoring set", role.Name)
 			assert.LessOrEqualf(t, len(set), 1+len(role.AuthoringFixtures),
 				"role %q: one authoring fixture plus its pins", role.Name)
-			if slices.ContainsFunc(fixtures, func(f Fixture) bool { return len(f.TestIDs) > 0 }) {
+			switch {
+			case role.AuthoringPrimary != "":
+				assert.Equalf(t, role.AuthoringPrimary, set[0].ID,
+					"role %q: its authoring fixture is its primary", role.Name)
+			case slices.ContainsFunc(fixtures, func(f Fixture) bool { return len(f.TestIDs) > 0 }):
 				assert.NotEmptyf(t, set[0].TestIDs,
 					"role %q: its authoring fixture %s has no tests", role.Name, set[0].ID)
 			}

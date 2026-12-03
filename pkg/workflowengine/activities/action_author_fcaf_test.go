@@ -218,7 +218,7 @@ func TestDescribeActionAuthorFCAFRole(t *testing.T) {
 		fcafTemplatesRoot(), actionauthor.FCAFRelyingPartySuite, "fcaf-expect-request-rejected",
 	)
 	require.NoError(t, err)
-	authoring, ok := walletroles.AuthoringFixture(all)
+	authoring, ok := walletroles.AuthoringFixture(all, "")
 	require.True(t, ok)
 	require.Equal(t, authoring.ID, rejected.Fixtures[0].ID)
 	require.Equal(t, authoring.Class, rejected.Fixtures[0].Class)
