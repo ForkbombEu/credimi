@@ -122,7 +122,7 @@ func TestFCAFSourceURLAnchorsOnSourceHeading(t *testing.T) {
 	require.Empty(t, SourceURL("wallet_solution/../x", "WS_AP_IA_Supportive_010a"))
 }
 
-func TestBuildDocumentAttachesPerTestVisualEvidence(t *testing.T) {
+func TestBuildDocumentShowsOnlyCitedScreenshots(t *testing.T) {
 	report := engine.Report{
 		ExecutedTests: []engine.ExecutedTest{
 			{
@@ -132,9 +132,9 @@ func TestBuildDocumentAttachesPerTestVisualEvidence(t *testing.T) {
 					{ID: "visual", Status: "passed", EvidenceKeys: []string{"visual_evidence"}},
 				},
 				Evidence: []engine.ExecutedEvidence{{
-					Name:       "visual_evidence",
-					SourceNode: "pipeline.dcql.cryptography",
-					Visual:     []string{"https://app.test/cryptography.png"},
+					Name:   "visual_evidence",
+					Key:    "pipeline.a.outputs.visual_evidence",
+					Visual: []string{"https://app.test/a.png", "https://app.test/b.png"},
 				}},
 			},
 			{
@@ -143,15 +143,16 @@ func TestBuildDocumentAttachesPerTestVisualEvidence(t *testing.T) {
 				Assertions: []engine.ExecutedCheck{
 					{ID: "protocol", Status: "failed", EvidenceKeys: []string{"protocol_evidence"}},
 				},
+				Evidence: []engine.ExecutedEvidence{{
+					Name: "protocol_evidence",
+					Key:  "pipeline.b.outputs.protocol_evidence",
+				}},
 			},
 		},
-		Presentation: &engine.Presentation{},
 		Evidence: engine.EvidenceMap{
-			"visual_evidence": {
-				Type:  "json.array",
-				Value: []any{"https://app.test/cryptography.png"},
+			"pipeline.a.outputs.visual_evidence": {
+				Value: []any{"https://app.test/a.png", "https://app.test/b.png"},
 			},
-			"protocol_evidence": {Type: "json.object", Value: map[string]any{"status": "failed"}},
 		},
 	}
 
@@ -159,163 +160,33 @@ func TestBuildDocumentAttachesPerTestVisualEvidence(t *testing.T) {
 		Report:  report,
 		RawJSON: []byte(`{"status":"failed"}`),
 		Images: []ImageAsset{
-			{Filename: "cryptography.png", Data: []byte("image")},
-			{Filename: "unassigned.png", Data: []byte("image")},
+			{Filename: "a.png", Data: []byte("a")},
+			{Filename: "b.png", Data: []byte("b")},
+			{Filename: "uncited.png", Data: []byte("u")},
 		},
-	})
-
-	require.Len(t, document.Categories, 1)
-	require.Len(t, document.Categories[0].Groups[0].Tests[0].Images, 1)
-	require.Equal(
-		t,
-		"cryptography.png",
-		document.Categories[0].Groups[0].Tests[0].Images[0].Filename,
-	)
-	// The other test cited no visual evidence, so it gets no screenshot even
-	// though the flat report evidence map shares its name.
-	require.Empty(t, document.Categories[0].Groups[0].Tests[1].Images)
-	require.Len(t, document.Unassigned, 1)
-	require.NotEmpty(t, document.JSONSHA256)
-}
-
-func TestBuildDocumentUsesPresentationTestIDsForScreenshotAssignment(t *testing.T) {
-	report := engine.Report{
-		ExecutedTests: []engine.ExecutedTest{
-			{
-				TestID: "WS_RP_TEST__001",
-				Title:  "Credential metadata",
-				Status: "passed",
-				Evidence: []engine.ExecutedEvidence{{
-					Name:   "visual_evidence",
-					Visual: []string{"https://app.test/evidence-only.png"},
-				}},
-			},
-			{
-				TestID: "WS_RP_TEST__002",
-				Status: "passed",
-			},
-		},
-		Presentation: &engine.Presentation{
-			Screenshots: []engine.PresentationScreenshot{
-				{
-					URL:     "https://app.test/presentation%20assigned.png?token=x",
-					TestIDs: []string{"WS_RP_TEST__002"},
-				},
-				{
-					URL:   "https://app.test/credential-metadata.png",
-					Label: "credential metadata",
-				},
-			},
-		},
-	}
-
-	document := BuildDocument(Input{
-		Report: report,
-		Images: []ImageAsset{
-			{Filename: "presentation assigned.png", Data: []byte("image")},
-			{Filename: "credential-metadata.png", Data: []byte("image")},
-			{Filename: "evidence-only.png", Data: []byte("image")},
+		Cited: map[string][]string{
+			"WS_RP_TEST__001": {"b.png", "missing.png", "a.png"},
 		},
 	})
 
 	tests := document.Categories[0].Groups[0].Tests
-	require.Empty(t, tests[0].Images)
-	require.Len(t, tests[1].Images, 1)
 	require.Equal(
-		t,
-		"presentation assigned.png",
-		tests[1].Images[0].Filename,
-	)
-	require.ElementsMatch(
 		t,
 		[]ImageAsset{
-			{Filename: "credential-metadata.png", Data: []byte("image")},
-			{Filename: "evidence-only.png", Data: []byte("image")},
+			{Filename: "b.png", Data: []byte("b")},
+			{Filename: "a.png", Data: []byte("a")},
 		},
-		document.Unassigned,
+		tests[0].Images,
 	)
-}
-
-func TestBuildDocumentAssignsTestEvidenceRecordAndScreenshot(t *testing.T) {
-	const key = "pipeline.scenario.outputs.visual_evidence"
-	reference := "https://app.test/evidence-only.png?token=temporary"
-	report := engine.Report{
-		Evidence: engine.EvidenceMap{
-			key: {Value: map[string]any{"artifacts": []any{reference}}},
+	require.Empty(t, tests[1].Images)
+	require.Equal(
+		t,
+		[]string{
+			"test WS_RP_TEST__002 references missing evidence key pipeline.b.outputs.protocol_evidence",
 		},
-		ExecutedTests: []engine.ExecutedTest{{
-			TestID: "WS_RP_TEST__001",
-			Status: "passed",
-			Assertions: []engine.ExecutedCheck{{
-				ID:           "visual",
-				Status:       "passed",
-				EvidenceKeys: []string{"visual_evidence"},
-			}},
-			Evidence: []engine.ExecutedEvidence{{
-				Name:   "visual_evidence",
-				Key:    key,
-				Visual: []string{reference},
-			}},
-		}},
-	}
-	report.AttachPresentation(nil)
-
-	document := BuildDocument(Input{
-		Report: report,
-		Images: []ImageAsset{
-			{Filename: "evidence-only.png", Data: []byte("image")},
-		},
-	})
-
-	tests := document.Categories[0].Groups[0].Tests
-	require.Len(t, tests[0].Evidence, 1)
-	require.Equal(t, key, tests[0].Evidence[0].Key)
-	require.Len(t, tests[0].Images, 1)
-	require.Equal(t, "evidence-only.png", tests[0].Images[0].Filename)
-	require.Empty(t, document.Unassigned)
-	require.Empty(t, document.Warnings)
-}
-
-func TestBuildDocumentKeepsScenarioEvidenceSeparate(t *testing.T) {
-	report := engine.Report{
-		ExecutedTests: []engine.ExecutedTest{
-			{
-				TestID: "WS_RP_MS_Cryptography__001",
-				Status: "passed",
-				Evidence: []engine.ExecutedEvidence{{
-					Name:       "visual_evidence",
-					SourceNode: "pipeline.dcql.cryptography",
-					Visual:     []string{"https://app.test/cryptography.png"},
-				}},
-			},
-			{
-				TestID: "WS_RP_MS_TrustMechanisms__001",
-				Status: "passed",
-				Evidence: []engine.ExecutedEvidence{{
-					Name:       "visual_evidence",
-					SourceNode: "pipeline.dcql.trust-mechanisms",
-					Visual:     []string{"https://app.test/trust.png"},
-				}},
-			},
-		},
-	}
-
-	document := BuildDocument(Input{
-		Report: report,
-		Images: []ImageAsset{
-			{Filename: "cryptography.png", Data: []byte("image")},
-			{Filename: "trust.png", Data: []byte("image")},
-		},
-	})
-
-	// Both scenarios share the evidence name visual_evidence; each test still
-	// receives only its own scenario's screenshot.
-	groups := document.Categories[0].Groups
-	require.Len(t, groups[0].Tests[0].Images, 1)
-	require.Equal(t, "cryptography.png", groups[0].Tests[0].Images[0].Filename)
-	require.Len(t, groups[1].Tests[0].Images, 1)
-	require.Equal(t, "trust.png", groups[1].Tests[0].Images[0].Filename)
-	require.Empty(t, document.Unassigned)
+		document.Warnings,
+	)
+	require.NotEmpty(t, document.JSONSHA256)
 }
 
 func TestReferenceFilenameAndPreparation(t *testing.T) {
@@ -364,7 +235,10 @@ func TestRenderEmbedsVisualEvidenceImage(t *testing.T) {
 		Report:  report,
 		RawJSON: []byte(`{"status":"passed"}`),
 		Images: []ImageAsset{
-			{EvidenceKey: "visual_evidence", Filename: "visual.png", Data: imageData},
+			{Filename: "visual.png", Data: imageData},
+		},
+		Cited: map[string][]string{
+			"WS_RP_DM_AddressData_Emailaddress_PID_IETF-sd-jwt-vc_001": {"visual.png"},
 		},
 		Metadata: Metadata{
 			PipelineName: "FCAF complete validation",
@@ -417,59 +291,6 @@ func TestRenderProducesMultipagePDF(t *testing.T) {
 	require.Greater(t, bytes.Count(data, []byte("/Type /Page")), 2)
 }
 
-func TestDeduplicateScreenshotsKeepsLastPerBurst(t *testing.T) {
-	images := []ImageAsset{
-		{
-			Filename: "pid_mdoc_8f915369_obtain_pid_mdoc_screenshot_1788208561028_action_a1.yaml1.png",
-		},
-		{Filename: "pid_mdoc_8f915369_obtain_pid_mdoc_credential_added_x1.png"},
-		{
-			Filename: "pid_mdoc_8f915369_obtain_pid_mdoc_screenshot_1788208562014_action_a2.yaml1.png",
-		},
-		{
-			Filename: "engagement_4bb0f83a_obtain_pid_sdjwt_screenshot_1788207713069_action_b1.yaml2.png",
-		},
-		{
-			Filename: "pid_mdoc_8f915369_obtain_pid_mdoc_screenshot_1788208562614_action_a3.yaml1.png",
-		},
-		{
-			Filename: "engagement_4bb0f83a_obtain_pid_sdjwt_screenshot_1788207713943_action_b2.yaml2.png",
-		},
-	}
-
-	kept, dropped := DeduplicateScreenshots(images)
-
-	require.Equal(t, 3, dropped)
-	require.Len(t, kept, 3)
-	require.Equal(
-		t,
-		"pid_mdoc_8f915369_obtain_pid_mdoc_credential_added_x1.png",
-		kept[0].Filename,
-	)
-	require.Equal(
-		t,
-		"pid_mdoc_8f915369_obtain_pid_mdoc_screenshot_1788208562614_action_a3.yaml1.png",
-		kept[1].Filename,
-	)
-	require.Equal(
-		t,
-		"engagement_4bb0f83a_obtain_pid_sdjwt_screenshot_1788207713943_action_b2.yaml2.png",
-		kept[2].Filename,
-	)
-}
-
-func TestDeduplicateScreenshotsLeavesNonBurstImagesAlone(t *testing.T) {
-	images := []ImageAsset{
-		{Filename: "onboard_reference_wallet_fcaf_onboarding_complete_y.png"},
-		{Filename: "dcql_cryptography_1a488a33_exercise_wallet_cryptography_x.png"},
-	}
-
-	kept, dropped := DeduplicateScreenshots(images)
-
-	require.Equal(t, 0, dropped)
-	require.Len(t, kept, 2)
-}
-
 func testPNG(t *testing.T) []byte {
 	t.Helper()
 	return testPNGWithColor(t, color.RGBA{R: 49, G: 4, B: 255, A: 255})
@@ -487,44 +308,6 @@ func testPNGWithColor(t *testing.T, fill color.RGBA) []byte {
 	var output bytes.Buffer
 	require.NoError(t, png.Encode(&output, img))
 	return output.Bytes()
-}
-
-func TestDeduplicateScreenshotsKeepsLastPerCloudBurst(t *testing.T) {
-	images := []ImageAsset{
-		{
-			Filename: "engagement_haip_vp_4bb0f83a_obtain_pid_sdjwt_step_004_tap_on_element_eudi_wallet_a.png",
-		},
-		{
-			Filename: "engagement_haip_vp_4bb0f83a_obtain_pid_sdjwt_step_005_tap_on_element_just_once_b.png",
-		},
-		{
-			Filename: "engagement_haip_vp_4bb0f83a_obtain_pid_sdjwt_step_006_tap_on_element_always_c.png",
-		},
-		{Filename: "engagement_haip_vp_4bb0f83a_obtain_pid_sdjwt_credential_added_d.png"},
-		{
-			Filename: "engagement_haip_vp_4bb0f83a_invoke_wallet_with_haip_vp_fcaf_engagement_haip_vp_invoked_e.png",
-		},
-	}
-
-	kept, dropped := DeduplicateScreenshots(images)
-
-	require.Equal(t, 2, dropped)
-	require.Len(t, kept, 3)
-	require.Equal(
-		t,
-		"engagement_haip_vp_4bb0f83a_obtain_pid_sdjwt_step_006_tap_on_element_always_c.png",
-		kept[0].Filename,
-	)
-	require.Equal(
-		t,
-		"engagement_haip_vp_4bb0f83a_obtain_pid_sdjwt_credential_added_d.png",
-		kept[1].Filename,
-	)
-	require.Equal(
-		t,
-		"engagement_haip_vp_4bb0f83a_invoke_wallet_with_haip_vp_fcaf_engagement_haip_vp_invoked_e.png",
-		kept[2].Filename,
-	)
 }
 
 func TestRenderEmbedsVisualEvidenceOfEveryTest(t *testing.T) {
@@ -563,8 +346,16 @@ func TestRenderEmbedsVisualEvidenceOfEveryTest(t *testing.T) {
 	}
 	metadata := Metadata{GeneratedAt: time.Date(2026, time.August, 28, 0, 0, 0, 0, time.UTC)}
 
-	document := BuildDocument(Input{Report: report, Images: images, Metadata: metadata})
-	require.Empty(t, document.Unassigned)
+	cited := map[string][]string{
+		report.ExecutedTests[0].TestID: firstTestImages,
+		report.ExecutedTests[1].TestID: {"shared.png"},
+	}
+	document := BuildDocument(Input{
+		Report:   report,
+		Images:   append(images, ImageAsset{Filename: "uncited.png", Data: images[1].Data}),
+		Cited:    cited,
+		Metadata: metadata,
+	})
 	require.Len(t, document.Categories, 1)
 	tests := document.Categories[0].Groups[0].Tests
 	require.Len(t, tests[0].Images, len(firstTestImages))
@@ -586,6 +377,33 @@ func TestRenderEmbedsVisualEvidenceOfEveryTest(t *testing.T) {
 	)
 	require.True(t, pdfHasBookmark(withImages, report.ExecutedTests[0].TestID))
 	require.True(t, pdfHasBookmark(withImages, report.ExecutedTests[1].TestID))
+}
+
+func TestRenderHasNoEvidenceAppendices(t *testing.T) {
+	report := engine.Report{
+		ExecutedTests: []engine.ExecutedTest{{TestID: "WS_RP_IA_MainInteraction__003"}},
+		Evidence: engine.EvidenceMap{
+			"pipeline.a.outputs.visual_evidence": {Value: []any{"https://app.test/uncited.png"}},
+		},
+	}
+	imageData, err := PrepareImage(testPNG(t))
+	require.NoError(t, err)
+
+	data, err := Render(context.Background(), BuildDocument(Input{
+		Report: report,
+		Images: []ImageAsset{{Filename: "uncited.png", Data: imageData}},
+	}))
+
+	require.NoError(t, err)
+	require.False(t, pdfHasBookmark(data, "Evidence index"))
+	require.False(t, pdfHasBookmark(data, "Unassigned visual artifacts"))
+	withoutImages, err := Render(context.Background(), BuildDocument(Input{Report: report}))
+	require.NoError(t, err)
+	require.Equal(
+		t,
+		bytes.Count(withoutImages, []byte("/Subtype /Image")),
+		bytes.Count(data, []byte("/Subtype /Image")),
+	)
 }
 
 func TestRenderAddsWarningsSectionOnlyWhenNeeded(t *testing.T) {

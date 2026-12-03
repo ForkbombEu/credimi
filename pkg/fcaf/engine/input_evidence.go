@@ -37,12 +37,12 @@ func evidenceInputName(input string) (string, bool) {
 	return name, true
 }
 
-// screenshotEvidenceInput reports whether the assertion reads a mobile step's
+// ScreenshotEvidenceInput reports whether the assertion reads a mobile step's
 // screenshot list. `evidence.screenshot_named` only ever reads one, and every
 // evidence name the tests bind to a screenshot list carries the pipeline's
 // `visual_evidence` or `screenshot(s)` naming (for example `visual_evidence`,
 // `zero_visual_evidence`, `numeric_issuance_screenshots`).
-func screenshotEvidenceInput(validatorID, evidenceName string) bool {
+func ScreenshotEvidenceInput(validatorID, evidenceName string) bool {
 	if validatorID == "evidence.screenshot_named" {
 		return true
 	}
@@ -110,7 +110,7 @@ func missingInputEvidence(
 	if !ok {
 		return nil
 	}
-	if screenshotEvidenceInput(assertion.Validator, name) && emptyScreenshotList(value) {
+	if ScreenshotEvidenceInput(assertion.Validator, name) && emptyScreenshotList(value) {
 		return &validators.Result{
 			Status:  validators.StatusBlocked,
 			Message: screenshotEvidenceMissingMessage,

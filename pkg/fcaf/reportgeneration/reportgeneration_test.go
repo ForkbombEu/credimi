@@ -8,6 +8,7 @@ import (
 	"bytes"
 	"context"
 	"encoding/json"
+	"fmt"
 	"image"
 	"image/color"
 	"image/png"
@@ -146,7 +147,7 @@ func TestAttachPresentationWithoutScreenshotSource(t *testing.T) {
 func TestLoadPipelineFCAFReportImagesRequiresAppAndRecord(t *testing.T) {
 	t.Parallel()
 
-	images, warnings, err := LoadPipelineFCAFReportImages(nil, nil, engine.Report{})
+	images, warnings, err := LoadPipelineFCAFReportImages(nil, nil, engine.Report{}, nil)
 
 	require.EqualError(t, err, "load FCAF report images: app and record are required")
 	require.Nil(t, images)
@@ -157,7 +158,7 @@ func TestLoadPipelineFCAFReportImagesWithoutScreenshotsOrTests(t *testing.T) {
 	app := newReportTestApp(t)
 	record := createReportPipelineResult(t, app, reportPipelineResultOptions{})
 
-	images, warnings, err := LoadPipelineFCAFReportImages(app, record, engine.Report{})
+	images, warnings, err := LoadPipelineFCAFReportImages(app, record, engine.Report{}, nil)
 
 	require.NoError(t, err)
 	require.Nil(t, images)
@@ -187,7 +188,7 @@ func TestLoadPipelineFCAFReportImagesWarnsAboutUnstoredVisualEvidence(t *testing
 		},
 	}}
 
-	images, warnings, err := LoadPipelineFCAFReportImages(app, record, report)
+	images, warnings, err := LoadPipelineFCAFReportImages(app, record, report, nil)
 
 	require.NoError(t, err)
 	require.Nil(t, images)
@@ -229,7 +230,13 @@ func TestLoadPipelineFCAFReportImagesPreparesStoredScreenshots(t *testing.T) {
 		}},
 	}}}
 
-	images, warnings, err := LoadPipelineFCAFReportImages(app, record, report)
+	needed := map[string]bool{}
+	for _, filename := range StoredScreenshotNames(record) {
+		needed[filename] = true
+	}
+	delete(needed, final[0])
+
+	images, warnings, err := LoadPipelineFCAFReportImages(app, record, report, needed)
 
 	require.NoError(t, err)
 	filenames := make([]string, 0, len(images))
@@ -242,7 +249,8 @@ func TestLoadPipelineFCAFReportImagesPreparesStoredScreenshots(t *testing.T) {
 			image.Filename,
 		)
 	}
-	require.Equal(t, []string{walletHome, final[0]}, filenames)
+	// final.png is stored but not needed, so it is not loaded.
+	require.Equal(t, []string{walletHome}, filenames)
 	require.Len(t, warnings, 2)
 	require.Contains(t, warnings[0], "prepare visual evidence "+corrupted+":")
 	require.Contains(t, warnings[1], "read visual evidence deleted.png:")
@@ -466,50 +474,67 @@ func TestGeneratePipelineFCAFReportPDFRejectsUnusableReports(t *testing.T) {
 	require.EqualError(t, err, "load FCAF report images: app and record are required")
 }
 
-func TestGeneratePipelineFCAFReportPDFEmbedsStoredScreenshots(t *testing.T) {
+func TestGeneratePipelineFCAFReportPDFEmbedsOnlyCitedScreenshots(t *testing.T) {
+	const testID = "WS_RP_IA_MainInteraction__003"
 	app := newReportTestApp(t)
 	pipeline := createReportPipeline(t, app, "pdf-pipeline", "name: FCAF PDF\nsteps: []\n")
-	withScreenshot := createReportPipelineResult(t, app, reportPipelineResultOptions{
+	screenshots := map[string][]byte{"cited_wallet_screen.png": testPNG(t)}
+	for index := range 10 {
+		screenshots[fmt.Sprintf("uncited_%d.png", index)] = testPNGWithColor(t, color.RGBA{
+			R: uint8(20 * index), G: 120, B: 200, A: 255,
+		})
+	}
+	withScreenshots := createReportPipelineResult(t, app, reportPipelineResultOptions{
 		pipeline:           pipeline,
-		maestroScreenshots: map[string][]byte{"wallet_home.png": testPNG(t)},
+		maestroScreenshots: screenshots,
 	})
-	withoutScreenshot := createReportPipelineResult(t, app, reportPipelineResultOptions{
+	withoutScreenshots := createReportPipelineResult(t, app, reportPipelineResultOptions{
 		pipeline: pipeline,
 	})
-	screenshot := withScreenshot.GetStringSlice("maestro_screenshots")[0]
+	stored := withScreenshots.GetStringSlice("maestro_screenshots")
+	require.Len(t, stored, 11)
+	var cited string
+	for _, filename := range stored {
+		if strings.HasPrefix(filename, "cited_wallet_screen") {
+			cited = filename
+		}
+	}
+	require.NotEmpty(t, cited)
+	const key = "pipeline.dcql.trusted-authorities-match.outputs.visual_evidence"
 	rawJSON := []byte(`{
 		"suite": "wallet_solution/relying_party",
 		"status": "passed",
 		"summary": {"pass": 1},
 		"executed_tests": [{
-			"test_id": "` + testReportTest + `",
+			"test_id": "` + testID + `",
 			"status": "passed",
-			"evidence": [{"name": "wallet_screen", "visual": ["` + screenshot + `"]}]
-		}]
+			"assertions": [{"id": "ws_rp_ia_maininteraction__003_visual_evidence", "status": "passed"}],
+			"evidence": [{"name": "visual_evidence", "key": "` + key + `"}]
+		}],
+		"evidence": {"` + key + `": {"value": ["https://app.test/files/` + cited + `"]}}
 	}`)
 
-	withImage, err := GeneratePipelineFCAFReportPDF(
+	withImages, err := GeneratePipelineFCAFReportPDF(
 		context.Background(),
 		app,
-		withScreenshot,
+		withScreenshots,
 		rawJSON,
 	)
 	require.NoError(t, err)
-	withoutImage, err := GeneratePipelineFCAFReportPDF(
+	withoutImages, err := GeneratePipelineFCAFReportPDF(
 		context.Background(),
 		app,
-		withoutScreenshot,
+		withoutScreenshots,
 		rawJSON,
 	)
 	require.NoError(t, err)
 
-	require.True(t, bytes.HasPrefix(withImage, []byte("%PDF-")))
-	require.True(t, bytes.HasPrefix(withoutImage, []byte("%PDF-")))
+	require.True(t, bytes.HasPrefix(withImages, []byte("%PDF-")))
 	require.Equal(
 		t,
-		bytes.Count(withoutImage, []byte("/Subtype /Image"))+1,
-		bytes.Count(withImage, []byte("/Subtype /Image")),
-		"the stored screenshot is embedded as one additional image",
+		bytes.Count(withoutImages, []byte("/Subtype /Image"))+1,
+		bytes.Count(withImages, []byte("/Subtype /Image")),
+		"only the cited screenshot is embedded",
 	)
 }
 
@@ -624,10 +649,15 @@ func testFiles(t *testing.T, contents map[string][]byte) []*filesystem.File {
 
 func testPNG(t *testing.T) []byte {
 	t.Helper()
+	return testPNGWithColor(t, color.RGBA{R: 49, G: 4, B: 255, A: 255})
+}
+
+func testPNGWithColor(t *testing.T, fill color.RGBA) []byte {
+	t.Helper()
 	img := image.NewRGBA(image.Rect(0, 0, 4, 4))
 	for y := range 4 {
 		for x := range 4 {
-			img.Set(x, y, color.RGBA{R: 49, G: 4, B: 255, A: 255})
+			img.Set(x, y, fill)
 		}
 	}
 	var output bytes.Buffer

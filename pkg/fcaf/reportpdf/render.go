@@ -159,8 +159,6 @@ func (r *renderer) render() error {
 		}
 		r.renderCategory(category)
 	}
-	r.renderEvidenceIndex()
-	r.renderUnassignedImages()
 	r.renderWarnings()
 	r.renderBackCover()
 	return r.pdf.Error()
@@ -312,7 +310,7 @@ func (r *renderer) renderExecutiveSummary() {
 	r.paragraph(
 		"This report records the automated FCAF " + suiteLabel(
 			r.document.Report.Suite,
-		) + " assessment performed by Credimi. It presents test definitions, validation outcomes, exact evidence references, and visual artifacts captured during the pipeline execution.",
+		) + " assessment performed by Credimi. It presents test definitions, validation outcomes, and the screenshots the assertions check.",
 	)
 	r.paragraph(
 		"This document is supporting conformance evidence. It does not replace certification, conformity assessment body review, or external security evaluation where those are required.",
@@ -349,7 +347,7 @@ func (r *renderer) renderExecutiveSummary() {
 	)
 	r.renderMetadataRow("SHA-256", firstNonEmpty(r.document.JSONSHA256, "—"), true)
 	r.paragraph(
-		"Raw protocol evidence remains in the JSON artifact. Test sections reference that evidence by stable evidence key; raw values are not duplicated in this PDF.",
+		"The JSON artifact holds every piece of evidence the tests read. This report shows each test's verdict and the screenshots its assertions check.",
 	)
 
 	r.heading(2, "Status definitions:")
@@ -549,80 +547,11 @@ func (r *renderer) renderTest(test TestEntry) {
 		r.linkBullet("Open FCAF source test", sourceURL)
 	}
 
-	if len(test.Evidence) > 0 {
-		r.heading(3, "Referenced evidence:")
-		for _, evidence := range test.Evidence {
-			parts := []string{evidence.Key}
-			if evidence.Record.Type != "" {
-				parts = append(parts, "type="+evidence.Record.Type)
-			}
-			if evidence.Record.SourceNode != "" {
-				parts = append(parts, "source="+evidence.Record.SourceNode)
-			}
-			if evidence.Record.Path != "" {
-				parts = append(parts, "path="+evidence.Record.Path)
-			}
-			r.bullet(strings.Join(parts, " · "))
-		}
-	}
 	if len(test.Images) > 0 {
 		r.heading(3, "Visual evidence:")
 		r.renderImageGrid(test.Images)
 	}
 	r.pdf.Ln(5)
-}
-
-func (r *renderer) renderEvidenceIndex() {
-	if len(r.document.Evidence) == 0 {
-		return
-	}
-	r.pdf.AddPage()
-	r.pdf.Bookmark("Evidence index", 0, -1)
-	r.heading(1, "Evidence index")
-	r.paragraph(
-		"Raw values remain in the canonical JSON artifact. This index records each evidence key and its provenance.",
-	)
-	for _, evidence := range r.document.Evidence {
-		r.ensureSpace(14)
-		r.pdf.SetFont("SourceCodePro", "B", 7.5)
-		r.pdf.SetTextColor(40, 38, 48)
-		r.pdf.MultiCell(bodyWidth, 4.5, evidence.Key, "", "L", false)
-		metadata := []string{}
-		if evidence.Record.Type != "" {
-			metadata = append(metadata, "type="+evidence.Record.Type)
-		}
-		if evidence.Record.SourceNode != "" {
-			metadata = append(metadata, "source="+evidence.Record.SourceNode)
-		}
-		if evidence.Record.Path != "" {
-			metadata = append(metadata, "path="+evidence.Record.Path)
-		}
-		if evidence.Record.From != "" {
-			metadata = append(metadata, "from="+evidence.Record.From)
-		}
-		if !evidence.Referenced {
-			metadata = append(metadata, "not referenced by an executed assertion")
-		}
-		r.pdf.SetFont("Inter", "", 8)
-		r.pdf.SetTextColor(75, 72, 90)
-		r.pdf.MultiCell(bodyWidth, 4.5, strings.Join(metadata, " · "), "", "L", false)
-		r.pdf.Ln(1.5)
-	}
-}
-
-func (r *renderer) renderUnassignedImages() {
-	if len(r.document.Unassigned) == 0 {
-		return
-	}
-	r.pdf.AddPage()
-	r.pdf.Bookmark("Unassigned visual artifacts", 0, -1)
-	r.heading(1, "Unassigned visual artifacts")
-	r.paragraph(
-		"These images were stored with the pipeline result but were not exactly associated with an executed assertion. They are included for completeness and are not represented as proof for a specific test.",
-	)
-	for _, image := range r.document.Unassigned {
-		r.renderImage(image)
-	}
 }
 
 func (r *renderer) renderWarnings() {
@@ -667,44 +596,6 @@ func (r *renderer) registerImage(image ImageAsset) (string, float64, float64, bo
 	return registeredName, width, height, true
 }
 
-func (r *renderer) renderImage(image ImageAsset) {
-	name, width, height, ok := r.registerImage(image)
-	if !ok {
-		return
-	}
-	maxWidth, maxHeight := 120.0, 92.0
-	if width > maxWidth {
-		height *= maxWidth / width
-		width = maxWidth
-	}
-	if height > maxHeight {
-		width *= maxHeight / height
-		height = maxHeight
-	}
-	r.ensureSpace(height + 11)
-	x := pageMargin + (bodyWidth-width)/2
-	r.pdf.ImageOptions(
-		name,
-		x,
-		r.pdf.GetY(),
-		width,
-		height,
-		false,
-		fpdf.ImageOptions{ImageType: "JPEG"},
-		0,
-		"",
-	)
-	r.pdf.SetY(r.pdf.GetY() + height + 1.5)
-	r.pdf.SetFont("SourceCodePro", "", 7)
-	r.pdf.SetTextColor(100, 98, 112)
-	caption := image.Filename
-	if image.EvidenceKey != "" {
-		caption += " · " + image.EvidenceKey
-	}
-	r.pdf.MultiCell(bodyWidth, 4, caption, "", "C", false)
-	r.pdf.Ln(2)
-}
-
 func (r *renderer) renderImageGrid(images []ImageAsset) {
 	const columns = 4
 	const gap = 4.0
@@ -715,9 +606,8 @@ func (r *renderer) renderImageGrid(images []ImageAsset) {
 	rowY := 0.0
 
 	type figure struct {
-		number      int
-		filename    string
-		evidenceKey string
+		number   int
+		filename string
 	}
 	figures := make([]figure, 0, len(images))
 	for i, image := range images {
@@ -740,11 +630,7 @@ func (r *renderer) renderImageGrid(images []ImageAsset) {
 			figureNumber = r.evidenceCount
 			r.figureNumbers[image.Filename] = figureNumber
 		}
-		figures = append(figures, figure{
-			number:      figureNumber,
-			filename:    image.Filename,
-			evidenceKey: image.EvidenceKey,
-		})
+		figures = append(figures, figure{number: figureNumber, filename: image.Filename})
 
 		x := pageMargin + float64(col)*(cellWidth+gap) + (cellWidth-drawW)/2
 		r.pdf.ImageOptions(
@@ -785,13 +671,9 @@ func (r *renderer) renderImageGrid(images []ImageAsset) {
 		r.pdf.SetFont("Inter", "M", 8)
 		r.pdf.SetTextColor(40, 38, 48)
 		r.pdf.CellFormat(24, 4.5, fmt.Sprintf("Evidence %d:", fig.number), "", 0, "L", false, 0, "")
-		name := fig.filename
-		if fig.evidenceKey != "" {
-			name += " · " + fig.evidenceKey
-		}
 		r.pdf.SetFont("SourceCodePro", "", 7)
 		r.pdf.SetTextColor(75, 72, 90)
-		r.pdf.MultiCell(bodyWidth-24, 4.5, r.wrapToken(name, bodyWidth-24), "", "L", false)
+		r.pdf.MultiCell(bodyWidth-24, 4.5, r.wrapToken(fig.filename, bodyWidth-24), "", "L", false)
 	}
 	r.pdf.Ln(2)
 }
