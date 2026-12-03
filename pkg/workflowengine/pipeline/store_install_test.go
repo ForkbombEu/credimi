@@ -6,6 +6,9 @@ package pipeline
 
 import (
 	"context"
+	"io"
+	"slices"
+	"strings"
 	"testing"
 
 	"github.com/forkbombeu/credimi/pkg/internal/pipeline"
@@ -20,6 +23,7 @@ import (
 	"go.temporal.io/sdk/temporal"
 	"go.temporal.io/sdk/testsuite"
 	"go.temporal.io/sdk/workflow"
+	"gopkg.in/yaml.v3"
 )
 
 const (
@@ -81,6 +85,72 @@ func TestMobileDeviceRequestForReadsTheStorePackage(t *testing.T) {
 	}
 }
 
+// TestMobileDeviceRequestForRefusesABadStorePackage: the store package goes
+// into the store install flow, so only an Android package identifier passes.
+func TestMobileDeviceRequestForRefusesABadStorePackage(t *testing.T) {
+	for _, value := range []any{"x\"\n- runScript: evil.js", "", "wallet", 42} {
+		step := &pipeline.StepSpec{
+			ID:  "prelude",
+			Use: mobileAutomationStepUse,
+			With: pipeline.StepInputs{
+				Config: map[string]any{MobileStorePackageConfigKey: value},
+				Payload: map[string]any{
+					"action_id":  "tenant/wallet/reset",
+					"version_id": MobileExternalSourceVersionID,
+				},
+			},
+		}
+		_, err := mobileDeviceRequestFor(step, storeTestDeviceID, nil, "tenant/run-1")
+		require.Error(t, err, value)
+		assert.Contains(t, err.Error(), "invalid with.config.store_package_id for step prelude")
+		var appErr *temporal.ApplicationError
+		require.ErrorAs(t, err, &appErr)
+		assert.True(t, appErr.NonRetryable())
+	}
+}
+
+// TestStoreInstallFlow: the agent's store install flow, whatever the package
+// holds.
+func TestStoreInstallFlow(t *testing.T) {
+	documents := func(flow string) []any {
+		decoder := yaml.NewDecoder(strings.NewReader(flow))
+		var docs []any
+		for {
+			var doc any
+			if err := decoder.Decode(&doc); err != nil {
+				require.ErrorIs(t, err, io.EOF)
+				return docs
+			}
+			docs = append(docs, doc)
+		}
+	}
+	assert.Equal(t, documents(`appId: com.example.wallet
+name: Install com.example.wallet from the store
+---
+- openLink:
+    link: "market://details?id=com.example.wallet"
+    autoVerify: false
+- extendedWaitUntil:
+    visible: "Install|Open|Update"
+    timeout: 60000
+- runFlow:
+    when:
+      visible: "Install"
+    commands:
+      - tapOn: "Install"
+- extendedWaitUntil:
+    notVisible: "Cancel"
+    timeout: 300000
+    optional: true
+`), documents(storeInstallFlow(storeTestPackage)))
+
+	injected := "x\"\n- runScript: evil.js"
+	docs := documents(storeInstallFlow(injected))
+	require.Len(t, docs, 2)
+	assert.Equal(t, injected, docs[0].(map[string]any)["appId"])
+	assert.Len(t, docs[1], 4)
+}
+
 // storePrepareEnv registers Prepare on a physical Android phone with every
 // activity it may run, and returns the names of the activities it started,
 // in order. installedAfter is how many installed-apps checks miss the package
@@ -139,6 +209,13 @@ func storePrepareEnv(
 				payload["type"] == "android_phone"
 		}),
 	).Return(workflowengine.ActivityResult{Output: map[string]any{"output": "ok"}}, flowErr)
+	env.OnActivity(
+		activities.NewRunMobileFlowActivity().Name(),
+		mock.Anything,
+		mock.MatchedBy(func(input workflowengine.ActivityInput) bool {
+			return workflowengine.AsMap(input.Payload)["yaml"] == storeStopFlow()
+		}),
+	).Return(workflowengine.ActivityResult{Output: map[string]any{"output": "ok"}}, nil).Maybe()
 	listApps := activities.NewListInstalledAppsActivity().Name()
 	missing := workflowengine.ActivityResult{Output: []string{"com.android.settings"}}
 	if installedAfter >= 0 {
@@ -184,15 +261,23 @@ func storePrepareEnv(
 
 	started := &[]string{}
 	env.SetOnActivityStartedListener(
-		func(info *activity.Info, _ context.Context, _ converter.EncodedValues) {
+		func(info *activity.Info, _ context.Context, args converter.EncodedValues) {
 			name := info.ActivityType.Name
 			if name == activities.NewRunMobileFlowActivity().Name() {
 				assert.Equal(t, mobileRunnerTaskQueue("tenant/runner-1"), info.TaskQueue)
+				var input workflowengine.ActivityInput
+				require.NoError(t, args.Get(&input))
+				name = flowStarted(workflowengine.AsMap(input.Payload)["step_id"].(string))
 			}
 			*started = append(*started, name)
 		},
 	)
 	return env, started
+}
+
+// flowStarted is how storePrepareEnv lists a started Maestro flow.
+func flowStarted(stepID string) string {
+	return activities.NewRunMobileFlowActivity().Name() + " " + stepID
 }
 
 // storeRequest is a request of the store build's pipeline: the prelude
@@ -245,7 +330,7 @@ func TestPrepareDeviceWorkflowInstallsTheStoreWallet(t *testing.T) {
 		activities.GetMobileDeviceActivityName,
 		activities.NewPreparePhysicalAndroidAppsActivity().Name(),
 		activities.NewSetupMobileDeviceActivity().Name(),
-		activities.NewRunMobileFlowActivity().Name(),
+		flowStarted(storeInstallStepID),
 		listApps,
 		listApps,
 		listApps,
@@ -276,12 +361,19 @@ func TestPrepareDeviceWorkflowFailsAStoreInstall(t *testing.T) {
 		},
 		{
 			name: "the flow fails",
-			flowErr: temporal.NewNonRetryableApplicationError(
-				`Assertion is false: "Install|Open|Update" is visible`,
-				"CRE301",
-				nil,
-			),
-			wantMessage: "the store could not install com.example.wallet",
+			flowErr: workflowengine.NewNonRetryableAppError(workflowengine.WorkflowError{
+				Code:    "CRE301",
+				Summary: "Command execution failed",
+				Message: "Maestro flow failed.",
+				Details: map[string]any{
+					"stdout": "Open market://details?id=com.example.wallet... COMPLETED\n" +
+						"Assert that \"Install|Open|Update\" is visible... FAILED\n",
+				},
+			}),
+			wantMessage: "the store could not install com.example.wallet: " +
+				"Assert that \"Install|Open|Update\" is visible; last output lines:\n" +
+				"Open market://details?id=com.example.wallet... COMPLETED\n" +
+				"Assert that \"Install|Open|Update\" is visible... FAILED",
 		},
 	}
 	for _, tt := range tests {
@@ -295,26 +387,54 @@ func TestPrepareDeviceWorkflowFailsAStoreInstall(t *testing.T) {
 			err := env.GetWorkflowError()
 			require.Error(t, err)
 			assert.Contains(t, err.Error(), tt.wantMessage)
-			count := func(name string) int {
-				n := 0
-				for _, s := range *started {
-					if s == name {
-						n++
-					}
-				}
-				return n
-			}
-			assert.Equal(t, 1, count(activities.NewRunMobileFlowActivity().Name()))
+			assert.Equal(t, 1, countOf(*started, flowStarted(storeInstallStepID)))
 			assert.Equal(
 				t,
 				tt.wantListChecks,
-				count(activities.NewListInstalledAppsActivity().Name()),
+				countOf(*started, activities.NewListInstalledAppsActivity().Name()),
 			)
-			assert.Zero(t, count(activities.NewDisableAndroidPlayStoreActivity().Name()))
-			// Prepare's failure path cleans the device.
-			assert.Positive(t, count(activities.NewCleanupDeviceActivity().Name()))
+			assert.Zero(
+				t,
+				countOf(*started, activities.NewDisableAndroidPlayStoreActivity().Name()),
+			)
+			// The Play Store is stopped, then Prepare's failure path cleans
+			// the device.
+			assert.Equal(t, 1, countOf(*started, flowStarted(storeStopStepID)))
+			cleanup := slices.Index(*started, activities.NewCleanupDeviceActivity().Name())
+			assert.Greater(t, cleanup, slices.Index(*started, flowStarted(storeStopStepID)))
 		})
 	}
+}
+
+// TestPrepareDeviceWorkflowRefusesAnotherStoreWallet: a device holds one
+// store wallet per run; a step naming another one fails Prepare.
+func TestPrepareDeviceWorkflowRefusesAnotherStoreWallet(t *testing.T) {
+	env, started := storePrepareEnv(t, 0, nil)
+	other := storeRequest("other", true)
+	other.PackageID = "com.example.other"
+
+	env.ExecuteWorkflow(mobiledevice.PrepareWorkflowName, storePrepareInput(
+		storeRequest("prelude", true),
+		other,
+	))
+	err := env.GetWorkflowError()
+	require.Error(t, err)
+	assert.Contains(t, err.Error(), "device "+storeTestDeviceID+
+		" already holds store wallet com.example.wallet, step asks for com.example.other")
+	var appErr *temporal.ApplicationError
+	require.ErrorAs(t, err, &appErr)
+	assert.True(t, appErr.NonRetryable())
+	assert.Equal(t, 1, countOf(*started, flowStarted(storeInstallStepID)))
+}
+
+func countOf(started []string, name string) int {
+	n := 0
+	for _, s := range started {
+		if s == name {
+			n++
+		}
+	}
+	return n
 }
 
 // TestPrepareDeviceWorkflowLeavesOtherBuildsToTheirInstall: installer builds,
@@ -344,7 +464,7 @@ func TestPrepareDeviceWorkflowLeavesOtherBuildsToTheirInstall(t *testing.T) {
 
 			env.ExecuteWorkflow(mobiledevice.PrepareWorkflowName, storePrepareInput(tt.request))
 			require.NoError(t, env.GetWorkflowError())
-			assert.NotContains(t, *started, activities.NewRunMobileFlowActivity().Name())
+			assert.NotContains(t, *started, flowStarted(storeInstallStepID))
 			assert.NotContains(t, *started, activities.NewListInstalledAppsActivity().Name())
 		})
 	}

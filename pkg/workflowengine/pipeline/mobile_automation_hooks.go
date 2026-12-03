@@ -12,6 +12,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/forkbombeu/credimi/pkg/internal/actionauthor"
 	"github.com/forkbombeu/credimi/pkg/internal/canonify"
 	"github.com/forkbombeu/credimi/pkg/internal/errorcodes"
 	"github.com/forkbombeu/credimi/pkg/internal/pipeline"
@@ -564,7 +565,22 @@ func mobileDeviceRequestFor(
 		RunIdentifier:     runIdentifier,
 	}
 	if payload.VersionID == MobileExternalSourceVersionID {
-		if pkg, _ := step.With.Config[MobileStorePackageConfigKey].(string); pkg != "" {
+		if value, ok := step.With.Config[MobileStorePackageConfigKey]; ok {
+			pkg, _ := value.(string)
+			if !actionauthor.AppIDPattern.MatchString(pkg) {
+				errCode := errorcodes.Codes[errorcodes.MissingOrInvalidPayload]
+				return mobiledevice.MobileDeviceRequest{}, workflowengine.NewNonRetryableAppError(
+					workflowengine.WorkflowError{
+						Code:    errCode.Code,
+						Summary: errCode.Description,
+						Message: fmt.Sprintf(
+							"invalid with.config.%s for step %s: expected an Android package identifier",
+							MobileStorePackageConfigKey,
+							step.ID,
+						),
+					},
+				)
+			}
 			req.PackageID = pkg
 			req.InstallFromStore = true
 		}
@@ -740,10 +756,27 @@ func prepareMobileDevice(
 	if req.VersionIdentifier == MobileExternalSourceVersionID && req.PackageID != "" {
 		// Once per device: after the baseline cleanup, which would remove the
 		// app, and before the Play Store is disabled.
-		if req.InstallFromStore && !deviceType.IsIOS() &&
-			installed[MobileExternalSourceVersionID] == "" {
-			if err := installFromStore(ctx, mobileCtx, req, serial, deviceType); err != nil {
-				return mobiledevice.PreparedMobileDevice{}, err
+		if req.InstallFromStore && !deviceType.IsIOS() {
+			switch held := installed[MobileExternalSourceVersionID]; held {
+			case "":
+				if err := installFromStore(ctx, mobileCtx, req, serial, deviceType); err != nil {
+					return mobiledevice.PreparedMobileDevice{}, err
+				}
+			case req.PackageID: // installed for an earlier step
+			default:
+				errCode := errorcodes.Codes[errorcodes.MissingOrInvalidPayload]
+				return mobiledevice.PreparedMobileDevice{}, workflowengine.NewNonRetryableAppError(
+					workflowengine.WorkflowError{
+						Code:    errCode.Code,
+						Summary: errCode.Description,
+						Message: fmt.Sprintf(
+							"device %s already holds store wallet %s, step asks for %s",
+							req.DeviceID,
+							held,
+							req.PackageID,
+						),
+					},
+				)
 			}
 		}
 		if installed == nil {
