@@ -1011,3 +1011,36 @@ Do not treat an entry here as approved policy until a human maintainer resolves 
 - decision: yes, on by default at session start (the user can untick it), on any runner the user can use, shared ones included (default changed to on 2026-12-02).
 - default risk: a shared runner's owner controls the agent and can save valid but unwanted FCAF role actions on the wallet; they appear as "not reviewed" in the FCAF coverage for an owner of the organization to keep or discard. An automatic save never saves an action without an FCAF role nor replaces a published action, and a not-reviewed profile is not given to later sessions. An action whose replaced version is too large to keep with it (provenance over 60000 bytes) cannot be restored by discarding it; the runner can make the new provenance large enough that only the replaced version's provenance is dropped: Discard restores the code; the old provenance comes back only when it fit. An automatic save may also replace in place an unpublished FCAF role action of the organization (`replaceAction`), which the organization's FCAF pipelines use at once until an owner discards it. An unreviewed action cannot be published until an owner keeps it.
 - follow-up: none.
+
+### 2026-12-04 - Claude linked billing: runner owner can spend within a live linked session
+
+- status: accepted (plan "Claude linked billing for action author sessions" approved by the user)
+- owner: human maintainer
+- context: a linked session's model calls go from the runner's model proxy to Credimi's relay, which bills the session organization's Claude organization. The runner owner controls the agent code and the proxy.
+- question: may a runner owner send model calls of their own choosing during a live linked session?
+- options considered: trust the runner within bounds; have Credimi run the agent itself (not possible: the agent drives the runner's devices); sign each model call from the agent (the runner owner controls the agent too).
+- decision: accepted. Calls are only accepted for a running session of that runner whose Credimi-signed grant says `billing: linked`, and are bounded by the session budget signed into the grant, the organization's daily budget (`claude_daily_tokens`) and the customer's Anthropic spend cap. Every billed call is in the `claude_billing_usage` ledger owners read.
+- default risk: a malicious runner owner can spend up to the session budget of each linked session started on their runner.
+- follow-up: none.
+
+### 2026-12-04 - Claude linked billing: prompts run in Credimi's Anthropic organization
+
+- status: accepted
+- owner: Forkbomb (DPA update)
+- context: linked calls are made by Credimi's operator service account; Anthropic bills the customer's Claude organization but processes the request in Credimi's organization.
+- question: whose data controls apply to the prompts of a linked session?
+- options considered: accept and document; require the customer's own API key (the plan's goal is to avoid sharing keys).
+- decision: accepted. Credimi's Anthropic retention applies; the customer's ZDR, CMEK and IP allowlist do not. The DPA must say so.
+- default risk: customers with ZDR expectations may assume their settings apply.
+- follow-up: Forkbomb updates the DPA.
+
+### 2026-12-04 - Claude linked billing: the signing key acts as operator for every linked organization
+
+- status: accepted
+- owner: human maintainer
+- context: `CREDIMI_CLAUDE_JWT_KEY` signs the client assertions and the workload identity federation exchange of Credimi's operator service account. Whoever holds it can bill any linked organization.
+- question: how is that key protected and misuse detected?
+- options considered: inline JWKS in the Claude Console with a single key; a JWKS URL served by Credimi (rejected: a Credimi compromise could publish its own key).
+- decision: accepted with the inline JWKS (`credimi claude-billing jwks`), one key at a time (rotation in the Console), and the daily reconciliation alert `claude billing usage without matching sessions` when Anthropic reports usage for a profile with no matching ledger rows.
+- default risk: a leaked key bills linked organizations until it is removed from the Console; reconciliation detects it up to two days later and only when an analytics key is configured.
+- follow-up: none.
