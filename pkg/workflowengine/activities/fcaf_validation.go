@@ -23,6 +23,7 @@ import (
 	"github.com/forkbombeu/credimi/pkg/fcaf/catalog"
 	"github.com/forkbombeu/credimi/pkg/fcaf/engine"
 	"github.com/forkbombeu/credimi/pkg/fcaf/evidence"
+	"github.com/forkbombeu/credimi/pkg/fcaf/walletroles"
 	"github.com/forkbombeu/credimi/pkg/internal/actionauthor"
 	"github.com/forkbombeu/credimi/pkg/internal/errorcodes"
 	pipelineinternal "github.com/forkbombeu/credimi/pkg/internal/pipeline"
@@ -213,6 +214,7 @@ func (a *FCAFValidationActivity) Execute(
 			Message: fmt.Sprintf("execute fcaf engine: %v", err),
 		})
 	}
+	setFCAFReportCredentialIssuer(&report, payload.Runtime)
 	report.PopulateDerivedViews()
 	full := report.PublicReport()
 
@@ -495,4 +497,21 @@ func findTemplatesPath(relative string) string {
 		}
 	}
 	return relative
+}
+
+// setFCAFReportCredentialIssuer records on the report how the run issued its
+// credentials, from the validation step's runtime: credential_issuer and, for
+// a jwt-proof run only, the scenarios that kept key attestation
+// (aggregate.Options.CredentialTwins).
+func setFCAFReportCredentialIssuer(report *engine.Report, runtime map[string]any) {
+	report.CredentialIssuer, _ = runtime[engine.RuntimeCredentialIssuer].(string)
+	if report.CredentialIssuer != walletroles.CredentialIssuerJWTProof {
+		return
+	}
+	scenarios, _ := runtime["key_attestation_scenarios"].([]any)
+	for _, scenario := range scenarios {
+		if name, ok := scenario.(string); ok {
+			report.KeyAttestationScenarios = append(report.KeyAttestationScenarios, name)
+		}
+	}
 }

@@ -577,3 +577,99 @@ func walletStepActions(t *testing.T, step map[string]any) []map[string]any {
 	}
 	return single
 }
+
+// testCaptureTwinsJSON is the shape of Capture's /fcaf answer.
+const testCaptureTwinsJSON = `[{"issuer_configuration_id":"eu-pid-device-bound","credential_configuration_ids":[` +
+	`"urn:eu.europa.ec.eudi:pid:1.sd-jwt.key-attestation-required",` +
+	`"urn:eu.europa.ec.eudi:pid:1.mdoc.key-attestation-required",` +
+	`"urn:credimi:degree:1.sd-jwt.key-attestation-required",` +
+	`"urn:credimi:numeric-claims:1.sd-jwt.key-attestation-required",` +
+	`"urn:eudi:pid:xx:1.sd-jwt.key-attestation-required",` +
+	`"urn:eudi:pid:xx:1.mdoc.key-attestation-required"]},` +
+	`{"issuer_configuration_id":"eu-pid-jwt-proof-only","credential_configuration_ids":[` +
+	`"urn:eu.europa.ec.eudi:pid:1.sd-jwt.jwt-proof",` +
+	`"urn:eu.europa.ec.eudi:pid:1.mdoc.jwt-proof",` +
+	`"urn:credimi:degree:1.sd-jwt.jwt-proof",` +
+	`"urn:credimi:numeric-claims:1.sd-jwt.jwt-proof",` +
+	`"urn:eudi:pid:xx:1.sd-jwt.jwt-proof",` +
+	`"urn:eudi:pid:xx:1.mdoc.jwt-proof"]}]`
+
+func testCredentialTwins(t *testing.T) *walletroles.CredentialTwins {
+	t.Helper()
+	twins, err := walletroles.ParseCredentialTwins([]byte(testCaptureTwinsJSON))
+	require.NoError(t, err)
+	return &twins
+}
+
+// validationRuntime returns the runtime of a built pipeline's validation step.
+func validationRuntime(t *testing.T, built Result) map[string]any {
+	t.Helper()
+	var definition struct {
+		Steps []map[string]any `yaml:"steps"`
+	}
+	require.NoError(t, yaml.Unmarshal(built.YAML, &definition))
+	last := definition.Steps[len(definition.Steps)-1]
+	require.Equal(t, ValidationStepID, last["id"])
+	with, _ := last["with"].(map[string]any)
+	runtime, _ := with["runtime"].(map[string]any)
+	return runtime
+}
+
+func TestBuildWithCredentialTwinsIssuesEveryCredentialWithJWTProof(t *testing.T) {
+	built := buildComplete(t, testScenarioPaths(t), func(opts *Options) {
+		opts.CredentialTwins = testCredentialTwins(t)
+	})
+	yamlText := string(built.YAML)
+	require.NotContains(t, yamlText, "key-attestation-required")
+	require.NotContains(t, yamlText, "eu-pid-device-bound")
+	require.Contains(t, yamlText, "eu-pid-jwt-proof-only")
+	require.Contains(
+		t,
+		yamlText,
+		"/fcaf-1/misc-issuer-integration-demo/capture-issuer-pid-mdoc-jwt-proof",
+	)
+	require.Equal(t, map[string]any{
+		"credential_issuer":         walletroles.CredentialIssuerJWTProof,
+		"key_attestation_scenarios": []any{},
+	}, validationRuntime(t, built))
+	require.Len(t, built.TestIDs, 617)
+
+	// Without twins the validation step carries no runtime.
+	require.Nil(t, validationRuntime(t, buildComplete(t, testScenarioPaths(t), nil)))
+}
+
+func TestBuildWithCredentialTwinsKeepsKeyAttestationScenarios(t *testing.T) {
+	const suite = "wallet_solution/attestation_provider"
+	paths, err := ScenarioPaths(testFCAFRoot, suite)
+	require.NoError(t, err)
+	built, err := Build(testFCAFRoot, paths, Options{
+		Suite:           suite,
+		Name:            "FCAF wallet attestation-provider complete validation",
+		CredentialTwins: testCredentialTwins(t),
+	})
+	require.NoError(t, err)
+	const keyAttestation = "fcaf-wallet-solution-attestation-provider-jwt-key-attestation-issuance"
+	require.Equal(t, map[string]any{
+		"credential_issuer":         walletroles.CredentialIssuerJWTProof,
+		"key_attestation_scenarios": []any{keyAttestation},
+	}, validationRuntime(t, built))
+
+	var definition struct {
+		Steps []map[string]any `yaml:"steps"`
+	}
+	require.NoError(t, yaml.Unmarshal(built.YAML, &definition))
+	kept, twinned := false, false
+	for _, step := range definition.Steps {
+		encoded, err := yaml.Marshal(step)
+		require.NoError(t, err)
+		id, _ := step["id"].(string)
+		if strings.HasPrefix(id, ScenarioPrefix(suite, keyAttestation+".yaml")) {
+			kept = kept || strings.Contains(string(encoded), "eu-pid-jwt-key-attestation")
+			continue
+		}
+		require.NotContains(t, string(encoded), "eu-pid-device-bound", id)
+		twinned = twinned || strings.Contains(string(encoded), "eu-pid-jwt-proof-only")
+	}
+	require.True(t, kept, "the key-attestation scenario keeps its issuer")
+	require.True(t, twinned, "the other scenarios issue with JWT proof")
+}

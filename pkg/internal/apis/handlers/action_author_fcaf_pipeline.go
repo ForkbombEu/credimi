@@ -16,6 +16,7 @@ import (
 	"time"
 
 	"github.com/forkbombeu/credimi/pkg/fcaf/aggregate"
+	"github.com/forkbombeu/credimi/pkg/fcaf/walletroles"
 	"github.com/forkbombeu/credimi/pkg/internal/actionauthor"
 	"github.com/forkbombeu/credimi/pkg/internal/apierror"
 	"github.com/forkbombeu/credimi/pkg/internal/canonify"
@@ -123,9 +124,26 @@ func HandleActionAuthorFCAFPipeline() func(*core.RequestEvent) error {
 		if err != nil {
 			return authoringAPIError(e, fmt.Errorf("load fcaf role contract: %w", err))
 		}
-		coverage, _, err := actionauthor.FCAFCoverage(e.App, selection, scope)
+		coverage, profile, err := actionauthor.FCAFCoverage(e.App, selection, scope)
 		if err != nil {
 			return authoringAPIError(e, err)
+		}
+		// A wallet without key attestation runs with Capture's jwt-proof twins.
+		var twins *walletroles.CredentialTwins
+		if actionauthor.FCAFProfileCredentialIssuer(
+			profile,
+		) == walletroles.CredentialIssuerJWTProof {
+			fetched, err := actionauthor.CaptureCredentialTwins(e.Request.Context())
+			if err != nil {
+				e.App.Logger().Warn("capture /fcaf unavailable", "error", err)
+				return apierror.New(
+					http.StatusServiceUnavailable,
+					"fcaf",
+					"capture_unavailable",
+					"Capture's FCAF credential list is unavailable",
+				)
+			}
+			twins = &fetched
 		}
 		paths, apiErr := fcafPipelineScenarios(e, scope, input.Scenarios)
 		if apiErr != nil {
@@ -158,6 +176,7 @@ func HandleActionAuthorFCAFPipeline() func(*core.RequestEvent) error {
 			// scenario left out for a missing role drops only its tests.
 			FilterTestsByEvidence: true,
 			NoVideo:               new(true),
+			CredentialTwins:       twins,
 		})
 		if errors.Is(err, aggregate.ErrNothingToRun) {
 			return apierror.New(

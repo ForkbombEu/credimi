@@ -23,9 +23,10 @@ import (
 
 func TestReadActionAuthorCaptureSession(t *testing.T) {
 	setFCAFTestEnv(t)
+	serveTestCaptureTwins(t)
 	app, session, _ := authorSaveFixture(t)
 	scope := testFCAFScope(t)
-	described, err := describeFCAFRole(scope, "fcaf-expect-request-rejected")
+	described, err := describeFCAFRole(t.Context(), scope, "fcaf-expect-request-rejected", "")
 	require.NoError(t, err)
 	fixture := described.Fixtures[0]
 	plan := withStarts(fixture.Plan, described.StartsFrom)
@@ -82,7 +83,7 @@ func TestReadActionAuthorCaptureSession(t *testing.T) {
 	require.Equal(t, []string{"vp_request_retrieved", captureAnsweredEvent}, answered.Events)
 
 	// A fixture that fetches nothing has no session to read.
-	pid, err := describeFCAFRole(scope, "fcaf-issue-pid")
+	pid, err := describeFCAFRole(t.Context(), scope, "fcaf-issue-pid", "")
 	require.NoError(t, err)
 	require.NotEmpty(t, pid.Fixtures)
 	unfetched, err := read(ReadActionAuthorCaptureSessionInput{
@@ -138,10 +139,11 @@ func TestReadActionAuthorCaptureSession(t *testing.T) {
 
 func TestReadActionAuthorCaptureSessionSkipsIssuerSessions(t *testing.T) {
 	setFCAFTestEnv(t)
+	serveTestCaptureTwins(t)
 	app, session, _ := authorSaveFixture(t)
 	scope := testFCAFScope(t)
 	described, err := describeFCAFRole(
-		scope, "getcredential-generic-credential-without-authentication",
+		t.Context(), scope, "getcredential-generic-credential-without-authentication", "",
 	)
 	require.NoError(t, err)
 	fixtures, err := scope.Contract.Fixtures(

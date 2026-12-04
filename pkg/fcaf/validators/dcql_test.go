@@ -2045,6 +2045,48 @@ func TestDCQLResponseConstraintsValidator(t *testing.T) {
 	}
 }
 
+func TestDCQLMDocWithoutClaimDisclosuresCapsRejectionReason(t *testing.T) {
+	item, err := cbor.Marshal(map[string]any{
+		"digestID": uint64(1),
+		"random":   []byte("salt"),
+	})
+	require.NoError(t, err)
+	raw, err := cbor.Marshal(map[string]any{
+		"version": "1.0", "documents": []any{map[string]any{
+			"docType": "eu.europa.ec.eudi.pid.1",
+			"issuerSigned": map[string]any{
+				"nameSpaces": map[string]any{
+					strings.Repeat("n", 10000): []any{cbor.Tag{Number: 24, Content: item}},
+				},
+			},
+		}}, "status": uint64(0),
+	})
+	require.NoError(t, err)
+
+	result := DCQLResponseConstraintsValidator{}.Validate(context.Background(), Input{
+		Value: map[string]any{
+			"dcql_query": map[string]any{
+				"credentials": []any{map[string]any{
+					"id":     "pid_mdoc",
+					"format": "mso_mdoc",
+					"meta":   map[string]any{"doctype_value": "eu.europa.ec.eudi.pid.1"},
+				}},
+			},
+			"vp_token": map[string]any{
+				"pid_mdoc": []any{base64.RawURLEncoding.EncodeToString(raw)},
+			},
+		},
+		Params: map[string]any{"mode": "mdoc_without_claim_disclosures"},
+	})
+	require.Equal(t, StatusFail, result.Status, result.Message)
+	require.True(t, strings.HasPrefix(
+		result.Message,
+		`presented mdoc rejected: vp_token["pid_mdoc"][0]: `,
+	), result.Message)
+	require.LessOrEqual(t, len(result.Message), 400, result.Message)
+	require.True(t, strings.HasSuffix(result.Message, "…"), result.Message)
+}
+
 // OpenID4VP Section 7 claims path pointers may contain null and non-negative
 // integers; a query using them is valid, while negative or fractional
 // indices are not.

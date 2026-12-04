@@ -9,6 +9,7 @@ import (
 	"database/sql"
 	"errors"
 	"net/http"
+	"net/http/httptest"
 	"os"
 	"path/filepath"
 	"regexp"
@@ -599,6 +600,159 @@ func TestActionAuthorFCAFPipelineNeedsUsableCredentials(t *testing.T) {
 			}
 			decodeBody(t, res, &body)
 			require.Contains(t, body.Message, issuerPath+"/")
+			requireNoFCAFPipeline(t, app)
+		},
+	}).Test(t)
+	require.Empty(t, *enqueued)
+}
+
+const fcafPipelinePIDMdoc = "fcaf-wallet-solution-relying-party-interaction-pid-mdoc.yaml"
+
+// serveFCAFCaptureTwins points Capture's /fcaf at a test server: the twins
+// of the PID configurations, or 500 when failing.
+func serveFCAFCaptureTwins(t *testing.T, failing bool) {
+	t.Helper()
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		if failing {
+			w.WriteHeader(http.StatusInternalServerError)
+			return
+		}
+		_, _ = w.Write(
+			[]byte(
+				`[{"issuer_configuration_id":"eu-pid-device-bound","credential_configuration_ids":[` +
+					`"urn:eu.europa.ec.eudi:pid:1.sd-jwt.key-attestation-required",` +
+					`"urn:eu.europa.ec.eudi:pid:1.mdoc.key-attestation-required"]},` +
+					`{"issuer_configuration_id":"eu-pid-jwt-proof-only","credential_configuration_ids":[` +
+					`"urn:eu.europa.ec.eudi:pid:1.sd-jwt.jwt-proof",` +
+					`"urn:eu.europa.ec.eudi:pid:1.mdoc.jwt-proof"]}]`,
+			),
+		)
+	}))
+	previous := walletroles.CredentialTwinsURL
+	walletroles.CredentialTwinsURL = server.URL
+	actionauthor.ResetCaptureCredentialTwins()
+	t.Cleanup(func() {
+		server.Close()
+		walletroles.CredentialTwinsURL = previous
+		actionauthor.ResetCaptureCredentialTwins()
+	})
+}
+
+// setupJWTProofFCAFPipelineApp is setupFCAFPipelineApp with every role written
+// and a reviewed profile saying the wallet lacks key attestation, plus, with
+// twins, the published jwt-proof twin of every reference credential.
+func setupJWTProofFCAFPipelineApp(t testing.TB, twins bool) *tests.TestApp {
+	t.Helper()
+	app := setupFCAFPipelineApp(t, "no role left out")
+	scope, err := activities.LoadFCAFScope(actionauthor.FCAFRelyingPartySuite)
+	require.NoError(t, err)
+	reset := scope.Contract.Injected(walletroles.InjectedReset)
+	action, err := app.FindFirstRecordByData("wallet_actions", "name", reset.Name)
+	require.NoError(t, err)
+	action.Set("authoring_provenance", actionauthor.Provenance{
+		FCAFRole:       reset.Name,
+		FCAFRoleSHA256: reset.SHA256(),
+		FCAFProfile:    map[string]any{"credential_issuer": walletroles.CredentialIssuerJWTProof},
+	})
+	require.NoError(t, app.Save(action))
+	if !twins {
+		return app
+	}
+	credentials, err := app.FindAllRecords("credentials")
+	require.NoError(t, err)
+	for _, original := range credentials {
+		twin := core.NewRecord(original.Collection())
+		twin.Set("owner", original.GetString("owner"))
+		twin.Set("credential_issuer", original.GetString("credential_issuer"))
+		twin.Set("name", original.GetString("canonified_name")+walletroles.JWTProofRecordSuffix)
+		twin.Set("published", true)
+		require.NoError(t, app.Save(twin))
+	}
+	return app
+}
+
+func TestActionAuthorFCAFPipelineIssuesJWTProofTwins(t *testing.T) {
+	serveFCAFCaptureTwins(t, false)
+	enqueued := stubFCAFPipelineQueue(t)
+	(&tests.ApiScenario{
+		Name:   "wallet without key attestation",
+		Method: http.MethodPost,
+		URL:    fcafPipelineURL,
+		Body:   strings.NewReader(fcafPipelineBody(fcafPipelineDevice, fcafPipelinePIDMdoc)),
+		Headers: map[string]string{
+			"Authorization": "Bearer " + authoringToken(t, "userA"),
+			"Content-Type":  "application/json",
+		},
+		ExpectedStatus:  http.StatusOK,
+		ExpectedContent: []string{`"status":"queued"`},
+		TestAppFactory: func(t testing.TB) *tests.TestApp {
+			return setupJWTProofFCAFPipelineApp(t, true)
+		},
+		AfterTestFunc: func(t testing.TB, app *tests.TestApp, _ *http.Response) {
+			record, err := app.FindFirstRecordByFilter("pipelines", "name ~ 'FCAF relying-party'")
+			require.NoError(t, err)
+			yaml := record.GetString("yaml")
+			ids := regexp.MustCompile(`credential_id: (\S+)`).FindAllStringSubmatch(yaml, -1)
+			require.NotEmpty(t, ids)
+			for _, id := range ids {
+				require.True(t, strings.HasSuffix(id[1], walletroles.JWTProofRecordSuffix), id[1])
+			}
+			require.NotContains(t, yaml, "key-attestation-required")
+			require.Contains(t, yaml, "credential_issuer: jwt-proof")
+		},
+	}).Test(t)
+	require.Len(t, *enqueued, 1)
+}
+
+func TestActionAuthorFCAFPipelineNeedsJWTProofTwinRecords(t *testing.T) {
+	serveFCAFCaptureTwins(t, false)
+	enqueued := stubFCAFPipelineQueue(t)
+	(&tests.ApiScenario{
+		Name:   "no published twin records",
+		Method: http.MethodPost,
+		URL:    fcafPipelineURL,
+		Body:   strings.NewReader(fcafPipelineBody(fcafPipelineDevice, fcafPipelinePIDMdoc)),
+		Headers: map[string]string{
+			"Authorization": "Bearer " + authoringToken(t, "userA"),
+			"Content-Type":  "application/json",
+		},
+		ExpectedStatus: http.StatusUnprocessableEntity,
+		ExpectedContent: []string{
+			`"reason":"fcaf_credential_unavailable"`,
+			"capture-issuer-pid-mdoc-jwt-proof",
+		},
+		TestAppFactory: func(t testing.TB) *tests.TestApp {
+			return setupJWTProofFCAFPipelineApp(t, false)
+		},
+		AfterTestFunc: func(t testing.TB, app *tests.TestApp, _ *http.Response) {
+			requireNoFCAFPipeline(t, app)
+		},
+	}).Test(t)
+	require.Empty(t, *enqueued)
+}
+
+func TestActionAuthorFCAFPipelineNeedsCapturesTwins(t *testing.T) {
+	serveFCAFCaptureTwins(t, true)
+	enqueued := stubFCAFPipelineQueue(t)
+	(&tests.ApiScenario{
+		Name:   "capture /fcaf unavailable",
+		Method: http.MethodPost,
+		URL:    fcafPipelineURL,
+		Body:   strings.NewReader(fcafPipelineBody(fcafPipelineDevice, fcafPipelinePIDMdoc)),
+		Headers: map[string]string{
+			"Authorization": "Bearer " + authoringToken(t, "userA"),
+			"Content-Type":  "application/json",
+		},
+		ExpectedStatus: http.StatusServiceUnavailable,
+		ExpectedContent: []string{
+			`"reason":"capture_unavailable"`,
+			`Capture's FCAF credential list is unavailable"`,
+		},
+		NotExpectedContent: []string{"capture /fcaf"},
+		TestAppFactory: func(t testing.TB) *tests.TestApp {
+			return setupJWTProofFCAFPipelineApp(t, false)
+		},
+		AfterTestFunc: func(t testing.TB, app *tests.TestApp, _ *http.Response) {
 			requireNoFCAFPipeline(t, app)
 		},
 	}).Test(t)

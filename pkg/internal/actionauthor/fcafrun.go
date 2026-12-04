@@ -620,9 +620,13 @@ type FCAFRunStateFunc func(workflowID, runID string) (FCAFRunState, error)
 
 // storedFCAFReport is the part of a stored fcaf_report coverage reads.
 type storedFCAFReport struct {
-	Summary       FCAFRunSummary    `json:"summary"`
-	RoleOutcomes  *FCAFRoleOutcomes `json:"role_outcomes"`
-	ExecutedTests []struct {
+	Summary          FCAFRunSummary    `json:"summary"`
+	RoleOutcomes     *FCAFRoleOutcomes `json:"role_outcomes"`
+	CredentialIssuer string            `json:"credential_issuer"`
+	// KeyAttestationScenarios are the scenarios of a jwt-proof run that kept
+	// key attestation: their failures say nothing about the wallet's actions.
+	KeyAttestationScenarios []string `json:"key_attestation_scenarios"`
+	ExecutedTests           []struct {
 		TestID string `json:"test_id"`
 		Status string `json:"status"`
 	} `json:"executed_tests"`
@@ -652,7 +656,10 @@ type fcafFinishedRun struct {
 // same way. Each outcome is then judged (FCAFRoleRun.Verdict) on the tests
 // roleTests (walletroles Contract.RoleTests) gives the role the run named
 // for the action; a failing step is a finding step when it failed at one of
-// the action's wallet checks (walletCheckFailures, on contract's roles). The
+// the action's wallet checks (walletCheckFailures, on contract's roles). A
+// jwt-proof report's key_attestation_scenarios exempt their failing steps
+// (roleRunOf), keeping only base names of scenarios (scenarios, the suite's
+// Contract.ScenarioNames); any other report's list is ignored. The
 // summary and link are those of the newest finished
 // complete run, else of the newest finished subset run. A run without a
 // report leaves every action not_run when it is the starting run, except
@@ -664,6 +671,7 @@ func ReadFCAFLastRun(
 	resetAction string,
 	contract *walletroles.Contract,
 	roleTests map[string][]string,
+	scenarios map[string]string,
 	state FCAFRunStateFunc,
 ) (*FCAFLastRun, error) {
 	walletPath := FCAFWalletPath(selection)
@@ -747,7 +755,7 @@ func ReadFCAFLastRun(
 	roles := map[string]string{}
 	walletChecks := walletCheckFailures(app, contract)
 	for i := len(runs) - 1; i >= 0; i-- {
-		runs[i].apply(last, statuses, roles, resetAction, i == len(runs)-1, walletChecks)
+		runs[i].apply(last, statuses, roles, resetAction, i == len(runs)-1, walletChecks, scenarios)
 	}
 	for action, run := range last.Actions {
 		run.judge(roleTests[roles[action]], statuses)
@@ -804,12 +812,14 @@ func readFCAFFinishedRun(
 // base, a run without a report also leaves every other action not run.
 // walletChecks gives the failed commands of an action's wallet checks
 // (WalletCheckFailureCommands): a step failing at one is a finding step.
+// scenarios are the suite's scenarios by base name (Contract.ScenarioNames).
 func (r fcafFinishedRun) apply(
 	last *FCAFLastRun,
 	statuses, roles map[string]string,
 	resetAction string,
 	base bool,
 	walletChecks func(action string) []string,
+	scenarios map[string]string,
 ) {
 	if r.report != nil {
 		for _, test := range r.report.ExecutedTests {
@@ -818,6 +828,7 @@ func (r fcafFinishedRun) apply(
 		if r.report.RoleOutcomes == nil {
 			return
 		}
+		exempt := r.report.exemptScenarios(scenarios)
 		steps := r.report.RoleOutcomes.Steps
 		for _, outcome := range r.report.RoleOutcomes.Roles {
 			if outcome.Action == "" {
@@ -828,6 +839,7 @@ func (r fcafFinishedRun) apply(
 				steps,
 				walletChecks(outcome.Action),
 				r.url,
+				exempt,
 			)
 			roles[outcome.Action] = outcome.Role
 			last.ranAt[outcome.Action] = r.result.GetDateTime("created")
@@ -850,6 +862,22 @@ func (r fcafFinishedRun) apply(
 	}
 }
 
+// exemptScenarios is the report's key_attestation_scenarios that are base
+// names of scenarios (the suite's Contract.ScenarioNames), when the run
+// issued jwt-proof credentials; nil for any other run.
+func (r *storedFCAFReport) exemptScenarios(scenarios map[string]string) []string {
+	if r.CredentialIssuer != walletroles.CredentialIssuerJWTProof {
+		return nil
+	}
+	var exempt []string
+	for _, name := range r.KeyAttestationScenarios {
+		if _, ok := scenarios[name]; ok {
+			exempt = append(exempt, name)
+		}
+	}
+	return exempt
+}
+
 // roleRunOf is how an action did in a run, from its stored outcome and the
 // run's steps: each failing step of the action is a finding step when it
 // failed at one of checks (the action's wallet check failure commands),
@@ -858,11 +886,16 @@ func (r fcafFinishedRun) apply(
 // second value lists the scenario base names of the broken steps, every one
 // (FailedFixtures stops at MaxFCAFFailedFixtures), once each in step order;
 // without stored steps, the scenario of the outcome's fixture when failing.
+// A failing step of a scenario in exempt (a jwt-proof run's scenarios that
+// kept key attestation, which a wallet without it is expected to fail) counts
+// neither as broken nor as a finding, nor as a step run; an action whose only
+// failures are exempt is ok when another step passed, else not run.
 func roleRunOf(
 	outcome FCAFRoleOutcome,
 	steps []FCAFStepOutcome,
 	checks []string,
 	url string,
+	exempt []string,
 ) (FCAFRoleRun, []string) {
 	run := FCAFRoleRun{
 		Status:    outcome.Status,
@@ -873,9 +906,18 @@ func roleRunOf(
 	isFinding := func(step FCAFStepOutcome) bool {
 		return slices.Contains(checks, step.FailedCommand)
 	}
+	isExempt := func(step FCAFStepOutcome) bool {
+		scenario, _, _ := strings.Cut(FCAFContractFixture(step.FixtureID), "#")
+		return scenario != "" && slices.Contains(exempt, scenario)
+	}
 	var broken, finding []FCAFStepOutcome
+	exempted := 0
 	for _, step := range steps {
 		if step.Action != outcome.Action || step.Status != FCAFRunFailing {
+			continue
+		}
+		if isExempt(step) {
+			exempted++
 			continue
 		}
 		if isFinding(step) {
@@ -895,9 +937,12 @@ func roleRunOf(
 		return run, fixtureScenarios([]string{run.FixtureID})
 	}
 	run.FailedFixtures = failedFixtures(steps, outcome.Action, func(step FCAFStepOutcome) bool {
-		return !isFinding(step)
+		return !isFinding(step) && !isExempt(step)
 	})
-	run.FindingFixtures = failedFixtures(steps, outcome.Action, isFinding)
+	run.FindingFixtures = failedFixtures(steps, outcome.Action, func(step FCAFStepOutcome) bool {
+		return isFinding(step) && !isExempt(step)
+	})
+	run.StepsRun -= exempted
 	run.FailedSteps = len(broken)
 	run.FindingSteps = len(finding)
 	switch {
@@ -908,6 +953,13 @@ func roleRunOf(
 	case len(finding) > 0:
 		run.Status = FCAFRunFinding
 		run.FixtureID = FCAFContractFixture(finding[0].FixtureID)
+	case exempted > 0 && run.Status == FCAFRunFailing:
+		// Every failing step was exempt.
+		run.FixtureID = ""
+		run.Status = FCAFRunNotRun
+		if outcome.OK > 0 {
+			run.Status = FCAFRunOK
+		}
 	}
 	fixtures := make([]string, len(broken))
 	for i, step := range broken {

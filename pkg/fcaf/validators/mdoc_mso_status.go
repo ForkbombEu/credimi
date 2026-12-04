@@ -23,9 +23,9 @@ func resolveMDocMSOStatus(
 	value any,
 	path []string,
 ) (*evidence.MDocCBORValue, *Result) {
-	presentation, ok := mdocPresentation(value)
-	if !ok {
-		result := wrongMDocInput(value)
+	presentation, err := mdocPresentation(value)
+	if err != nil {
+		result := wrongMDocInput(value, err)
 		return nil, &result
 	}
 	status, exists := presentation.SecurityObjectStatus()

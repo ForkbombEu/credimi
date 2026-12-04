@@ -177,13 +177,19 @@ func offerClass(request map[string]any, listed func(string) bool) string {
 }
 
 // AuthoringFixture returns the fixture the action author replays most
-// usefully among fixtures: one with tests (a fixture without tests only when
-// none has tests), then standalone, then one whose setup is complete, then
-// the one that feeds the most tests, then by ID. ok is false without
-// fixtures.
-func AuthoringFixture(fixtures []Fixture) (Fixture, bool) {
+// usefully among fixtures: the one whose ID is primary (the role's
+// authoring_primary) when set and among them, else one with tests (a fixture
+// without tests only when none has tests), then standalone, then one whose
+// setup is complete, then the one that feeds the most tests, then by ID. ok
+// is false without fixtures.
+func AuthoringFixture(fixtures []Fixture, primary string) (Fixture, bool) {
 	if len(fixtures) == 0 {
 		return Fixture{}, false
+	}
+	if index := slices.IndexFunc(fixtures, func(f Fixture) bool {
+		return primary != "" && f.ID == primary
+	}); index >= 0 {
+		return fixtures[index], true
 	}
 	best := fixtures[0]
 	for _, fixture := range fixtures[1:] {
@@ -223,10 +229,11 @@ func startRank(fixture Fixture) int {
 
 // AuthoringSet returns the fixtures of a role the action author replays: for
 // the injected PID issuance every fixture in Fixtures order (the runner picks
-// the wallet's PID issuer among them), for any other role its AuthoringFixture
-// then the role's pinned authoring_fixtures, in Fixtures order. Conformance on
-// every other fixture is the pipeline's job. A pinned ID that is not a
-// fixture of the role is an error.
+// the wallet's credential issuer among them), for any other role its AuthoringFixture
+// (its authoring_primary when set) then the role's pinned authoring_fixtures, in
+// Fixtures order. Conformance on every other fixture is the pipeline's job. A
+// primary or pinned ID that is not a fixture of the role is an error, unless it
+// names a scenario of another of the role's suites.
 func (c *Contract) AuthoringSet(fcafRoot, suite, roleName string) ([]Fixture, error) {
 	fixtures, err := c.Fixtures(fcafRoot, suite, roleName)
 	if err != nil {
@@ -236,8 +243,32 @@ func (c *Contract) AuthoringSet(fcafRoot, suite, roleName string) ([]Fixture, er
 	if role.Injected == InjectedIssuance {
 		return fixtures, nil
 	}
+	if role.AuthoringPrimary != "" {
+		if err := c.checkAuthoringID(
+			fcafRoot,
+			suite,
+			role,
+			fixtures,
+			"authoring primary",
+			role.AuthoringPrimary,
+		); err != nil {
+			return nil, err
+		}
+	}
+	for _, id := range role.AuthoringFixtures {
+		if err := c.checkAuthoringID(
+			fcafRoot,
+			suite,
+			role,
+			fixtures,
+			"authoring fixture",
+			id,
+		); err != nil {
+			return nil, err
+		}
+	}
 	set := []Fixture{}
-	if first, ok := AuthoringFixture(fixtures); ok {
+	if first, ok := AuthoringFixture(fixtures, role.AuthoringPrimary); ok {
 		set = append(set, first)
 	}
 	for _, fixture := range fixtures {
@@ -246,14 +277,33 @@ func (c *Contract) AuthoringSet(fcafRoot, suite, roleName string) ([]Fixture, er
 			set = append(set, fixture)
 		}
 	}
-	for _, id := range role.AuthoringFixtures {
-		if !slices.ContainsFunc(fixtures, func(f Fixture) bool { return f.ID == id }) {
-			return nil, fmt.Errorf(
-				"role %q: authoring fixture %q is not one of its fixtures",
-				roleName,
-				id,
-			)
+	return set, nil
+}
+
+// checkAuthoringID reports an error when id, the role's authoring primary or
+// a pin (what), is not one of fixtures, the role's fixtures in suite, and its
+// scenario is not one of another of the role's suites, where it applies.
+func (c *Contract) checkAuthoringID(
+	fcafRoot, suite string,
+	role Role,
+	fixtures []Fixture,
+	what, id string,
+) error {
+	if slices.ContainsFunc(fixtures, func(f Fixture) bool { return f.ID == id }) {
+		return nil
+	}
+	scenario, _, _ := strings.Cut(id, "#")
+	for _, other := range role.Suites {
+		if other == suite {
+			continue
+		}
+		names, err := c.ScenarioNames(fcafRoot, other)
+		if err != nil {
+			return err
+		}
+		if _, ok := names[scenario]; ok {
+			return nil
 		}
 	}
-	return set, nil
+	return fmt.Errorf("role %q: %s %q is not one of its fixtures", role.Name, what, id)
 }

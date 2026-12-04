@@ -648,8 +648,9 @@ const (
 // CheckFCAFProfile refuses a profile for an action without an FCAF role, a
 // profile whose JSON encoding exceeds 8 KiB, and one off the profile schema:
 // an optional pin of 4-8 digits, optional notes, at most 20 strings of
-// 1-300 characters, an optional pid_issuer, one of walletroles.PIDIssuers,
-// an optional request_scheme, only walletroles.OpenID4VPRequestScheme, and
+// 1-300 characters, an optional credential_issuer (or its former name
+// pid_issuer, both only with the same value), one of
+// walletroles.CredentialIssuers, an optional request_scheme, only walletroles.OpenID4VPRequestScheme, and
 // nothing else.
 func CheckFCAFProfile(profile map[string]any, fcafRole string) error {
 	if profile == nil {
@@ -662,7 +663,7 @@ func CheckFCAFProfile(profile map[string]any, fcafRole string) error {
 	if !validFCAFProfile(profile) {
 		return fmt.Errorf(
 			"%w: fcaf_profile: must be {pin: 4-8 digits, notes: at most 20 notes of up to 300 characters, "+
-				"pid_issuer: key-attestation or jwt-proof, request_scheme: openid4vp://}",
+				"credential_issuer: key-attestation or jwt-proof, request_scheme: openid4vp://}",
 			ErrInvalid,
 		)
 	}
@@ -670,6 +671,11 @@ func CheckFCAFProfile(profile map[string]any, fcafRole string) error {
 }
 
 func validFCAFProfile(profile map[string]any) bool {
+	if issuer, ok := profile["credential_issuer"]; ok {
+		if former, ok := profile["pid_issuer"]; ok && former != issuer {
+			return false
+		}
+	}
 	for key, value := range profile {
 		switch key {
 		case "pin":
@@ -681,9 +687,9 @@ func validFCAFProfile(profile map[string]any) bool {
 			if !validFCAFProfileNotes(value) {
 				return false
 			}
-		case "pid_issuer":
+		case "credential_issuer", "pid_issuer":
 			issuer, ok := value.(string)
-			if !ok || !slices.Contains(walletroles.PIDIssuers, issuer) {
+			if !ok || !slices.Contains(walletroles.CredentialIssuers, issuer) {
 				return false
 			}
 		case "request_scheme":

@@ -166,6 +166,12 @@ type Options struct {
 	// as with.config.store_package_id, so Prepare installs the wallet from
 	// the Play Store. Empty leaves the key out.
 	StorePackageID string
+	// CredentialTwins, when not nil, issues every credential with its
+	// jwt-proof twin, for a wallet without key attestation, except in the
+	// scenarios that use an issuer it does not list: those keep their
+	// requests and are listed in the validation step's
+	// runtime.key_attestation_scenarios. Nil issues with key attestation.
+	CredentialTwins *walletroles.CredentialTwins
 }
 
 // SkippedScenario is a scenario left out because the wallet has no action
@@ -252,11 +258,26 @@ func Build(root string, paths []string, opts Options) (Result, error) {
 	pidAvailable := map[credentialFormat]int{}
 	walletUsed := false
 	emitted := map[string]map[string]any{}
+	keyAttestationScenarios := []string{}
 
 	for _, path := range paths {
 		definition, err := walletroles.LoadScenario(path)
 		if err != nil {
 			return Result{}, err
+		}
+		keepsKeyAttestation := false
+		if opts.CredentialTwins != nil {
+			twinned, ok, err := opts.CredentialTwins.Steps(definition.Steps)
+			if err != nil {
+				return Result{}, fmt.Errorf("scenario %s: %w", path, err)
+			}
+			keepsKeyAttestation = !ok
+			roles.twins = opts.CredentialTwins
+			if ok {
+				definition.Steps = twinned
+			} else {
+				roles.twins = nil
+			}
 		}
 		prefix := ScenarioPrefix(opts.Suite, path)
 		fixture := declaredFixture(definition.Runtime)
@@ -322,6 +343,12 @@ func Build(root string, paths []string, opts Options) (Result, error) {
 			})
 			continue
 		}
+		if keepsKeyAttestation {
+			keyAttestationScenarios = append(
+				keyAttestationScenarios,
+				strings.TrimSuffix(filepath.Base(path), ".yaml"),
+			)
+		}
 		for _, step := range validations {
 			if err := mergeValidationStep(
 				path,
@@ -371,14 +398,22 @@ func Build(root string, paths []string, opts Options) (Result, error) {
 		return Result{}, ErrNothingToRun
 	}
 
+	validationWith := map[string]any{
+		"test_ids":         selectedTests,
+		"suite":            opts.Suite,
+		"pipeline_outputs": pipelineOutputs,
+	}
+	if opts.CredentialTwins != nil {
+		sort.Strings(keyAttestationScenarios)
+		validationWith["runtime"] = map[string]any{
+			"credential_issuer":         walletroles.CredentialIssuerJWTProof,
+			"key_attestation_scenarios": keyAttestationScenarios,
+		}
+	}
 	aggregate.Steps = append(aggregate.Steps, map[string]any{
-		"id":  ValidationStepID,
-		"use": validationTask,
-		"with": map[string]any{
-			"test_ids":         selectedTests,
-			"suite":            opts.Suite,
-			"pipeline_outputs": pipelineOutputs,
-		},
+		"id":   ValidationStepID,
+		"use":  validationTask,
+		"with": validationWith,
 	})
 	if opts.ActionIDs != nil {
 		for _, step := range aggregate.Steps {
@@ -514,13 +549,19 @@ func pidIssuancesBefore(
 			}
 			return false
 		}
-		session, issuance := pidIssuance(
+		session, issuance, err := pidIssuance(
 			id,
 			len(issuances),
 			format,
 			fixture,
-			roles.issuanceActionID,
+			roles,
 		)
+		if err != nil {
+			if missing == nil {
+				missing = err
+			}
+			return false
+		}
 		sessions = append(sessions, session)
 		issuances = append(issuances, issuance)
 		return true
@@ -784,6 +825,8 @@ type walletRoles struct {
 	prefix           string
 	resetActionID    string
 	issuanceActionID string
+	// twins, when not nil, issues the injected PIDs with their jwt-proof twin.
+	twins *walletroles.CredentialTwins
 }
 
 func loadWalletRoles(fcafRoot string) (walletRoles, error) {
@@ -1081,8 +1124,8 @@ func pidIssuance(
 	index int,
 	format credentialFormat,
 	fixture map[string]string,
-	issuanceActionID string,
-) (map[string]any, map[string]any) {
+	roles walletRoles,
+) (map[string]any, map[string]any, error) {
 	base := "${fixture.verifier_url}"
 	if _, declared := fixture["issuer_url"]; declared {
 		base = "${fixture.issuer_url}"
@@ -1090,7 +1133,14 @@ func pidIssuance(
 	// Inserted steps miss the scenario rewrite; an unresolved token would fall
 	// back to the default issuer at run time instead of the scenario issuer.
 	base = walletroles.SubstituteFixture(base, fixture)
-	request := walletroles.PIDIssuance(walletroles.PIDIssuerKeyAttestation, string(format))
+	request := walletroles.PIDIssuance(string(format))
+	if roles.twins != nil {
+		twinned, _, err := roles.twins.Request(request)
+		if err != nil {
+			return nil, nil, err
+		}
+		request = twinned
+	}
 	// PIDIssuance's URL is a constant absolute URL; only its path is kept.
 	requestURL, _ := url.Parse(request.URL)
 	suffix := ""
@@ -1111,12 +1161,12 @@ func pidIssuance(
 		},
 	}
 	issuance := map[string]any{
-		"id": issuanceActionID,
+		"id": roles.issuanceActionID,
 		"parameters": map[string]any{
 			"deeplink": "${{ " + sessionID + ".outputs.body.deeplink }}",
 		},
 	}
-	return session, issuance
+	return session, issuance, nil
 }
 
 func scenarioStepIDs(

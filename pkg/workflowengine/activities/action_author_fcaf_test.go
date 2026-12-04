@@ -6,6 +6,7 @@ package activities
 
 import (
 	"encoding/json"
+	"errors"
 	"maps"
 	"net/http"
 	"net/http/httptest"
@@ -25,6 +26,7 @@ import (
 	"github.com/forkbombeu/credimi/pkg/workflowengine"
 	"github.com/pocketbase/pocketbase/core"
 	"github.com/stretchr/testify/require"
+	"go.temporal.io/sdk/temporal"
 )
 
 // fcafSessionLookup fakes a running, Credimi-signed FCAF session of the
@@ -175,8 +177,8 @@ func TestListActionAuthorFCAFRoles(t *testing.T) {
 	reset := scope.Contract.Injected(walletroles.InjectedReset).Name
 	action := seedAuthorAction(t, app, session, reset, "appId: eu.wallet")
 	for issuer, warnings := range map[string][]string{
-		walletroles.PIDIssuerJWTProof:       {actionauthor.FCAFKeyAttestationFinding},
-		walletroles.PIDIssuerKeyAttestation: {},
+		walletroles.CredentialIssuerJWTProof:       {actionauthor.FCAFKeyAttestationFinding},
+		walletroles.CredentialIssuerKeyAttestation: {},
 	} {
 		profile := map[string]any{"pin": "123456", "pid_issuer": issuer}
 		recordProvenance(t, app, action, actionauthor.Provenance{
@@ -193,6 +195,7 @@ func TestListActionAuthorFCAFRoles(t *testing.T) {
 
 func TestDescribeActionAuthorFCAFRole(t *testing.T) {
 	setFCAFTestEnv(t)
+	serveTestCaptureTwins(t)
 	app, session, _ := authorSaveFixture(t)
 	caller := authorTestCaller()
 	describe := func(role string) (DescribeActionAuthorFCAFRoleOutput, error) {
@@ -215,7 +218,7 @@ func TestDescribeActionAuthorFCAFRole(t *testing.T) {
 		fcafTemplatesRoot(), actionauthor.FCAFRelyingPartySuite, "fcaf-expect-request-rejected",
 	)
 	require.NoError(t, err)
-	authoring, ok := walletroles.AuthoringFixture(all)
+	authoring, ok := walletroles.AuthoringFixture(all, "")
 	require.True(t, ok)
 	require.Equal(t, authoring.ID, rejected.Fixtures[0].ID)
 	require.Equal(t, authoring.Class, rejected.Fixtures[0].Class)
@@ -231,19 +234,19 @@ func TestDescribeActionAuthorFCAFRole(t *testing.T) {
 	require.Equal(t, actionauthor.SourceSpec{
 		Kind: actionauthor.SourceHTTP,
 		Request: httpSourceRequest(
-			walletroles.PIDIssuance(walletroles.PIDIssuerKeyAttestation, "mdoc"),
+			walletroles.PIDIssuance("mdoc"),
 		),
 		ValuePath: "deeplink",
-	}, rejected.PIDIssuance[walletroles.PIDIssuerKeyAttestation]["mdoc"])
+	}, rejected.PIDIssuance[walletroles.CredentialIssuerKeyAttestation]["mdoc"])
 	require.ElementsMatch(
 		t,
-		walletroles.PIDIssuers,
+		walletroles.CredentialIssuers,
 		slices.Collect(maps.Keys(rejected.PIDIssuance)),
 	)
 	for _, formats := range rejected.PIDIssuance {
 		require.ElementsMatch(t, []string{"sd-jwt", "mdoc"}, slices.Collect(maps.Keys(formats)))
 	}
-	jwtProof := rejected.PIDIssuance[walletroles.PIDIssuerJWTProof]["sd-jwt"]
+	jwtProof := rejected.PIDIssuance[walletroles.CredentialIssuerJWTProof]["sd-jwt"]
 	require.Equal(t, http.MethodPost, jwtProof.Request.Method)
 	require.Equal(t, map[string]any{
 		"issuer_configuration_id":     "eu-pid-jwt-proof-only",
@@ -273,10 +276,10 @@ func TestDescribeActionAuthorFCAFRole(t *testing.T) {
 		ids,
 	)
 	require.Equal(t, []string{
-		walletroles.PIDIssuerKeyAttestation,
-		walletroles.PIDIssuerKeyAttestation,
-		walletroles.PIDIssuerJWTProof,
-		walletroles.PIDIssuerJWTProof,
+		walletroles.CredentialIssuerKeyAttestation,
+		walletroles.CredentialIssuerKeyAttestation,
+		walletroles.CredentialIssuerJWTProof,
+		walletroles.CredentialIssuerJWTProof,
 	}, issuers)
 	for _, fixture := range rejected.Fixtures {
 		require.Empty(t, fixture.PIDIssuer, fixture.ID)
@@ -300,37 +303,41 @@ func TestDescribeActionAuthorFCAFRole(t *testing.T) {
 // Every plan Describe builds for a relying-party role, completed with
 // candidates for the roles it starts from, passes the contract check.
 func TestDescribeFCAFRolePlansPassTheContract(t *testing.T) {
+	serveTestCaptureTwins(t)
 	scope := testFCAFScope(t)
 	for _, role := range scope.Contract.Roles {
 		if !slices.Contains(role.Suites, scope.Suite) {
 			continue
 		}
-		t.Run(role.Name, func(t *testing.T) {
-			described, err := describeFCAFRole(scope, role.Name)
-			require.NoError(t, err)
-			plans := []actionauthor.Spec{}
-			if described.Plan != nil {
-				plans = append(plans, *described.Plan)
-			}
-			for _, fixture := range described.Fixtures {
-				plans = append(plans, fixture.Plan)
-			}
-			require.NotEmpty(t, plans)
-			for _, plan := range plans {
-				plan = withStarts(plan, described.StartsFrom)
-				require.NoError(t, plan.Normalize())
-				_, err := actionauthor.CheckFCAFPlan(scope, &plan)
+		for _, issuer := range walletroles.CredentialIssuers {
+			t.Run(role.Name+"/"+issuer, func(t *testing.T) {
+				described, err := describeFCAFRole(t.Context(), scope, role.Name, issuer)
 				require.NoError(t, err)
-			}
-		})
+				plans := []actionauthor.Spec{}
+				if described.Plan != nil {
+					plans = append(plans, *described.Plan)
+				}
+				for _, fixture := range described.Fixtures {
+					plans = append(plans, fixture.Plan)
+				}
+				require.NotEmpty(t, plans)
+				for _, plan := range plans {
+					plan = withStarts(plan, described.StartsFrom)
+					require.NoError(t, plan.Normalize())
+					_, err := actionauthor.CheckFCAFPlan(scope, &plan)
+					require.NoError(t, err)
+				}
+			})
+		}
 	}
 }
 
 // A presentation of both PID formats starts from the injected PID of one
 // format and gets the other in its fixture's setup.
 func TestDescribeFCAFRoleFixtureSetup(t *testing.T) {
+	serveTestCaptureTwins(t)
 	scope := testFCAFScope(t)
-	described, err := describeFCAFRole(scope, "fcaf-present-all-credentials")
+	described, err := describeFCAFRole(t.Context(), scope, "fcaf-present-all-credentials", "")
 	require.NoError(t, err)
 	require.NotEmpty(t, described.Fixtures)
 	issuance := scope.Contract.Injected(walletroles.InjectedIssuance).Name
@@ -348,11 +355,91 @@ func TestDescribeFCAFRoleFixtureSetup(t *testing.T) {
 	require.Contains(t, string(encoded), `"complete":true`)
 }
 
+// A fixture fed by a stored credential is described with a credential_offer
+// plan, and so is the setup entry of a later step; under jwt-proof both name
+// the published jwt-proof twin record. A fix session describes a failed one
+// and accepts its replay.
+func TestDescribeFCAFRoleStoredCredentialOffers(t *testing.T) {
+	serveTestCaptureTwins(t)
+	const (
+		getCredential = "getcredential-generic-credential-without-authentication"
+		haip          = "fcaf-engagement-haip-vp"
+		offerFixture  = "fcaf-wallet-solution-relying-party-engagement-haip-vp#obtain-pid-sdjwt"
+		presentation  = "fcaf-wallet-solution-relying-party-engagement-haip-vp#invoke-wallet-with-haip-vp"
+		record        = "fcaf-1/misc-issuer-integration-demo/capture-issuer-pid-dc-sd-jwt"
+	)
+	scope := *testFCAFScope(t)
+	scope.Fix = map[string][]string{getCredential: {offerFixture}, haip: {presentation}}
+	find := func(described DescribeActionAuthorFCAFRoleOutput, id string) FCAFFixtureOption {
+		t.Helper()
+		index := slices.IndexFunc(described.Fixtures, func(f FCAFFixtureOption) bool {
+			return f.ID == id
+		})
+		require.GreaterOrEqual(t, index, 0, id)
+		return described.Fixtures[index]
+	}
+
+	tests := []struct {
+		name       string
+		issuer     string
+		credential string
+	}{
+		{name: "key-attestation", credential: record},
+		{
+			name:       "jwt-proof",
+			issuer:     walletroles.CredentialIssuerJWTProof,
+			credential: walletroles.JWTProofRecordPath(record),
+		},
+	}
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			described, err := describeFCAFRole(t.Context(), &scope, getCredential, tc.issuer)
+			require.NoError(t, err)
+			fixture := find(described, offerFixture)
+			require.True(t, fixture.Fix)
+			require.Equal(
+				t,
+				"credential offer, dc+sd-jwt, openid-credential-offer://",
+				fixture.Class,
+			)
+			require.Len(t, fixture.Plan.Parameters, 1)
+			require.Equal(t, "deeplink", fixture.Plan.Parameters[0].Name)
+			require.Equal(t, actionauthor.SourceSpec{
+				Kind:       actionauthor.SourceCredentialOffer,
+				Identifier: tc.credential,
+			}, fixture.Plan.Parameters[0].Source)
+			encoded, err := json.Marshal(fixture)
+			require.NoError(t, err)
+			require.Contains(t, string(encoded), `"offer":{"credential_id":"`+tc.credential+`"}`)
+			plan := withStarts(fixture.Plan, described.StartsFrom)
+			require.NoError(t, plan.Normalize())
+			_, err = actionauthor.CheckFCAFPlan(&scope, &plan)
+			require.NoError(t, err)
+
+			described, err = describeFCAFRole(t.Context(), &scope, haip, tc.issuer)
+			require.NoError(t, err)
+			later := find(described, presentation)
+			require.True(t, later.Complete)
+			encoded, err = json.Marshal(later.Setup)
+			require.NoError(t, err)
+			require.JSONEq(t, `[{"role":"`+getCredential+`","pid_format":"",`+
+				`"offer":{"credential_id":"`+tc.credential+`"}}]`, string(encoded))
+		})
+	}
+
+	require.NoError(t, actionauthor.CheckFCAFReplays(&scope, []actionauthor.FCAFReplay{{
+		Fixture: offerFixture,
+		Class:   "credential offer, dc+sd-jwt, openid-credential-offer://",
+		Status:  actionauthor.FCAFReplayPassed,
+	}}, getCredential))
+}
+
 func TestCheckActionAuthorFCAFEvidence(t *testing.T) {
 	setFCAFTestEnv(t)
+	serveTestCaptureTwins(t)
 	app, session, _ := authorSaveFixture(t)
 	scope := testFCAFScope(t)
-	described, err := describeFCAFRole(scope, "fcaf-expect-request-rejected")
+	described, err := describeFCAFRole(t.Context(), scope, "fcaf-expect-request-rejected", "")
 	require.NoError(t, err)
 	fixture := described.Fixtures[0]
 	plan := withStarts(fixture.Plan, described.StartsFrom)
@@ -475,10 +562,11 @@ func TestCheckActionAuthorFCAFEvidence(t *testing.T) {
 // the field, and the evidence check needs and resolves it.
 func TestCheckActionAuthorFCAFEvidenceReadsTheCreateStepFields(t *testing.T) {
 	setFCAFTestEnv(t)
+	serveTestCaptureTwins(t)
 	app, session, _ := authorSaveFixture(t)
 	scope := testFCAFScope(t)
 	const role = "fcaf-exercise-http-error-redirect-response"
-	described, err := describeFCAFRole(scope, role)
+	described, err := describeFCAFRole(t.Context(), scope, role, "")
 	require.NoError(t, err)
 	require.NotEmpty(t, described.Fixtures)
 	fixture := described.Fixtures[0]
@@ -664,4 +752,106 @@ func TestFCAFEvidenceStatusIgnoresNotApplicableAndSkippedTests(t *testing.T) {
 			status,
 		)
 	}
+}
+
+// testCaptureTwinsJSON is the shape of Capture's /fcaf answer.
+const testCaptureTwinsJSON = `[{"issuer_configuration_id":"eu-pid-device-bound","credential_configuration_ids":[` +
+	`"urn:eu.europa.ec.eudi:pid:1.sd-jwt.key-attestation-required",` +
+	`"urn:eu.europa.ec.eudi:pid:1.mdoc.key-attestation-required",` +
+	`"urn:credimi:degree:1.sd-jwt.key-attestation-required",` +
+	`"urn:credimi:numeric-claims:1.sd-jwt.key-attestation-required",` +
+	`"urn:eudi:pid:xx:1.sd-jwt.key-attestation-required",` +
+	`"urn:eudi:pid:xx:1.mdoc.key-attestation-required"]},` +
+	`{"issuer_configuration_id":"eu-pid-jwt-proof-only","credential_configuration_ids":[` +
+	`"urn:eu.europa.ec.eudi:pid:1.sd-jwt.jwt-proof",` +
+	`"urn:eu.europa.ec.eudi:pid:1.mdoc.jwt-proof",` +
+	`"urn:credimi:degree:1.sd-jwt.jwt-proof",` +
+	`"urn:credimi:numeric-claims:1.sd-jwt.jwt-proof",` +
+	`"urn:eudi:pid:xx:1.sd-jwt.jwt-proof",` +
+	`"urn:eudi:pid:xx:1.mdoc.jwt-proof"]}]`
+
+// serveTestCaptureTwins points Capture's /fcaf at a test server answering
+// testCaptureTwinsJSON while healthy holds, 500 otherwise.
+func serveTestCaptureTwins(t *testing.T) *atomic.Bool {
+	t.Helper()
+	healthy := &atomic.Bool{}
+	healthy.Store(true)
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		if !healthy.Load() {
+			w.WriteHeader(http.StatusInternalServerError)
+			return
+		}
+		_, _ = w.Write([]byte(testCaptureTwinsJSON))
+	}))
+	previous := walletroles.CredentialTwinsURL
+	walletroles.CredentialTwinsURL = server.URL
+	actionauthor.ResetCaptureCredentialTwins()
+	t.Cleanup(func() {
+		server.Close()
+		walletroles.CredentialTwinsURL = previous
+		actionauthor.ResetCaptureCredentialTwins()
+	})
+	return healthy
+}
+
+func TestDescribeActionAuthorFCAFRoleTwinsCredentialsForJWTProof(t *testing.T) {
+	setFCAFTestEnv(t)
+	healthy := serveTestCaptureTwins(t)
+	app, session, _ := authorSaveFixture(t)
+	describe := func(issuer string) (DescribeActionAuthorFCAFRoleOutput, error) {
+		a := NewDescribeActionAuthorFCAFRoleActivity(app)
+		a.authorSessionLookup = fcafSessionLookup(t, app, session).lookup()
+		return a.describe(t.Context(), authorTestCaller(), DescribeActionAuthorFCAFRoleInput{
+			Role:             "getcredential-generic-credential-without-authentication",
+			CredentialIssuer: issuer,
+		})
+	}
+	body := func(output DescribeActionAuthorFCAFRoleOutput) map[string]any {
+		require.NotEmpty(t, output.Fixtures)
+		parameters := output.Fixtures[0].Plan.Parameters
+		require.Len(t, parameters, 1)
+		body, ok := parameters[0].Source.Request.Body.(map[string]any)
+		require.True(t, ok)
+		return body
+	}
+
+	keyAttestation, err := describe("")
+	require.NoError(t, err)
+	require.Equal(t, "eu-pid-device-bound", body(keyAttestation)["issuer_configuration_id"])
+	require.Contains(
+		t,
+		body(keyAttestation)["credential_configuration_id"],
+		".key-attestation-required",
+	)
+	require.Equal(t, map[string]any{
+		"issuer_configuration_id":     "eu-pid-jwt-proof-only",
+		"credential_configuration_id": "urn:eu.europa.ec.eudi:pid:1.mdoc.jwt-proof",
+	}, keyAttestation.PIDIssuance[walletroles.CredentialIssuerJWTProof]["mdoc"].Request.Body)
+	require.Equal(
+		t,
+		"eu-pid-device-bound",
+		keyAttestation.PIDIssuance[walletroles.CredentialIssuerKeyAttestation]["mdoc"].Request.Body.(map[string]any)["issuer_configuration_id"],
+	)
+
+	jwtProof, err := describe(walletroles.CredentialIssuerJWTProof)
+	require.NoError(t, err)
+	twinned := body(jwtProof)
+	require.Equal(t, "eu-pid-jwt-proof-only", twinned["issuer_configuration_id"])
+	require.Equal(t,
+		strings.Replace(body(keyAttestation)["credential_configuration_id"].(string),
+			".key-attestation-required", ".jwt-proof", 1),
+		twinned["credential_configuration_id"],
+	)
+
+	_, err = describe("eu-pid-jwt-proof-only")
+	requireActivityError(t, err, errorcodes.MissingOrInvalidPayload, true)
+	require.ErrorContains(t, err, "credential_issuer must be key-attestation or jwt-proof")
+
+	// Without any copy of Capture's list, Describe fails retryably.
+	healthy.Store(false)
+	actionauthor.ResetCaptureCredentialTwins()
+	_, err = describe(walletroles.CredentialIssuerJWTProof)
+	require.ErrorContains(t, err, "describe fcaf role")
+	var appErr *temporal.ApplicationError
+	require.False(t, errors.As(err, &appErr) && appErr.NonRetryable())
 }

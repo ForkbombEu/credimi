@@ -6,6 +6,7 @@ package activities
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"net/http"
 	"path/filepath"
@@ -19,6 +20,7 @@ import (
 	"github.com/forkbombeu/credimi/pkg/fcaf/validators"
 	"github.com/forkbombeu/credimi/pkg/fcaf/walletroles"
 	"github.com/forkbombeu/credimi/pkg/internal/actionauthor"
+	"github.com/forkbombeu/credimi/pkg/internal/errorcodes"
 	pipelineinternal "github.com/forkbombeu/credimi/pkg/internal/pipeline"
 	"github.com/forkbombeu/credimi/pkg/workflowengine"
 	"github.com/pocketbase/pocketbase/core"
@@ -175,9 +177,12 @@ func withoutRuns(coverage []actionauthor.FCAFRoleCoverage) {
 	}
 }
 
-// DescribeActionAuthorFCAFRoleInput names a role of the session suite.
+// DescribeActionAuthorFCAFRoleInput names a role of the session suite and
+// the wallet's credential issuer: empty or key-attestation, or jwt-proof for
+// fixture plans that issue the jwt-proof twin of every Capture credential.
 type DescribeActionAuthorFCAFRoleInput struct {
-	Role string `json:"role"`
+	Role             string `json:"role"`
+	CredentialIssuer string `json:"credential_issuer,omitempty"`
 }
 
 // DescribeActionAuthorFCAFRoleOutput is a role of the session suite with its
@@ -187,8 +192,8 @@ type DescribeActionAuthorFCAFRoleInput struct {
 // (walletroles.Contract.AuthoringSet) otherwise, followed in a fix session by
 // the role's other fixtures its action failed on in the wallet's last FCAF
 // run (actionauthor.FCAFFixFixtures). PIDIssuance holds the
-// parameter source of the injected PID issuance per PID issuer
-// (walletroles.PIDIssuers), then per PID format ("sd-jwt", "mdoc").
+// parameter source of the injected PID issuance per credential issuer
+// (walletroles.CredentialIssuers), then per PID format ("sd-jwt", "mdoc").
 // Plans carry no prerequisites: the agent adds the wallet's actions or
 // candidates for StartsFrom, in order.
 type DescribeActionAuthorFCAFRoleOutput struct {
@@ -206,7 +211,9 @@ type DescribeActionAuthorFCAFRoleOutput struct {
 
 // FCAFFixtureOption is a fixture of an FCAF scenario that exercises the role,
 // with its behaviour class and the plan whose parameter it generates.
-// PIDIssuer is set only for the injected issuance's fixtures. Setup is what
+// PIDIssuer is set only for the injected issuance's fixtures. Offer is set
+// when a stored Credimi credential's offer generates the parameter (the plan's
+// source is then that credential_offer). Setup is what
 // the start state holds beyond StartsFrom, never nil; Complete is set when it
 // holds all of it. Fix is set, in a fix session, on the fixtures the role's
 // action failed on in the wallet's last FCAF run.
@@ -218,6 +225,7 @@ type FCAFFixtureOption struct {
 	Standalone   bool                       `json:"standalone"`
 	PIDFormat    string                     `json:"pid_format"`
 	PIDIssuer    string                     `json:"pid_issuer"`
+	Offer        *walletroles.FixtureOffer  `json:"offer,omitempty"`
 	TestIDs      []string                   `json:"test_ids"`
 	Setup        []walletroles.FixtureSetup `json:"setup"`
 	Complete     bool                       `json:"complete"`
@@ -270,6 +278,14 @@ func (a *DescribeActionAuthorFCAFRoleActivity) describe(
 	caller authorCaller,
 	payload DescribeActionAuthorFCAFRoleInput,
 ) (DescribeActionAuthorFCAFRoleOutput, error) {
+	issuer := payload.CredentialIssuer
+	if issuer != "" && !slices.Contains(walletroles.CredentialIssuers, issuer) {
+		return DescribeActionAuthorFCAFRoleOutput{}, a.NewCodedError(
+			errorcodes.MissingOrInvalidPayload,
+			false,
+			errors.New("credential_issuer must be key-attestation or jwt-proof"),
+		)
+	}
 	ref, selection, scope, err := a.fcafSession(ctx, &a.BaseActivity, a.app, caller)
 	if err != nil {
 		return DescribeActionAuthorFCAFRoleOutput{}, err
@@ -278,21 +294,92 @@ func (a *DescribeActionAuthorFCAFRoleActivity) describe(
 	if err != nil {
 		return DescribeActionAuthorFCAFRoleOutput{}, actionAuthorError(&a.BaseActivity, err)
 	}
-	output, err := describeFCAFRole(scope, strings.TrimSpace(payload.Role))
+	output, err := describeFCAFRole(ctx, scope, strings.TrimSpace(payload.Role), issuer)
 	if err != nil {
+		var twinErr fcafTwinError
+		if errors.As(err, &twinErr) {
+			return DescribeActionAuthorFCAFRoleOutput{}, a.NewCodedError(
+				errorcodes.MissingOrInvalidPayload,
+				false,
+				err,
+			)
+		}
+		if errors.Is(err, errCaptureTwinsUnavailable) {
+			return DescribeActionAuthorFCAFRoleOutput{}, fmt.Errorf("describe fcaf role: %w", err)
+		}
 		return DescribeActionAuthorFCAFRoleOutput{}, actionAuthorError(&a.BaseActivity, err)
 	}
 	return output, nil
 }
 
-// describeFCAFRole describes the role name of the scope suite.
+// errCaptureTwinsUnavailable wraps a failed read of Capture's jwt-proof twins.
+var errCaptureTwinsUnavailable = errors.New("capture jwt-proof twins unavailable")
+
+// fcafTwinError is a fixture request Capture's twins cannot twin.
+type fcafTwinError struct{ err error }
+
+func (e fcafTwinError) Error() string { return e.err.Error() }
+func (e fcafTwinError) Unwrap() error { return e.err }
+
+// fcafRequestTwinner twins fixture requests with Capture's jwt-proof twins,
+// read once, on first use.
+type fcafRequestTwinner struct {
+	ctx   context.Context
+	twins *walletroles.CredentialTwins
+}
+
+// twin returns request issuing the jwt-proof twin of its credential; a
+// request of an issuer Capture's twins do not list stays as written.
+func (t *fcafRequestTwinner) twin(
+	request walletroles.FixtureRequest,
+) (walletroles.FixtureRequest, error) {
+	if t.twins == nil {
+		twins, err := actionauthor.CaptureCredentialTwins(t.ctx)
+		if err != nil {
+			return walletroles.FixtureRequest{}, fmt.Errorf(
+				"%w: %w",
+				errCaptureTwinsUnavailable,
+				err,
+			)
+		}
+		t.twins = &twins
+	}
+	twinned, _, err := t.twins.Request(request)
+	if err != nil {
+		return walletroles.FixtureRequest{}, fcafTwinError{err}
+	}
+	return twinned, nil
+}
+
+// describeFCAFRole describes the role name of the scope suite. With issuer
+// jwt-proof, every fixture plan and setup request issues the jwt-proof twin
+// of its credential, and every stored credential offer is its published
+// jwt-proof twin record (walletroles.JWTProofRecordPath); a PID issuance
+// fixture always issues from its own PIDIssuer.
 func describeFCAFRole(
+	ctx context.Context,
 	scope *actionauthor.FCAFScope,
 	name string,
+	issuer string,
 ) (DescribeActionAuthorFCAFRoleOutput, error) {
 	role, err := actionauthor.FCAFSuiteRole(scope, name)
 	if err != nil {
 		return DescribeActionAuthorFCAFRoleOutput{}, err
+	}
+	twinner := &fcafRequestTwinner{ctx: ctx}
+	// request is the request a plan of fixture sends for r.
+	request := func(
+		fixture walletroles.Fixture,
+		r walletroles.FixtureRequest,
+	) (walletroles.FixtureRequest, error) {
+		twin := issuer == walletroles.CredentialIssuerJWTProof
+		if fixture.PIDIssuer != "" {
+			twin = fixture.PIDIssuer == walletroles.CredentialIssuerJWTProof
+		}
+		if !twin || r.Method == "" {
+			return r, nil
+		}
+		return twinner.twin(r)
 	}
 	output := DescribeActionAuthorFCAFRoleOutput{
 		Role:        role,
@@ -317,9 +404,13 @@ func describeFCAFRole(
 		if output.PIDIssuance[issuance.PIDIssuer] == nil {
 			output.PIDIssuance[issuance.PIDIssuer] = map[string]actionauthor.SourceSpec{}
 		}
+		issuanceRequest, err := request(issuance, issuance.Request)
+		if err != nil {
+			return DescribeActionAuthorFCAFRoleOutput{}, err
+		}
 		output.PIDIssuance[issuance.PIDIssuer][issuance.PIDFormat] = actionauthor.SourceSpec{
 			Kind:      actionauthor.SourceHTTP,
-			Request:   httpSourceRequest(issuance.Request),
+			Request:   httpSourceRequest(issuanceRequest),
 			ValuePath: issuance.ValuePath,
 		}
 	}
@@ -346,7 +437,33 @@ func describeFCAFRole(
 			fixtures = append(fixtures, fixture)
 		}
 	}
+	// offer is the stored credential offer a plan or setup sends for o.
+	offer := func(o *walletroles.FixtureOffer) *walletroles.FixtureOffer {
+		if o == nil || issuer != walletroles.CredentialIssuerJWTProof {
+			return o
+		}
+		return &walletroles.FixtureOffer{
+			CredentialID: walletroles.JWTProofRecordPath(o.CredentialID),
+		}
+	}
 	for _, fixture := range fixtures {
+		fixture.Request, err = request(fixture, fixture.Request)
+		if err != nil {
+			return DescribeActionAuthorFCAFRoleOutput{}, err
+		}
+		fixture.Offer = offer(fixture.Offer)
+		setup := make([]walletroles.FixtureSetup, len(fixture.Setup))
+		for i, entry := range fixture.Setup {
+			if entry.Request != nil {
+				twinned, err := request(walletroles.Fixture{}, *entry.Request)
+				if err != nil {
+					return DescribeActionAuthorFCAFRoleOutput{}, err
+				}
+				entry.Request = &twinned
+			}
+			entry.Offer = offer(entry.Offer)
+			setup[i] = entry
+		}
 		output.Fixtures = append(output.Fixtures, FCAFFixtureOption{
 			ID:           fixture.ID,
 			Scenario:     fixture.Scenario,
@@ -355,8 +472,9 @@ func describeFCAFRole(
 			Standalone:   fixture.Standalone,
 			PIDFormat:    fixture.PIDFormat,
 			PIDIssuer:    fixture.PIDIssuer,
+			Offer:        fixture.Offer,
 			TestIDs:      nonNil(fixture.TestIDs),
-			Setup:        nonNil(fixture.Setup),
+			Setup:        setup,
 			Complete:     fixture.Complete,
 			Fix:          slices.Contains(scope.Fix[role.Name], fixture.ID),
 			Plan:         fixturePlan(role, fixture),
@@ -379,9 +497,19 @@ func fcafRolePlan(role walletroles.Role) actionauthor.Spec {
 
 // fixturePlan is the role's plan whose parameter the fixture's request
 // generates, capturing the protocol session its fetches read and the fields of
-// the request's response its tests read.
+// the request's response its tests read, or the offer of its stored credential.
 func fixturePlan(role walletroles.Role, fixture walletroles.Fixture) actionauthor.Spec {
 	plan := fcafRolePlan(role)
+	if fixture.Offer != nil {
+		plan.Parameters = []actionauthor.ParameterSpec{{
+			Name: fixture.Parameter,
+			Source: actionauthor.SourceSpec{
+				Kind:       actionauthor.SourceCredentialOffer,
+				Identifier: fixture.Offer.CredentialID,
+			},
+		}}
+		return plan
+	}
 	if fixture.Request.Method == "" {
 		return plan
 	}

@@ -7,6 +7,7 @@ package evidence
 import (
 	"encoding/base64"
 	"encoding/json"
+	"errors"
 	"testing"
 
 	"github.com/stretchr/testify/require"
@@ -115,22 +116,46 @@ func TestExtractVPTokenJSONAndDecodeSDJWT(t *testing.T) {
 }
 
 func TestExtractPresentationTokenFromVPTokenJSONAcceptsSingleCredentialKey(t *testing.T) {
-	token, err := extractPresentationTokenFromVPTokenJSON(
+	key, tokens, err := extractPresentationTokensFromVPTokenJSON(
 		`{"urn_eu_europa_ec_eudi_pid_1_mdoc_jwt":["o2d2ZXJzaW9uYzEuMA"]}`,
 		"",
 	)
 
 	require.NoError(t, err)
-	require.Equal(t, "o2d2ZXJzaW9uYzEuMA", token)
+	require.Equal(t, "urn_eu_europa_ec_eudi_pid_1_mdoc_jwt", key)
+	require.Equal(t, []string{"o2d2ZXJzaW9uYzEuMA"}, tokens)
 }
 
 func TestExtractPresentationTokenFromVPTokenJSONRejectsAmbiguousCredentialKeys(t *testing.T) {
-	_, err := extractPresentationTokenFromVPTokenJSON(
+	_, _, err := extractPresentationTokensFromVPTokenJSON(
 		`{"credential_a":["one"],"credential_b":["two"]}`,
 		"",
 	)
 
 	require.ErrorContains(t, err, "exactly one credential entry")
+}
+
+// TestParseVPTokenJSONNamesTheRejectedPresentation pins that a presentation
+// the parser rejects is reported with its vp_token key and index, and is
+// distinguishable from a vp_token that carries no presentation.
+func TestParseVPTokenJSONNamesTheRejectedPresentation(t *testing.T) {
+	var rejected *VPTokenPresentationError
+
+	_, err := ParseSDJWTVPTokenJSON(`{"pid":["not-an-sd-jwt"]}`)
+	require.EqualError(t, err, `vp_token "pid"[0]: invalid SD-JWT presentation`)
+	require.ErrorAs(t, err, &rejected)
+
+	_, err = ParseSDJWTVPTokenPresentationsJSON(`{"pid":["a~","not-an-sd-jwt"]}`)
+	require.ErrorAs(t, err, &rejected)
+	require.Equal(t, "pid", rejected.Key)
+
+	_, err = ParseMDocVPTokenJSON(`{"mdoc":["%%%"]}`)
+	require.ErrorContains(t, err, `vp_token "mdoc"[0]: `)
+	require.ErrorAs(t, err, &rejected)
+
+	_, err = ParseSDJWTVPTokenJSON(`{"given_name":"Mario","family_name":"Rossi"}`)
+	require.ErrorContains(t, err, "exactly one credential entry")
+	require.False(t, errors.As(err, &rejected))
 }
 
 func TestExtractRejectsMissingKey(t *testing.T) {
@@ -503,7 +528,7 @@ func TestExtractDecoderErrors(t *testing.T) {
 		{
 			path:    "$.bad_member",
 			decoder: "sdjwt.vp_token_presentations_json",
-			wantErr: "decode sdjwt.vp_token_presentations_json[0]: invalid SD-JWT presentation",
+			wantErr: `vp_token "query_0"[0]: invalid SD-JWT presentation`,
 		},
 		{
 			path:    "$.number",
@@ -699,8 +724,8 @@ func TestParseSDJWTPresentationRejectsMalformedTokens(t *testing.T) {
 			name: "duplicate disclosure",
 			token: jwt(
 				map[string]any{"_sd": []any{emailDigest}},
-			) + "~" + email + "~" + email + "~",
-			wantErr: "duplicate SD-JWT disclosure",
+			) + "~" + email + "~" + email + "~" + email + "~",
+			wantErr: `duplicate SD-JWT disclosure: disclosure for "email" repeated 3 times`,
 		},
 		{
 			name:    "disclosure not base64url",

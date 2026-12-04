@@ -13,6 +13,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/forkbombeu/credimi/pkg/fcaf/walletroles"
 	"github.com/stretchr/testify/require"
 )
 
@@ -206,4 +207,35 @@ func TestApplyFCAFWalletFlags(t *testing.T) {
 	require.Equal(t, time.Minute, fcafTimeout, "an explicit --timeout stays")
 	require.NoError(t, applyFCAFWalletFlags(false))
 	require.Equal(t, fcafWalletTimeout, fcafTimeout)
+}
+
+func TestCheckFCAFCredentialTwins(t *testing.T) {
+	t.Parallel()
+
+	twins, err := walletroles.ParseCredentialTwins([]byte(
+		`[{"issuer_configuration_id":"eu-pid-device-bound","credential_configuration_ids":[` +
+			`"urn:eu.europa.ec.eudi:pid:1.sd-jwt.key-attestation-required",` +
+			`"urn:eu.europa.ec.eudi:pid:1.mdoc.key-attestation-required"]},` +
+			`{"issuer_configuration_id":"eu-pid-jwt-proof-only","credential_configuration_ids":[` +
+			`"urn:eu.europa.ec.eudi:pid:1.sd-jwt.jwt-proof",` +
+			`"urn:eu.europa.ec.eudi:pid:1.mdoc.jwt-proof"]}]`,
+	))
+	require.NoError(t, err)
+	paths, err := walkFCAFImports(
+		filepath.Join("..", "..", "config_templates", "fcaf", "imports"),
+		"/credentials/",
+	)
+	require.NoError(t, err)
+	require.NoError(t, checkFCAFCredentialTwins(paths, twins))
+
+	swapped := twins
+	swapped.Configurations = map[string]string{
+		"urn:eu.europa.ec.eudi:pid:1.sd-jwt.key-attestation-required": "urn:eu.europa.ec.eudi:pid:1.mdoc.jwt-proof",
+		"urn:eu.europa.ec.eudi:pid:1.mdoc.key-attestation-required":   "urn:eu.europa.ec.eudi:pid:1.sd-jwt.jwt-proof",
+	}
+	require.ErrorContains(
+		t,
+		checkFCAFCredentialTwins(paths, swapped),
+		"does not match capture /fcaf twin of",
+	)
 }

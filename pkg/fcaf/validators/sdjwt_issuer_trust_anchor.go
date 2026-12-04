@@ -34,9 +34,9 @@ func (SDJWTIssuerTrustAnchorExcludedValidator) Validate(
 	_ context.Context,
 	input Input,
 ) Result {
-	headers, ok := sdjwtProtectedHeaders(input.Value)
-	if !ok {
-		return Result{Status: StatusFail, Message: "SD-JWT issuer protected headers are missing"}
+	headers, err := sdjwtProtectedHeaders(input.Value)
+	if err != nil {
+		return sdjwtEvidenceFailure(err, "SD-JWT issuer protected headers are missing")
 	}
 	rawChain, ok := headers["x5c"].([]any)
 	if !ok || len(rawChain) == 0 {

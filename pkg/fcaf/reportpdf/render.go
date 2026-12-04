@@ -13,6 +13,8 @@ import (
 	"strings"
 	"unicode"
 
+	"github.com/forkbombeu/credimi/pkg/fcaf/engine"
+	"github.com/forkbombeu/credimi/pkg/fcaf/walletroles"
 	"github.com/go-pdf/fpdf"
 	"golang.org/x/text/unicode/norm"
 )
@@ -304,6 +306,15 @@ func (r *renderer) renderMetadataRow(label, value string, monospace bool) {
 	r.pdf.MultiCell(bodyWidth-36, 6, value, "", "L", false)
 }
 
+// credentialIssuerNote explains a run that issued credentials with JWT proof
+// because the wallet lacks key attestation; "" for any other run.
+func credentialIssuerNote(report engine.Report) string {
+	if report.CredentialIssuer != walletroles.CredentialIssuerJWTProof {
+		return ""
+	}
+	return "The wallet does not support key attestation: this run issued every credential with JWT proof instead, except in the scenarios that test key attestation. Tests that require key attestation are reported as blocked or failed."
+}
+
 func (r *renderer) renderExecutiveSummary() {
 	r.pdf.AddPage()
 	r.heading(1, "Executive summary")
@@ -315,6 +326,9 @@ func (r *renderer) renderExecutiveSummary() {
 	r.paragraph(
 		"This document is supporting conformance evidence. It does not replace certification, conformity assessment body review, or external security evaluation where those are required.",
 	)
+	if note := credentialIssuerNote(r.document.Report); note != "" {
+		r.paragraph(note)
+	}
 
 	r.heading(2, "Test results:")
 	counts := []struct {

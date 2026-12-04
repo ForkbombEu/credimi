@@ -41,6 +41,12 @@ roles:
     presents: 0
     issues_credential: true
     diagnostic_name_budget: 20
+    # No fixture has tests, so the rule would pick the first standalone offer by
+    # ID, a sha-384 one. Author on a plain PID offer; still replay the sha-384
+    # offer, whose refusal is a finding.
+    authoring_primary: fcaf-wallet-solution-relying-party-pid-candidate-selection#obtain-baseline-credential
+    authoring_fixtures:
+      - fcaf-wallet-solution-relying-party-credential-digest-algorithm#obtain-sha384-credential
     screenshots:
       - name: credential-added
         when: gated

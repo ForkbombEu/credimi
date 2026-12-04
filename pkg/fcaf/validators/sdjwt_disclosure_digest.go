@@ -21,12 +21,9 @@ func (SDJWTDisclosureDigestsSHA256Validator) ID() string {
 }
 
 func (SDJWTDisclosureDigestsSHA256Validator) Validate(_ context.Context, input Input) Result {
-	presentations, ok := sdjwtPresentations(input.Value)
-	if !ok || len(presentations) == 0 {
-		return Result{
-			Status:  StatusFail,
-			Message: "SD-JWT presentation evidence is missing or invalid",
-		}
+	presentations, err := sdjwtPresentations(input.Value)
+	if err != nil {
+		return sdjwtEvidenceFailure(err, "SD-JWT presentation evidence is missing or invalid")
 	}
 
 	for index, presentation := range presentations {
