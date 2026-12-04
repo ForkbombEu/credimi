@@ -5,6 +5,7 @@
 package handlers
 
 import (
+	"context"
 	"net/http"
 	"testing"
 
@@ -17,6 +18,7 @@ import (
 	"github.com/stretchr/testify/require"
 	enumspb "go.temporal.io/api/enums/v1"
 	"go.temporal.io/api/serviceerror"
+	"go.temporal.io/sdk/client"
 	temporalmocks "go.temporal.io/sdk/mocks"
 )
 
@@ -48,7 +50,20 @@ func (f registrationFixture) startPoolSession(
 	status enumspb.WorkflowExecutionStatus,
 ) string {
 	t.Helper()
-	c, sessionID := f.poolSessionRun(t, runnerID, orgID)
+	return f.startBilledPoolSession(t, runnerID, orgID, status, "", 0)
+}
+
+// startBilledPoolSession fakes the session as startPoolSession does, signed
+// with billing and budget.
+func (f registrationFixture) startBilledPoolSession(
+	t *testing.T,
+	runnerID, orgID string,
+	status enumspb.WorkflowExecutionStatus,
+	billing string,
+	budget int,
+) string {
+	t.Helper()
+	c, sessionID := f.billedPoolSessionRun(t, runnerID, orgID, billing, budget)
 	c.On("DescribeWorkflow", mock.Anything, sessionID, authoringSessionRun).
 		Return(temporalclient.Description(authoringExecution(activities.ActionAuthorSessionWorkflowName, status, 1)), nil).
 		Maybe()
@@ -64,6 +79,16 @@ func (f registrationFixture) poolSessionRun(
 	runnerID, orgID string,
 ) (*temporalmocks.Client, string) {
 	t.Helper()
+	return f.billedPoolSessionRun(t, runnerID, orgID, "", 0)
+}
+
+func (f registrationFixture) billedPoolSessionRun(
+	t *testing.T,
+	runnerID, orgID string,
+	billing string,
+	budget int,
+) (*temporalmocks.Client, string) {
+	t.Helper()
 	sessionID := actionauthor.SessionWorkflowID(runnerID, poolTestTicket)
 	c := &temporalmocks.Client{}
 	stubSessionRuns(t, c, sessionID, authoringSessionRun)
@@ -74,13 +99,17 @@ func (f registrationFixture) poolSessionRun(
 		authoringSessionRun,
 		false,
 		enumspb.HISTORY_EVENT_FILTER_TYPE_ALL_EVENT,
-	).Return(authoringSessionGrant{
-		sessionID:    sessionID,
-		organization: orgNamespace(t, f, orgID),
-		device:       tokenTestRunnerID + "/phone",
-		version:      orgNamespace(t, f, orgID) + "/wallet/v1",
-		actorID:      f.user.Id,
-	}.history(t, f.app, authoringSessionRun, true)).Maybe()
+	).Return(func(context.Context, string, string, bool, enumspb.HistoryEventFilterType) client.HistoryEventIterator {
+		return authoringSessionGrant{
+			sessionID:          sessionID,
+			organization:       orgNamespace(t, f, orgID),
+			device:             tokenTestRunnerID + "/phone",
+			version:            orgNamespace(t, f, orgID) + "/wallet/v1",
+			actorID:            f.user.Id,
+			billing:            billing,
+			billingTokenBudget: budget,
+		}.history(t, f.app, authoringSessionRun, true)
+	}).Maybe()
 	return c, sessionID
 }
 
@@ -115,6 +144,23 @@ func TestHandleMobileRunnerSessionPool(t *testing.T) {
 		event, err := f.requestSessionPool(t, f.user, sessionID)
 		require.NoError(t, err)
 		requireSessionPool(t, event, "own")
+	})
+
+	t.Run("a linked session spends the linked pool", func(t *testing.T) {
+		f := setupRegistrationFixture(t)
+		runner := f.poolTestRunner(t)
+		sessionID := f.startBilledPoolSession(
+			t,
+			runner.Id,
+			f.orgID,
+			enumspb.WORKFLOW_EXECUTION_STATUS_RUNNING,
+			actionauthor.BillingLinked,
+			600000,
+		)
+
+		event, err := f.requestSessionPool(t, f.user, sessionID)
+		require.NoError(t, err)
+		requireSessionPool(t, event, "linked")
 	})
 
 	t.Run("a session of another organization spends the others pool", func(t *testing.T) {

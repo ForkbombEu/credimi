@@ -1482,6 +1482,11 @@ components:
       properties:
         agent_available:
           type: boolean
+        billing_options:
+          items:
+            type: string
+          nullable: true
+          type: array
         is_online:
           type: boolean
         model:
@@ -1799,6 +1804,10 @@ components:
       type: object
     HandlersActionAuthorStartRequest:
       properties:
+        billing:
+          type: string
+        billing_token_budget:
+          type: integer
         device_id:
           type: string
         fcaf_auto_save:

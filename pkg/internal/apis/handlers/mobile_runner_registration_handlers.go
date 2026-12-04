@@ -70,6 +70,15 @@ var MobileRunnerRegistrationRoutes = routing.RouteGroup{
 				middlewares.RequireCachedAPIKey(),
 			},
 		},
+		modelRelayRoute(http.MethodPost, "/model/v1/messages", HandleModelRelayMessages),
+		modelRelayRoute(
+			http.MethodPost,
+			"/model/v1/messages/count_tokens",
+			HandleModelRelayCountTokens,
+		),
+		modelRelayRoute(http.MethodGet, "/model/v1/models", HandleModelRelayModels),
+		modelRelayRoute(http.MethodGet, "/model/v1/models/{model}", HandleModelRelayModels),
+		modelRelayRoute(http.MethodGet, "/model/usage", HandleModelRelayUsage),
 		{
 			Method:         http.MethodPost,
 			Path:           "/dashboard-code/redeem",
