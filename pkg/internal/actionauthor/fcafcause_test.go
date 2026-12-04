@@ -39,10 +39,11 @@ func issuerRecord(status string, requests ...map[string]any) map[string]any {
 
 // TestFCAFRoleOutcomesOfCauses pins the cause of a failing action from the
 // Capture record its session's fetch read, by the outcome of its role: the
-// wallet for a strict-success request it received and did not complete, the
-// action for an exchange that succeeded, unknown for a request no wallet
-// called, nothing without a record; a strict-rejection role blames the
-// wallet only for a validated presentation, a tolerant one never.
+// wallet for a strict-success request it received and did not complete when
+// the action stopped at an assertion (a stop at a tap is the action's own and
+// proves nothing), the action for an exchange that succeeded, unknown for a
+// request no wallet called, nothing without a record; a strict-rejection role
+// blames the wallet only for a validated presentation, a tolerant one never.
 func TestFCAFRoleOutcomesOfCauses(t *testing.T) {
 	const (
 		present  = "fcaf-engagement-haip-vp"
@@ -54,30 +55,50 @@ func TestFCAFRoleOutcomesOfCauses(t *testing.T) {
 		"path": "/token", "method": "POST", "at": "2026-12-01T10:00:00Z",
 		"response": map[string]any{"status": 400.0},
 	}
+	const (
+		assertStop = "Assert that \"Requested data\" is visible... FAILED\n"
+		tapStop    = "Tap on \"Share\"... FAILED\n"
+	)
 	cases := []struct {
 		name   string
 		role   string
-		record any // the fetched session record; nil: the fetch failed
+		record any    // the fetched session record; nil: the fetch failed
+		stdout string // the wallet step's Maestro output; empty: assertStop
 		cause  string
 	}{
-		{"retrieved, no response", present, verifierRecord("request_retrieved"), FCAFCauseWallet},
-		{"invalid presentation", present, verifierRecord("presentation_invalid"), FCAFCauseWallet},
-		{"validated", present, verifierRecord("presentation_validated"), FCAFCauseAction},
-		{"never retrieved", present, verifierRecord("created"), FCAFCauseUnknown},
-		{"no record", present, nil, ""},
-		{"credential issued", offer, issuerRecord("credential_issued"), FCAFCauseAction},
-		{"issuer refused", offer, issuerRecord("created", tokenRejected), FCAFCauseWallet},
-		{"no wallet request", offer, issuerRecord("created"), FCAFCauseUnknown},
+		{
+			"retrieved, no response",
+			present,
+			verifierRecord("request_retrieved"),
+			"",
+			FCAFCauseWallet,
+		},
+		{"retrieved, stopped at a tap", present, verifierRecord("request_retrieved"), tapStop, ""},
+		{
+			"invalid presentation",
+			present,
+			verifierRecord("presentation_invalid"),
+			"",
+			FCAFCauseWallet,
+		},
+		{"invalid, stopped at a tap", present, verifierRecord("presentation_invalid"), tapStop, ""},
+		{"validated", present, verifierRecord("presentation_validated"), tapStop, FCAFCauseAction},
+		{"never retrieved", present, verifierRecord("created"), "", FCAFCauseUnknown},
+		{"no record", present, nil, "", ""},
+		{"credential issued", offer, issuerRecord("credential_issued"), "", FCAFCauseAction},
+		{"issuer refused", offer, issuerRecord("created", tokenRejected), "", FCAFCauseWallet},
+		{"no wallet request", offer, issuerRecord("created"), "", FCAFCauseUnknown},
 		{
 			"rejection: validated",
 			rejected,
 			verifierRecord("presentation_validated"),
+			"",
 			FCAFCauseWallet,
 		},
-		{"rejection: retrieved", rejected, verifierRecord("request_retrieved"), ""},
-		{"rejection: never retrieved", rejected, verifierRecord("created"), ""},
-		{"tolerant: never retrieved", observe, verifierRecord("created"), FCAFCauseUnknown},
-		{"tolerant: retrieved", observe, verifierRecord("request_retrieved"), ""},
+		{"rejection: retrieved", rejected, verifierRecord("request_retrieved"), "", ""},
+		{"rejection: never retrieved", rejected, verifierRecord("created"), "", ""},
+		{"tolerant: never retrieved", observe, verifierRecord("created"), "", FCAFCauseUnknown},
+		{"tolerant: retrieved", observe, verifierRecord("request_retrieved"), "", ""},
 	}
 	contract := fcafTestScope(t).Contract
 	for _, tc := range cases {
@@ -114,12 +135,16 @@ func TestFCAFRoleOutcomesOfCauses(t *testing.T) {
 					},
 				},
 			}}
+			stdout := tc.stdout
+			if stdout == "" {
+				stdout = assertStop
+			}
 			results := map[string]FCAFStepResult{
 				"create": {Completed: true},
 				"wallet": {
 					Failed: true,
 					Code:   errorcodes.MobileAutomationStepError,
-					Stdout: "Assert that \"Requested data\" is visible... FAILED\n",
+					Stdout: stdout,
 				},
 				"fetch": {Failed: true},
 			}

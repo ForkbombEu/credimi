@@ -116,23 +116,37 @@ func fcafSessionRecord(fetches []string, results map[string]FCAFStepResult) any 
 	return nil
 }
 
+// maestroAssertionPrefix starts what Maestro prints for an assertion
+// (assertVisible, assertNotVisible, extendedWaitUntil, assertTrue).
+const maestroAssertionPrefix = "Assert that "
+
 // fcafCauseOf is the cause of a failing step of an action whose role has
-// outcome, from what Capture recorded of its session. A strict-success role
-// fails the wallet when the wallet received the request and did not complete
-// it, and its action when the exchange succeeded; a strict-rejection role
-// fails the wallet only when the verifier validated a presentation it had to
-// refuse (an issuer may refuse by design and still record the credential as
-// issued); a tolerant role accepts any wallet answer, so a completed exchange
-// fails the action. A session no wallet ever called is unknown, except for a
-// strict-rejection role, whose wallet may refuse before retrieving anything.
-func fcafCauseOf(capture validators.CaptureOutcome, outcome walletroles.Outcome) string {
+// outcome, from what Capture recorded of its session and the Maestro command
+// the action stopped at (failedCommand). A strict-success role fails the
+// wallet when the wallet received the request, did not complete it and the
+// action stopped at an assertion (the screen it waited for never came); a
+// stop at a tap or an input is the action's own (its selector, a keyboard
+// over the button), so it proves nothing. Its action fails when the exchange
+// succeeded. A strict-rejection role fails the wallet only when the verifier
+// validated a presentation it had to refuse (an issuer may refuse by design
+// and still record the credential as issued); a tolerant role accepts any
+// wallet answer, so a completed exchange fails the action. A session no
+// wallet ever called is unknown, except for a strict-rejection role, whose
+// wallet may refuse before retrieving anything.
+func fcafCauseOf(
+	capture validators.CaptureOutcome,
+	outcome walletroles.Outcome,
+	failedCommand string,
+) string {
 	switch outcome {
 	case walletroles.OutcomeSuccess:
 		switch capture {
 		case validators.CapturePresentationValidated, validators.CaptureCredentialIssued:
 			return FCAFCauseAction
 		case validators.CaptureWalletStopped:
-			return FCAFCauseWallet
+			if strings.HasPrefix(failedCommand, maestroAssertionPrefix) {
+				return FCAFCauseWallet
+			}
 		case validators.CaptureNotReached:
 			return FCAFCauseUnknown
 		}
@@ -152,15 +166,17 @@ func fcafCauseOf(capture validators.CaptureOutcome, outcome walletroles.Outcome)
 }
 
 // fcafStepCause is the cause of a failing action whose parameters are
-// parameters and whose FCAF role is role: fcafCauseOf of the Capture record
-// its session's fetch read (fcafSessionRecord) and of the role's outcome in
-// contract. Empty without a contract, a known role or a fetched record.
+// parameters, whose FCAF role is role and that stopped at failedCommand:
+// fcafCauseOf of the Capture record its session's fetch read
+// (fcafSessionRecord) and of the role's outcome in contract. Empty without a
+// contract, a known role or a fetched record.
 func fcafStepCause(
 	steps []pipeline.StepDefinition,
 	results map[string]FCAFStepResult,
 	parameters map[string]any,
 	contract *walletroles.Contract,
 	role string,
+	failedCommand string,
 ) string {
 	if contract == nil {
 		return ""
@@ -176,7 +192,11 @@ func fcafStepCause(
 	if record == nil {
 		return ""
 	}
-	return fcafCauseOf(validators.ClassifyCaptureSession(record), definition.Outcome)
+	return fcafCauseOf(
+		validators.ClassifyCaptureSession(record),
+		definition.Outcome,
+		failedCommand,
+	)
 }
 
 // FCAFUnreachedSteps names the steps whose evidence cannot judge the wallet

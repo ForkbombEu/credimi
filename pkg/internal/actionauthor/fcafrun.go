@@ -229,7 +229,7 @@ func FCAFRoleOutcomesOf(
 					parameters = stepActionParameters(step)
 				}
 				outcome.Cause = fcafStepCause(definition.Steps, results, parameters[i],
-					contract, outcome.Role)
+					contract, outcome.Role, failedCommand)
 			}
 			outcomes.Steps = append(outcomes.Steps, outcome)
 		}
