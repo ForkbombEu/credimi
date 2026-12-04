@@ -18,12 +18,14 @@ import (
 	"time"
 
 	"github.com/forkbombeu/credimi/pkg/fcaf/catalog"
+	"github.com/forkbombeu/credimi/pkg/fcaf/engine"
 	"github.com/forkbombeu/credimi/pkg/internal/errorcodes"
 	pipelineinternal "github.com/forkbombeu/credimi/pkg/internal/pipeline"
 	"github.com/forkbombeu/credimi/pkg/internal/temporalclient"
 	"github.com/forkbombeu/credimi/pkg/internal/temporalcrypto"
 	"github.com/forkbombeu/credimi/pkg/workflowengine"
 	"github.com/pocketbase/pocketbase/core"
+	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/mock"
 	"github.com/stretchr/testify/require"
 	commonpb "go.temporal.io/api/common/v1"
@@ -217,6 +219,58 @@ func TestFCAFValidationActivityResolvesFromHistoryAndStoresFullReport(t *testing
 		EventID: 7,
 		SHA256:  hex.EncodeToString(sum[:]),
 	}}, output.EvidenceIndex)
+}
+
+// Only a jwt-proof run keeps the scenarios that kept key attestation.
+func TestSetFCAFReportCredentialIssuerDropsScenariosOfOtherRuns(t *testing.T) {
+	var report engine.Report
+	setFCAFReportCredentialIssuer(&report, map[string]any{
+		"credential_issuer":         "key-attestation",
+		"key_attestation_scenarios": []any{"scenario-a"},
+	})
+	assert.Equal(t, "key-attestation", report.CredentialIssuer)
+	assert.Nil(t, report.KeyAttestationScenarios)
+}
+
+func TestFCAFValidationActivityStoresTheCredentialIssuer(t *testing.T) {
+	setFCAFTestEnv(t)
+	pidSDJWT := `{"query_0":["` + testPIDSDJWTPresentation(t) + `"]}`
+	mockFCAFHistory(t, fcafHistory(t, pidSDJWT))
+	app := newPipelineResultsTestApp(t)
+	ensureFCAFReportFields(t, app)
+	record := createTestPipelineResult(t, app, fcafTestWorkflowID, fcafTestRunID)
+
+	output, err := executeFCAFValidation(t, app, workflowengine.ActivityInput{
+		Payload: FCAFValidationActivityInput{
+			TestIDs: []string{fcafTestTestID},
+			Pipeline: map[string]any{
+				fcafTestSource: map[string]any{
+					"output": map[string]any{
+						"pid_sdjwt": "${{ obtain.outputs.body.pid_sdjwt }}",
+					},
+				},
+			},
+			Runtime: map[string]any{
+				"credential_issuer":         "jwt-proof",
+				"key_attestation_scenarios": []any{"scenario-a"},
+			},
+		},
+	})
+	require.NoError(t, err)
+	assert.Equal(t, "jwt-proof", output.Report.CredentialIssuer)
+
+	reloaded, err := app.FindRecordById("pipeline_results", record.Id)
+	require.NoError(t, err)
+	var stored struct {
+		CredentialIssuer        string   `json:"credential_issuer"`
+		KeyAttestationScenarios []string `json:"key_attestation_scenarios"`
+	}
+	require.NoError(
+		t,
+		json.Unmarshal(readPipelineResultFile(t, app, reloaded, "fcaf_report"), &stored),
+	)
+	assert.Equal(t, "jwt-proof", stored.CredentialIssuer)
+	assert.Equal(t, []string{"scenario-a"}, stored.KeyAttestationScenarios)
 }
 
 func TestFCAFValidationActivityStoresChildPipelineReportOnRootRun(t *testing.T) {

@@ -229,10 +229,14 @@ paths:
         <hash>" (the first 8 hex digits of the sha256 of the sorted file names joined
         by newlines). The pipeline runs the scenarios'' reference credentials and
         use cases, which must be the caller organization''s own or published: 422
-        fcaf_credential_unavailable lists the others. An unknown or repeated scenario
-        answers 422 fcaf_unknown_scenario, no scenario that can run 422 fcaf_nothing_to_run,
-        a device that is not Android 422 fcaf_not_supported; device access and availability
-        are checked as for pipelines.'
+        fcaf_credential_unavailable lists the others. When the wallet''s FCAF profile
+        says credential_issuer jwt-proof, the pipeline issues Capture''s jwt-proof
+        twin of every credential (from Capture''s /fcaf list) and needs the published
+        `<record>-jwt-proof` reference credentials; 503 capture_unavailable when that
+        list cannot be read. An unknown or repeated scenario answers 422 fcaf_unknown_scenario,
+        no scenario that can run 422 fcaf_nothing_to_run, a device that is not Android
+        422 fcaf_not_supported; device access and availability are checked as for
+        pipelines.'
       operationId: actionAuthor.runFCAFPipeline
       parameters:
       - description: Bearer token for authentication.

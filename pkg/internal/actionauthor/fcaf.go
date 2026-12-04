@@ -702,7 +702,9 @@ func fcafCoverageWithRun(
 		return nil, nil, nil, nil, err
 	}
 	scenarioName := fcafScenarioNames(names, scope.Suite)
-	lastRun, err := ReadFCAFLastRun(app, selection, resetAction, scope.Contract, roleTests, state)
+	lastRun, err := ReadFCAFLastRun(
+		app, selection, resetAction, scope.Contract, roleTests, names, state,
+	)
 	if err != nil {
 		return nil, nil, nil, nil, err
 	}
@@ -804,20 +806,16 @@ func FCAFFixFixtures(scope *FCAFScope, role string) ([]walletroles.Fixture, erro
 }
 
 // FCAFKeyAttestationFinding is the FCAF finding about a wallet whose profile
-// says pid_issuer jwt-proof: the agent wrote its actions with the jwt-proof
-// PID only as an authoring aid, and FCAF pipelines still issue the
-// key-attestation PID (the agent's fcaf.FCAF_KEY_ATTESTATION_FINDING).
-const FCAFKeyAttestationFinding = "FCAF requirement not met: the wallet refuses Capture's " +
-	"key-attestation PID (eu-pid-device-bound), which FCAF requires. The other actions were " +
-	"written with a jwt-proof PID (eu-pid-jwt-proof-only) only to author and replay them; " +
-	"FCAF pipelines still issue the key-attestation PID, so this wallet's conformance runs " +
-	"will fail or block on it."
+// says credential_issuer jwt-proof (the agent's fcaf.FCAF_KEY_ATTESTATION_FINDING).
+const FCAFKeyAttestationFinding = "FCAF requirement not met: the wallet does not support key " +
+	"attestation. Its FCAF pipelines issue every credential with JWT proof instead (Capture's " +
+	"jwt-proof twins), so the tests that require key attestation fail or are blocked."
 
 // FCAFWarnings returns the FCAF findings about the wallet of an FCAF
-// profile: FCAFKeyAttestationFinding when its pid_issuer is jwt-proof. It is
-// empty, never nil.
+// profile: FCAFKeyAttestationFinding when its credential issuer is jwt-proof.
+// It is empty, never nil.
 func FCAFWarnings(profile map[string]any) []string {
-	if issuer, _ := profile["pid_issuer"].(string); issuer == walletroles.PIDIssuerJWTProof {
+	if FCAFProfileCredentialIssuer(profile) == walletroles.CredentialIssuerJWTProof {
 		return []string{FCAFKeyAttestationFinding}
 	}
 	return []string{}

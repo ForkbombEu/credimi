@@ -1120,6 +1120,81 @@ func TestFCAFCoverageReadsTrippedWalletChecksAsFindings(t *testing.T) {
 	}
 }
 
+// A jwt-proof run's failures in the suite's scenarios that kept key
+// attestation never make an action broken; the list of any other run, and an
+// unknown scenario in it, are ignored.
+func TestFCAFCoverageIgnoresFailuresOfKeyAttestationScenarios(t *testing.T) {
+	const role, tap = "fcaf-issue-pid", `Tap on "Accept"`
+	const suiteScenario = "fcaf-wallet-solution-relying-party-callback-redirect"
+	for name, tc := range map[string]struct {
+		issuer   string
+		scenario string
+		passed   int
+		status   string
+	}{
+		"with another passing step": {"jwt-proof", suiteScenario, 1, FCAFRunOK},
+		"alone":                     {"jwt-proof", suiteScenario, 0, FCAFRunNotRun},
+		"of a key-attestation run":  {"key-attestation", suiteScenario, 1, FCAFRunFailing},
+		"of an unknown scenario":    {"jwt-proof", "key-attestation", 1, FCAFRunFailing},
+	} {
+		t.Run(name, func(t *testing.T) {
+			f := newFCAFRunFixture(t)
+			outcome := f.outcome(role, FCAFRunFailing)
+			outcome.OK = tc.passed
+			outcome.FailedCommand = tap
+			outcome.FixtureID = tc.scenario + ".yaml#one"
+			steps := []FCAFStepOutcome{{
+				Action:        f.actions[role],
+				Role:          role,
+				FixtureID:     tc.scenario + ".yaml#one",
+				Status:        FCAFRunFailing,
+				FailedCommand: tap,
+			}}
+			if tc.passed > 0 {
+				steps = append(steps, FCAFStepOutcome{
+					Action:    f.actions[role],
+					Role:      role,
+					FixtureID: "other.yaml#one",
+					Status:    FCAFRunOK,
+				})
+			}
+			attachFCAFRun(t, f.app, f.selection.Organization.Id, f.complete, "run",
+				map[string]any{
+					"summary":                   map[string]any{"pass": 1},
+					"credential_issuer":         tc.issuer,
+					"key_attestation_scenarios": []string{tc.scenario},
+					"role_outcomes": FCAFRoleOutcomes{
+						WalletPrefix: f.prefix,
+						Roles:        []FCAFRoleOutcome{outcome},
+						Steps:        steps,
+					},
+				})
+
+			byRole, _ := f.coverage(t, nil)
+			run := byRole[role].Run
+			require.NotNil(t, run)
+			assert.Equal(t, tc.status, run.Status)
+			failing := tc.status == FCAFRunFailing
+			if failing {
+				assert.Equal(t, 1, run.FailedSteps)
+				assert.Equal(t, []string{tc.scenario + "#one"}, run.FailedFixtures)
+				assert.Equal(t, tc.passed+1, run.StepsRun)
+			} else {
+				assert.Zero(t, run.FailedSteps)
+				assert.Empty(t, run.FailedFixtures)
+				assert.Equal(t, tc.passed, run.StepsRun)
+				assert.NotEqual(t, FCAFReadinessBroken, byRole[role].Readiness)
+			}
+
+			fixes, _, err := FCAFFixCoverage(f.app, f.selection, f.scope, nil, time.Now())
+			require.NoError(t, err)
+			assert.Equal(t, failing, slices.ContainsFunc(fixes, func(entry FCAFRoleCoverage) bool {
+				return entry.Role == role && entry.Fix
+			}))
+		})
+	}
+}
+
 func TestFCAFRoleRunJudgeBoundsFailedTests(t *testing.T) {
 	tests := make([]string, 30)
 	statuses := map[string]string{}

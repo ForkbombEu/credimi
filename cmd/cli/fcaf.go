@@ -21,6 +21,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/forkbombeu/credimi/pkg/fcaf/walletroles"
 	"github.com/forkbombeu/credimi/pkg/utils"
 	"github.com/spf13/cobra"
 	"gopkg.in/yaml.v3"
@@ -188,6 +189,7 @@ type fcafWalletActionRef struct {
 type fcafCredentialCode struct {
 	Env struct {
 		Host                      string `yaml:"host"`
+		IssuerConfigurationID     string `yaml:"issuer_configuration_id"`
 		CredentialConfigurationID string `yaml:"credential_configuration_id"`
 	} `yaml:"env"`
 }
@@ -511,6 +513,13 @@ func syncFCAFCredentials(ctx context.Context, token, orgID string) error {
 	if err != nil {
 		return fmt.Errorf("walk FCAF credentials: %w", err)
 	}
+	twins, err := walletroles.FetchCredentialTwins(ctx, walletroles.NewCredentialTwinsClient())
+	if err != nil {
+		return fmt.Errorf("fetch capture /fcaf: %w", err)
+	}
+	if err := checkFCAFCredentialTwins(paths, twins); err != nil {
+		return err
+	}
 	for _, path := range paths {
 		input, readErr := os.ReadFile(path)
 		if readErr != nil {
@@ -536,6 +545,52 @@ func syncFCAFCredentials(ctx context.Context, token, orgID string) error {
 			return fmt.Errorf("sync credential %s: %w", path, err)
 		}
 		fmt.Printf("synced credential %s\n", definition.Name)
+	}
+	return nil
+}
+
+// checkFCAFCredentialTwins requires every jwt-proof twin credential among
+// paths (canonified name ending in walletroles.JWTProofRecordSuffix) to issue,
+// from Capture's jwt-proof issuer, the twin Capture lists for the
+// configuration of its original, the file of the original name beside it.
+func checkFCAFCredentialTwins(paths []string, twins walletroles.CredentialTwins) error {
+	read := func(path string) (fcafCredentialImport, fcafCredentialCode, error) {
+		var definition fcafCredentialImport
+		var code fcafCredentialCode
+		input, err := os.ReadFile(path)
+		if err != nil {
+			return definition, code, fmt.Errorf("read credential %s: %w", path, err)
+		}
+		if err := yaml.Unmarshal(input, &definition); err != nil {
+			return definition, code, fmt.Errorf("parse credential %s: %w", path, err)
+		}
+		if err := yaml.Unmarshal([]byte(definition.YAML), &code); err != nil {
+			return definition, code, fmt.Errorf("parse credential code %s: %w", path, err)
+		}
+		return definition, code, nil
+	}
+	for _, path := range paths {
+		twin, twinCode, err := read(path)
+		if err != nil {
+			return err
+		}
+		name, isTwin := strings.CutSuffix(twin.CanonifiedName, walletroles.JWTProofRecordSuffix)
+		if !isTwin {
+			continue
+		}
+		_, originalCode, err := read(filepath.Join(filepath.Dir(path), name+".yaml"))
+		if err != nil {
+			return fmt.Errorf("credential %s: original %s: %w", twin.CanonifiedName, name, err)
+		}
+		expected, listed := twins.Configurations[originalCode.Env.CredentialConfigurationID]
+		if !listed || twinCode.Env.IssuerConfigurationID != twins.JWTProofIssuer ||
+			twinCode.Env.CredentialConfigurationID != expected {
+			return fmt.Errorf(
+				"credential %s: does not match capture /fcaf twin of %s",
+				twin.CanonifiedName,
+				name,
+			)
+		}
 	}
 	return nil
 }
@@ -600,9 +655,11 @@ func syncFCAFCredential(
 }
 
 func regenerateCredentialOffer(ctx context.Context, code fcafCredentialCode) (string, error) {
-	offerBody, err := json.Marshal(
-		map[string]string{"credential_configuration_id": code.Env.CredentialConfigurationID},
-	)
+	request := map[string]string{"credential_configuration_id": code.Env.CredentialConfigurationID}
+	if code.Env.IssuerConfigurationID != "" {
+		request["issuer_configuration_id"] = code.Env.IssuerConfigurationID
+	}
+	offerBody, err := json.Marshal(request)
 	if err != nil {
 		return "", err
 	}

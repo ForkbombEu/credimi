@@ -67,7 +67,7 @@ assertions:
 - id: malformed_uri_issuer_offered_an_mdoc_pid
   validator: json.field_equals
   input: evidence.malformed_uri_issuance_session
-  params: { field: credential_configuration_id, value: "urn:eu.europa.ec.eudi:pid:1.mdoc.key-attestation-required" }
+  params: { field: credential_configuration_id, one_of: ["urn:eu.europa.ec.eudi:pid:1.mdoc.key-attestation-required", "urn:eu.europa.ec.eudi:pid:1.mdoc.jwt-proof"] }
 - id: malformed_uri_wallet_matched_nothing_for_the_refused_document_number
   validator: dcql.response_satisfies_constraints
   input: evidence.malformed_uri_probe_exchange
@@ -91,7 +91,7 @@ assertions:
 - id: uri_missing_scheme_issuer_offered_an_mdoc_pid
   validator: json.field_equals
   input: evidence.uri_missing_scheme_issuance_session
-  params: { field: credential_configuration_id, value: "urn:eu.europa.ec.eudi:pid:1.mdoc.key-attestation-required" }
+  params: { field: credential_configuration_id, one_of: ["urn:eu.europa.ec.eudi:pid:1.mdoc.key-attestation-required", "urn:eu.europa.ec.eudi:pid:1.mdoc.jwt-proof"] }
 - id: uri_missing_scheme_wallet_matched_nothing_for_the_refused_document_number
   validator: dcql.response_satisfies_constraints
   input: evidence.uri_missing_scheme_probe_exchange
@@ -115,7 +115,7 @@ assertions:
 - id: uri_space_in_host_issuer_offered_an_mdoc_pid
   validator: json.field_equals
   input: evidence.uri_space_in_host_issuance_session
-  params: { field: credential_configuration_id, value: "urn:eu.europa.ec.eudi:pid:1.mdoc.key-attestation-required" }
+  params: { field: credential_configuration_id, one_of: ["urn:eu.europa.ec.eudi:pid:1.mdoc.key-attestation-required", "urn:eu.europa.ec.eudi:pid:1.mdoc.jwt-proof"] }
 - id: uri_space_in_host_wallet_matched_nothing_for_the_refused_document_number
   validator: dcql.response_satisfies_constraints
   input: evidence.uri_space_in_host_probe_exchange
@@ -139,7 +139,7 @@ assertions:
 - id: uri_invalid_percent_encoding_issuer_offered_an_mdoc_pid
   validator: json.field_equals
   input: evidence.uri_invalid_percent_encoding_issuance_session
-  params: { field: credential_configuration_id, value: "urn:eu.europa.ec.eudi:pid:1.mdoc.key-attestation-required" }
+  params: { field: credential_configuration_id, one_of: ["urn:eu.europa.ec.eudi:pid:1.mdoc.key-attestation-required", "urn:eu.europa.ec.eudi:pid:1.mdoc.jwt-proof"] }
 - id: uri_invalid_percent_encoding_wallet_matched_nothing_for_the_refused_document_number
   validator: dcql.response_satisfies_constraints
   input: evidence.uri_invalid_percent_encoding_probe_exchange
@@ -163,7 +163,7 @@ assertions:
 - id: uri_illegal_characters_issuer_offered_an_mdoc_pid
   validator: json.field_equals
   input: evidence.uri_illegal_characters_issuance_session
-  params: { field: credential_configuration_id, value: "urn:eu.europa.ec.eudi:pid:1.mdoc.key-attestation-required" }
+  params: { field: credential_configuration_id, one_of: ["urn:eu.europa.ec.eudi:pid:1.mdoc.key-attestation-required", "urn:eu.europa.ec.eudi:pid:1.mdoc.jwt-proof"] }
 - id: uri_illegal_characters_wallet_matched_nothing_for_the_refused_document_number
   validator: dcql.response_satisfies_constraints
   input: evidence.uri_illegal_characters_probe_exchange
@@ -187,7 +187,7 @@ assertions:
 - id: uri_empty_issuer_offered_an_mdoc_pid
   validator: json.field_equals
   input: evidence.uri_empty_issuance_session
-  params: { field: credential_configuration_id, value: "urn:eu.europa.ec.eudi:pid:1.mdoc.key-attestation-required" }
+  params: { field: credential_configuration_id, one_of: ["urn:eu.europa.ec.eudi:pid:1.mdoc.key-attestation-required", "urn:eu.europa.ec.eudi:pid:1.mdoc.jwt-proof"] }
 - id: uri_empty_wallet_matched_nothing_for_the_refused_document_number
   validator: dcql.response_satisfies_constraints
   input: evidence.uri_empty_probe_exchange

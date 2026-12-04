@@ -25,6 +25,7 @@ This is a companion to the machine-readable [OpenAPI document](/openapi.json). T
 The base URL is configured by `--issuer-base-url`; production uses `https://capture-wallet.credimi.io`. Paths below are relative to that URL.
 
 - Issuer configuration IDs are `eu-pid-device-bound`, `eu-pid-jwt-key-attestation`, and `eu-pid-jwt-proof-only`.
+- `GET /fcaf` lists, as a JSON array of two `{issuer_configuration_id, credential_configuration_ids[]}` entries, the key-attestation issuer (`eu-pid-device-bound`) and its jwt-proof fallback (`eu-pid-jwt-proof-only`); their credential configuration IDs pair by position. Credimi reads the jwt-proof twins only from it (`walletroles.CredentialTwinsURL`).
 - `sessionId` is a UUID returned by a session-creation response.
 - JSON is the default representation unless a route states another media type.
 - Unknown session IDs return `404` with an error object. Invalid protocol input normally returns `400`.

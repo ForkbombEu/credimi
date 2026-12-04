@@ -217,3 +217,31 @@ func encodeJWTLikeSegment(t *testing.T, value map[string]any) string {
 	require.NoError(t, err)
 	return base64.RawURLEncoding.EncodeToString(data)
 }
+
+func TestEngineBlocksKeyAttestationTestsOfAJWTProofRun(t *testing.T) {
+	cat := testCatalog("pipeline.pid.outputs.value", "evidence.present")
+	test := cat.Tests["test-1"]
+	test.RequiresKeyAttestation = true
+	cat.Tests["test-1"] = test
+	bundle := evidence.Bundle{PipelineOutputs: map[string]any{
+		"pipeline.pid": map[string]any{"output": map[string]any{"value": "present"}},
+	}}
+	fcafEngine, err := New(nil)
+	require.NoError(t, err)
+
+	report, err := fcafEngine.ExecuteCatalog(context.Background(), cat, []string{"test-1"}, "",
+		map[string]any{RuntimeCredentialIssuer: "jwt-proof"}, bundle)
+	require.NoError(t, err)
+	report.PopulateDerivedViews()
+	require.Equal(t, validators.StatusBlocked, report.Tests[0].Status)
+	require.Equal(t, TestOutcome{Status: "blocked", Reason: KeyAttestationRequiredMessage},
+		report.ExecutedTests[0].Outcome)
+	require.Equal(t,
+		"requires key attestation; this run issued credentials with JWT proof",
+		report.ExecutedTests[0].Outcome.Reason)
+
+	report, err = fcafEngine.ExecuteCatalog(context.Background(), cat, []string{"test-1"}, "",
+		nil, bundle)
+	require.NoError(t, err)
+	require.Equal(t, validators.StatusPass, report.Tests[0].Status)
+}

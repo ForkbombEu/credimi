@@ -180,7 +180,7 @@ func TestRefusedOfferAnswersItsOwnProbe(t *testing.T) {
 		},
 	}
 	offerSession := map[string]any{"with": map[string]any{
-		"body": walletroles.PIDIssuance(walletroles.PIDIssuerKeyAttestation, "sd-jwt").Body,
+		"body": walletroles.PIDIssuance("sd-jwt").Body,
 	}}
 	probeSession := map[string]any{"with": map[string]any{"body": map[string]any{
 		"presentation_request": map[string]any{"dcql_query": map[string]any{

@@ -14,6 +14,16 @@ import (
 	"github.com/forkbombeu/credimi/pkg/fcaf/dsl"
 	"github.com/forkbombeu/credimi/pkg/fcaf/evidence"
 	"github.com/forkbombeu/credimi/pkg/fcaf/validators"
+	"github.com/forkbombeu/credimi/pkg/fcaf/walletroles"
+)
+
+// RuntimeCredentialIssuer is the runtime key naming how a run's credentials
+// were issued: walletroles.CredentialIssuerJWTProof for a wallet without key
+// attestation. Tests that require key attestation are then blocked with
+// KeyAttestationRequiredMessage.
+const (
+	RuntimeCredentialIssuer       = "credential_issuer"
+	KeyAttestationRequiredMessage = "requires key attestation; this run issued credentials with JWT proof"
 )
 
 type Engine struct {
@@ -67,6 +77,18 @@ func (e *Engine) evaluateTest(
 	bundle evidence.Bundle,
 	runtime map[string]any,
 ) TestResult {
+	if test.RequiresKeyAttestation &&
+		runtime[RuntimeCredentialIssuer] == walletroles.CredentialIssuerJWTProof {
+		return TestResult{
+			ID:                  test.ID,
+			Title:               test.Title,
+			Status:              validators.StatusBlocked,
+			Suite:               test.Suite,
+			Assertions:          []AssertionResult{},
+			NormativeReferences: test.NormativeReferences,
+			Message:             KeyAttestationRequiredMessage,
+		}
+	}
 	evidenceResults := make([]EvidenceResult, 0, len(test.Evidence))
 	resolvedEvidence := make(map[string]any, len(test.Evidence))
 	status := validators.StatusPass

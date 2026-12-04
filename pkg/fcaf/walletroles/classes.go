@@ -223,7 +223,7 @@ func startRank(fixture Fixture) int {
 
 // AuthoringSet returns the fixtures of a role the action author replays: for
 // the injected PID issuance every fixture in Fixtures order (the runner picks
-// the wallet's PID issuer among them), for any other role its AuthoringFixture
+// the wallet's credential issuer among them), for any other role its AuthoringFixture
 // then the role's pinned authoring_fixtures, in Fixtures order. Conformance on
 // every other fixture is the pipeline's job. A pinned ID that is not a
 // fixture of the role is an error.
