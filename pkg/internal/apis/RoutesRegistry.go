@@ -44,6 +44,8 @@ var RouteGroupsNotExported []routing.RouteGroup = []routing.RouteGroup{
 	handlers.ConformanceCatalogRoutes,
 	handlers.ConformanceChecksRecordsRoutes,
 	handlers.ConformanceSuitesRecordsRoutes,
+	handlers.ClaudeBillingRoutes,
+	handlers.ClaudeBillingCallbackRoutes,
 }
 
 func RegisterMyRoutes(app core.App) {

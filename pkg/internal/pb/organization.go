@@ -57,7 +57,30 @@ func registerOrganizationNamespaceHooks(app core.App) {
 	})
 }
 
+// claudeLinkFields are the organization's Claude linked billing fields: only
+// Credimi's claude-billing handlers write them, since a profile id copied
+// from another organization would bill that organization.
+var claudeLinkFields = []string{
+	"claude_user_profile_id",
+	"claude_connection_id",
+	"claude_link_status",
+	"claude_linked_by",
+	"claude_linked_at",
+	"claude_link_error",
+	"claude_daily_tokens",
+}
+
 func registerOrganizationProtectedFieldsHooks(app core.App) {
+	app.OnRecordCreateRequest("organizations").BindFunc(func(e *core.RecordRequestEvent) error {
+		if e.HasSuperuserAuth() {
+			return e.Next()
+		}
+		for _, field := range claudeLinkFields {
+			e.Record.Set(field, nil)
+		}
+		return e.Next()
+	})
+
 	app.OnRecordUpdateRequest("organizations").BindFunc(func(e *core.RecordRequestEvent) error {
 		if e.HasSuperuserAuth() {
 			return e.Next()
@@ -70,6 +93,9 @@ func registerOrganizationProtectedFieldsHooks(app core.App) {
 
 		if e.Record.GetInt("max_pipelines_in_queue") != original.GetInt("max_pipelines_in_queue") {
 			e.Record.Set("max_pipelines_in_queue", original.GetInt("max_pipelines_in_queue"))
+		}
+		for _, field := range claudeLinkFields {
+			e.Record.Set(field, original.Get(field))
 		}
 
 		return e.Next()

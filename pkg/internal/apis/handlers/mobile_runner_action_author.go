@@ -17,15 +17,19 @@ import (
 // RunnerActionAuthorSettings are the action author settings a runner reports
 // with registration and every heartbeat: whether its agent is enabled (old
 // runners omit it: disabled), its two daily token limits (0 own: no limit;
-// 0 others: not offered to other organizations), its model, and the model
-// usage its proxy metered today.
+// 0 others: not offered to other organizations), its model, the model
+// usage its proxy metered today, whether it accepts sessions billed to the
+// session's linked Claude organization, and whether it has its own model key
+// (older runners omit it: the stored value stands).
 type RunnerActionAuthorSettings struct {
 	Enabled           bool                     `json:"enabled"`
-	OwnDailyTokens    int                      `json:"own_daily_tokens"    validate:"min=0"`
-	OthersDailyTokens int                      `json:"others_daily_tokens" validate:"min=0"`
+	OwnDailyTokens    int                      `json:"own_daily_tokens"     validate:"min=0"`
+	OthersDailyTokens int                      `json:"others_daily_tokens"  validate:"min=0"`
 	Provider          string                   `json:"provider"`
 	Model             string                   `json:"model"`
 	Usage             *RunnerActionAuthorUsage `json:"usage,omitempty"`
+	LinkedBilling     bool                     `json:"linked_billing"`
+	RunnerKey         *bool                    `json:"runner_key,omitempty"`
 }
 
 // RunnerActionAuthorUsage is the runner's action author usage on the UTC day
@@ -50,6 +54,10 @@ func setRunnerActionAuthorSettings(record *core.Record, s *RunnerActionAuthorSet
 	record.Set("agent_others_daily_tokens", s.OthersDailyTokens)
 	record.Set("agent_provider", s.Provider)
 	record.Set("agent_model", s.Model)
+	record.Set("agent_linked_billing", s.LinkedBilling)
+	if s.RunnerKey != nil {
+		record.Set("agent_no_runner_key", !*s.RunnerKey)
+	}
 	if s.Usage != nil && usageDayPattern.MatchString(s.Usage.Day) {
 		record.Set("agent_usage_day", s.Usage.Day)
 		record.Set("agent_own_tokens_used", s.Usage.OwnTokens)

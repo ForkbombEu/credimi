@@ -7,6 +7,7 @@ package actionauthor
 import (
 	"time"
 
+	"github.com/forkbombeu/credimi/pkg/internal/claudebilling"
 	"github.com/pocketbase/pocketbase/core"
 )
 
@@ -66,4 +67,46 @@ func (a Allowance) Exhausted(runner *core.Record, now time.Time) bool {
 		field = "agent_others_tokens_used"
 	}
 	return runner.GetInt(field) >= a.Tokens
+}
+
+// Who pays a session's model calls: the runner's own model key, or the
+// session organization's linked Claude organization.
+const (
+	BillingRunner = "runner"
+	BillingLinked = "linked"
+)
+
+// BillingOptions are the billings a runner accepts for sessions of one
+// organization.
+type BillingOptions struct{ Runner, Linked bool }
+
+// BillingOptionsFor returns the billings runner accepts for sessions of
+// orgID: its own key when it has one and offers the agent to orgID, linked
+// billing when Credimi has it on (linkedEnabled) and the runner accepts it
+// with an Anthropic model that Anthropic can bill to a linked organization.
+func BillingOptionsFor(runner *core.Record, orgID string, linkedEnabled bool) BillingOptions {
+	return BillingOptions{
+		Runner: !runner.GetBool("agent_no_runner_key") && AllowanceFor(runner, orgID).Offered(),
+		Linked: linkedEnabled &&
+			runner.GetBool("agent_linked_billing") &&
+			runner.GetString("agent_provider") == "anthropic" &&
+			claudebilling.ModelSupported(runner.GetString("agent_model")),
+	}
+}
+
+// Any reports whether the runner accepts any billing.
+func (o BillingOptions) Any() bool {
+	return o.Runner || o.Linked
+}
+
+// List names the accepted billings, runner first.
+func (o BillingOptions) List() []string {
+	list := make([]string, 0, 2)
+	if o.Runner {
+		list = append(list, BillingRunner)
+	}
+	if o.Linked {
+		list = append(list, BillingLinked)
+	}
+	return list
 }

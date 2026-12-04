@@ -98,6 +98,11 @@ type SessionInput struct {
 	FCAFSuite    string `json:"fcaf_suite,omitempty"`
 	FCAFFix      bool   `json:"fcaf_fix,omitempty"`
 	FCAFAutoSave bool   `json:"fcaf_auto_save,omitempty"`
+	// Billing is actionauthor.BillingLinked for a session billed to its
+	// organization's linked Claude organization, empty for the runner's own
+	// key; BillingTokenBudget is then the session's token budget.
+	Billing            string `json:"billing,omitempty"`
+	BillingTokenBudget int    `json:"billing_token_budget,omitempty"`
 }
 
 // AuthoringBuild is the resolved build the agent authors against. Store

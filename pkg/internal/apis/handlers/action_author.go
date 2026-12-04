@@ -229,6 +229,10 @@ type ActionAuthorDevice struct {
 	// waiting: the runs a new ticket waits for. Reported only for online
 	// devices whose semaphore could be read.
 	RunsAhead *int `json:"runs_ahead,omitempty"`
+	// BillingOptions names who can pay the device's sessions: "runner" (the
+	// runner's own model key) and "linked" (the caller's linked Claude
+	// organization), in that order.
+	BillingOptions []string `json:"billing_options"`
 }
 
 // runnerAgentModel describes the model a runner reports for its agent.
@@ -295,6 +299,7 @@ func HandleActionAuthorDevices() func(*core.RequestEvent) error {
 			runnerOnline := mobilerunner.RecentlyAlive(runner, now) &&
 				mobilerunner.URLUsable(mobilerunner.RunnerURL(runner))
 			agentAvailable := agents[runner.Id]
+			billing := actionauthor.BillingOptionsFor(runner, org.Id, claudeBillingEnabled()).List()
 			devices, err := e.App.FindAllRecords(
 				"mobile_devices",
 				dbx.HashExp{"runner": runner.Id},
@@ -321,6 +326,7 @@ func HandleActionAuthorDevices() func(*core.RequestEvent) error {
 					Platform:       platform,
 					IsOnline:       runnerOnline && device.GetBool("online"),
 					AgentAvailable: agentAvailable,
+					BillingOptions: billing,
 				}
 				if entry.IsOnline {
 					// One unreadable queue never fails the list.
@@ -359,6 +365,13 @@ type ActionAuthorStartRequest struct {
 	// FCAFAutoSave, only with mode fcaf, starts a session that saves its
 	// actions without a review, marked not reviewed, and closes after saving.
 	FCAFAutoSave bool `json:"fcaf_auto_save"`
+	// Billing is who pays the session's model calls: "runner" (default) for
+	// the runner's own model key, "linked" for the caller's organization's
+	// linked Claude organization.
+	Billing string `json:"billing" validate:"omitempty,oneof=runner linked"`
+	// BillingTokenBudget, only with billing linked, is the session's token
+	// budget (default 600000).
+	BillingTokenBudget int `json:"billing_token_budget" validate:"omitempty,min=10000,max=10000000"`
 }
 
 // ActionAuthorStartResponse identifies the queued session ticket.
@@ -396,9 +409,10 @@ func requireAuthoringUser(auth *core.Record) *apierror.APIError {
 }
 
 // actionAuthorRunnerOffered reports whether a runner offers the agent to the
-// organization: always to its own, to others when it has an allowance for them.
+// organization with any billing: its own key (always to its own organization,
+// to others when it has an allowance for them) or linked Claude billing.
 func actionAuthorRunnerOffered(runner *core.Record, orgID string) bool {
-	return actionauthor.AllowanceFor(runner, orgID).Offered()
+	return actionauthor.BillingOptionsFor(runner, orgID, claudeBillingEnabled()).Any()
 }
 
 // actionAuthorPlatform maps a device type to its authoring platform; it is
@@ -520,6 +534,10 @@ func HandleActionAuthorStart() func(*core.RequestEvent) error {
 		if !actionAuthorRunnerOffered(runner, org.Id) {
 			return actionAuthorDeviceNotFound(deviceID)
 		}
+		billing, apiErr := actionAuthorBilling(runner, org.Id, input.Billing)
+		if apiErr != nil {
+			return apiErr
+		}
 		platform := actionAuthorPlatform(device.GetString("type"))
 		if platform == "" {
 			return apierror.New(
@@ -530,23 +548,8 @@ func HandleActionAuthorStart() func(*core.RequestEvent) error {
 			)
 		}
 		fcaf := input.Mode == actionauthor.SessionModeFCAF
-		if input.FCAFFix && !fcaf {
-			return authoringAPIError(e, fmt.Errorf(
-				"%w: fcaf_fix needs mode fcaf", actionauthor.ErrInvalid,
-			))
-		}
-		if input.FCAFAutoSave && !fcaf {
-			return authoringAPIError(e, fmt.Errorf(
-				"%w: fcaf_auto_save needs mode fcaf", actionauthor.ErrInvalid,
-			))
-		}
-		if fcaf && platform != actionauthor.PlatformAndroid {
-			return apierror.New(
-				http.StatusUnprocessableEntity,
-				"action_author",
-				"fcaf_not_supported",
-				"FCAF sessions run on Android devices only",
-			)
+		if apiErr := requireFCAFStartOptions(e, input, platform); apiErr != nil {
+			return apiErr
 		}
 		// The device list hides disabled runners; starting on one answers as
 		// starting on an offline runner.
@@ -597,6 +600,17 @@ func HandleActionAuthorStart() func(*core.RequestEvent) error {
 			sessionInput.FCAFFix = input.FCAFFix
 			sessionInput.FCAFAutoSave = input.FCAFAutoSave
 		}
+		// Before the ticket is signed: the grant carries the billing.
+		if apiErr := requireSessionBilling(
+			e,
+			runner,
+			org,
+			billing,
+			input.BillingTokenBudget,
+			&sessionInput,
+		); apiErr != nil {
+			return apiErr
+		}
 		sessionInput.TicketGrant, err = actionauthor.SignTicket(e.App, actionauthor.SessionGrant{
 			SessionWorkflowID:       actionauthor.SessionWorkflowID(runner.Id, ticketID),
 			Namespace:               sessionInput.Namespace,
@@ -609,6 +623,8 @@ func HandleActionAuthorStart() func(*core.RequestEvent) error {
 			FCAFSuite:               sessionInput.FCAFSuite,
 			FCAFFix:                 sessionInput.FCAFFix,
 			FCAFAutoSave:            sessionInput.FCAFAutoSave,
+			Billing:                 sessionInput.Billing,
+			BillingTokenBudget:      sessionInput.BillingTokenBudget,
 		})
 		if err != nil {
 			return authoringAPIError(e, err)
@@ -620,14 +636,6 @@ func HandleActionAuthorStart() func(*core.RequestEvent) error {
 		c, err := queueTemporalClient(workflowengine.MobileDeviceSemaphoreDefaultNamespace)
 		if err != nil {
 			return temporalUnavailableError()
-		}
-		// The runner meters its model's usage and reports it in heartbeats;
-		// a pool it reports used up today refuses new sessions.
-		if allowance := actionauthor.AllowanceFor(runner, org.Id); allowance.Exhausted(
-			runner,
-			time.Now(),
-		) {
-			return actionAuthorQuotaExceeded(allowance)
 		}
 		resp, err := enqueueActionAuthorTicket(
 			e.Request.Context(),
@@ -692,6 +700,152 @@ func actionAuthorQuotaExceeded(allowance actionauthor.Allowance) *apierror.APIEr
 			allowance.Tokens,
 		),
 	)
+}
+
+// defaultLinkedSessionBudget is the token budget of a linked session that
+// names none.
+const defaultLinkedSessionBudget = 600000
+
+// actionAuthorBilling returns the billing of a session on runner for orgID:
+// requested, runner when empty. It answers 409 billing_not_available unless
+// runner accepts that billing for sessions of orgID.
+func actionAuthorBilling(
+	runner *core.Record,
+	orgID, requested string,
+) (string, *apierror.APIError) {
+	billing := requested
+	if billing == "" {
+		billing = actionauthor.BillingRunner
+	}
+	options := actionauthor.BillingOptionsFor(runner, orgID, claudeBillingEnabled())
+	switch {
+	case billing == actionauthor.BillingLinked && !options.Linked:
+		return "", apierror.New(
+			http.StatusConflict,
+			"action_author",
+			"billing_not_available",
+			"this runner does not accept sessions paid by your Claude organization",
+		)
+	case billing == actionauthor.BillingRunner && !options.Runner:
+		return "", apierror.New(
+			http.StatusConflict,
+			"action_author",
+			"billing_not_available",
+			"this runner does not accept sessions paid by its own key",
+		)
+	}
+	return billing, nil
+}
+
+// requireSessionBilling checks what pays a new session of org on runner and
+// records it on session. A session the runner pays for needs the runner's
+// pool for org not reported used up today (the runner meters its model's
+// usage and reports it in heartbeats); a linked session needs org linked and
+// a budget within org's daily budget (linkedSessionBudget).
+func requireSessionBilling(
+	e *core.RequestEvent,
+	runner, org *core.Record,
+	billing string,
+	requestedBudget int,
+	session *authorsession.SessionInput,
+) *apierror.APIError {
+	if billing == actionauthor.BillingRunner {
+		allowance := actionauthor.AllowanceFor(runner, org.Id)
+		if allowance.Exhausted(runner, time.Now()) {
+			return actionAuthorQuotaExceeded(allowance)
+		}
+		return nil
+	}
+	budget, apiErr := linkedSessionBudget(e, org, requestedBudget)
+	if apiErr != nil {
+		return apiErr
+	}
+	session.Billing = actionauthor.BillingLinked
+	session.BillingTokenBudget = budget
+	return nil
+}
+
+// requireFCAFStartOptions refuses FCAF options without mode fcaf, and FCAF
+// sessions on a platform other than Android.
+func requireFCAFStartOptions(
+	e *core.RequestEvent,
+	input ActionAuthorStartRequest,
+	platform string,
+) *apierror.APIError {
+	fcaf := input.Mode == actionauthor.SessionModeFCAF
+	if input.FCAFFix && !fcaf {
+		return authoringAPIError(e, fmt.Errorf(
+			"%w: fcaf_fix needs mode fcaf", actionauthor.ErrInvalid,
+		))
+	}
+	if input.FCAFAutoSave && !fcaf {
+		return authoringAPIError(e, fmt.Errorf(
+			"%w: fcaf_auto_save needs mode fcaf", actionauthor.ErrInvalid,
+		))
+	}
+	if fcaf && platform != actionauthor.PlatformAndroid {
+		return apierror.New(
+			http.StatusUnprocessableEntity,
+			"action_author",
+			"fcaf_not_supported",
+			"FCAF sessions run on Android devices only",
+		)
+	}
+	return nil
+}
+
+// linkedSessionBudget returns the token budget of a session billed to org's
+// linked Claude organization: requested, or defaultLinkedSessionBudget. It
+// answers 402 link_required unless org is linked, and, when org has a daily
+// budget, 429 budget_exhausted when it is used and 422 budget_too_large when
+// the session's budget exceeds what is left today.
+func linkedSessionBudget(
+	e *core.RequestEvent,
+	org *core.Record,
+	requested int,
+) (int, *apierror.APIError) {
+	linked, err := linkActive(e.Request.Context(), e.App, org)
+	if err != nil {
+		return 0, authoringAPIError(e, fmt.Errorf("check claude link: %w", err))
+	}
+	if !linked {
+		return 0, apierror.New(
+			http.StatusPaymentRequired,
+			"claude_billing",
+			"link_required",
+			"link your Claude organization in your organization settings first",
+		)
+	}
+	budget := requested
+	if budget == 0 {
+		budget = defaultLinkedSessionBudget
+	}
+	daily := int64(org.GetInt("claude_daily_tokens"))
+	if daily <= 0 {
+		return budget, nil
+	}
+	used, err := usedToday(e.App, org.Id)
+	if err != nil {
+		return 0, authoringAPIError(e, fmt.Errorf("read claude usage: %w", err))
+	}
+	remaining := daily - used
+	if remaining <= 0 {
+		return 0, apierror.New(
+			http.StatusTooManyRequests,
+			"claude_billing",
+			"budget_exhausted",
+			"your organization's daily Claude budget is used; it resets at 00:00 UTC",
+		)
+	}
+	if int64(budget) > remaining {
+		return 0, apierror.New(
+			http.StatusUnprocessableEntity,
+			"claude_billing",
+			"budget_too_large",
+			fmt.Sprintf("your organization has %d tokens left today", remaining),
+		)
+	}
+	return budget, nil
 }
 
 func actionAuthorDeviceNotFound(deviceID string) *apierror.APIError {

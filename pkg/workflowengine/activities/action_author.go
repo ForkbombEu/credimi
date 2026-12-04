@@ -440,6 +440,11 @@ type ActionAuthorSessionRef struct {
 	FCAFSuite    string
 	FCAFFix      bool
 	FCAFAutoSave bool
+	// Billing is actionauthor.BillingLinked for a session billed to its
+	// organization's linked Claude organization, empty for the runner's own
+	// key; BillingTokenBudget is then the session's token budget.
+	Billing            string
+	BillingTokenBudget int
 	// Started is when the session's run started.
 	Started time.Time
 }
@@ -497,6 +502,8 @@ type sessionStart struct {
 	FCAFSuite               string `json:"fcaf_suite"`
 	FCAFFix                 bool   `json:"fcaf_fix"`
 	FCAFAutoSave            bool   `json:"fcaf_auto_save"`
+	Billing                 string `json:"billing"`
+	BillingTokenBudget      int    `json:"billing_token_budget"`
 }
 
 // grant is what Credimi signs for the session workflowID in namespace that
@@ -514,6 +521,8 @@ func (s sessionStart) grant(namespace, workflowID string) actionauthor.SessionGr
 		FCAFSuite:               s.FCAFSuite,
 		FCAFFix:                 s.FCAFFix,
 		FCAFAutoSave:            s.FCAFAutoSave,
+		Billing:                 s.Billing,
+		BillingTokenBudget:      s.BillingTokenBudget,
 	}
 }
 
@@ -813,16 +822,18 @@ func readSessionStart(
 		return ref, sessionForbidden("action author session has no organization")
 	}
 	return ActionAuthorSessionRef{
-		SessionWorkflowID: sessionID,
-		SessionRunID:      sessionRunID,
-		Namespace:         namespace,
-		Organization:      start.Organization,
-		Session:           session,
-		DeviceID:          start.DeviceID,
-		Mode:              start.Mode,
-		FCAFSuite:         start.FCAFSuite,
-		FCAFFix:           start.FCAFFix,
-		FCAFAutoSave:      start.FCAFAutoSave,
+		SessionWorkflowID:  sessionID,
+		SessionRunID:       sessionRunID,
+		Namespace:          namespace,
+		Organization:       start.Organization,
+		Session:            session,
+		DeviceID:           start.DeviceID,
+		Mode:               start.Mode,
+		FCAFSuite:          start.FCAFSuite,
+		FCAFFix:            start.FCAFFix,
+		FCAFAutoSave:       start.FCAFAutoSave,
+		Billing:            start.Billing,
+		BillingTokenBudget: start.BillingTokenBudget,
 	}, nil
 }
 
