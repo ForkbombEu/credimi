@@ -90,9 +90,14 @@ type MobileDeviceRequest struct {
 	RunIdentifier     string `json:"run_identifier"`
 	// PackageID is the package of an app installed outside Credimi, with
 	// VersionIdentifier MobileExternalSourceVersionID. Its `installed` entry
-	// only provides PreparedMobileDevice.PackageID: cleanup removes the app by
-	// the diff against the initial_installed_apps recorded at prepare.
+	// provides PreparedMobileDevice.PackageID: cleanup removes the app by the
+	// diff against the initial_installed_apps recorded at prepare.
 	PackageID string `json:"package_id,omitempty"`
+	// InstallFromStore makes Prepare install PackageID from the Play Store on
+	// an Android device, after the baseline cleanup, unless the device already
+	// has it as its external-source app. A wallet's own FCAF pipeline sets it
+	// for a store build; the action author session installs the app itself.
+	InstallFromStore bool `json:"install_from_store,omitempty"`
 }
 
 // PreparedMobileDevice is what a run needs to drive the prepared device.

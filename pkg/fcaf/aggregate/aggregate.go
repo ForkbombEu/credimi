@@ -50,6 +50,10 @@ var nonSlugCharacter = regexp.MustCompile(`[^a-z0-9]+`)
 // the role contract, fcaf-roles.yaml (walletRoles).
 const mobileAutomationTask = "mobile-automation"
 
+// storePackageConfigKey is the prelude config key naming a store build's Play
+// Store package; the pipeline's Prepare reads it (MobileStorePackageConfigKey).
+const storePackageConfigKey = "store_package_id"
+
 // credentialFormat separates the credential instances the wallet holds: an
 // mdoc request cannot spend an SD-JWT VC instance, nor the other way round, and
 // an SD-JWT VC request names its type through vct, so a degree request cannot
@@ -157,6 +161,11 @@ type Options struct {
 	FilterTestsByEvidence bool
 	// NoVideo sets runtime.no_video when not nil; nil leaves the key out.
 	NoVideo *bool
+	// StorePackageID is the Play Store package of a store build, run with
+	// the installed_from_external_source VersionID: the prelude carries it
+	// as with.config.store_package_id, so Prepare installs the wallet from
+	// the Play Store. Empty leaves the key out.
+	StorePackageID string
 	// CredentialTwins, when not nil, issues every credential with its
 	// jwt-proof twin, for a wallet without key attestation, except in the
 	// scenarios that use an issuer it does not list: those keep their
@@ -234,7 +243,7 @@ func Build(root string, paths []string, opts Options) (Result, error) {
 	}
 	aggregate.Steps = append(
 		aggregate.Steps,
-		onboardingPrelude(roles, cmp.Or(opts.VersionID, DefaultVersionID)),
+		onboardingPrelude(roles, cmp.Or(opts.VersionID, DefaultVersionID), opts.StorePackageID),
 	)
 	result := Result{}
 	pipelineOutputs := map[string]any{}
@@ -747,14 +756,19 @@ func removeTestsWithoutAvailableEvidence(
 // onboardingPrelude is the pipeline's first step. Its version_id makes the
 // runner install a fresh Wallet, and it is the only Wallet step without
 // continue_on_error, so a broken device stops the run before any scenario.
-func onboardingPrelude(roles walletRoles, versionID string) map[string]any {
+// A store build's storePackageID makes Prepare install it from the Play Store.
+func onboardingPrelude(roles walletRoles, versionID, storePackageID string) map[string]any {
+	with := map[string]any{
+		"action_id":  roles.resetActionID,
+		"version_id": versionID,
+	}
+	if storePackageID != "" {
+		with["config"] = map[string]any{storePackageConfigKey: storePackageID}
+	}
 	return map[string]any{
-		"id":  PreludeStepID,
-		"use": mobileAutomationTask,
-		"with": map[string]any{
-			"action_id":  roles.resetActionID,
-			"version_id": versionID,
-		},
+		"id":   PreludeStepID,
+		"use":  mobileAutomationTask,
+		"with": with,
 	}
 }
 

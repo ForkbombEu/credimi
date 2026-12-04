@@ -65,8 +65,8 @@ const (
 	StoreVersionTag = "store install"
 )
 
-// appIDPattern matches an Android package identifier.
-var appIDPattern = regexp.MustCompile(`^[A-Za-z][A-Za-z0-9_-]*(\.[A-Za-z0-9_-]+)+$`)
+// AppIDPattern matches an Android package identifier.
+var AppIDPattern = regexp.MustCompile(`^[A-Za-z][A-Za-z0-9_-]*(\.[A-Za-z0-9_-]+)+$`)
 
 // BuildRequest selects an existing wallet version and platform on behalf of its authenticated actor.
 type BuildRequest struct {
@@ -144,7 +144,7 @@ func playStoreApp(wallet *core.Record) (string, string, error) {
 			pkg = parsed.Query().Get("id")
 		}
 	}
-	if !appIDPattern.MatchString(pkg) {
+	if !AppIDPattern.MatchString(pkg) {
 		return "", "", fmt.Errorf(
 			"%w: wallet has no Play Store app (google_app_id)",
 			ErrInvalid,

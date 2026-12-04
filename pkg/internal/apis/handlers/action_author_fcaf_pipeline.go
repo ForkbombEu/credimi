@@ -157,15 +157,18 @@ func HandleActionAuthorFCAFPipeline() func(*core.RequestEvent) error {
 		}
 		name := actionauthor.FCAFPipelineName(actionauthor.FCAFWalletPath(selection), subset)
 		versionID := selection.Identifier
+		storePackageID := ""
 		if selection.Source == actionauthor.SourceStore {
-			// The store build is the wallet the device already holds.
+			// Prepare installs the store build from the Play Store.
 			versionID = actionauthor.ExternalSourceVersion
+			storePackageID = selection.PackageID
 		}
 		built, err := aggregate.Build(scope.Root, paths, aggregate.Options{
-			Suite:     scope.Suite,
-			Name:      name,
-			VersionID: versionID,
-			DeviceID:  deviceID,
+			Suite:          scope.Suite,
+			Name:           name,
+			VersionID:      versionID,
+			DeviceID:       deviceID,
+			StorePackageID: storePackageID,
 			// Each role runs the caller organization's own action of the
 			// wallet, at the path it was saved under.
 			ActionIDs: actionauthor.FCAFWrittenActions(coverage),
