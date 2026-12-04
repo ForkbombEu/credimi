@@ -19,6 +19,7 @@ const mobileRunnerShutdownAcceptedTimeout = 5 * time.Second
 
 func RegisterMobileRunnerHooks(app core.App) {
 	bindMobileRunnerLifecycleMonitor(app)
+	bindClaudeBillingMaintenance(app)
 
 	app.OnRecordDelete("mobile_runners").BindFunc(func(e *core.RecordEvent) error {
 		deviceRecords, err := app.FindRecordsByFilter(
