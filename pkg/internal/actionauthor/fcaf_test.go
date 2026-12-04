@@ -413,10 +413,12 @@ func TestFCAFReadinessCounts(t *testing.T) {
 	counts := FCAFReadinessCounts([]FCAFRoleCoverage{
 		{Readiness: FCAFReadinessReady},
 		{Readiness: FCAFReadinessReady},
+		{Readiness: FCAFReadinessCannotJudge},
 		{Readiness: FCAFReadinessBroken},
 	})
 	assert.Equal(t, map[string]int{
 		FCAFReadinessBroken:        1,
+		FCAFReadinessCannotJudge:   1,
 		FCAFReadinessToWrite:       0,
 		FCAFReadinessOutOfDate:     0,
 		FCAFReadinessPartlyChecked: 0,

@@ -36,16 +36,20 @@ func TestReadActionAuthorCaptureSession(t *testing.T) {
 		fetched.Store(r.Method + " " + r.URL.Path)
 		w.Header().Set("Content-Type", "application/json")
 		events := []map[string]any{{"type": "vp_request_retrieved"}}
+		status := "request_retrieved"
 		switch {
 		case strings.HasSuffix(r.URL.Path, "/missing"):
 			w.WriteHeader(http.StatusNotFound)
 		case strings.HasSuffix(r.URL.Path, "/answered"):
 			events = append(events, map[string]any{"type": captureAnsweredEvent})
+		case strings.HasSuffix(r.URL.Path, "/created"):
+			events, status = []map[string]any{{"type": "vp_session_created"}}, "created"
 		}
 		_ = json.NewEncoder(w).Encode(map[string]any{
-			"session_id": "s1",
-			"status":     "request_retrieved",
-			"events":     events,
+			"session_id":       "s1",
+			"status":           status,
+			"request_delivery": "by_reference",
+			"events":           events,
 		})
 	}))
 	t.Cleanup(server.Close)
@@ -68,11 +72,21 @@ func TestReadActionAuthorCaptureSession(t *testing.T) {
 	require.NoError(t, err)
 	require.Contains(t, fetched.Load(), "GET /openid4vp/sessions/s1")
 	require.Equal(t, ReadActionAuthorCaptureSessionOutput{
-		Fetched:  true,
-		Status:   "request_retrieved",
-		Answered: false,
-		Events:   []string{"vp_request_retrieved"},
+		Fetched:   true,
+		Status:    "request_retrieved",
+		Answered:  false,
+		Retrieved: true,
+		Events:    []string{"vp_request_retrieved"},
 	}, silent)
+
+	// A request the wallet never retrieved: it may never have received it.
+	createdInput := valid
+	createdInput.Captures = map[string]string{"session_id": "created"}
+	created, err := read(createdInput)
+	require.NoError(t, err)
+	require.True(t, created.Fetched)
+	require.False(t, created.Retrieved)
+	require.False(t, created.Answered)
 
 	answeredInput := valid
 	answeredInput.Captures = map[string]string{"session_id": "answered"}
@@ -80,6 +94,7 @@ func TestReadActionAuthorCaptureSession(t *testing.T) {
 	require.NoError(t, err)
 	require.True(t, answered.Fetched)
 	require.True(t, answered.Answered)
+	require.True(t, answered.Retrieved)
 	require.Equal(t, []string{"vp_request_retrieved", captureAnsweredEvent}, answered.Events)
 
 	// A fixture that fetches nothing has no session to read.

@@ -50,6 +50,7 @@ function role(
 		readiness_detail: {
 			failed_command: '',
 			broken_steps: 0,
+			unjudged_steps: 0,
 			steps_run: 0,
 			scenarios: [],
 			run_url: '',
@@ -87,6 +88,8 @@ function brokenRole(): FcafRoleCoverage {
 		failed_fixtures: fixtures,
 		finding_steps: 0,
 		finding_fixtures: [],
+		unjudged_steps: 0,
+		unjudged_fixtures: [],
 		steps_run: 24,
 		failed_tests: ['WS_RP_X_01'],
 		tests_failed: 1,
@@ -99,6 +102,7 @@ function brokenRole(): FcafRoleCoverage {
 function coverage(roles: FcafRoleCoverage[]): FcafCoverage {
 	const counts: Record<FcafReadiness, number> = {
 		broken: 0,
+		cannot_judge: 0,
 		to_write: 0,
 		out_of_date: 0,
 		partly_checked: 0,
