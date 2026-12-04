@@ -38,9 +38,14 @@ const (
 	// action, or failed for another reason than its Maestro flow.
 	FCAFRunNotRun = "not_run"
 	// FCAFRunFinding: the action's wallet check tripped
-	// (WalletCheckFailureCommands): the wallet did what the role forbids.
+	// (WalletCheckFailureCommands), or Capture shows the wallet received the
+	// request and did not do what the role requires (FCAFCauseWallet).
 	// Only coverage sets it, when reading a run; reports never store it.
 	FCAFRunFinding = "finding"
+	// FCAFRunUnjudged: every failing step of the action is one Capture shows
+	// the wallet may never have received (FCAFCauseUnknown). Only coverage
+	// sets it.
+	FCAFRunUnjudged = "unjudged"
 )
 
 // fcafPipelineNamePrefix names a wallet's FCAF relying-party pipeline.
@@ -77,17 +82,22 @@ func FCAFWalletPath(selection Selection) string {
 
 // FCAFStepResult is how a main step of a pipeline run ended: Completed, or
 // failed with the failure's Code and the Maestro output (Stdout) of a mobile
-// step. A step that did not run has neither.
+// step. A step that did not run has neither. Output is a completed step's
+// output (the session record a Capture fetch read, for one).
 type FCAFStepResult struct {
 	Completed bool
 	Failed    bool
 	Code      string
 	Stdout    string
+	Output    any
 }
 
 // FCAFStepOutcome is how one wallet action of a pipeline step did: the
 // role it runs, the step, the scenario fixture the step belongs to
-// (<scenario file>#<scenario step id>) and its status.
+// (<scenario file>#<scenario step id>) and its status. Cause, for a failing
+// action, is what Capture's record of its session says failed
+// (FCAFCauseWallet, FCAFCauseAction or FCAFCauseUnknown; empty when it proves
+// nothing).
 type FCAFStepOutcome struct {
 	StepID        string `json:"step_id"`
 	Action        string `json:"action"`
@@ -95,6 +105,7 @@ type FCAFStepOutcome struct {
 	FixtureID     string `json:"fixture_id"`
 	Status        string `json:"status"`
 	FailedCommand string `json:"failed_command,omitempty"`
+	Cause         string `json:"cause,omitempty"`
 }
 
 // FCAFRoleOutcome sums the step outcomes of one wallet action: failing when
@@ -152,13 +163,16 @@ const injectedReset = "reset-wallet"
 // reset); its actions are those under the same "<org>/<wallet>/" prefix.
 // roleOf names an action's FCAF role ("" or a nil roleOf: the path's base
 // name). scenarioFiles maps a scenario's step ID prefix
-// (aggregate.ScenarioPrefix) to its file name. It returns nil when no step
-// runs a wallet action.
+// (aggregate.ScenarioPrefix) to its file name. A failing action's Cause comes
+// from the Capture record its session's fetch read (fcafCauseOf, on the
+// outcome contract gives its role; a nil contract or an unknown role leaves
+// it empty). It returns nil when no step runs a wallet action.
 func FCAFRoleOutcomesOf(
 	definition *pipeline.WorkflowDefinition,
 	results map[string]FCAFStepResult,
 	scenarioFiles map[string]string,
 	roleOf func(action string) string,
+	contract *walletroles.Contract,
 ) *FCAFRoleOutcomes {
 	if definition == nil {
 		return nil
@@ -197,6 +211,7 @@ func FCAFRoleOutcomesOf(
 		ids := stepActionIDs(step)
 		statuses, failedCommand := actionStatuses(ids, results[step.ID])
 		fixture := fixtures[index]
+		var parameters []map[string]any
 		for i, id := range ids {
 			if path.Dir(id)+"/" != prefix {
 				continue
@@ -210,6 +225,11 @@ func FCAFRoleOutcomesOf(
 			}
 			if outcome.Status == FCAFRunFailing {
 				outcome.FailedCommand = failedCommand
+				if parameters == nil {
+					parameters = stepActionParameters(step)
+				}
+				outcome.Cause = fcafStepCause(definition.Steps, results, parameters[i],
+					contract, outcome.Role, failedCommand)
 			}
 			outcomes.Steps = append(outcomes.Steps, outcome)
 		}
@@ -417,35 +437,41 @@ const (
 )
 
 // FCAFRoleRun is how a role's action did in the wallet's last FCAF run:
-// Status is the action's outcome (ok, failing, finding or not_run), Verdict
-// the role's verdict from it and from the role's tests, FailedTests the IDs
-// of the role's failed tests (sorted, at most MaxFCAFFailedTests, never nil),
-// TestsFailed how many failed (uncapped) and TestsRun how many of the role's
-// tests passed, failed, were blocked or inconclusive. A failing step whose
-// failed command is one of the action's wallet checks is a finding step (the
-// wallet did what the role forbids); any other failing step is a broken step
-// (the action stopped elsewhere). FailedSteps and FindingSteps count the
-// broken and the finding steps (uncapped), FailedCommand is the first broken
-// one's. FixtureID is the contract fixture of the first broken step, else of
-// the first finding step, else of the stored outcome. FailedFixtures and
-// FindingFixtures are the contract fixture IDs (walletroles.Fixture.ID,
-// FCAFContractFixture) of the broken and of the finding steps, in step
-// order, once each, at most MaxFCAFFailedFixtures, never nil. StepsRun is
-// how many requests the action ran (ok or failing).
+// Status is the action's outcome (ok, failing, finding, unjudged or
+// not_run), Verdict the role's verdict from it and from the role's tests,
+// FailedTests the IDs of the role's failed tests (sorted, at most
+// MaxFCAFFailedTests, never nil), TestsFailed how many failed (uncapped) and
+// TestsRun how many of the role's tests passed, failed, were blocked or
+// inconclusive. A failing step whose failed command is one of the action's
+// wallet checks, or whose stored cause is FCAFCauseWallet, is a finding step
+// (the wallet did not do what the role requires); one whose cause is
+// FCAFCauseUnknown is an unjudged step (the wallet may never have received
+// the request); any other failing step is a broken step (the action stopped
+// elsewhere). FailedSteps, FindingSteps and UnjudgedSteps count them
+// (uncapped), FailedCommand is the first broken one's. FixtureID is the
+// contract fixture of the first broken step, else of the first finding step,
+// else of the first unjudged step, else of the stored outcome.
+// FailedFixtures, FindingFixtures and UnjudgedFixtures are the contract
+// fixture IDs (walletroles.Fixture.ID, FCAFContractFixture) of the broken,
+// finding and unjudged steps, in step order, once each, at most
+// MaxFCAFFailedFixtures, never nil. StepsRun is how many requests the action
+// ran (ok or failing).
 type FCAFRoleRun struct {
-	Status          string   `json:"status"`
-	Verdict         string   `json:"verdict"`
-	FailedSteps     int      `json:"failed_steps"`
-	FindingSteps    int      `json:"finding_steps"`
-	FailedCommand   string   `json:"failed_command"`
-	FixtureID       string   `json:"fixture_id"`
-	FailedFixtures  []string `json:"failed_fixtures"`
-	FindingFixtures []string `json:"finding_fixtures"`
-	StepsRun        int      `json:"steps_run"`
-	FailedTests     []string `json:"failed_tests"`
-	TestsFailed     int      `json:"tests_failed"`
-	TestsRun        int      `json:"tests_run"`
-	RunURL          string   `json:"run_url"`
+	Status           string   `json:"status"`
+	Verdict          string   `json:"verdict"`
+	FailedSteps      int      `json:"failed_steps"`
+	FindingSteps     int      `json:"finding_steps"`
+	UnjudgedSteps    int      `json:"unjudged_steps"`
+	FailedCommand    string   `json:"failed_command"`
+	FixtureID        string   `json:"fixture_id"`
+	FailedFixtures   []string `json:"failed_fixtures"`
+	FindingFixtures  []string `json:"finding_fixtures"`
+	UnjudgedFixtures []string `json:"unjudged_fixtures"`
+	StepsRun         int      `json:"steps_run"`
+	FailedTests      []string `json:"failed_tests"`
+	TestsFailed      int      `json:"tests_failed"`
+	TestsRun         int      `json:"tests_run"`
+	RunURL           string   `json:"run_url"`
 }
 
 // FCAFContractFixture is the contract fixture ID (walletroles.Fixture.ID,
@@ -484,14 +510,17 @@ func failedFixtures(
 
 // judge sets the run's Verdict, FailedTests, TestsFailed and TestsRun from
 // its Status and the status (executed_tests, merged over the runs) of each
-// of tests, the role's tests; a nil FailedFixtures or FindingFixtures
-// becomes empty.
+// of tests, the role's tests; a nil FailedFixtures, FindingFixtures or
+// UnjudgedFixtures becomes empty.
 func (r *FCAFRoleRun) judge(tests []string, statuses map[string]string) {
 	if r.FailedFixtures == nil {
 		r.FailedFixtures = []string{}
 	}
 	if r.FindingFixtures == nil {
 		r.FindingFixtures = []string{}
+	}
+	if r.UnjudgedFixtures == nil {
+		r.UnjudgedFixtures = []string{}
 	}
 	r.FailedTests = []string{}
 	r.TestsFailed = 0
@@ -556,8 +585,9 @@ type FCAFLastRun struct {
 	// ranAt is when the run that gave each outcome of Actions was created.
 	ranAt map[string]types.DateTime
 	// brokenScenarios are, per action of Actions, the scenario base names
-	// (FCAFContractFixture before "#") of all its broken steps, uncapped,
-	// once each in step order (roleRunOf).
+	// (FCAFContractFixture before "#") of all its broken steps, or of all its
+	// unjudged steps when it has none broken, uncapped, once each in step
+	// order (roleRunOf).
 	brokenScenarios map[string][]string
 }
 
@@ -880,16 +910,21 @@ func (r *storedFCAFReport) exemptScenarios(scenarios map[string]string) []string
 
 // roleRunOf is how an action did in a run, from its stored outcome and the
 // run's steps: each failing step of the action is a finding step when it
-// failed at one of checks (the action's wallet check failure commands),
-// else a broken step. Without stored steps for the action (a report written
-// before steps were stored) the outcome's status and failure are kept. The
-// second value lists the scenario base names of the broken steps, every one
-// (FailedFixtures stops at MaxFCAFFailedFixtures), once each in step order;
-// without stored steps, the scenario of the outcome's fixture when failing.
-// A failing step of a scenario in exempt (a jwt-proof run's scenarios that
-// kept key attestation, which a wallet without it is expected to fail) counts
-// neither as broken nor as a finding, nor as a step run; an action whose only
-// failures are exempt is ok when another step passed, else not run.
+// failed at one of checks (the action's wallet check failure commands) or
+// its stored cause is FCAFCauseWallet, an unjudged step when its cause is
+// FCAFCauseUnknown, else a broken step. The action is failing when a step is
+// broken, else finding when one is a finding, else unjudged when one is
+// unjudged. Without stored steps for the action (a report written before
+// steps were stored) the outcome's status and failure are kept. The second
+// value lists the scenario base names of the broken steps, every one
+// (FailedFixtures stops at MaxFCAFFailedFixtures), once each in step order,
+// or of the unjudged steps of an unjudged action; without stored steps, the
+// scenario of the outcome's fixture when failing. A failing step of a
+// scenario in exempt (a jwt-proof run's scenarios that kept key
+// attestation, which a wallet without it is expected to fail) counts
+// neither as broken, nor as a finding or unjudged, nor as a step run; an
+// action whose only failures are exempt is ok when another step passed,
+// else not run.
 func roleRunOf(
 	outcome FCAFRoleOutcome,
 	steps []FCAFStepOutcome,
@@ -903,14 +938,27 @@ func roleRunOf(
 		StepsRun:  outcome.OK + outcome.Failing,
 		RunURL:    url,
 	}
-	isFinding := func(step FCAFStepOutcome) bool {
-		return slices.Contains(checks, step.FailedCommand)
-	}
 	isExempt := func(step FCAFStepOutcome) bool {
 		scenario, _, _ := strings.Cut(FCAFContractFixture(step.FixtureID), "#")
 		return scenario != "" && slices.Contains(exempt, scenario)
 	}
-	var broken, finding []FCAFStepOutcome
+	// kindOf sorts a failing step that is not exempt.
+	const (
+		kindBroken = iota
+		kindFinding
+		kindUnjudged
+	)
+	kindOf := func(step FCAFStepOutcome) int {
+		switch {
+		case slices.Contains(checks, step.FailedCommand) || step.Cause == FCAFCauseWallet:
+			return kindFinding
+		case step.Cause == FCAFCauseUnknown:
+			return kindUnjudged
+		default:
+			return kindBroken
+		}
+	}
+	var broken, finding, unjudged []FCAFStepOutcome
 	exempted := 0
 	for _, step := range steps {
 		if step.Action != outcome.Action || step.Status != FCAFRunFailing {
@@ -920,9 +968,12 @@ func roleRunOf(
 			exempted++
 			continue
 		}
-		if isFinding(step) {
+		switch kindOf(step) {
+		case kindFinding:
 			finding = append(finding, step)
-		} else {
+		case kindUnjudged:
+			unjudged = append(unjudged, step)
+		default:
 			broken = append(broken, step)
 		}
 	}
@@ -936,15 +987,19 @@ func roleRunOf(
 		}
 		return run, fixtureScenarios([]string{run.FixtureID})
 	}
-	run.FailedFixtures = failedFixtures(steps, outcome.Action, func(step FCAFStepOutcome) bool {
-		return !isFinding(step) && !isExempt(step)
-	})
-	run.FindingFixtures = failedFixtures(steps, outcome.Action, func(step FCAFStepOutcome) bool {
-		return isFinding(step) && !isExempt(step)
-	})
+	fixturesOf := func(kind int) []string {
+		return failedFixtures(steps, outcome.Action, func(step FCAFStepOutcome) bool {
+			return !isExempt(step) && kindOf(step) == kind
+		})
+	}
+	run.FailedFixtures = fixturesOf(kindBroken)
+	run.FindingFixtures = fixturesOf(kindFinding)
+	run.UnjudgedFixtures = fixturesOf(kindUnjudged)
 	run.StepsRun -= exempted
 	run.FailedSteps = len(broken)
 	run.FindingSteps = len(finding)
+	run.UnjudgedSteps = len(unjudged)
+	named := broken
 	switch {
 	case len(broken) > 0:
 		run.Status = FCAFRunFailing
@@ -953,6 +1008,10 @@ func roleRunOf(
 	case len(finding) > 0:
 		run.Status = FCAFRunFinding
 		run.FixtureID = FCAFContractFixture(finding[0].FixtureID)
+	case len(unjudged) > 0:
+		run.Status = FCAFRunUnjudged
+		run.FixtureID = FCAFContractFixture(unjudged[0].FixtureID)
+		named = unjudged
 	case exempted > 0 && run.Status == FCAFRunFailing:
 		// Every failing step was exempt.
 		run.FixtureID = ""
@@ -961,8 +1020,8 @@ func roleRunOf(
 			run.Status = FCAFRunOK
 		}
 	}
-	fixtures := make([]string, len(broken))
-	for i, step := range broken {
+	fixtures := make([]string, len(named))
+	for i, step := range named {
 		fixtures[i] = FCAFContractFixture(step.FixtureID)
 	}
 	return run, fixtureScenarios(fixtures)

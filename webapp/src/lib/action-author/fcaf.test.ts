@@ -50,6 +50,7 @@ function detail(fields: Partial<FcafReadinessDetail> = {}): FcafReadinessDetail 
 	return {
 		failed_command: '',
 		broken_steps: 0,
+		unjudged_steps: 0,
 		steps_run: 0,
 		scenarios: [],
 		run_url: '',
@@ -119,6 +120,8 @@ function roleRun(
 		failed_fixtures: [],
 		finding_steps: 0,
 		finding_fixtures: [],
+		unjudged_steps: 0,
+		unjudged_fixtures: [],
 		steps_run: 0,
 		failed_tests: failedTests,
 		tests_failed: failedTests.length,
@@ -191,6 +194,23 @@ describe('readiness', () => {
 				'destructive',
 				'Stopped on 1 of 1 requests'
 			],
+			[
+				inState('a', 'cannot_judge', {
+					unjudged_steps: 2,
+					steps_run: 5,
+					scenarios: ['Alpha', 'Beta'],
+					run_url: url
+				}),
+				"Can't be judged",
+				'outline',
+				'In the last pipeline the wallet never received the request in: Alpha · Beta'
+			],
+			[
+				inState('a', 'cannot_judge', { unjudged_steps: 1, steps_run: 1 }),
+				"Can't be judged",
+				'outline',
+				'In the last pipeline the wallet never received the request'
+			],
 			[inState('a', 'to_write', {}, 'missing'), 'To write', 'outline', 'No action yet.'],
 			[
 				inState('a', 'to_write', {}, 'unmanaged'),
@@ -247,6 +267,7 @@ describe('readiness', () => {
 			expect(readinessReason(role)).toBe(reason);
 		}
 		expect(readinessBadge('ready').class).toContain('green');
+		expect(readinessBadge('cannot_judge').class).toContain('muted');
 		expect(readinessBadge('partly_checked').class).toContain('yellow');
 	});
 
@@ -254,6 +275,9 @@ describe('readiness', () => {
 		const broken = inState('a', 'broken', { scenarios: ['Alpha', 'Beta'] });
 		expect(brokenScenarios(broken)).toBe('in: Alpha · Beta');
 		expect(brokenScenarios(inState('a', 'broken'))).toBeUndefined();
+		expect(
+			brokenScenarios(inState('a', 'cannot_judge', { scenarios: ['Alpha'] }))
+		).toBeUndefined();
 		expect(brokenScenarios(inState('a', 'ready', { scenarios: ['Alpha'] }))).toBeUndefined();
 	});
 
@@ -266,10 +290,12 @@ describe('readiness', () => {
 			inState('d', 'partly_checked'),
 			inState('e', 'out_of_date'),
 			inState('f', 'to_write'),
+			inState('h', 'cannot_judge'),
 			inState('g', 'broken')
 		];
 		expect(sortByReadiness(roles).map((r) => r.role)).toEqual([
 			'g',
+			'h',
 			'f',
 			'e',
 			'd',
@@ -283,6 +309,7 @@ describe('readiness', () => {
 	it('heads the sheet with the ready roles and what is left, leaving out zero counts', () => {
 		const counts: Record<FcafReadiness, number> = {
 			broken: 2,
+			cannot_judge: 1,
 			to_write: 3,
 			out_of_date: 1,
 			partly_checked: 4,
@@ -290,12 +317,20 @@ describe('readiness', () => {
 			not_run: 2,
 			ready: 7
 		};
-		expect(readinessHeadline(counts, 20)).toBe(
-			'7 of 20 roles ready · 3 to write · 2 to fix · 5 to check'
+		expect(readinessHeadline(counts, 21)).toBe(
+			'7 of 21 roles ready · 3 to write · 2 to fix · 6 to check'
 		);
 		expect(
 			readinessHeadline(
-				{ ...counts, ready: 0, to_write: 0, broken: 0, out_of_date: 0, partly_checked: 0 },
+				{
+					...counts,
+					ready: 0,
+					to_write: 0,
+					broken: 0,
+					cannot_judge: 0,
+					out_of_date: 0,
+					partly_checked: 0
+				},
 				3
 			)
 		).toBe('0 of 3 roles ready');

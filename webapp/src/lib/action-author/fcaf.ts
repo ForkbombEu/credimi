@@ -99,6 +99,7 @@ export function replayStatusVariant(status: string): BadgeVariant {
 /** The readiness states in the coverage sheet's order: what needs work first. */
 export const READINESS_ORDER: readonly FcafReadiness[] = [
 	'broken',
+	'cannot_judge',
 	'to_write',
 	'out_of_date',
 	'partly_checked',
@@ -117,6 +118,7 @@ export function sortByReadiness(roles: FcafRoleCoverage[]): FcafRoleCoverage[] {
 
 const READINESS_LABELS: Record<FcafReadiness, () => string> = {
 	broken: m.Fcaf_readiness_broken,
+	cannot_judge: m.Fcaf_readiness_cannot_judge,
 	to_write: m.Fcaf_readiness_to_write,
 	out_of_date: m.Fcaf_readiness_out_of_date,
 	partly_checked: m.Fcaf_readiness_partly_checked,
@@ -135,6 +137,7 @@ const MUTED_BADGE = 'text-muted-foreground';
 
 const READINESS_BADGES: Record<FcafReadiness, { variant: BadgeVariant; class: string }> = {
 	broken: { variant: 'destructive', class: '' },
+	cannot_judge: { variant: 'outline', class: MUTED_BADGE },
 	to_write: { variant: 'outline', class: WARNING_BADGE },
 	out_of_date: { variant: 'outline', class: WARNING_BADGE },
 	partly_checked: { variant: 'outline', class: WARNING_BADGE },
@@ -159,7 +162,8 @@ export function runDateTime(value: string): string {
 
 /**
  * The reason line of a role's readiness. A broken role's line names the Maestro command it stopped
- * at (readiness_detail.failed_command, shown in monospace); brokenScenarios lists where.
+ * at (readiness_detail.failed_command, shown in monospace); brokenScenarios lists where. A role
+ * that can't be judged names the scenarios whose request the wallet never received.
  */
 export function readinessReason(role: FcafRoleCoverage): string {
 	const detail = role.readiness_detail;
@@ -178,6 +182,10 @@ export function readinessReason(role: FcafRoleCoverage): string {
 				? m.Fcaf_reason_broken({ command: detail.failed_command, ...counts })
 				: m.Fcaf_reason_broken_no_command(counts);
 		}
+		case 'cannot_judge':
+			return detail.scenarios.length > 0
+				? m.Fcaf_reason_cannot_judge_in({ scenarios: detail.scenarios.join(' · ') })
+				: m.Fcaf_reason_cannot_judge();
 		case 'partly_checked':
 			return m.Fcaf_reason_partly_checked({
 				done: detail.checked_kinds,
@@ -204,13 +212,14 @@ export function brokenScenarios(role: FcafRoleCoverage): string | undefined {
 
 /**
  * The coverage sheet's header: how many roles are ready of all, then how many to write, to fix
- * (broken) and to check (partly checked or out of date), leaving out those that are none.
+ * (broken) and to check (partly checked, out of date, or can't be judged), leaving out those that
+ * are none.
  */
 export function readinessHeadline(counts: Record<FcafReadiness, number>, total: number): string {
 	const parts = [m.Fcaf_readiness_header_ready({ ready: counts.ready, total })];
 	if (counts.to_write) parts.push(m.Fcaf_readiness_header_to_write({ count: counts.to_write }));
 	if (counts.broken) parts.push(m.Fcaf_readiness_header_to_fix({ count: counts.broken }));
-	const check = counts.partly_checked + counts.out_of_date;
+	const check = counts.partly_checked + counts.out_of_date + counts.cannot_judge;
 	if (check) parts.push(m.Fcaf_readiness_header_to_check({ count: check }));
 	return parts.join(' · ');
 }

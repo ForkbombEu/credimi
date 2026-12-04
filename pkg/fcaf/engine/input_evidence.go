@@ -114,12 +114,14 @@ func missingInputEvidence(
 		return &validators.Result{
 			Status:  validators.StatusBlocked,
 			Message: screenshotEvidenceMissingMessage,
+			Details: map[string]any{DetailBlocked: BlockedMissingEvidence},
 		}
 	}
 	if value == nil && !nilIsTheWalletsAnswer(name) {
 		return &validators.Result{
 			Status:  validators.StatusBlocked,
 			Message: fmt.Sprintf("evidence %s was not captured", name),
+			Details: map[string]any{DetailBlocked: BlockedMissingEvidence},
 		}
 	}
 	return nil

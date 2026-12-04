@@ -421,6 +421,10 @@ roles:
     launch_apps: [wallet]
     presents: 1
     diagnostic_name_budget: 34
+    # The wallet shows another error for an HTTP error reply than for a non-JSON
+    # one: replay both while writing the action.
+    authoring_fixtures:
+      - fcaf-wallet-solution-relying-party-verifier-response-controls#exercise-http-error-response
     screenshots:
       - name: wallet-error
         when: while-screen

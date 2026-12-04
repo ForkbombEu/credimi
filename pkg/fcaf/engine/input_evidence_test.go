@@ -36,6 +36,7 @@ func TestMissingInputEvidence(t *testing.T) {
 			want: &validators.Result{
 				Status:  validators.StatusBlocked,
 				Message: validators.ScreenshotEvidenceMissingMessage,
+				Details: map[string]any{DetailBlocked: BlockedMissingEvidence},
 			},
 		},
 		{
@@ -48,6 +49,7 @@ func TestMissingInputEvidence(t *testing.T) {
 			want: &validators.Result{
 				Status:  validators.StatusBlocked,
 				Message: validators.ScreenshotEvidenceMissingMessage,
+				Details: map[string]any{DetailBlocked: BlockedMissingEvidence},
 			},
 		},
 		{
@@ -60,6 +62,7 @@ func TestMissingInputEvidence(t *testing.T) {
 			want: &validators.Result{
 				Status:  validators.StatusBlocked,
 				Message: validators.ScreenshotEvidenceMissingMessage,
+				Details: map[string]any{DetailBlocked: BlockedMissingEvidence},
 			},
 		},
 		{
@@ -72,6 +75,7 @@ func TestMissingInputEvidence(t *testing.T) {
 			want: &validators.Result{
 				Status:  validators.StatusBlocked,
 				Message: "evidence request_object was not captured",
+				Details: map[string]any{DetailBlocked: BlockedMissingEvidence},
 			},
 		},
 		{
@@ -84,6 +88,7 @@ func TestMissingInputEvidence(t *testing.T) {
 			want: &validators.Result{
 				Status:  validators.StatusBlocked,
 				Message: "evidence capture_session was not captured",
+				Details: map[string]any{DetailBlocked: BlockedMissingEvidence},
 			},
 		},
 		{

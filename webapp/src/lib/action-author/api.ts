@@ -135,12 +135,14 @@ export type FcafRoleCoverage = {
 
 /**
  * Whether a role's action can run in the FCAF pipeline: broken (it stopped in a run since its last
- * save), to_write (no action for the role), out_of_date (the role changed since), partly_checked
+ * save), cannot_judge (in that run the wallet never received the requests it stopped on),
+ * to_write (no action for the role), out_of_date (the role changed since), partly_checked
  * (the agent replayed it on some kinds of request only), not_possible (the agent found the wallet
  * cannot do it), not_run (written, no pipeline ran it since) or ready (it went through a run).
  */
 export type FcafReadiness =
 	| 'broken'
+	| 'cannot_judge'
 	| 'to_write'
 	| 'out_of_date'
 	| 'partly_checked'
@@ -154,13 +156,15 @@ export type FcafReadinessDetail = {
 	failed_command: string;
 	/** broken: how many requests the action stopped on. */
 	broken_steps: number;
-	/** broken: how many requests the action ran. */
+	/** cannot_judge: how many requests the action stopped on that the wallet never received. */
+	unjudged_steps: number;
+	/** broken, cannot_judge: how many requests the action ran. */
 	steps_run: number;
-	/** broken: the readable names of the scenarios it stopped in. */
+	/** broken, cannot_judge: the readable names of the scenarios it stopped in. */
 	scenarios: string[];
-	/** broken, ready: the run's page. */
+	/** broken, cannot_judge, ready: the run's page. */
 	run_url: string;
-	/** broken, ready: when the run started (RFC 3339). */
+	/** broken, cannot_judge, ready: when the run started (RFC 3339). */
 	run_date: string;
 	/** partly_checked: the kinds of request the agent replayed the action on, of total_kinds. */
 	checked_kinds: number;
@@ -175,32 +179,37 @@ export type FcafReadinessDetail = {
 };
 
 /** The verdict the pipeline gives a role it covered. */
-export type FcafPipelineVerdict = 'passed' | 'finding' | 'failing' | 'blocked';
+export type FcafPipelineVerdict = 'passed' | 'finding' | 'failing' | 'unjudged' | 'blocked';
 
 /** How a role's action did in the wallet's last FCAF run. */
 export type FcafRoleRun = {
-	/** finding: the action failed only at its wallet checks, so the wallet did what the role forbids. */
-	status: 'ok' | 'failing' | 'finding' | 'not_run';
+	/**
+	 * finding: the action failed only where the wallet did not do what the role requires (its wallet
+	 * checks, or Capture shows the wallet received the request and gave no valid answer); unjudged:
+	 * it failed only on requests the wallet may never have received.
+	 */
+	status: 'ok' | 'failing' | 'finding' | 'unjudged' | 'not_run';
 	/** The role's verdict from the run: the action's failure, else its tests' results. */
 	verdict: FcafPipelineVerdict | 'not_run';
-	/** How many requests the action stopped on somewhere other than its wallet checks. */
+	/** How many requests the action stopped on for its own reasons. */
 	failed_steps: number;
 	/** The Maestro command the action stopped at, empty when it did not stop. */
 	failed_command: string;
 	/** The fixture (scenario#request) of the first request where the action failed. */
 	fixture_id: string;
 	/**
-	 * The fixtures (scenario#request) where the action stopped somewhere other than its wallet
-	 * checks (at most 32), empty when it did not.
+	 * The fixtures (scenario#request) where the action stopped for its own reasons (at most 32),
+	 * empty when it did not.
 	 */
 	failed_fixtures: string[];
-	/** How many requests the wallet failed one of the action's wallet checks on. */
+	/** How many requests the wallet failed on. */
 	finding_steps: number;
-	/**
-	 * The fixtures (scenario#request) where the wallet failed one of the action's wallet checks
-	 * (at most 32).
-	 */
+	/** The fixtures (scenario#request) where the wallet failed (at most 32). */
 	finding_fixtures: string[];
+	/** How many requests the action stopped on that the wallet may never have received. */
+	unjudged_steps: number;
+	/** The fixtures (scenario#request) the wallet may never have received (at most 32). */
+	unjudged_fixtures: string[];
 	/** The requests the action ran. */
 	steps_run: number;
 	/** The role's failed tests (at most 20). */

@@ -1182,6 +1182,8 @@ components:
           type: integer
         total_kinds:
           type: integer
+        unjudged_steps:
+          type: integer
       type: object
     ActionauthorFCAFReplay:
       properties:
@@ -1295,6 +1297,13 @@ components:
         tests_failed:
           type: integer
         tests_run:
+          type: integer
+        unjudged_fixtures:
+          items:
+            type: string
+          nullable: true
+          type: array
+        unjudged_steps:
           type: integer
         verdict:
           type: string

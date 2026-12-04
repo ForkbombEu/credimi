@@ -7,6 +7,7 @@ package engine
 import (
 	"context"
 	"fmt"
+	"slices"
 	"sort"
 	"strings"
 
@@ -30,6 +31,31 @@ type Engine struct {
 	registry *validators.Registry
 }
 
+// Options are what the pipeline knows about a run beyond its evidence.
+type Options struct {
+	// UnreachedEvidence maps an evidence binding (a test's evidence `from`,
+	// "<source>.outputs.<name>") whose value comes from a step that cannot
+	// judge the wallet, because its wallet step stopped before the wallet
+	// received the request, to that wallet step's ID. A failed assertion that
+	// states the wallet sent nothing (validators.WalletAnswerNone) in a test
+	// binding such evidence is blocked instead.
+	UnreachedEvidence map[string]string
+}
+
+// UnreachedWalletMessage is the message of an assertion blocked by
+// Options.UnreachedEvidence.
+const UnreachedWalletMessage = "the wallet step stopped before the wallet received the request; " +
+	"the wallet can't be judged"
+
+// Details the engine sets on assertions: DetailBlocked says why an assertion is
+// blocked (BlockedMissingEvidence: the evidence it reads was not captured),
+// DetailWalletStep names the wallet step of an UnreachedWalletMessage block.
+const (
+	DetailBlocked          = "blocked"
+	BlockedMissingEvidence = "missing_evidence"
+	DetailWalletStep       = "wallet_step"
+)
+
 func New(registry *validators.Registry) (*Engine, error) {
 	if registry == nil {
 		var err error
@@ -41,6 +67,7 @@ func New(registry *validators.Registry) (*Engine, error) {
 	return &Engine{registry: registry}, nil
 }
 
+// ExecuteCatalog is ExecuteCatalogWithOptions without options.
 func (e *Engine) ExecuteCatalog(
 	ctx context.Context,
 	cat *catalog.Catalog,
@@ -48,6 +75,20 @@ func (e *Engine) ExecuteCatalog(
 	suite string,
 	runtime map[string]any,
 	bundle evidence.Bundle,
+) (Report, error) {
+	return e.ExecuteCatalogWithOptions(ctx, cat, testIDs, suite, runtime, bundle, Options{})
+}
+
+// ExecuteCatalogWithOptions runs the selected tests of the catalog on the
+// bundle's evidence.
+func (e *Engine) ExecuteCatalogWithOptions(
+	ctx context.Context,
+	cat *catalog.Catalog,
+	testIDs []string,
+	suite string,
+	runtime map[string]any,
+	bundle evidence.Bundle,
+	options Options,
 ) (Report, error) {
 	if cat == nil {
 		return Report{}, fmt.Errorf("catalog is required")
@@ -64,7 +105,7 @@ func (e *Engine) ExecuteCatalog(
 		Tests:           make([]TestResult, 0, len(selected)),
 	}
 	for _, testID := range selected {
-		result := e.evaluateTest(ctx, cat.Tests[testID], bundle, runtime)
+		result := e.evaluateTest(ctx, cat.Tests[testID], bundle, runtime, options)
 		report.Tests = append(report.Tests, result)
 		addSummary(&report.Summary, result.Status)
 	}
@@ -76,6 +117,7 @@ func (e *Engine) evaluateTest(
 	test dsl.TestDefinition,
 	bundle evidence.Bundle,
 	runtime map[string]any,
+	options Options,
 ) TestResult {
 	if test.RequiresKeyAttestation &&
 		runtime[RuntimeCredentialIssuer] == walletroles.CredentialIssuerJWTProof {
@@ -92,6 +134,10 @@ func (e *Engine) evaluateTest(
 	evidenceResults := make([]EvidenceResult, 0, len(test.Evidence))
 	resolvedEvidence := make(map[string]any, len(test.Evidence))
 	status := validators.StatusPass
+	// The evidence that was not captured, and the wallet step that stopped
+	// before the wallet received the request, if the test binds its evidence.
+	var missing []string
+	unreachedStep := ""
 
 	names := make([]string, 0, len(test.Evidence))
 	for name := range test.Evidence {
@@ -100,6 +146,9 @@ func (e *Engine) evaluateTest(
 	sort.Strings(names)
 	for _, name := range names {
 		binding := test.Evidence[name]
+		if step := options.UnreachedEvidence[binding.From]; step != "" && unreachedStep == "" {
+			unreachedStep = step
+		}
 		value, sourceNode, found, err := resolvePipelineOutput(binding.From, bundle.PipelineOutputs)
 		if err != nil {
 			status = validators.StatusError
@@ -109,6 +158,7 @@ func (e *Engine) evaluateTest(
 			if status != validators.StatusError {
 				status = validators.StatusBlocked
 			}
+			missing = append(missing, name)
 			continue
 		}
 		resolvedEvidence[name] = value
@@ -130,11 +180,22 @@ func (e *Engine) evaluateTest(
 			runtime,
 			resolvedEvidence,
 		)
+		if unreachedStep != "" {
+			result = blockUnreachedWallet(result, unreachedStep)
+		}
 		assertions = append(assertions, result)
 		status = mergeStatus(status, result.Status)
 	}
 	if status == validators.StatusPass {
 		status = AggregateVerdict(assertions)
+	}
+	message := verdictMessage(status)
+	if status == validators.StatusBlocked {
+		if failed, gaps := failedDespiteMissingEvidence(assertions, missing); failed {
+			status = validators.StatusFail
+			message = "one or more assertions failed on the wallet's answer; " +
+				"missing evidence did not change that: " + strings.Join(gaps, ", ")
+		}
 	}
 
 	return TestResult{
@@ -145,8 +206,65 @@ func (e *Engine) evaluateTest(
 		Assertions:          assertions,
 		NormativeReferences: test.NormativeReferences,
 		Evidence:            evidenceResults,
-		Message:             verdictMessage(status),
+		Message:             message,
 	}
+}
+
+// blockUnreachedWallet blocks a failed assertion that states the wallet sent
+// nothing (validators.WalletAnswerNone) when the wallet step step stopped
+// before the wallet received the request: the absence of an answer then says
+// nothing about the wallet.
+func blockUnreachedWallet(result AssertionResult, step string) AssertionResult {
+	if result.Status != validators.StatusFail ||
+		result.Details[validators.WalletAnswerDetail] != validators.WalletAnswerNone {
+		return result
+	}
+	details := make(map[string]any, len(result.Details)+1)
+	for key, value := range result.Details {
+		details[key] = value
+	}
+	details[DetailWalletStep] = step
+	result.Details = details
+	result.Status = validators.StatusBlocked
+	result.Message = fmt.Sprintf("%s (%s)", UnreachedWalletMessage, result.Message)
+	return result
+}
+
+// failedDespiteMissingEvidence reports whether a blocked test failed on the
+// wallet's actual answer: at least one assertion failed on what the wallet
+// sent (validators.WalletAnswerSent) and every blocked assertion, like every
+// unresolved binding (missing), only lacks evidence that was not captured
+// (BlockedMissingEvidence). Missing evidence cannot undo what the wallet
+// sent; any other block (the wallet never engaged, an issuer refusal) still
+// wins. It also returns the evidence that was missing.
+func failedDespiteMissingEvidence(
+	assertions []AssertionResult,
+	missing []string,
+) (bool, []string) {
+	failed := false
+	gaps := slices.Clone(missing)
+	for _, assertion := range assertions {
+		switch assertion.Status {
+		case validators.StatusFail:
+			if assertion.Details[validators.WalletAnswerDetail] == validators.WalletAnswerSent {
+				failed = true
+			}
+		case validators.StatusBlocked:
+			if assertion.Details[DetailBlocked] != BlockedMissingEvidence {
+				return false, nil
+			}
+			name := assertion.Input
+			if keys := assertion.EvidenceKeys; len(keys) > 0 {
+				name = keys[0]
+			}
+			if !slices.Contains(gaps, name) {
+				gaps = append(gaps, name)
+			}
+		case validators.StatusError:
+			return false, nil
+		}
+	}
+	return failed, gaps
 }
 
 func resolvePipelineOutput(
@@ -203,6 +321,7 @@ func (e *Engine) executeAssertion(
 			Input:        assertion.Input,
 			Status:       validators.StatusBlocked,
 			Message:      fmt.Sprintf("input %q is missing", assertion.Input),
+			Details:      map[string]any{DetailBlocked: BlockedMissingEvidence},
 			EvidenceKeys: evidenceKeysFromAssertionInput(assertion.Input),
 		}
 	}
@@ -242,9 +361,31 @@ func (e *Engine) executeAssertion(
 		Input:        assertion.Input,
 		Status:       result.Status,
 		Message:      result.Message,
-		Details:      result.Details,
+		Details:      withWalletAnswer(result, value),
 		EvidenceKeys: evidenceKeysFromAssertionInput(assertion.Input),
 	}
+}
+
+// withWalletAnswer returns the details of a validator's result, with, for a
+// fail whose validator did not say, what the wallet sent according to the
+// evidence it judged (validators.WalletAnswerOf), when the evidence tells.
+func withWalletAnswer(result validators.Result, value any) map[string]any {
+	if result.Status != validators.StatusFail {
+		return result.Details
+	}
+	if _, set := result.Details[validators.WalletAnswerDetail]; set {
+		return result.Details
+	}
+	answer := validators.WalletAnswerOf(value)
+	if answer == "" {
+		return result.Details
+	}
+	details := make(map[string]any, len(result.Details)+1)
+	for key, detail := range result.Details {
+		details[key] = detail
+	}
+	details[validators.WalletAnswerDetail] = answer
+	return details
 }
 
 func resolveAssertionInput(

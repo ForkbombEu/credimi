@@ -221,6 +221,7 @@ type FCAFRoleCoverage struct {
 // in the order the coverage sheet sorts them.
 const (
 	FCAFReadinessBroken        = "broken"
+	FCAFReadinessCannotJudge   = "cannot_judge"
 	FCAFReadinessToWrite       = "to_write"
 	FCAFReadinessOutOfDate     = "out_of_date"
 	FCAFReadinessPartlyChecked = "partly_checked"
@@ -232,6 +233,7 @@ const (
 // FCAFReadinessStates are the readiness states, in the coverage sheet's order.
 var FCAFReadinessStates = []string{
 	FCAFReadinessBroken,
+	FCAFReadinessCannotJudge,
 	FCAFReadinessToWrite,
 	FCAFReadinessOutOfDate,
 	FCAFReadinessPartlyChecked,
@@ -243,15 +245,18 @@ var FCAFReadinessStates = []string{
 // FCAFReadinessDetail is what the coverage sheet says of a role's readiness.
 // For broken: FailedCommand (the first broken step's), BrokenSteps (every
 // broken step), StepsRun, Scenarios and the run's RunURL and RunDate; for
-// ready: RunURL and RunDate; for partly_checked: CheckedKinds of TotalKinds
-// (the role's current authoring set); for not_possible: Note. Other fields
-// are empty; Scenarios is never nil.
+// cannot_judge: UnjudgedSteps (every unjudged step), StepsRun, Scenarios,
+// RunURL and RunDate; for ready: RunURL and RunDate; for partly_checked:
+// CheckedKinds of TotalKinds (the role's current authoring set); for
+// not_possible: Note. Other fields are empty; Scenarios is never nil.
 type FCAFReadinessDetail struct {
 	FailedCommand string `json:"failed_command"`
 	BrokenSteps   int    `json:"broken_steps"`
+	UnjudgedSteps int    `json:"unjudged_steps"`
 	StepsRun      int    `json:"steps_run"`
 	// Scenarios are the readable names (walletroles Contract.ScenarioNames)
-	// of the scenarios of every broken step, once each in step order.
+	// of the scenarios of every broken step (for cannot_judge, of every
+	// unjudged step), once each in step order.
 	Scenarios []string `json:"scenarios"`
 	RunURL    string   `json:"run_url"`
 	// RunDate is when the pipeline result that ran the action was created
@@ -342,9 +347,11 @@ func fcafReadableNote(note string, scenarioName func(base string) (string, bool)
 // role's name not saved for it (unmanaged) to_write; with no run evidence
 // (nil: no run ran the action since its last save), an agent's unsupported
 // result is not_possible; a run that found the action failing (a broken
-// step) makes it broken, never a lost device or a step not run; an
-// incomplete action is partly_checked; a run where the action went through
-// (ok or finding) makes it ready; anything else is not_run.
+// step) makes it broken, never a lost device or a step not run; a run whose
+// failing steps the wallet may never have received (unjudged) makes it
+// cannot_judge; an incomplete action is partly_checked; a run where the
+// action went through (ok or finding) makes it ready; anything else is
+// not_run.
 func fcafReadinessState(
 	entry FCAFRoleCoverage,
 	evidence *fcafRunEvidence,
@@ -361,11 +368,9 @@ func fcafReadinessState(
 		detail.Note = fcafFirstSentence(fcafReadableNote(entry.Note, scenarioName))
 		return FCAFReadinessNotPossible, detail
 	}
-	if evidence != nil && evidence.run.Status == FCAFRunFailing {
+	if evidence != nil &&
+		(evidence.run.Status == FCAFRunFailing || evidence.run.Status == FCAFRunUnjudged) {
 		run := evidence.run
-		detail.FailedCommand = run.FailedCommand
-		detail.BrokenSteps = max(run.FailedSteps, 1)
-		detail.StepsRun = max(run.StepsRun, detail.BrokenSteps)
 		for _, scenario := range evidence.brokenScenarios {
 			name, _ := scenarioName(scenario)
 			if !slices.Contains(detail.Scenarios, name) {
@@ -374,6 +379,14 @@ func fcafReadinessState(
 		}
 		detail.RunURL = run.RunURL
 		detail.RunDate = fcafRunDate(evidence.ranAt)
+		if run.Status == FCAFRunUnjudged {
+			detail.UnjudgedSteps = max(run.UnjudgedSteps, 1)
+			detail.StepsRun = max(run.StepsRun, detail.UnjudgedSteps)
+			return FCAFReadinessCannotJudge, detail
+		}
+		detail.FailedCommand = run.FailedCommand
+		detail.BrokenSteps = max(run.FailedSteps, 1)
+		detail.StepsRun = max(run.StepsRun, detail.BrokenSteps)
 		return FCAFReadinessBroken, detail
 	}
 	if entry.Status == FCAFIncomplete {

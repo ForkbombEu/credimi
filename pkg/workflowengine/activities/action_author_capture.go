@@ -11,6 +11,7 @@ import (
 	"slices"
 	"strings"
 
+	"github.com/forkbombeu/credimi/pkg/fcaf/validators"
 	"github.com/forkbombeu/credimi/pkg/fcaf/walletroles"
 	"github.com/forkbombeu/credimi/pkg/internal/actionauthor"
 	"github.com/forkbombeu/credimi/pkg/workflowengine"
@@ -41,13 +42,17 @@ type ReadActionAuthorCaptureSessionInput struct {
 // ReadActionAuthorCaptureSessionOutput is the protocol session of a
 // presentation fixture's session fetch (captureSessionPath): Fetched is false
 // for an offer fixture or one without that fetch; Status is the session's
-// status, Events the types of its events, and Answered whether one of them
-// records the wallet's presentation response.
+// status, Events the types of its events, Answered whether one of them
+// records the wallet's presentation response, and Retrieved whether Capture
+// records any wallet request for it (the request retrieved, a response, a
+// Digital Credentials API invocation): without one the wallet may never have
+// received the request (validators.ClassifyCaptureSession).
 type ReadActionAuthorCaptureSessionOutput struct {
-	Fetched  bool     `json:"fetched"`
-	Status   string   `json:"status"`
-	Answered bool     `json:"answered"`
-	Events   []string `json:"events"`
+	Fetched   bool     `json:"fetched"`
+	Status    string   `json:"status"`
+	Answered  bool     `json:"answered"`
+	Retrieved bool     `json:"retrieved"`
+	Events    []string `json:"events"`
 }
 
 // ReadActionAuthorCaptureSessionActivity reads the Capture session of a
@@ -148,6 +153,10 @@ func (a *ReadActionAuthorCaptureSessionActivity) readSession(
 	output.Fetched = true
 	body, _ := response["body"].(map[string]any)
 	output.Status, _ = body["status"].(string)
+	switch validators.ClassifyCaptureSession(body) {
+	case validators.CaptureWalletStopped, validators.CapturePresentationValidated:
+		output.Retrieved = true
+	}
 	events, _ := body["events"].([]any)
 	for _, event := range events {
 		fields, _ := event.(map[string]any)

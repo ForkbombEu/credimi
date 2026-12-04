@@ -256,3 +256,26 @@ func TestAuthoringSetGetCredential(t *testing.T) {
 	require.Len(t, attestation, 1)
 	assert.NotContains(t, attestation[0].ID, prefix)
 }
+
+// TestAuthoringSetWalletError pins that the wallet-error action is written on
+// both error replies the wallet shows differently: the non-JSON body and the
+// HTTP error status.
+func TestAuthoringSetWalletError(t *testing.T) {
+	contract, err := Load(repositoryRoot)
+	require.NoError(t, err)
+	const prefix = "fcaf-wallet-solution-relying-party-verifier-response-controls#"
+	set, err := contract.AuthoringSet(
+		repositoryRoot,
+		"wallet_solution/relying_party",
+		"fcaf-exercise-wallet-error",
+	)
+	require.NoError(t, err)
+	ids := make([]string, 0, len(set))
+	for _, fixture := range set {
+		ids = append(ids, fixture.ID)
+	}
+	assert.Equal(t, []string{
+		prefix + "exercise-non-json-response",
+		prefix + "exercise-http-error-response",
+	}, ids)
+}

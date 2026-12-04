@@ -198,14 +198,16 @@ func (a *FCAFValidationActivity) Execute(
 			Message: fmt.Sprintf("create fcaf engine: %v", err),
 		})
 	}
+	roleOutcomes := fcafRoleOutcomes(a.app, run, suite)
 	bundle := evidence.Bundle{PipelineOutputs: resolved, Runtime: payload.Runtime}
-	report, err := fcafEngine.ExecuteCatalog(
+	report, err := fcafEngine.ExecuteCatalogWithOptions(
 		ctx,
 		cat,
 		testIDs,
 		suite,
 		payload.Runtime,
 		bundle,
+		engine.Options{UnreachedEvidence: fcafUnreachedEvidence(leaves, run, roleOutcomes)},
 	)
 	if err != nil {
 		return workflowengine.ActivityResult{}, a.NewActivityError(workflowengine.ActivityError{
@@ -220,7 +222,7 @@ func (a *FCAFValidationActivity) Execute(
 
 	reportSHA256, err := a.storeReport(ctx, input.Config, storedFCAFReport{
 		Report:       full,
-		RoleOutcomes: fcafRoleOutcomes(a.app, run, suite),
+		RoleOutcomes: roleOutcomes,
 	})
 	if err != nil {
 		return workflowengine.ActivityResult{}, fcafReportStoreError(&a.BaseActivity, err)
@@ -259,7 +261,8 @@ type storedFCAFReport struct {
 
 // fcafRoleOutcomes reads how each wallet action of the run did from its
 // definition and its steps' ends, naming each action's role from its saved
-// fcaf_role; nil without a run.
+// fcaf_role and the cause of each failing action from the role contract
+// (LoadFCAFContract; none when it does not load); nil without a run.
 func fcafRoleOutcomes(
 	app core.App,
 	run *pipelinehistory.Run,
@@ -269,8 +272,8 @@ func fcafRoleOutcomes(
 		return nil
 	}
 	results := make(map[string]actionauthor.FCAFStepResult, len(run.Outputs))
-	for id := range run.Outputs {
-		results[id] = actionauthor.FCAFStepResult{Completed: true}
+	for id, output := range run.Outputs {
+		results[id] = actionauthor.FCAFStepResult{Completed: true, Output: output}
 	}
 	for id, failure := range run.Failures {
 		stdout, _ := failure.Details["stdout"].(string)
@@ -286,12 +289,54 @@ func fcafRoleOutcomes(
 			scenarioFiles[aggregate.ScenarioPrefix(suite, path)] = filepath.Base(path)
 		}
 	}
+	contract, err := LoadFCAFContract()
+	if err != nil {
+		contract = nil
+	}
 	return actionauthor.FCAFRoleOutcomesOf(
 		run.Definition,
 		results,
 		scenarioFiles,
 		actionauthor.FCAFActionRoles(app),
+		contract,
 	)
+}
+
+// fcafUnreachedEvidence maps every evidence binding
+// ("<source>.outputs.<name>") whose pipeline_outputs value references a step
+// of actionauthor.FCAFUnreachedSteps to that step's wallet step; empty
+// without a run.
+func fcafUnreachedEvidence(
+	leaves []fcafEvidenceLeaf,
+	run *pipelinehistory.Run,
+	outcomes *actionauthor.FCAFRoleOutcomes,
+) map[string]string {
+	bindings := map[string]string{}
+	if run == nil {
+		return bindings
+	}
+	unreached := actionauthor.FCAFUnreachedSteps(run.Definition, outcomes)
+	if len(unreached) == 0 {
+		return bindings
+	}
+	for _, leaf := range leaves {
+		// A binding names pipeline_outputs.<source>.output.<name>.
+		if len(leaf.path) < 2 || leaf.path[0] != "output" {
+			continue
+		}
+		name, _ := leaf.path[1].(string)
+		binding := leaf.source + ".outputs." + name
+		if name == "" || bindings[binding] != "" {
+			continue
+		}
+		for _, ref := range leaf.refs {
+			if step := unreached[refStepID(ref)]; step != "" {
+				bindings[binding] = step
+				break
+			}
+		}
+	}
+	return bindings
 }
 
 // storeReport stores the full report on the top-level run's pipeline result and returns

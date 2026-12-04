@@ -154,14 +154,16 @@ SPDX-License-Identifier: AGPL-3.0-or-later
 				{#if where}
 					<p class="text-xs break-words text-muted-foreground">{where}</p>
 				{/if}
-				{#if role.readiness === 'broken' && role.readiness_detail.run_url}
+				{#if (role.readiness === 'broken' || role.readiness === 'cannot_judge') && role.readiness_detail.run_url}
 					<a
 						href={role.readiness_detail.run_url}
 						target="_blank"
 						rel="noreferrer"
 						class="text-xs text-primary hover:underline"
 					>
-						{m.Fcaf_see_where_stopped()}
+						{role.readiness === 'broken'
+							? m.Fcaf_see_where_stopped()
+							: m.Fcaf_see_the_run()}
 					</a>
 				{/if}
 				{#if role.readiness_detail.notes}
