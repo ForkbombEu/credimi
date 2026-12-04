@@ -5,8 +5,20 @@ SPDX-License-Identifier: AGPL-3.0-or-later
 -->
 
 <script lang="ts">
-	import { ArrowUpRight, CheckIcon, CopyIcon, InfoIcon, XIcon } from '@lucide/svelte';
+	import {
+		ArrowUpRight,
+		CheckIcon,
+		CircleAlertIcon,
+		CopyIcon,
+		InfoIcon,
+		XIcon
+	} from '@lucide/svelte';
+	import { page } from '$app/state';
+	import ClaudeBillingCard from '$lib/claude-billing/claude-billing-card.svelte';
 	import PublishedStatus from '$lib/layout/published-status.svelte';
+
+	import type { OrganizationsFormData } from '@/pocketbase/types';
+	import type { KeyOf } from '@/utils/types';
 
 	import { CollectionForm } from '@/collections-components/index.js';
 	import Alert from '@/components/ui-custom/alert.svelte';
@@ -40,6 +52,37 @@ SPDX-License-Identifier: AGPL-3.0-or-later
 	const publishReason = $derived(
 		isPublic ? m.organization_is_public_reason() : m.organization_is_not_public_reason()
 	);
+
+	/**
+	 * The server-managed Claude link fields. The cast stays valid before and after the
+	 * generated types list them.
+	 */
+	const claudeLinkFields = [
+		'claude_user_profile_id',
+		'claude_connection_id',
+		'claude_link_status',
+		'claude_linked_by',
+		'claude_linked_at',
+		'claude_link_error',
+		'claude_daily_tokens'
+	] as string[] as KeyOf<OrganizationsFormData>[];
+
+	/** The result of a Claude link, when Claude redirected the owner back here. */
+	const claudeLink = $derived(page.url.searchParams.get('claude_link'));
+	const claudeLinkError = $derived.by(() => {
+		switch (page.url.searchParams.get('reason')) {
+			case 'denied':
+				return m.Claude_link_denied();
+			case 'expired':
+				return m.Claude_link_expired();
+			case 'already_linked_elsewhere':
+				return m.Claude_link_already_linked_elsewhere();
+			case 'invalid_callback':
+				return m.Claude_link_invalid_callback();
+			default:
+				return m.Claude_link_anthropic_error();
+		}
+	});
 </script>
 
 {#snippet navbarRight()}
@@ -76,6 +119,16 @@ SPDX-License-Identifier: AGPL-3.0-or-later
 	</Alert>
 {/if}
 
+{#if claudeLink === 'linked'}
+	<Alert variant="success" icon={CheckIcon} class="mb-4">
+		<T>{m.Claude_link_linked()}</T>
+	</Alert>
+{:else if claudeLink === 'error'}
+	<Alert variant="destructive" icon={CircleAlertIcon} class="mb-4">
+		<T>{claudeLinkError}</T>
+	</Alert>
+{/if}
+
 {#key organization}
 	<CollectionForm
 		collection="organizations"
@@ -85,7 +138,7 @@ SPDX-License-Identifier: AGPL-3.0-or-later
 			organization = org;
 		}}
 		fieldsOptions={{
-			exclude: ['canonified_name', 'max_pipelines_in_queue']
+			exclude: ['canonified_name', 'max_pipelines_in_queue', ...claudeLinkFields]
 		}}
 	>
 		{#snippet submitButton()}
@@ -124,6 +177,8 @@ SPDX-License-Identifier: AGPL-3.0-or-later
 		{/snippet}
 	</CollectionForm>
 {/key}
+
+<ClaudeBillingCard {organization} />
 
 <!-- 
 {#if !showOrganizationForm}

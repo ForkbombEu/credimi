@@ -8,7 +8,9 @@ SPDX-License-Identifier: AGPL-3.0-or-later
 	import type { DeviceRecord } from '$lib/pipeline/device/types';
 
 	import { BotIcon } from '@lucide/svelte';
+	import { resolve } from '$app/paths';
 	import { Pipeline } from '$lib';
+	import { getClaudeBilling } from '$lib/claude-billing/api';
 
 	import type { OrganizationsResponse, WalletsResponse } from '@/pocketbase/types';
 
@@ -17,10 +19,11 @@ SPDX-License-Identifier: AGPL-3.0-or-later
 	import Spinner from '@/components/ui-custom/spinner.svelte';
 	import T from '@/components/ui-custom/t.svelte';
 	import { Checkbox } from '@/components/ui/checkbox';
+	import { Input } from '@/components/ui/input';
 	import { Label } from '@/components/ui/label';
 	import * as RadioGroup from '@/components/ui/radio-group/index.js';
 	import { Textarea } from '@/components/ui/textarea';
-	import { goto, m } from '@/i18n';
+	import { goto, localizeHref, m } from '@/i18n';
 
 	import {
 		getFcafCoverage,
@@ -29,6 +32,7 @@ SPDX-License-Identifier: AGPL-3.0-or-later
 		startSession,
 		type AuthorDevice,
 		type AuthoringMode,
+		type Billing,
 		type BuildOption
 	} from './api';
 	import {
@@ -54,7 +58,10 @@ SPDX-License-Identifier: AGPL-3.0-or-later
 
 	let { wallet, walletOwner, organization }: Props = $props();
 
-	type Options = { builds: BuildOption[]; devices: AuthorDevice[] };
+	/** claudeLinked: whether the caller's organization is linked to a Claude organization. */
+	type Options = { builds: BuildOption[]; devices: AuthorDevice[]; claudeLinked: boolean };
+
+	const defaultBillingTokenBudget = 600000;
 
 	let open = $state(false);
 	let options = $state<Promise<Options>>();
@@ -69,6 +76,10 @@ SPDX-License-Identifier: AGPL-3.0-or-later
 	let fcafFix = $state(false);
 	/** The wallet's roles that failed in its last FCAF run; 0 until its coverage loads, or when that fails. */
 	let fixableCount = $state(0);
+	/** Who pays the session: one of the selected device's billing options. */
+	let billing = $state<Billing>('runner');
+	/** Linked billing only: the session's token budget; null while the input is empty. */
+	let billingTokenBudget = $state<number | null>(defaultBillingTokenBudget);
 
 	// A slower earlier coverage load must not show the option in another mode or dialog.
 	let coverageId = 0;
@@ -84,7 +95,11 @@ SPDX-License-Identifier: AGPL-3.0-or-later
 
 	async function loadOptions(): Promise<Options> {
 		const id = ++loadId;
-		const [devices, builds] = await Promise.all([listDevices(), listBuilds()]);
+		const [devices, builds, claude] = await Promise.all([
+			listDevices(),
+			listBuilds(),
+			getClaudeBilling()
+		]);
 		if (devices.isErr) throw new Error(devices.error.message);
 		if (builds.isErr) throw new Error(builds.error.message);
 		const walletBuildList = walletBuilds(builds.value, walletPath(walletOwner, wallet));
@@ -95,8 +110,19 @@ SPDX-License-Identifier: AGPL-3.0-or-later
 			selectedBuild = preferred
 				? (buildsForPlatform(walletBuildList, preferred.platform)[0]?.identifier ?? '')
 				: '';
+			billing = billingOf(preferred);
 		}
-		return { builds: walletBuildList, devices: devices.value };
+		return {
+			builds: walletBuildList,
+			devices: devices.value,
+			claudeLinked: claude.isOk && claude.value.status === 'linked'
+		};
+	}
+
+	/** The device's runner billing when it offers it, else the only option it has. */
+	function billingOf(device: AuthorDevice | undefined): Billing {
+		const choices = device?.billing_options ?? [];
+		return choices.includes('runner') || choices.length === 0 ? 'runner' : choices[0];
 	}
 
 	$effect(() => {
@@ -109,6 +135,7 @@ SPDX-License-Identifier: AGPL-3.0-or-later
 		coverageId++;
 		options = loadOptions();
 		startError = '';
+		billingTokenBudget = defaultBillingTokenBudget;
 	});
 
 	function setMode(next: AuthoringMode, opts: Options) {
@@ -125,6 +152,8 @@ SPDX-License-Identifier: AGPL-3.0-or-later
 		selectedBuild = selectedDevice
 			? (buildsForPlatform(opts.builds, selectedDevice.platform)[0]?.identifier ?? '')
 			: '';
+		billing = billingOf(selectedDevice);
+		billingTokenBudget = defaultBillingTokenBudget;
 	}
 
 	function selectDevice(record: DeviceRecord, opts: Options) {
@@ -132,6 +161,7 @@ SPDX-License-Identifier: AGPL-3.0-or-later
 		if (!selectedDevice) return;
 		selectedBuild =
 			buildsForPlatform(opts.builds, selectedDevice.platform)[0]?.identifier ?? '';
+		billing = billingOf(selectedDevice);
 	}
 
 	async function start() {
@@ -143,7 +173,9 @@ SPDX-License-Identifier: AGPL-3.0-or-later
 			selectedBuild,
 			mode,
 			fcafFix && fixableCount > 0,
-			fcafAutoSave
+			fcafAutoSave,
+			billing,
+			billing === 'linked' ? (billingTokenBudget ?? undefined) : undefined
 		);
 		starting = false;
 		if (res.isErr) {
@@ -307,6 +339,78 @@ SPDX-License-Identifier: AGPL-3.0-or-later
 								</label>
 							{/if}
 
+							{#if selectedDevice}
+								{@const choices = selectedDevice.billing_options}
+								{#if choices.length > 1}
+									<div class="space-y-2">
+										<Label>{m.Billing_who_pays()}</Label>
+										<RadioGroup.Root
+											bind:value={
+												() => billing, (v) => (billing = v as Billing)
+											}
+											aria-label={m.Billing_who_pays()}
+										>
+											<div class="flex items-start gap-2">
+												<RadioGroup.Item
+													value="runner"
+													id="{wallet.id}-billing-runner"
+													class="mt-0.5"
+												/>
+												<Label for="{wallet.id}-billing-runner"
+													>{m.Billing_runner()}</Label
+												>
+											</div>
+											<div class="flex items-start gap-2">
+												<RadioGroup.Item
+													value="linked"
+													id="{wallet.id}-billing-linked"
+													class="mt-0.5"
+												/>
+												<div class="space-y-0.5">
+													<Label for="{wallet.id}-billing-linked"
+														>{m.Billing_linked()}</Label
+													>
+													<p class="text-xs text-muted-foreground">
+														{m.Billing_linked_description()}
+													</p>
+												</div>
+											</div>
+										</RadioGroup.Root>
+									</div>
+								{:else if choices.length === 1}
+									<p class="text-sm text-muted-foreground">
+										{choices[0] === 'linked'
+											? m.Billing_linked_only()
+											: m.Billing_runner_only()}
+									</p>
+								{/if}
+
+								{#if billing === 'linked' && !opts.claudeLinked}
+									<p class="text-sm">
+										<a
+											href={resolve(localizeHref('/my/organization') as '/')}
+											class="font-medium underline"
+											>{m.Billing_link_first()}</a
+										>
+									</p>
+								{:else if billing === 'linked'}
+									<div class="space-y-1">
+										<Label for="{wallet.id}-billing-budget"
+											>{m.Billing_session_token_budget()}</Label
+										>
+										<Input
+											id="{wallet.id}-billing-budget"
+											type="number"
+											min={10000}
+											max={10000000}
+											step={1000}
+											class="w-48 font-mono"
+											bind:value={billingTokenBudget}
+										/>
+									</div>
+								{/if}
+							{/if}
+
 							{#if startError}
 								<p class="text-sm text-destructive" role="alert">{startError}</p>
 							{/if}
@@ -314,7 +418,10 @@ SPDX-License-Identifier: AGPL-3.0-or-later
 							<div class="flex justify-end">
 								<Button
 									onclick={start}
-									disabled={!selectedDevice || !selectedBuild || starting}
+									disabled={!selectedDevice ||
+										!selectedBuild ||
+										starting ||
+										(billing === 'linked' && !opts.claudeLinked)}
 								>
 									{#if starting}
 										<Spinner size={14} />

@@ -65,7 +65,11 @@ describe('runFcafPipeline', () => {
 });
 
 describe('startSession', () => {
-	const base = { device_id: 'org/runner/device', wallet_version_identifier: 'org/wallet/1-0' };
+	const base = {
+		device_id: 'org/runner/device',
+		wallet_version_identifier: 'org/wallet/1-0',
+		billing: 'runner'
+	};
 
 	it.each([
 		['chat', false, { ...base, mode: 'chat' }],
@@ -93,6 +97,31 @@ describe('startSession', () => {
 			mode,
 			false,
 			fcafAutoSave
+		);
+		expect(send).toHaveBeenLastCalledWith(
+			'/api/action-author/sessions',
+			expect.objectContaining({ method: 'POST', body })
+		);
+	});
+
+	it.each([
+		['runner', 600000, { ...base, mode: 'chat' }],
+		['linked', undefined, { ...base, mode: 'chat', billing: 'linked' }],
+		[
+			'linked',
+			600000,
+			{ ...base, mode: 'chat', billing: 'linked', billing_token_budget: 600000 }
+		]
+	] as const)('sends billing %s with budget %s as %o', async (billing, budget, body) => {
+		send.mockResolvedValueOnce({ session_id: 's', ticket_id: 't', device_id: base.device_id });
+		await startSession(
+			base.device_id,
+			base.wallet_version_identifier,
+			'chat',
+			false,
+			false,
+			billing,
+			budget
 		);
 		expect(send).toHaveBeenLastCalledWith(
 			'/api/action-author/sessions',

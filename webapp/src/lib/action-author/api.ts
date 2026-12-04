@@ -24,7 +24,12 @@ export type AuthorDevice = {
 	is_online: boolean;
 	agent_available: boolean;
 	runs_ahead?: number;
+	/** Who can pay the session's model calls on this device's runner. */
+	billing_options: Billing[];
 };
+
+/** Who pays a session's model calls: the runner's own key, or the caller's linked Claude organization. */
+export type Billing = 'runner' | 'linked';
 
 /** A build the agent can install (GET /api/action-author/wallet-versions). */
 export type BuildOption = {
@@ -428,14 +433,17 @@ export async function listBuilds(): Promise<Result<BuildOption[], ApiFailure>> {
 /**
  * Starts an authoring session. fcafFix (FCAF mode only) makes the session work only on the roles
  * whose actions failed in the wallet's last FCAF run; fcafAutoSave (FCAF mode only) saves its
- * actions without a review, marked not reviewed.
+ * actions without a review, marked not reviewed. billingTokenBudget (linked billing only) caps the
+ * session's tokens billed to the caller's Claude organization.
  */
 export function startSession(
 	deviceId: string,
 	walletVersionIdentifier: string,
 	mode: AuthoringMode,
 	fcafFix = false,
-	fcafAutoSave = false
+	fcafAutoSave = false,
+	billing: Billing = 'runner',
+	billingTokenBudget?: number
 ): Promise<Result<StartedSession, ApiFailure>> {
 	return call<StartedSession>('/sessions', {
 		method: 'POST',
@@ -443,8 +451,12 @@ export function startSession(
 			device_id: deviceId,
 			wallet_version_identifier: walletVersionIdentifier,
 			mode,
+			billing,
 			...(mode === 'fcaf' && fcafFix ? { fcaf_fix: true } : {}),
-			...(mode === 'fcaf' && fcafAutoSave ? { fcaf_auto_save: true } : {})
+			...(mode === 'fcaf' && fcafAutoSave ? { fcaf_auto_save: true } : {}),
+			...(billing === 'linked' && billingTokenBudget !== undefined
+				? { billing_token_budget: billingTokenBudget }
+				: {})
 		}
 	});
 }
