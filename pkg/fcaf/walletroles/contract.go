@@ -107,6 +107,10 @@ type Role struct {
 	// stale. Correct stale comments in the README instead, or edit flows together
 	// with a real contract change (TestReferenceFlowsKeepTheirRoleHashes).
 	ReferenceCode string `yaml:"-" json:"reference_code"`
+	// AuthoringPrimary names the role's authoring fixture, the first one the action
+	// author replays, instead of the one AuthoringFixture's rule picks. Not part of
+	// SHA256, as AuthoringFixtures.
+	AuthoringPrimary string `yaml:"authoring_primary,omitempty" json:"-"`
 	// AuthoringFixtures pins fixture IDs the action author always replays, beyond
 	// the role's authoring fixture (AuthoringFixture). Not part of SHA256: pinning a
 	// fixture does not make the role's saved actions stale.

@@ -240,35 +240,78 @@ func TestRepositoryContract(t *testing.T) {
 	})
 
 	t.Run("authoring set", func(t *testing.T) {
-		const suite = "wallet_solution/relying_party"
 		for _, role := range contract.Roles {
-			if !slices.Contains(role.Suites, suite) {
-				continue
-			}
-			fixtures, err := contract.Fixtures(repositoryRoot, suite, role.Name)
-			require.NoError(t, err, role.Name)
-			for _, id := range role.AuthoringFixtures {
-				assert.Truef(t, slices.ContainsFunc(fixtures, func(f Fixture) bool {
-					return f.ID == id
-				}), "role %q pins %q, which is not one of its fixtures", role.Name, id)
-			}
-			set, err := contract.AuthoringSet(repositoryRoot, suite, role.Name)
-			require.NoError(t, err, role.Name)
-			if role.Injected == InjectedIssuance || len(fixtures) == 0 {
-				continue
-			}
-			require.NotEmptyf(t, set, "role %q has fixtures but no authoring set", role.Name)
-			assert.LessOrEqualf(t, len(set), 1+len(role.AuthoringFixtures),
-				"role %q: one authoring fixture plus its pins", role.Name)
-			if slices.ContainsFunc(fixtures, func(f Fixture) bool { return len(f.TestIDs) > 0 }) {
-				assert.NotEmptyf(t, set[0].TestIDs,
-					"role %q: its authoring fixture %s has no tests", role.Name, set[0].ID)
-			}
-			for _, fixture := range fixtures {
-				assert.NotEmptyf(t, fixture.Class, "fixture %s", fixture.ID)
+			for _, suite := range role.Suites {
+				requireAuthoringSet(t, contract, role, suite)
 			}
 		}
 	})
+}
+
+// requireAuthoringSet checks the role's authoring set in suite. Its primary and
+// pins must be fixtures of the suite their scenario belongs to, so a typo in an
+// ID aimed at another of the role's suites fails here too.
+func requireAuthoringSet(t *testing.T, contract *Contract, role Role, suite string) {
+	t.Helper()
+	fixtures, err := contract.Fixtures(repositoryRoot, suite, role.Name)
+	require.NoError(t, err, role.Name)
+	names, err := contract.ScenarioNames(repositoryRoot, suite)
+	require.NoError(t, err, suite)
+	ownSuite := func(id string) bool {
+		scenario, _, _ := strings.Cut(id, "#")
+		_, ok := names[scenario]
+		return ok
+	}
+	ids := slices.Clone(role.AuthoringFixtures)
+	if role.AuthoringPrimary != "" {
+		ids = append(ids, role.AuthoringPrimary)
+	}
+	for _, id := range ids {
+		home, homeFixtures := suite, fixtures
+		if !ownSuite(id) {
+			home, homeFixtures = authoringIDSuite(t, contract, role, id)
+		}
+		assert.Truef(t, slices.ContainsFunc(homeFixtures, func(f Fixture) bool {
+			return f.ID == id
+		}), "role %q names %q, which is not one of its fixtures in %s", role.Name, id, home)
+	}
+	set, err := contract.AuthoringSet(repositoryRoot, suite, role.Name)
+	require.NoError(t, err, role.Name)
+	if role.Injected == InjectedIssuance || len(fixtures) == 0 {
+		return
+	}
+	require.NotEmptyf(t, set, "role %q has fixtures in %s but no authoring set", role.Name, suite)
+	assert.LessOrEqualf(t, len(set), 1+len(role.AuthoringFixtures),
+		"role %q in %s: one authoring fixture plus its pins", role.Name, suite)
+	switch {
+	case role.AuthoringPrimary != "" && ownSuite(role.AuthoringPrimary):
+		assert.Equalf(t, role.AuthoringPrimary, set[0].ID,
+			"role %q in %s: its authoring fixture is its primary", role.Name, suite)
+	case slices.ContainsFunc(fixtures, func(f Fixture) bool { return len(f.TestIDs) > 0 }):
+		assert.NotEmptyf(t, set[0].TestIDs,
+			"role %q in %s: its authoring fixture %s has no tests", role.Name, suite, set[0].ID)
+	}
+	for _, fixture := range fixtures {
+		assert.NotEmptyf(t, fixture.Class, "fixture %s", fixture.ID)
+	}
+}
+
+// authoringIDSuite returns the suite of the role whose scenarios hold the
+// scenario of id, and the role's fixtures there; the test fails when none does.
+func authoringIDSuite(t *testing.T, contract *Contract, role Role, id string) (string, []Fixture) {
+	t.Helper()
+	scenario, _, _ := strings.Cut(id, "#")
+	for _, suite := range role.Suites {
+		names, err := contract.ScenarioNames(repositoryRoot, suite)
+		require.NoError(t, err, suite)
+		if _, ok := names[scenario]; ok {
+			fixtures, err := contract.Fixtures(repositoryRoot, suite, role.Name)
+			require.NoError(t, err, role.Name)
+			return suite, fixtures
+		}
+	}
+	t.Fatalf("role %q names %q, whose scenario is in none of its suites", role.Name, id)
+	return "", nil
 }
 
 type verdictBinding struct {

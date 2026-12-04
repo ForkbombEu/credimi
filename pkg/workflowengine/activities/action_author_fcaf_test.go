@@ -218,7 +218,7 @@ func TestDescribeActionAuthorFCAFRole(t *testing.T) {
 		fcafTemplatesRoot(), actionauthor.FCAFRelyingPartySuite, "fcaf-expect-request-rejected",
 	)
 	require.NoError(t, err)
-	authoring, ok := walletroles.AuthoringFixture(all)
+	authoring, ok := walletroles.AuthoringFixture(all, "")
 	require.True(t, ok)
 	require.Equal(t, authoring.ID, rejected.Fixtures[0].ID)
 	require.Equal(t, authoring.Class, rejected.Fixtures[0].Class)
@@ -353,6 +353,85 @@ func TestDescribeFCAFRoleFixtureSetup(t *testing.T) {
 	encoded, err = json.Marshal(described.Fixtures[0])
 	require.NoError(t, err)
 	require.Contains(t, string(encoded), `"complete":true`)
+}
+
+// A fixture fed by a stored credential is described with a credential_offer
+// plan, and so is the setup entry of a later step; under jwt-proof both name
+// the published jwt-proof twin record. A fix session describes a failed one
+// and accepts its replay.
+func TestDescribeFCAFRoleStoredCredentialOffers(t *testing.T) {
+	serveTestCaptureTwins(t)
+	const (
+		getCredential = "getcredential-generic-credential-without-authentication"
+		haip          = "fcaf-engagement-haip-vp"
+		offerFixture  = "fcaf-wallet-solution-relying-party-engagement-haip-vp#obtain-pid-sdjwt"
+		presentation  = "fcaf-wallet-solution-relying-party-engagement-haip-vp#invoke-wallet-with-haip-vp"
+		record        = "fcaf-1/misc-issuer-integration-demo/capture-issuer-pid-dc-sd-jwt"
+	)
+	scope := *testFCAFScope(t)
+	scope.Fix = map[string][]string{getCredential: {offerFixture}, haip: {presentation}}
+	find := func(described DescribeActionAuthorFCAFRoleOutput, id string) FCAFFixtureOption {
+		t.Helper()
+		index := slices.IndexFunc(described.Fixtures, func(f FCAFFixtureOption) bool {
+			return f.ID == id
+		})
+		require.GreaterOrEqual(t, index, 0, id)
+		return described.Fixtures[index]
+	}
+
+	tests := []struct {
+		name       string
+		issuer     string
+		credential string
+	}{
+		{name: "key-attestation", credential: record},
+		{
+			name:       "jwt-proof",
+			issuer:     walletroles.CredentialIssuerJWTProof,
+			credential: walletroles.JWTProofRecordPath(record),
+		},
+	}
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			described, err := describeFCAFRole(t.Context(), &scope, getCredential, tc.issuer)
+			require.NoError(t, err)
+			fixture := find(described, offerFixture)
+			require.True(t, fixture.Fix)
+			require.Equal(
+				t,
+				"credential offer, dc+sd-jwt, openid-credential-offer://",
+				fixture.Class,
+			)
+			require.Len(t, fixture.Plan.Parameters, 1)
+			require.Equal(t, "deeplink", fixture.Plan.Parameters[0].Name)
+			require.Equal(t, actionauthor.SourceSpec{
+				Kind:       actionauthor.SourceCredentialOffer,
+				Identifier: tc.credential,
+			}, fixture.Plan.Parameters[0].Source)
+			encoded, err := json.Marshal(fixture)
+			require.NoError(t, err)
+			require.Contains(t, string(encoded), `"offer":{"credential_id":"`+tc.credential+`"}`)
+			plan := withStarts(fixture.Plan, described.StartsFrom)
+			require.NoError(t, plan.Normalize())
+			_, err = actionauthor.CheckFCAFPlan(&scope, &plan)
+			require.NoError(t, err)
+
+			described, err = describeFCAFRole(t.Context(), &scope, haip, tc.issuer)
+			require.NoError(t, err)
+			later := find(described, presentation)
+			require.True(t, later.Complete)
+			encoded, err = json.Marshal(later.Setup)
+			require.NoError(t, err)
+			require.JSONEq(t, `[{"role":"`+getCredential+`","pid_format":"",`+
+				`"offer":{"credential_id":"`+tc.credential+`"}}]`, string(encoded))
+		})
+	}
+
+	require.NoError(t, actionauthor.CheckFCAFReplays(&scope, []actionauthor.FCAFReplay{{
+		Fixture: offerFixture,
+		Class:   "credential offer, dc+sd-jwt, openid-credential-offer://",
+		Status:  actionauthor.FCAFReplayPassed,
+	}}, getCredential))
 }
 
 func TestCheckActionAuthorFCAFEvidence(t *testing.T) {

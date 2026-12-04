@@ -121,33 +121,41 @@ func TestAuthoringFixture(t *testing.T) {
 		{ID: "s#first", Class: "c", Standalone: true, Complete: true, TestIDs: []string{"T1"}},
 		{ID: "s#incomplete", Class: "d", TestIDs: []string{"T1", "T2", "T3", "T4"}},
 	}
-	got, ok := AuthoringFixture(fixtures)
+	got, ok := AuthoringFixture(fixtures, "")
 	require.True(t, ok)
 	assert.Equal(t, "s#first", got.ID, "tested, standalone, then by ID")
 
-	got, ok = AuthoringFixture(fixtures[1:2:2])
+	got, ok = AuthoringFixture(fixtures[1:2:2], "")
 	require.True(t, ok)
 	assert.Equal(t, "s#late", got.ID)
 
 	got, ok = AuthoringFixture([]Fixture{
 		{ID: "s#incomplete", TestIDs: []string{"T1"}},
 		{ID: "s#complete", Complete: true, TestIDs: []string{"T1"}},
-	})
+	}, "")
 	require.True(t, ok)
 	assert.Equal(t, "s#complete", got.ID, "complete setup before an incomplete one")
 
 	got, ok = AuthoringFixture([]Fixture{
 		{ID: "s#few", Complete: true, TestIDs: []string{"T1"}},
 		{ID: "s#many", Complete: true, TestIDs: []string{"T1", "T2"}},
-	})
+	}, "")
 	require.True(t, ok)
 	assert.Equal(t, "s#many", got.ID, "most tests")
 
-	got, ok = AuthoringFixture(fixtures[:1])
+	got, ok = AuthoringFixture(fixtures[:1], "")
 	require.True(t, ok)
 	assert.Equal(t, "s#untested", got.ID, "an untested fixture only when none has tests")
 
-	_, ok = AuthoringFixture(nil)
+	got, ok = AuthoringFixture(fixtures, "s#incomplete")
+	require.True(t, ok)
+	assert.Equal(t, "s#incomplete", got.ID, "the role's primary before the rule")
+
+	got, ok = AuthoringFixture(fixtures, "s#unknown")
+	require.True(t, ok)
+	assert.Equal(t, "s#first", got.ID, "a primary not among the fixtures leaves the rule")
+
+	_, ok = AuthoringFixture(nil, "")
 	assert.False(t, ok)
 }
 
@@ -168,7 +176,7 @@ func TestAuthoringSet(t *testing.T) {
 	require.NoError(t, err)
 	fixtures, err := contract.Fixtures(repositoryRoot, suite, roleName)
 	require.NoError(t, err)
-	first, ok := AuthoringFixture(fixtures)
+	first, ok := AuthoringFixture(fixtures, "")
 	require.True(t, ok)
 	assert.Equal(t, []Fixture{first}, set, "one fixture per role without pins")
 	pinned := ""
@@ -196,4 +204,55 @@ func TestAuthoringSet(t *testing.T) {
 	}
 	_, err = contract.AuthoringSet(repositoryRoot, suite, roleName)
 	require.ErrorContains(t, err, `authoring fixture "unknown#step"`)
+
+	for i := range contract.Roles {
+		if contract.Roles[i].Name == roleName {
+			contract.Roles[i].AuthoringFixtures = nil
+			contract.Roles[i].AuthoringPrimary = pinned
+		}
+	}
+	withPrimary, err := contract.AuthoringSet(repositoryRoot, suite, roleName)
+	require.NoError(t, err)
+	require.Len(t, withPrimary, 1)
+	assert.Equal(t, pinned, withPrimary[0].ID, "the primary replaces the rule's fixture")
+
+	for i := range contract.Roles {
+		if contract.Roles[i].Name == roleName {
+			contract.Roles[i].AuthoringPrimary = "unknown#step"
+		}
+	}
+	_, err = contract.AuthoringSet(repositoryRoot, suite, roleName)
+	require.ErrorContains(t, err, `authoring primary "unknown#step"`)
+}
+
+func TestAuthoringSetGetCredential(t *testing.T) {
+	contract, err := Load(repositoryRoot)
+	require.NoError(t, err)
+	const roleName = "getcredential-generic-credential-without-authentication"
+	const prefix = "fcaf-wallet-solution-relying-party-"
+
+	set, err := contract.AuthoringSet(repositoryRoot, "wallet_solution/relying_party", roleName)
+	require.NoError(t, err)
+	ids := make([]string, 0, len(set))
+	for _, fixture := range set {
+		ids = append(ids, fixture.ID)
+	}
+	assert.Equal(t, []string{
+		prefix + "pid-candidate-selection#obtain-baseline-credential",
+		prefix + "credential-digest-algorithm#obtain-sha384-credential",
+	}, ids, "authored on a plain offer; the sha-384 offer stays a pin")
+	body, _ := set[0].Request.Body.(map[string]any)
+	assert.NotContains(t, body, "digest_algorithm")
+	assert.NotContains(t, body, "status_list_enabled")
+	assert.NotEmpty(t, set[0].Fetches)
+
+	// The relying-party primary and pin do not apply to the attestation-provider suite.
+	attestation, err := contract.AuthoringSet(
+		repositoryRoot,
+		"wallet_solution/attestation_provider",
+		roleName,
+	)
+	require.NoError(t, err)
+	require.Len(t, attestation, 1)
+	assert.NotContains(t, attestation[0].ID, prefix)
 }
