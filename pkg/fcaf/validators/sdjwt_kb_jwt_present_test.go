@@ -245,7 +245,7 @@ func TestSDJWTKBJWTValidatorsReadEveryPresentation(t *testing.T) {
 			name:    "array with malformed compact presentation",
 			value:   []any{"not-an-sd-jwt"},
 			status:  StatusFail,
-			message: "SD-JWT presentation evidence is missing",
+			message: "presented SD-JWT rejected: presentation[0]: invalid SD-JWT presentation",
 		},
 		{
 			name:    "empty array",

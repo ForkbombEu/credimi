@@ -27,9 +27,9 @@ func (SDJWTClaimNonNegativeIntegerValidator) Validate(_ context.Context, input I
 	if err != nil {
 		return Result{Status: StatusError, Message: err.Error()}
 	}
-	value, ok := sdjwtClaim(input.Value, claim)
-	if !ok {
-		return missingClaim(claim)
+	value, failure := sdjwtClaim(input.Value, claim)
+	if failure != nil {
+		return *failure
 	}
 	if !isNonNegativeInteger(value) {
 		return invalidClaim(
@@ -56,9 +56,9 @@ func (SDJWTClaimURIValidator) Validate(_ context.Context, input Input) Result {
 	if err != nil {
 		return Result{Status: StatusError, Message: err.Error()}
 	}
-	value, ok := sdjwtClaim(input.Value, claim)
-	if !ok {
-		return missingClaim(claim)
+	value, failure := sdjwtClaim(input.Value, claim)
+	if failure != nil {
+		return *failure
 	}
 	text, err := requireUTF8String(value)
 	if err != nil {
