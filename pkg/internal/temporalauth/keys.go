@@ -75,6 +75,12 @@ func JWKSDir() string {
 
 // ParseKeys parses a comma-separated list of base64-encoded PEM P-256 private keys.
 func ParseKeys(value string) (*Signer, error) {
+	return ParseKeysNamed(KeysEnvVar, value)
+}
+
+// ParseKeysNamed parses a comma-separated list of base64-encoded PEM P-256
+// private keys read from envName, which names the variable in its errors.
+func ParseKeysNamed(envName, value string) (*Signer, error) {
 	signer := &Signer{}
 	seen := map[string]struct{}{}
 	for i, entry := range strings.Split(value, ",") {
@@ -84,16 +90,19 @@ func ParseKeys(value string) (*Signer, error) {
 		}
 		key, err := parseKey(entry)
 		if err != nil {
-			return nil, fmt.Errorf("%s entry %d: %w", KeysEnvVar, i+1, err)
+			return nil, fmt.Errorf("%s entry %d: %w", envName, i+1, err)
 		}
 		if _, dup := seen[key.kid]; dup {
-			return nil, fmt.Errorf("%s entry %d: duplicate key", KeysEnvVar, i+1)
+			return nil, fmt.Errorf("%s entry %d: duplicate key", envName, i+1)
 		}
 		seen[key.kid] = struct{}{}
 		signer.keys = append(signer.keys, key)
 	}
 	if len(signer.keys) == 0 {
-		return nil, ErrKeysMissing
+		if envName == KeysEnvVar {
+			return nil, ErrKeysMissing
+		}
+		return nil, fmt.Errorf("%s is not set", envName)
 	}
 	return signer, nil
 }
@@ -139,6 +148,18 @@ func (s *Signer) Sign(
 		return "", time.Time{}, fmt.Errorf("sign token: %w", err)
 	}
 	return signed, expiresAt, nil
+}
+
+// SignClaims returns an ES256 token with claims, signed with the first key
+// and carrying its kid.
+func (s *Signer) SignClaims(claims jwt.MapClaims) (string, error) {
+	token := jwt.NewWithClaims(jwt.SigningMethodES256, claims)
+	token.Header["kid"] = s.keys[0].kid
+	signed, err := token.SignedString(s.keys[0].priv)
+	if err != nil {
+		return "", fmt.Errorf("sign token: %w", err)
+	}
+	return signed, nil
 }
 
 type jwk struct {

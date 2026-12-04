@@ -24,6 +24,7 @@ func remoteCommands() []*cobra.Command {
 	return []*cobra.Command{
 		cli.NewPipelineCmd(),
 		cli.NewFCAFCommand(),
+		cli.NewClaudeBillingCommand(),
 	}
 }
 
