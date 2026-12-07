@@ -310,35 +310,19 @@ func (j *fcafStepJudge) judge(
 		if j.walletChecks != nil {
 			checks = j.walletChecks(outcome.Action)
 		}
-		switch {
-		case slices.Contains(checks, outcome.FailedCommand):
-			outcome.Stop = FCAFStopWalletCheck
-		case link && !opened:
-			outcome.Stop = FCAFStopBeforeDelivery
-		case strings.HasPrefix(outcome.FailedCommand, maestroAssertionPrefix):
-			outcome.Stop = FCAFStopCheck
-		default:
-			outcome.Stop = FCAFStopInteraction
-		}
+		outcome.Stop = FCAFStopOf(outcome.FailedCommand, checks, link, opened)
 	}
 	wallet := validators.CaptureWalletUnknown
 	if link {
 		facts := validators.DescribeCaptureSession(j.record(parameters))
-		wallet = facts.Wallet
-		switch {
-		case wallet == validators.CaptureWalletIssued && j.notifies:
-			// The wallet notifies acceptance elsewhere in the run, so its
-			// silence here is a refusal.
-			wallet = validators.CaptureWalletDeclined
-		case wallet == validators.CaptureWalletIssued:
+		wallet = FCAFLinkWallet(facts, opened)
+		if wallet == validators.CaptureWalletIssued {
+			// Issued without a notification is a refusal only when the
+			// wallet notifies acceptance elsewhere in the run.
 			wallet = validators.CaptureWalletUnknown
-		case wallet == validators.CaptureWalletNotReceived && opened &&
-			facts.Delivery != "" &&
-			facts.Delivery != validators.CaptureDeliveryByReference &&
-			facts.Delivery != validators.CaptureDeliveryDCAPI:
-			// The request was in the link itself: Capture cannot see it
-			// received.
-			wallet = validators.CaptureWalletSilent
+			if j.notifies {
+				wallet = validators.CaptureWalletDeclined
+			}
 		}
 	}
 	outcome.Wallet = string(wallet)
@@ -350,6 +334,38 @@ func (j *fcafStepJudge) judge(
 		return
 	}
 	outcome.Verdict = JudgeFCAFStep(role.Outcome, link, passed, outcome.Stop, wallet)
+}
+
+// FCAFStopOf is where a failed action stopped at failedCommand: one of
+// checks (the wallet check failure commands of the code that ran), before
+// its link was delivered (link and no completed openLink in its own output),
+// an assertion, or any other interaction.
+func FCAFStopOf(failedCommand string, checks []string, link, opened bool) string {
+	switch {
+	case slices.Contains(checks, failedCommand):
+		return FCAFStopWalletCheck
+	case link && !opened:
+		return FCAFStopBeforeDelivery
+	case strings.HasPrefix(failedCommand, maestroAssertionPrefix):
+		return FCAFStopCheck
+	default:
+		return FCAFStopInteraction
+	}
+}
+
+// FCAFLinkWallet is what Capture proves the wallet did with the session an
+// action's link opened: facts.Wallet, except that a verifier request carried
+// in the link itself (any delivery but by_reference and dc_api) counts as
+// received (silent) once the link opened, since Capture cannot see it
+// received.
+func FCAFLinkWallet(facts validators.CaptureFacts, opened bool) validators.CaptureWallet {
+	if facts.Wallet == validators.CaptureWalletNotReceived && opened &&
+		facts.Delivery != "" &&
+		facts.Delivery != validators.CaptureDeliveryByReference &&
+		facts.Delivery != validators.CaptureDeliveryDCAPI {
+		return validators.CaptureWalletSilent
+	}
+	return facts.Wallet
 }
 
 // FCAFUnreachedSteps names the steps whose evidence cannot judge the wallet

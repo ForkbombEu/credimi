@@ -63,11 +63,15 @@ func TestReadActionAuthorCaptureSession(t *testing.T) {
 		return a.read(t.Context(), authorTestCaller(), payload)
 	}
 	valid := ReadActionAuthorCaptureSessionInput{
-		Plan:     plan,
-		Fixture:  fixture.ID,
-		Captures: map[string]string{"session_id": "s1"},
+		Plan:          plan,
+		Fixture:       fixture.ID,
+		Captures:      map[string]string{"session_id": "s1"},
+		FailedCommand: `Assert that "Share" is not visible`,
+		OpenedLink:    true,
 	}
 
+	// A strict-rejection replay that stopped at a check while the wallet
+	// retrieved the request and sent nothing: the action is broken.
 	silent, err := read(valid)
 	require.NoError(t, err)
 	require.Contains(t, fetched.Load(), "GET /openid4vp/sessions/s1")
@@ -77,6 +81,8 @@ func TestReadActionAuthorCaptureSession(t *testing.T) {
 		Answered:  false,
 		Retrieved: true,
 		Events:    []string{"vp_request_retrieved"},
+		Wallet:    "silent",
+		Verdict:   actionauthor.FCAFStepBroken,
 	}, silent)
 
 	// A request the wallet never retrieved: it may never have received it.
@@ -87,6 +93,22 @@ func TestReadActionAuthorCaptureSession(t *testing.T) {
 	require.True(t, created.Fetched)
 	require.False(t, created.Retrieved)
 	require.False(t, created.Answered)
+	require.Equal(t, "not_received", created.Wallet)
+	require.Equal(t, actionauthor.FCAFStepUnjudged, created.Verdict)
+
+	// A replay that never opened its link stopped before delivery.
+	unopened := valid
+	unopened.OpenedLink = false
+	beforeDelivery, err := read(unopened)
+	require.NoError(t, err)
+	require.Equal(t, actionauthor.FCAFStepBroken, beforeDelivery.Verdict)
+
+	// A replay that passed while the wallet refused works.
+	passedInput := valid
+	passedInput.Passed, passedInput.FailedCommand = true, ""
+	passed, err := read(passedInput)
+	require.NoError(t, err)
+	require.Equal(t, actionauthor.FCAFStepWorks, passed.Verdict)
 
 	answeredInput := valid
 	answeredInput.Captures = map[string]string{"session_id": "answered"}
@@ -96,6 +118,7 @@ func TestReadActionAuthorCaptureSession(t *testing.T) {
 	require.True(t, answered.Answered)
 	require.True(t, answered.Retrieved)
 	require.Equal(t, []string{"vp_request_retrieved", captureAnsweredEvent}, answered.Events)
+	require.Equal(t, "declined", answered.Wallet)
 
 	// A fixture that fetches nothing has no session to read.
 	pid, err := describeFCAFRole(t.Context(), scope, "fcaf-issue-pid", "")
@@ -152,7 +175,7 @@ func TestReadActionAuthorCaptureSession(t *testing.T) {
 	}
 }
 
-func TestReadActionAuthorCaptureSessionSkipsIssuerSessions(t *testing.T) {
+func TestReadActionAuthorCaptureSessionReadsIssuerSessions(t *testing.T) {
 	setFCAFTestEnv(t)
 	serveTestCaptureTwins(t)
 	app, session, _ := authorSaveFixture(t)
@@ -175,9 +198,19 @@ func TestReadActionAuthorCaptureSessionSkipsIssuerSessions(t *testing.T) {
 	require.GreaterOrEqual(t, index, 0, "an issuer fixture that fetches its session")
 	fixture := described.Fixtures[index]
 
+	var fetched atomic.Value
 	server := httptest.NewTLSServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		t.Errorf("an issuer session was fetched: %s %s", r.Method, r.URL.Path)
-		w.WriteHeader(http.StatusInternalServerError)
+		fetched.Store(r.Method + " " + r.URL.Path)
+		w.Header().Set("Content-Type", "application/json")
+		_ = json.NewEncoder(w).Encode(map[string]any{
+			"session_id":        "s1",
+			"status":            "credential_issued",
+			"issuer_identifier": "https://issuer.example",
+			"events": []map[string]any{{
+				"type":   "notification_received",
+				"detail": map[string]any{"event": "credential_accepted"},
+			}},
+		})
 	}))
 	t.Cleanup(server.Close)
 	serverURL, err := url.Parse(server.URL)
@@ -186,12 +219,18 @@ func TestReadActionAuthorCaptureSessionSkipsIssuerSessions(t *testing.T) {
 	a.authorSessionLookup = fcafSessionLookup(t, app, session).lookup()
 	a.transport = hostRewrite{host: serverURL.Host, next: server.Client().Transport}
 	output, err := a.read(t.Context(), authorTestCaller(), ReadActionAuthorCaptureSessionInput{
-		Plan:     withStarts(fixture.Plan, described.StartsFrom),
-		Fixture:  fixture.ID,
-		Captures: map[string]string{"session_id": "s1"},
+		Plan:       withStarts(fixture.Plan, described.StartsFrom),
+		Fixture:    fixture.ID,
+		Captures:   map[string]string{"session_id": "s1"},
+		Passed:     true,
+		OpenedLink: true,
 	})
 	require.NoError(t, err)
-	require.Equal(t, ReadActionAuthorCaptureSessionOutput{Events: []string{}}, output)
+	require.Equal(t, "GET /sessions/s1", fetched.Load())
+	require.True(t, output.Fetched)
+	require.True(t, output.Retrieved)
+	require.Equal(t, "completed", output.Wallet)
+	require.Equal(t, actionauthor.FCAFStepWorks, output.Verdict)
 }
 
 func TestCaptureSessionFetch(t *testing.T) {
@@ -215,7 +254,7 @@ func TestCaptureSessionFetch(t *testing.T) {
 	})
 	require.False(t, ok, "no session fetch")
 
-	_, ok = captureSessionFetch(walletroles.Fixture{
+	fetch, ok = captureSessionFetch(walletroles.Fixture{
 		Request: walletroles.FixtureRequest{Body: map[string]any{
 			"credential_configuration_id": "eu.europa.ec.eudi.pid_mdoc",
 		}},
@@ -223,7 +262,8 @@ func TestCaptureSessionFetch(t *testing.T) {
 			StepID: "session", URL: "https://capture.example/sessions/${session_id}",
 		}},
 	})
-	require.False(t, ok, "an offer's issuer session")
+	require.True(t, ok, "an offer's issuer session")
+	require.Equal(t, "session", fetch.StepID)
 }
 
 func TestReadActionAuthorCaptureSessionRefusesChatSessions(t *testing.T) {

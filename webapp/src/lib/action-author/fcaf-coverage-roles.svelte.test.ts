@@ -50,6 +50,8 @@ function role(
 		readiness_detail: {
 			failed_command: '',
 			broken_steps: 0,
+			false_pass_steps: 0,
+			finding_steps: 0,
 			unjudged_steps: 0,
 			steps_run: 0,
 			scenarios: [],
@@ -82,6 +84,7 @@ function brokenRole(): FcafRoleCoverage {
 	broken.run = {
 		status: 'failing',
 		verdict: 'failing',
+		false_pass_steps: 0,
 		failed_steps: 20,
 		failed_command: 'Tap on "Share"',
 		fixture_id: fixtures[0],
@@ -184,7 +187,7 @@ describe('FcafCoverageRoles', () => {
 		expect(text[3]).toContain('Checked by the agent on 1 of 3 kinds of request.');
 		expect(text[4]).toContain('No control to deselect a claim.');
 		expect(text[5]).toContain('Not run yet');
-		expect(text[6]).toContain('Works: ran in the pipeline of 30/11/2026 without stopping.');
+		expect(text[6]).toContain('Works: ran in the pipeline of 30/11/2026.');
 		const command = rows[0].querySelector('.font-mono.text-xs:not(.truncate)');
 		expect(command?.textContent).toBe('Tap on "Share"');
 		expect(rows[0].querySelector('a')?.getAttribute('href')).toBe(RUN_URL);

@@ -67,7 +67,7 @@ func TestOID4VCIFixturesStoredValidator(t *testing.T) {
 				entry("pid_person_b", "created", added),
 			},
 			params:     params,
-			wantStatus: StatusFail,
+			wantStatus: StatusBlocked,
 		},
 		{
 			name:       "a fixture never offered",
