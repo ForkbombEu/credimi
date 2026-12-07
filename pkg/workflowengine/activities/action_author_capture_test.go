@@ -67,7 +67,7 @@ func TestReadActionAuthorCaptureSession(t *testing.T) {
 		Fixture:       fixture.ID,
 		Captures:      map[string]string{"session_id": "s1"},
 		FailedCommand: `Assert that "Share" is not visible`,
-		OpenedLink:    true,
+		OpenedLink:    new(true),
 	}
 
 	// A strict-rejection replay that stopped at a check while the wallet
@@ -96,12 +96,21 @@ func TestReadActionAuthorCaptureSession(t *testing.T) {
 	require.Equal(t, "not_received", created.Wallet)
 	require.Equal(t, actionauthor.FCAFStepUnjudged, created.Verdict)
 
-	// A replay that never opened its link stopped before delivery.
-	unopened := valid
-	unopened.OpenedLink = false
+	// A replay that never opened its link, on a request Capture records no
+	// wallet request for, stopped before delivery.
+	unopened := createdInput
+	unopened.OpenedLink = new(false)
 	beforeDelivery, err := read(unopened)
 	require.NoError(t, err)
 	require.Equal(t, actionauthor.FCAFStepBroken, beforeDelivery.Verdict)
+
+	// A runner that predates opened_link still reads a verifier session.
+	old := valid
+	old.OpenedLink = nil
+	oldRead, err := read(old)
+	require.NoError(t, err)
+	require.True(t, oldRead.Fetched)
+	require.True(t, oldRead.Retrieved)
 
 	// A replay that passed while the wallet refused works.
 	passedInput := valid
@@ -215,22 +224,31 @@ func TestReadActionAuthorCaptureSessionReadsIssuerSessions(t *testing.T) {
 	t.Cleanup(server.Close)
 	serverURL, err := url.Parse(server.URL)
 	require.NoError(t, err)
-	a := NewReadActionAuthorCaptureSessionActivity(app)
-	a.authorSessionLookup = fcafSessionLookup(t, app, session).lookup()
-	a.transport = hostRewrite{host: serverURL.Host, next: server.Client().Transport}
-	output, err := a.read(t.Context(), authorTestCaller(), ReadActionAuthorCaptureSessionInput{
-		Plan:       withStarts(fixture.Plan, described.StartsFrom),
-		Fixture:    fixture.ID,
-		Captures:   map[string]string{"session_id": "s1"},
-		Passed:     true,
-		OpenedLink: true,
-	})
-	require.NoError(t, err)
+	read := func(opened *bool) ReadActionAuthorCaptureSessionOutput {
+		a := NewReadActionAuthorCaptureSessionActivity(app)
+		a.authorSessionLookup = fcafSessionLookup(t, app, session).lookup()
+		a.transport = hostRewrite{host: serverURL.Host, next: server.Client().Transport}
+		output, err := a.read(t.Context(), authorTestCaller(), ReadActionAuthorCaptureSessionInput{
+			Plan:       withStarts(fixture.Plan, described.StartsFrom),
+			Fixture:    fixture.ID,
+			Captures:   map[string]string{"session_id": "s1"},
+			Passed:     true,
+			OpenedLink: opened,
+		})
+		require.NoError(t, err)
+		return output
+	}
+	output := read(new(true))
 	require.Equal(t, "GET /sessions/s1", fetched.Load())
 	require.True(t, output.Fetched)
 	require.True(t, output.Retrieved)
 	require.Equal(t, "completed", output.Wallet)
 	require.Equal(t, actionauthor.FCAFStepWorks, output.Verdict)
+
+	// A runner that predates opened_link reads no issuer session: it would
+	// take a retrieved session without a presentation answer as a wallet
+	// that never answered.
+	require.Equal(t, ReadActionAuthorCaptureSessionOutput{Events: []string{}}, read(nil))
 }
 
 func TestCaptureSessionFetch(t *testing.T) {

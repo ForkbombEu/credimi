@@ -691,8 +691,9 @@ type fcafFinishedRun struct {
 // each action it ran; the status of each test (executed_tests) merges the
 // same way. Each outcome is then judged (FCAFRoleRun.Verdict) on the tests
 // roleTests (walletroles Contract.RoleTests) gives the role the run named
-// for the action; a failing step is a finding step when it failed at one of
-// the action's wallet checks (WalletCheckFailures, on contract's roles). A
+// for the action; its steps are judged by their stored verdict, or, in
+// reports stored before verdicts, by legacyStepVerdict (the action's wallet
+// checks, WalletCheckFailures, on contract's roles). A
 // jwt-proof report's key_attestation_scenarios exempt their failing steps
 // (roleRunOf), keeping only base names of scenarios (scenarios, the suite's
 // Contract.ScenarioNames); any other report's list is ignored. The
@@ -1069,8 +1070,8 @@ func fixtureScenarios(fixtures []string) []string {
 // WalletCheckFailures gives the failed commands of the wallet checks
 // (WalletCheckFailureCommands) of a wallet action path, for the outcome of
 // the role the action was saved for (its fcaf_role in contract, as
-// FCAFActionRoles reads it); nil when the path resolves to no wallet action.
-// Each action is read once.
+// FCAFActionRoles reads it; no outcome with a nil contract); nil when the
+// path resolves to no wallet action. Each action is read once.
 func WalletCheckFailures(
 	app core.App,
 	contract *walletroles.Contract,
@@ -1084,8 +1085,10 @@ func WalletCheckFailures(
 		record, err := canonify.Resolve(app, action)
 		if err == nil && record != nil && record.Collection().Name == "wallet_actions" {
 			var outcome walletroles.Outcome
-			if role, ok := contract.Role(savedProvenance(record).FCAFRole); ok {
-				outcome = role.Outcome
+			if contract != nil {
+				if role, ok := contract.Role(savedProvenance(record).FCAFRole); ok {
+					outcome = role.Outcome
+				}
 			}
 			checks = WalletCheckFailureCommands(record.GetString("code"), outcome)
 		}

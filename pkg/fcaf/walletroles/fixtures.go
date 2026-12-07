@@ -796,32 +796,53 @@ func sessionFetches(createID string, steps []map[string]any) []FixtureFetch {
 var sessionBodyRef = regexp.MustCompile(`^([A-Za-z0-9_-]+)\.outputs\.body\.[A-Za-z0-9_.]+$`)
 
 // SessionCreateStep is the step whose response created the session an
-// action's parameters open: the first parameter, by sorted key, whose string
-// value holds exactly one ${{ }} expression, of the form
-// "<step>.outputs.body.<field>"; "" when none does.
+// action's parameters open (SessionLink); "" when none does.
 func SessionCreateStep(parameters map[string]any) string {
-	for _, key := range slices.Sorted(maps.Keys(parameters)) {
-		text, _ := parameters[key].(string)
+	_, createID := SessionLink(parameters)
+	return createID
+}
+
+// SessionLink is the parameter that holds the link of the session an
+// action's parameters open, and the step whose response created that
+// session: the first parameter, by sorted key, whose string value holds
+// exactly one ${{ }} expression, of the form "<step>.outputs.body.<field>";
+// both "" when none does.
+func SessionLink(parameters map[string]any) (key, createID string) {
+	for _, name := range slices.Sorted(maps.Keys(parameters)) {
+		text, _ := parameters[name].(string)
 		refs := pipelineexpr.ExpressionRefs(text)
 		if len(refs) != 1 || strings.Count(text, "${{") != 1 {
 			continue
 		}
 		if match := sessionBodyRef.FindStringSubmatch(refs[0]); match != nil {
-			return match[1]
+			return name, match[1]
 		}
 	}
-	return ""
+	return "", ""
 }
 
 // IsSessionFetch reports whether a GET http-request with this URL reads back
-// the session createID created: the URL holds exactly one ${{ }} expression,
-// createID's session_id.
+// the session createID created (SessionFetchCreateStep).
 func IsSessionFetch(method, url, createID string) bool {
-	if createID == "" || !strings.EqualFold(method, "GET") || strings.Count(url, "${{") != 1 {
-		return false
+	return createID != "" && SessionFetchCreateStep(method, url) == createID
+}
+
+// SessionFetchCreateStep is the step whose session a GET http-request with
+// this URL reads back: the URL holds exactly one ${{ }} expression,
+// "<step>.outputs.body.session_id"; "" for any other request.
+func SessionFetchCreateStep(method, url string) string {
+	if !strings.EqualFold(method, "GET") || strings.Count(url, "${{") != 1 {
+		return ""
 	}
 	refs := pipelineexpr.ExpressionRefs(url)
-	return len(refs) == 1 && refs[0] == createID+".outputs.body.session_id"
+	if len(refs) != 1 {
+		return ""
+	}
+	createID, ok := strings.CutSuffix(refs[0], ".outputs.body.session_id")
+	if !ok {
+		return ""
+	}
+	return createID
 }
 
 // requestCredentialQueries returns the DCQL credential queries of a

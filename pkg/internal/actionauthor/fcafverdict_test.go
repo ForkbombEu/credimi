@@ -336,6 +336,8 @@ func TestFCAFRoleOutcomesOfVerdicts(t *testing.T) {
 		opened   = "Open ${deeplink}... COMPLETED\n"
 		review   = "Assert that \"Review the request\" is visible... FAILED\n"
 		tapShare = "Tap on \"Share\"... FAILED\n"
+		// What Maestro prints for a labelled command, an openLink included.
+		labelled = "Open settings... COMPLETED\n"
 	)
 	byValue := verifierRecord("created")
 	byValue["request_delivery"] = "by_value"
@@ -374,6 +376,18 @@ func TestFCAFRoleOutcomesOfVerdicts(t *testing.T) {
 			stdout: review,
 			wallet: validators.CaptureWalletNotReceived, stop: FCAFStopBeforeDelivery,
 			verdict: FCAFStepBroken,
+		},
+		{
+			name: "by value, a labelled command is not the link", role: present, record: byValue,
+			stdout: labelled + review,
+			wallet: validators.CaptureWalletNotReceived, stop: FCAFStopBeforeDelivery,
+			verdict: FCAFStepBroken,
+		},
+		{
+			name: "retrieved, a labelled openLink", role: present,
+			record: verifierRecord("request_retrieved"), stdout: labelled + review,
+			wallet: validators.CaptureWalletSilent, stop: FCAFStopCheck,
+			verdict: FCAFStepWalletFinding,
 		},
 		{
 			name: "by reference, never retrieved", role: present, record: verifierRecord("created"),
@@ -512,12 +526,14 @@ func TestFCAFRoleOutcomesOfAWalletCheck(t *testing.T) {
 
 // TestFCAFRoleOutcomesOfAComposedFlow pins that each action of a composed
 // flow is judged on its own part of the output: an action that failed
-// before its own "Open … COMPLETED" line stopped before delivery (broken),
-// even when an earlier action of the flow opened its link, and actions
-// without parameters (a reset) are judged without a link.
+// before its own "Open ${deeplink}... COMPLETED" line, on a session Capture
+// records no request for, stopped before delivery (broken), even when an
+// earlier action of the flow opened its link, and actions without
+// parameters (a reset) are judged without a link.
 func TestFCAFRoleOutcomesOfAComposedFlow(t *testing.T) {
 	definition := &pipeline.WorkflowDefinition{Steps: []pipeline.StepDefinition{
 		sessionCreate("create"),
+		sessionCreate("create-2"),
 		fcafRunStep("present", "", map[string]any{"actions": []any{
 			map[string]any{"id": fcafRunPrefix + "fcaf-reset-and-onboard"},
 			map[string]any{
@@ -526,10 +542,11 @@ func TestFCAFRoleOutcomesOfAComposedFlow(t *testing.T) {
 			},
 			map[string]any{
 				"id":         fcafRunPrefix + "fcaf-engagement-haip-vp",
-				"parameters": map[string]any{"deeplink": "${{ create.outputs.body.deeplink }}"},
+				"parameters": map[string]any{"deeplink": "${{ create-2.outputs.body.deeplink }}"},
 			},
 		}}),
 		sessionFetch("fetch", "create"),
+		sessionFetch("fetch-2", "create-2"),
 	}}
 	stdout := "action " + fcafRunPrefix + "fcaf-reset-and-onboard... COMPLETED\n" +
 		"  Open ${deeplink}... COMPLETED\n" +
@@ -539,13 +556,14 @@ func TestFCAFRoleOutcomesOfAComposedFlow(t *testing.T) {
 	outcomes := FCAFRoleOutcomesOf(definition, map[string]FCAFStepResult{
 		"present": {Failed: true, Code: errorcodes.MobileAutomationStepError, Stdout: stdout},
 		"fetch":   fetched(verifierRecord("request_retrieved")),
+		"fetch-2": fetched(verifierRecord("created")),
 	}, nil, nil, fcafTestScope(t).Contract, nil)
 	require.Len(t, outcomes.Steps, 3)
 	assert.Equal(t, FCAFStepWorks, outcomes.Steps[0].Verdict)
 	assert.Equal(t, FCAFStepWorks, outcomes.Steps[1].Verdict)
 	assert.Equal(t, FCAFStopBeforeDelivery, outcomes.Steps[2].Stop)
 	assert.Equal(t, FCAFStepBroken, outcomes.Steps[2].Verdict)
-	assert.Equal(t, map[string]string{"present": "present", "fetch": "present"},
+	assert.Equal(t, map[string]string{"present": "present", "fetch-2": "present"},
 		FCAFUnreachedSteps(definition, outcomes))
 }
 
@@ -576,6 +594,50 @@ func TestFCAFUnreachedStepsOfActionsThatDidNotRun(t *testing.T) {
 	}, nil, nil, nil, nil)
 	assert.Equal(t, map[string]string{"present": "present", "fetch": "present"},
 		FCAFUnreachedSteps(definition, outcomes))
+}
+
+// TestFCAFUnreachedStepsOfFailingSteps pins that a failing wallet step is
+// unreached, with its session fetch mapped to it, when its verdict is
+// unjudged or it stopped before delivery, and not when its evidence judges
+// the wallet.
+func TestFCAFUnreachedStepsOfFailingSteps(t *testing.T) {
+	const action = fcafRunPrefix + "fcaf-engagement-haip-vp"
+	definition := verdictRun("fcaf-engagement-haip-vp")
+	cases := []struct {
+		name      string
+		stop      string
+		verdict   string
+		unreached map[string]string
+	}{
+		{
+			name: "unjudged", stop: FCAFStopCheck, verdict: FCAFStepUnjudged,
+			unreached: map[string]string{"wallet": "wallet", "fetch": "wallet"},
+		},
+		{
+			name: "before delivery", stop: FCAFStopBeforeDelivery, verdict: FCAFStepBroken,
+			unreached: map[string]string{"wallet": "wallet", "fetch": "wallet"},
+		},
+		{
+			name: "broken after delivery", stop: FCAFStopInteraction, verdict: FCAFStepBroken,
+			unreached: map[string]string{},
+		},
+		{
+			name: "wallet finding", stop: FCAFStopCheck, verdict: FCAFStepWalletFinding,
+			unreached: map[string]string{},
+		},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			outcomes := &FCAFRoleOutcomes{Steps: []FCAFStepOutcome{{
+				StepID:  "wallet",
+				Action:  action,
+				Status:  FCAFRunFailing,
+				Stop:    tc.stop,
+				Verdict: tc.verdict,
+			}}}
+			assert.Equal(t, tc.unreached, FCAFUnreachedSteps(definition, outcomes))
+		})
+	}
 }
 
 func TestSessionCreateStepIsDeterministic(t *testing.T) {

@@ -6,7 +6,6 @@ package actionauthor
 
 import (
 	"path"
-	"regexp"
 	"slices"
 	"strings"
 
@@ -36,8 +35,8 @@ const (
 	// FCAFStopWalletCheck: the failed command is one of the action's wallet
 	// checks (WalletCheckFailureCommands of the code that ran).
 	FCAFStopWalletCheck = "wallet_check"
-	// FCAFStopBeforeDelivery: the action opens a link but failed before an
-	// "Open … COMPLETED" line in its own output.
+	// FCAFStopBeforeDelivery: the action opens a link and failed before its
+	// link was delivered (FCAFLinkDelivered).
 	FCAFStopBeforeDelivery = "before_delivery"
 	// FCAFStopCheck: the failed command is an assertion ("Assert that ").
 	FCAFStopCheck = "check"
@@ -54,7 +53,7 @@ const (
 	FCAFStepUnjudged      = "unjudged"
 )
 
-// HTTP methods of the steps that create and read back a Capture session.
+// The `use` of the steps that create and read back a Capture session.
 const (
 	httpRequestUse = "http-request"
 )
@@ -62,10 +61,6 @@ const (
 // maestroAssertionPrefix starts what Maestro prints for an assertion
 // (assertVisible, assertNotVisible, extendedWaitUntil, assertTrue).
 const maestroAssertionPrefix = "Assert that "
-
-// maestroLinkOpened is the line Maestro prints when an openLink command
-// completed.
-var maestroLinkOpened = regexp.MustCompile(`^\s*Open .*\.\.\. COMPLETED\s*$`)
 
 // JudgeFCAFStep is the verdict on one wallet step of an action whose role
 // has outcome; link says the action opens a link (its role has parameters),
@@ -159,26 +154,24 @@ func stepActionParameters(step pipeline.StepDefinition) []map[string]any {
 	return parameters
 }
 
-// fcafSessionFetches returns the IDs of the http-request steps that read
-// back the session createID created (walletroles.IsSessionFetch).
-func fcafSessionFetches(steps []pipeline.StepDefinition, createID string) []string {
-	if createID == "" {
-		return nil
-	}
-	var fetches []string
+// fcafSessionFetchIndex maps each step that created a Capture session to the
+// IDs of the http-request steps that read it back
+// (walletroles.SessionFetchCreateStep), in step order.
+func fcafSessionFetchIndex(steps []pipeline.StepDefinition) map[string][]string {
+	index := map[string][]string{}
 	for _, step := range steps {
 		if step.Use != httpRequestUse || step.With.Payload == nil {
 			continue
 		}
-		if walletroles.IsSessionFetch(
+		createID := walletroles.SessionFetchCreateStep(
 			stringValue(step.With.Payload["method"]),
 			stringValue(step.With.Payload["url"]),
-			createID,
-		) {
-			fetches = append(fetches, step.ID)
+		)
+		if createID != "" {
+			index[createID] = append(index[createID], step.ID)
 		}
 	}
-	return fetches
+	return index
 }
 
 // fcafSessionRecord is the Capture session record of the first of fetches
@@ -225,11 +218,16 @@ func actionOutputSegment(stdout string, ids []string, index int) string {
 	return ""
 }
 
-// linkOpened reports whether an action's Maestro output shows an openLink
-// that completed.
-func linkOpened(segment string) bool {
-	for _, line := range strings.Split(segment, "\n") {
-		if maestroLinkOpened.MatchString(strings.TrimRight(line, "\r")) {
+// linkOpened reports whether an action's Maestro output shows the openLink of
+// its link parameter completed: a line "Open ${<parameter>}... COMPLETED".
+// A labelled command prints its label instead, so it never matches.
+func linkOpened(segment, parameter string) bool {
+	if parameter == "" {
+		return false
+	}
+	opened := "Open ${" + parameter + "}... COMPLETED"
+	for line := range strings.SplitSeq(segment, "\n") {
+		if strings.TrimSpace(line) == opened {
 			return true
 		}
 	}
@@ -239,7 +237,9 @@ func linkOpened(segment string) bool {
 // fcafStepJudge records the facts and the verdict of each wallet step of a
 // run (FCAFRoleOutcomesOf).
 type fcafStepJudge struct {
-	steps        []pipeline.StepDefinition
+	// fetches: the session fetches of each session-creating step
+	// (fcafSessionFetchIndex).
+	fetches      map[string][]string
 	results      map[string]FCAFStepResult
 	contract     *walletroles.Contract
 	walletChecks func(action string) []string
@@ -256,7 +256,7 @@ func newFCAFStepJudge(
 	walletChecks func(action string) []string,
 ) *fcafStepJudge {
 	judge := &fcafStepJudge{
-		steps:        steps,
+		fetches:      fcafSessionFetchIndex(steps),
 		results:      results,
 		contract:     contract,
 		walletChecks: walletChecks,
@@ -289,7 +289,7 @@ func (j *fcafStepJudge) record(parameters map[string]any) any {
 	if createID == "" {
 		return nil
 	}
-	return fcafSessionRecord(fcafSessionFetches(j.steps, createID), j.results)
+	return fcafSessionRecord(j.fetches[createID], j.results)
 }
 
 // judge sets the facts and the verdict of an ok or failing outcome of an
@@ -304,14 +304,8 @@ func (j *fcafStepJudge) judge(
 	}
 	passed := outcome.Status == FCAFRunOK
 	link := len(parameters) > 0
-	opened := linkOpened(segment)
-	if !passed {
-		var checks []string
-		if j.walletChecks != nil {
-			checks = j.walletChecks(outcome.Action)
-		}
-		outcome.Stop = FCAFStopOf(outcome.FailedCommand, checks, link, opened)
-	}
+	parameter, _ := walletroles.SessionLink(parameters)
+	opened := linkOpened(segment, parameter)
 	wallet := validators.CaptureWalletUnknown
 	if link {
 		facts := validators.DescribeCaptureSession(j.record(parameters))
@@ -324,6 +318,18 @@ func (j *fcafStepJudge) judge(
 				wallet = validators.CaptureWalletDeclined
 			}
 		}
+	}
+	if !passed {
+		var checks []string
+		if j.walletChecks != nil {
+			checks = j.walletChecks(outcome.Action)
+		}
+		outcome.Stop = FCAFStopOf(
+			outcome.FailedCommand,
+			checks,
+			link,
+			FCAFLinkDelivered(opened, wallet),
+		)
 	}
 	outcome.Wallet = string(wallet)
 	if j.contract == nil {
@@ -338,13 +344,13 @@ func (j *fcafStepJudge) judge(
 
 // FCAFStopOf is where a failed action stopped at failedCommand: one of
 // checks (the wallet check failure commands of the code that ran), before
-// its link was delivered (link and no completed openLink in its own output),
-// an assertion, or any other interaction.
-func FCAFStopOf(failedCommand string, checks []string, link, opened bool) string {
+// its link was delivered (link and not delivered, FCAFLinkDelivered), an
+// assertion, or any other interaction.
+func FCAFStopOf(failedCommand string, checks []string, link, delivered bool) string {
 	switch {
 	case slices.Contains(checks, failedCommand):
 		return FCAFStopWalletCheck
-	case link && !opened:
+	case link && !delivered:
 		return FCAFStopBeforeDelivery
 	case strings.HasPrefix(failedCommand, maestroAssertionPrefix):
 		return FCAFStopCheck
@@ -353,10 +359,26 @@ func FCAFStopOf(failedCommand string, checks []string, link, opened bool) string
 	}
 }
 
+// FCAFLinkDelivered reports whether an action's link reached the wallet:
+// its own output shows the openLink of its link parameter completed
+// (opened), or Capture shows the wallet answered or held the session
+// (wallet, after FCAFLinkWallet, is completed, declined or silent), so
+// Capture's evidence wins over a missing openLink line.
+func FCAFLinkDelivered(opened bool, wallet validators.CaptureWallet) bool {
+	switch wallet {
+	case validators.CaptureWalletCompleted,
+		validators.CaptureWalletDeclined,
+		validators.CaptureWalletSilent:
+		return true
+	}
+	return opened
+}
+
 // FCAFLinkWallet is what Capture proves the wallet did with the session an
 // action's link opened: facts.Wallet, except that a verifier request carried
 // in the link itself (any delivery but by_reference and dc_api) counts as
-// received (silent) once the link opened, since Capture cannot see it
+// received (silent) once the link opened (the action's output shows
+// "Open ${<link parameter>}... COMPLETED"), since Capture cannot see it
 // received.
 func FCAFLinkWallet(facts validators.CaptureFacts, opened bool) validators.CaptureWallet {
 	if facts.Wallet == validators.CaptureWalletNotReceived && opened &&
@@ -386,6 +408,7 @@ func FCAFUnreachedSteps(
 	for _, step := range definition.Steps {
 		byID[step.ID] = step
 	}
+	var fetches map[string][]string
 	// The occurrence of each action in its step, as FCAFRoleOutcomesOf
 	// records a step's actions in order.
 	seen := map[[2]string]int{}
@@ -407,10 +430,10 @@ func FCAFUnreachedSteps(
 				occurrence--
 				continue
 			}
-			for _, fetch := range fcafSessionFetches(
-				definition.Steps,
-				walletroles.SessionCreateStep(parameters[i]),
-			) {
+			if fetches == nil {
+				fetches = fcafSessionFetchIndex(definition.Steps)
+			}
+			for _, fetch := range fetches[walletroles.SessionCreateStep(parameters[i])] {
 				unreached[fetch] = step.ID
 			}
 			break

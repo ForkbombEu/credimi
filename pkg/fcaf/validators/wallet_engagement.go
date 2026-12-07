@@ -27,7 +27,6 @@ const (
 // moves off created only when the Wallet retrieves the request or answers it.
 const (
 	captureSessionStatusCreated = "created"
-	captureRequestDeliveryRef   = "by_reference"
 	eventRequestRetrieved       = "vp_request_retrieved"
 	eventPresentationReceived   = "vp_presentation_response_received"
 )
@@ -204,7 +203,7 @@ func captureSessionRecordedAResponse(session map[string]any) bool {
 // call itself, so Capture records no retrieval for a Wallet that never opened
 // it and the guard reports nothing rather than guessing.
 func redirectEngagement(session map[string]any, identifier string) walletEngagement {
-	if normalizeString(session["request_delivery"]) != captureRequestDeliveryRef {
+	if normalizeString(session["request_delivery"]) != CaptureDeliveryByReference {
 		return walletEngagement{state: engagementUnknown}
 	}
 	if sessionRetrievedRequest(session) || sessionWalletResponseCaptured(session) {

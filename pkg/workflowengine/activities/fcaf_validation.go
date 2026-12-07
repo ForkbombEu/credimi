@@ -272,7 +272,6 @@ func fcafRoleOutcomes(
 	if run == nil {
 		return nil
 	}
-	results := fcafStepResults(run)
 	scenarioFiles := map[string]string{}
 	if paths, err := aggregate.ScenarioPaths(fcafTemplatesRoot(), suite); err == nil {
 		for _, path := range paths {
@@ -283,13 +282,28 @@ func fcafRoleOutcomes(
 	if err != nil {
 		contract = nil
 	}
+	return fcafRoleOutcomesWith(app, run, scenarioFiles, contract)
+}
+
+// fcafRoleOutcomesWith is fcafRoleOutcomes with the scenario files of the
+// suite and the role contract (nil: no verdicts and no wallet checks).
+func fcafRoleOutcomesWith(
+	app core.App,
+	run *pipelinehistory.Run,
+	scenarioFiles map[string]string,
+	contract *walletroles.Contract,
+) *actionauthor.FCAFRoleOutcomes {
+	var walletChecks func(action string) []string
+	if contract != nil {
+		walletChecks = actionauthor.WalletCheckFailures(app, contract)
+	}
 	return actionauthor.FCAFRoleOutcomesOf(
 		run.Definition,
-		results,
+		fcafStepResults(run),
 		scenarioFiles,
 		actionauthor.FCAFActionRoles(app),
 		contract,
-		actionauthor.WalletCheckFailures(app, contract),
+		walletChecks,
 	)
 }
 

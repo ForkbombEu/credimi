@@ -15,6 +15,7 @@ import (
 	"github.com/forkbombeu/credimi/pkg/internal/temporalcrypto"
 	"github.com/forkbombeu/credimi/pkg/workflowengine"
 	"github.com/forkbombeu/credimi/pkg/workflowengine/mobiledevice"
+	"github.com/forkbombeu/credimi/pkg/workflowengine/pipelinehistory"
 	"github.com/stretchr/testify/require"
 	commonpb "go.temporal.io/api/common/v1"
 	"go.temporal.io/api/enums/v1"
@@ -279,6 +280,40 @@ func TestFCAFValidationActivityStoresRoleOutcomes(t *testing.T) {
 			Role:   "fcaf-reset-and-onboard", Status: actionauthor.FCAFRunOK, OK: 1,
 		},
 	}, stored.RoleOutcomes.Roles)
+}
+
+// TestFCAFRoleOutcomesWithoutAContract pins that a run whose role contract
+// did not load is still read: a failing saved action keeps its facts and
+// gets no verdict, and its wallet checks read without a contract.
+func TestFCAFRoleOutcomesWithoutAContract(t *testing.T) {
+	app, session, _ := authorSaveFixture(t)
+	action := seedAuthorAction(t, app, session, "Present", "appId: eu.wallet\n---\n- launchApp\n")
+	recordProvenance(t, app, action, actionauthor.Provenance{FCAFRole: "fcaf-engagement-haip-vp"})
+	run := &pipelinehistory.Run{
+		Definition: &pipelineinternal.WorkflowDefinition{Steps: []pipelineinternal.StepDefinition{{
+			StepSpec: pipelineinternal.StepSpec{
+				ID:   "present",
+				Use:  "mobile-automation",
+				With: pipelineinternal.StepInputs{Payload: map[string]any{"action_id": action}},
+			},
+		}}},
+		Failures: map[string]workflowengine.WorkflowError{"present": {
+			Code:    errorcodes.MobileAutomationStepError,
+			Details: map[string]any{"stdout": "Tap on \"Share\"... FAILED\n"},
+		}},
+	}
+	var outcomes *actionauthor.FCAFRoleOutcomes
+	require.NotPanics(t, func() {
+		outcomes = fcafRoleOutcomesWith(app, run, nil, nil)
+	})
+	require.NotNil(t, outcomes)
+	require.Len(t, outcomes.Steps, 1)
+	step := outcomes.Steps[0]
+	require.Equal(t, "fcaf-engagement-haip-vp", step.Role)
+	require.Equal(t, actionauthor.FCAFRunFailing, step.Status)
+	require.Equal(t, actionauthor.FCAFStopInteraction, step.Stop)
+	require.Empty(t, step.Verdict)
+	require.NotPanics(t, func() { actionauthor.WalletCheckFailures(app, nil)(action) })
 }
 
 func TestFCAFRunStatusIsTheLowercaseTemporalStatus(t *testing.T) {

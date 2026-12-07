@@ -70,6 +70,26 @@ func TestOID4VCIFixturesStoredValidator(t *testing.T) {
 			wantStatus: StatusBlocked,
 		},
 		{
+			name: "not issued, then issued without the stored screenshot",
+			value: []any{
+				entry("pid_default", "credential_issued", added),
+				entry("pid_person_b", "created", added),
+				entry("pid_person_b", "credential_issued", other),
+			},
+			params:     params,
+			wantStatus: StatusFail,
+		},
+		{
+			name: "issued without the stored screenshot, then not issued",
+			value: []any{
+				entry("pid_default", "credential_issued", added),
+				entry("pid_person_b", "credential_issued", other),
+				entry("pid_person_b", "created", added),
+			},
+			params:     params,
+			wantStatus: StatusFail,
+		},
+		{
 			name:       "a fixture never offered",
 			value:      []any{entry("pid_default", "credential_issued", added)},
 			params:     params,

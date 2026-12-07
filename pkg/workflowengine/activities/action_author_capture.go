@@ -33,21 +33,24 @@ const captureSessionPath = "/sessions/${session_id}"
 // ReadActionAuthorCaptureSessionInput is a candidate's plan, the fixture its
 // replay ran, the values captured when the fixture's parameter was
 // generated, and how the replay ended: Passed, the FailedCommand of a failed
-// replay, whether its output shows the link opened (OpenedLink), and the
-// candidate's Code (for its wallet checks).
+// replay, whether its output shows the openLink of the link parameter
+// completed (OpenedLink, "Open ${<parameter>}... COMPLETED"; nil from a
+// runner that predates it), and the candidate's Code (for its wallet
+// checks).
 type ReadActionAuthorCaptureSessionInput struct {
 	Plan          actionauthor.Spec `json:"plan"`
 	Fixture       string            `json:"fixture"`
 	Captures      map[string]string `json:"captures"`
 	Passed        bool              `json:"passed"`
 	FailedCommand string            `json:"failed_command"`
-	OpenedLink    bool              `json:"opened_link"`
+	OpenedLink    *bool             `json:"opened_link"`
 	Code          string            `json:"code"`
 }
 
 // ReadActionAuthorCaptureSessionOutput is the Capture session of a
 // fixture's session fetch (captureSessionPath): Fetched is false for a
-// fixture without that fetch; Status is the session's status, Events the
+// fixture without that fetch, or for an issuer fixture read by a runner that
+// predates OpenedLink; Status is the session's status, Events the
 // types of its events, Answered whether one of them records the wallet's
 // presentation response, and Retrieved whether Capture records any wallet
 // request for it (validators.ClassifyCaptureSession). Wallet is what the
@@ -151,6 +154,12 @@ func (a *ReadActionAuthorCaptureSessionActivity) readSession(
 	if !ok {
 		return output, nil
 	}
+	if payload.OpenedLink == nil && !walletroles.IsPresentationRequest(fixture.Request.Body) {
+		// A runner without opened_link reads only verifier sessions: an
+		// issuer session would change how it judges the replay.
+		return output, nil
+	}
+	opened := payload.OpenedLink != nil && *payload.OpenedLink
 	sessionID, err := fcafCapturedSessionID(payload.Captures)
 	if err != nil {
 		return ReadActionAuthorCaptureSessionOutput{}, err
@@ -170,17 +179,14 @@ func (a *ReadActionAuthorCaptureSessionActivity) readSession(
 	}
 	role, _ := scope.Contract.Role(plan.FCAFRole)
 	link := len(role.Parameters) > 0
-	wallet := actionauthor.FCAFLinkWallet(
-		validators.DescribeCaptureSession(body),
-		payload.OpenedLink,
-	)
+	wallet := actionauthor.FCAFLinkWallet(validators.DescribeCaptureSession(body), opened)
 	stop := ""
 	if !payload.Passed {
 		stop = actionauthor.FCAFStopOf(
 			payload.FailedCommand,
 			actionauthor.WalletCheckFailureCommands(payload.Code, role.Outcome),
 			link,
-			payload.OpenedLink,
+			actionauthor.FCAFLinkDelivered(opened, wallet),
 		)
 	}
 	output.Wallet = string(wallet)

@@ -139,7 +139,7 @@ func TestDescribeCaptureSession(t *testing.T) {
 	validated["status"] = "presentation_validated"
 	byValue := capturePresentationRecord("created")
 	byValue["request_delivery"] = "by_value"
-	ref := captureRequestDeliveryRef
+	ref := CaptureDeliveryByReference
 	tests := []struct {
 		name   string
 		record any
