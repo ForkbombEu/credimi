@@ -81,13 +81,15 @@ func FCAFWalletPath(selection Selection) string {
 // FCAFStepResult is how a main step of a pipeline run ended: Completed, or
 // failed with the failure's Code and the Maestro output (Stdout) of a mobile
 // step. A step that did not run has neither. Output is a completed step's
-// output (the session record a Capture fetch read, for one).
+// output (the session record a Capture fetch read, for one). OpenedLinks are
+// the step parameters whose link a mobile step's flow opened (nil: unknown).
 type FCAFStepResult struct {
-	Completed bool
-	Failed    bool
-	Code      string
-	Stdout    string
-	Output    any
+	Completed   bool
+	Failed      bool
+	Code        string
+	Stdout      string
+	Output      any
+	OpenedLinks map[string]FCAFOpenedLink
 }
 
 // FCAFStepOutcome is how one wallet action of a pipeline step did: the
@@ -169,10 +171,10 @@ const injectedReset = "reset-wallet"
 // name). scenarioFiles maps a scenario's step ID prefix
 // (aggregate.ScenarioPrefix) to its file name. Each ok or failing action
 // gets its facts and verdict (fcafStepJudge): walletChecks gives the failed
-// commands of an action's wallet checks (nil: none), actionCode the code of
-// an action (nil, or ok false: unknown, so the open line alone tells whether
-// its link opened), contract the outcome of its role (nil, or an unknown
-// role: no verdict). It returns nil when no step runs a wallet action.
+// commands of an action's wallet checks (nil: none), contract the outcome of
+// its role (nil, or an unknown role: no verdict); whether its link opened
+// comes from its step's OpenedLinks. It returns nil when no step runs a
+// wallet action.
 func FCAFRoleOutcomesOf(
 	definition *pipeline.WorkflowDefinition,
 	results map[string]FCAFStepResult,
@@ -180,7 +182,6 @@ func FCAFRoleOutcomesOf(
 	roleOf func(action string) string,
 	contract *walletroles.Contract,
 	walletChecks func(action string) []string,
-	actionCode func(action string) (string, bool),
 ) *FCAFRoleOutcomes {
 	if definition == nil {
 		return nil
@@ -221,12 +222,14 @@ func FCAFRoleOutcomesOf(
 		prefix,
 		contract,
 		walletChecks,
-		actionCode,
 	)
 	for index, step := range definition.Steps {
 		ids := stepActionIDs(step)
 		result := results[step.ID]
 		statuses, failedCommand := actionStatuses(ids, result)
+		_, composed := step.With.Payload[mobileActionsKey]
+		composed = composed &&
+			strings.TrimSpace(stringValue(step.With.Payload[mobileActionIDKey])) == ""
 		fixture := fixtures[index]
 		var parameters []map[string]any
 		for i, id := range ids {
@@ -246,7 +249,8 @@ func FCAFRoleOutcomesOf(
 			if parameters == nil {
 				parameters = stepActionParameters(step)
 			}
-			judge.judge(&outcome, parameters[i], actionOutputSegment(result.Stdout, ids, i))
+			key := fcafOpenedLinkKey(contract, outcome.Role, parameters[i], composed, i)
+			judge.judge(&outcome, parameters[i], key, result.OpenedLinks)
 			outcomes.Steps = append(outcomes.Steps, outcome)
 		}
 	}
@@ -1103,28 +1107,6 @@ func WalletCheckFailures(
 		}
 		cache[action] = checks
 		return checks
-	}
-}
-
-// WalletActionCode gives the code of a wallet action path; ok is false when
-// the path resolves to no wallet action. Each action is read once.
-func WalletActionCode(app core.App) func(action string) (string, bool) {
-	type code struct {
-		text string
-		ok   bool
-	}
-	cache := map[string]code{}
-	return func(action string) (string, bool) {
-		if cached, ok := cache[action]; ok {
-			return cached.text, cached.ok
-		}
-		var found code
-		record, err := canonify.Resolve(app, action)
-		if err == nil && record != nil && record.Collection().Name == "wallet_actions" {
-			found = code{text: record.GetString("code"), ok: true}
-		}
-		cache[action] = found
-		return found.text, found.ok
 	}
 }
 

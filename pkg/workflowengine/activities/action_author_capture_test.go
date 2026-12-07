@@ -67,7 +67,7 @@ func TestReadActionAuthorCaptureSession(t *testing.T) {
 		Fixture:       fixture.ID,
 		Captures:      map[string]string{"session_id": "s1"},
 		FailedCommand: `Assert that "Share" is not visible`,
-		OpenedLink:    new(true),
+		OpenedLinks:   map[string]actionauthor.FCAFOpenedLink{"deeplink": {}},
 		Code:          "appId: eu.example\n---\n- openLink: ${deeplink}\n",
 	}
 
@@ -101,24 +101,24 @@ func TestReadActionAuthorCaptureSession(t *testing.T) {
 	// A replay that never opened its link, on a request Capture records no
 	// wallet request for, stopped before delivery.
 	unopened := createdInput
-	unopened.OpenedLink = new(false)
+	unopened.OpenedLinks = map[string]actionauthor.FCAFOpenedLink{}
 	beforeDelivery, err := read(unopened)
 	require.NoError(t, err)
 	require.Equal(t, actionauthor.FCAFStepBroken, beforeDelivery.Verdict)
 	require.Equal(t, actionauthor.FCAFStopBeforeDelivery, beforeDelivery.Stop)
 
-	// The open line of a label is no open: the code's label prints it.
-	labelled := createdInput
-	labelled.Code += "- back:\n    label: Open ${deeplink}\n"
-	labelledRead, err := read(labelled)
+	// A link opened under another parameter is not the action's link.
+	other := createdInput
+	other.OpenedLinks = map[string]actionauthor.FCAFOpenedLink{"other": {}}
+	otherRead, err := read(other)
 	require.NoError(t, err)
-	require.Equal(t, actionauthor.FCAFStepBroken, labelledRead.Verdict)
+	require.Equal(t, actionauthor.FCAFStepBroken, otherRead.Verdict)
 
 	// A browser open delivers only a DC API request: a stop at a tap after it
 	// is the action's, and Capture shows nothing to judge; a request by
 	// reference never reached the wallet.
 	browser := createdInput
-	browser.OpenedLink, browser.OpenedLinkInBrowser = new(false), true
+	browser.OpenedLinks = map[string]actionauthor.FCAFOpenedLink{"deeplink": {Browser: true}}
 	browser.FailedCommand = `Tap on "Share"`
 	browserRead, err := read(browser)
 	require.NoError(t, err)
@@ -129,13 +129,23 @@ func TestReadActionAuthorCaptureSession(t *testing.T) {
 	require.Equal(t, "not_received", dcAPIRead.Wallet)
 	require.Equal(t, actionauthor.FCAFStepUnjudged, dcAPIRead.Verdict)
 
-	// A runner that predates opened_link still reads a verifier session.
+	// Unknown opened links (a runner that predates them, or no command
+	// report) still read a verifier session, and never stop the action
+	// before delivery on their own.
 	old := valid
-	old.OpenedLink = nil
+	old.OpenedLinks = nil
 	oldRead, err := read(old)
 	require.NoError(t, err)
 	require.True(t, oldRead.Fetched)
 	require.True(t, oldRead.Retrieved)
+	unknown := createdInput
+	unknown.OpenedLinks = nil
+	unknown.FailedCommand = `Assert that "Review the request" is visible`
+	unknownRead, err := read(unknown)
+	require.NoError(t, err)
+	require.True(t, unknownRead.Fetched)
+	require.Equal(t, actionauthor.FCAFStopCheck, unknownRead.Stop)
+	require.Equal(t, actionauthor.FCAFStepUnjudged, unknownRead.Verdict)
 
 	// A replay that passed while the wallet refused works.
 	passedInput := valid
@@ -267,26 +277,29 @@ func TestReadActionAuthorCaptureSessionReadsIssuerSessions(t *testing.T) {
 		require.NoError(t, err)
 		return output
 	}
-	output := read(ReadActionAuthorCaptureSessionInput{Passed: true, OpenedLink: new(true)})
+	output := read(ReadActionAuthorCaptureSessionInput{
+		Passed:      true,
+		OpenedLinks: map[string]actionauthor.FCAFOpenedLink{"deeplink": {}},
+	})
 	require.Equal(t, "GET /sessions/s1", fetched.Load())
 	require.True(t, output.Fetched)
 	require.True(t, output.Retrieved)
 	require.Equal(t, "completed", output.Wallet)
 	require.Equal(t, actionauthor.FCAFStepWorks, output.Verdict)
 
-	// An issued credential was delivered, open line or not: a stop at a
-	// check after it cannot be judged without the wallet's notification.
+	// An issued credential was delivered, opened or not: a stop at a check
+	// after it cannot be judged without the wallet's notification.
 	issued := read(ReadActionAuthorCaptureSessionInput{
 		Captures:      map[string]string{"session_id": "issued"},
 		FailedCommand: `Assert that "Credential added" is visible`,
-		OpenedLink:    new(false),
+		OpenedLinks:   map[string]actionauthor.FCAFOpenedLink{},
 	})
 	require.Equal(t, "issued", issued.Wallet)
 	require.Equal(t, actionauthor.FCAFStepUnjudged, issued.Verdict)
 
-	// A runner that predates opened_link reads no issuer session: it would
-	// take a retrieved session without a presentation answer as a wallet
-	// that never answered.
+	// Without opened_links no issuer session is read: a runner that
+	// predates them would take a retrieved session without a presentation
+	// answer as a wallet that never answered.
 	require.Equal(t, ReadActionAuthorCaptureSessionOutput{Events: []string{}},
 		read(ReadActionAuthorCaptureSessionInput{Passed: true}))
 }

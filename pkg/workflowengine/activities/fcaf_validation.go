@@ -286,8 +286,7 @@ func fcafRoleOutcomes(
 }
 
 // fcafRoleOutcomesWith is fcafRoleOutcomes with the scenario files of the
-// suite and the role contract (nil: no verdicts, no wallet checks, and no
-// action code, so an open line alone tells whether a link opened).
+// suite and the role contract (nil: no verdicts and no wallet checks).
 func fcafRoleOutcomesWith(
 	app core.App,
 	run *pipelinehistory.Run,
@@ -295,10 +294,8 @@ func fcafRoleOutcomesWith(
 	contract *walletroles.Contract,
 ) *actionauthor.FCAFRoleOutcomes {
 	var walletChecks func(action string) []string
-	var actionCode func(action string) (string, bool)
 	if contract != nil {
 		walletChecks = actionauthor.WalletCheckFailures(app, contract)
-		actionCode = actionauthor.WalletActionCode(app)
 	}
 	return actionauthor.FCAFRoleOutcomesOf(
 		run.Definition,
@@ -307,43 +304,46 @@ func fcafRoleOutcomesWith(
 		actionauthor.FCAFActionRoles(app),
 		contract,
 		walletChecks,
-		actionCode,
 	)
 }
 
 // fcafStepResults is how each main step of a run ended: completed with its
-// output (and the Maestro output of a mobile step), or failed with its code
-// and Maestro output.
+// output (and the Maestro output and opened links of a mobile step), or
+// failed with its code, Maestro output and opened links.
 func fcafStepResults(run *pipelinehistory.Run) map[string]actionauthor.FCAFStepResult {
 	results := make(map[string]actionauthor.FCAFStepResult, len(run.Outputs))
 	for id, output := range run.Outputs {
+		stdout, _ := mobileStepField(output, "output").(string)
 		results[id] = actionauthor.FCAFStepResult{
 			Completed: true,
 			Output:    output,
-			Stdout:    mobileStepStdout(output),
+			Stdout:    stdout,
+			OpenedLinks: actionauthor.DecodeFCAFOpenedLinks(
+				mobileStepField(output, mobileOpenedLinksKey),
+			),
 		}
 	}
 	for id, failure := range run.Failures {
 		stdout, _ := failure.Details["stdout"].(string)
 		results[id] = actionauthor.FCAFStepResult{
-			Failed: true,
-			Code:   failure.Code,
-			Stdout: stdout,
+			Failed:      true,
+			Code:        failure.Code,
+			Stdout:      stdout,
+			OpenedLinks: actionauthor.DecodeFCAFOpenedLinks(failure.Details[mobileOpenedLinksKey]),
 		}
 	}
 	return results
 }
 
-// mobileStepStdout is the Maestro output a completed mobile step returned
-// (its flow_output's output, or that of its mobile_flow after a post-install
-// check); "" for any other output.
-func mobileStepStdout(output any) string {
+// mobileStepField is the value of key in the flow a completed mobile step returned
+// (its flow_output, or its mobile_flow after a post-install check); nil for
+// any other output.
+func mobileStepField(output any, key string) any {
 	flow, _ := workflowengine.AsMap(output)["flow_output"].(map[string]any)
 	if nested, ok := flow["mobile_flow"].(map[string]any); ok {
 		flow = nested
 	}
-	stdout, _ := flow["output"].(string)
-	return stdout
+	return flow[key]
 }
 
 // fcafUnreachedEvidence maps every evidence binding

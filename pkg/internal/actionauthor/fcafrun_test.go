@@ -104,7 +104,7 @@ func TestFCAFRoleOutcomesOf(t *testing.T) {
 		}
 		return ""
 	}
-	outcomes := FCAFRoleOutcomesOf(definition, results, scenarios, roleOf, nil, nil, nil)
+	outcomes := FCAFRoleOutcomesOf(definition, results, scenarios, roleOf, nil, nil)
 	require.NotNil(t, outcomes)
 	assert.Equal(t, fcafRunPrefix, outcomes.WalletPrefix)
 	assert.Equal(t, []FCAFStepOutcome{
@@ -182,7 +182,6 @@ func TestFCAFRoleOutcomesOfASingleActionAndAnUnlabeledFlow(t *testing.T) {
 		nil,
 		nil,
 		nil,
-		nil,
 	)
 	require.Len(t, outcomes.Steps, 3)
 	// A single action owns its flow's failure.
@@ -191,7 +190,7 @@ func TestFCAFRoleOutcomesOfASingleActionAndAnUnlabeledFlow(t *testing.T) {
 	// Without a label nothing says which action failed.
 	assert.Equal(t, FCAFRunNotRun, outcomes.Steps[1].Status)
 	assert.Equal(t, FCAFRunNotRun, outcomes.Steps[2].Status)
-	assert.Nil(t, FCAFRoleOutcomesOf(&pipeline.WorkflowDefinition{}, nil, nil, nil, nil, nil, nil))
+	assert.Nil(t, FCAFRoleOutcomesOf(&pipeline.WorkflowDefinition{}, nil, nil, nil, nil, nil))
 }
 
 // TestFCAFRoleOutcomesOfARunnerFlowFailure pins the shape the runner reports
@@ -216,7 +215,6 @@ func TestFCAFRoleOutcomesOfARunnerFlowFailure(t *testing.T) {
 				Stdout: "adb: device offline\n",
 			},
 		},
-		nil,
 		nil,
 		nil,
 		nil,
@@ -246,7 +244,6 @@ func TestFCAFRoleOutcomesOfAStepFailureWithoutAFailedCommand(t *testing.T) {
 		nil,
 		nil,
 		nil,
-		nil,
 	)
 	require.Len(t, outcomes.Steps, 1)
 	assert.Equal(t, FCAFRunNotRun, outcomes.Steps[0].Status)
@@ -269,7 +266,7 @@ func TestFCAFRoleOutcomesOfARepeatedAction(t *testing.T) {
 		Failed: true,
 		Code:   errorcodes.MobileAutomationStepError,
 		Stdout: stdout,
-	}}, nil, nil, nil, nil, nil)
+	}}, nil, nil, nil, nil)
 	require.NotNil(t, outcomes)
 	statuses := make([]string, 0, len(outcomes.Steps))
 	for _, step := range outcomes.Steps {
@@ -320,7 +317,7 @@ func TestFCAFRoleOutcomesOfInjectedSteps(t *testing.T) {
 	outcomes := FCAFRoleOutcomesOf(definition, results, map[string]string{
 		"dc-api-abcdef01":  "fcaf-dc-api.yaml",
 		"browser-12345678": "fcaf-browser.yaml",
-	}, nil, nil, nil, nil)
+	}, nil, nil, nil)
 	require.NotNil(t, outcomes)
 	fixtures := map[string][]string{}
 	for _, step := range outcomes.Steps {

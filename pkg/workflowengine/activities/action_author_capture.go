@@ -33,26 +33,24 @@ const captureSessionPath = "/sessions/${session_id}"
 // ReadActionAuthorCaptureSessionInput is a candidate's plan, the fixture its
 // replay ran, the values captured when the fixture's parameter was
 // generated, and how the replay ended: Passed, the FailedCommand of a failed
-// replay, whether its output shows the openLink of the link parameter
-// completed directly (OpenedLink, "Open ${<parameter>}... COMPLETED" or its
-// " with auto verification" form; nil from a runner that predates it) or in
-// the browser (OpenedLinkInBrowser, the " in browser" forms), and the
-// candidate's Code (for its wallet checks and CodeTrustsOpenLink).
+// replay, the step parameters whose link its flow opened (OpenedLinks, from
+// Maestro's command report, actionauthor.FCAFOpenedLink; nil when unknown,
+// or from a runner that predates it), and the candidate's Code (for its
+// wallet checks).
 type ReadActionAuthorCaptureSessionInput struct {
-	Plan                actionauthor.Spec `json:"plan"`
-	Fixture             string            `json:"fixture"`
-	Captures            map[string]string `json:"captures"`
-	Passed              bool              `json:"passed"`
-	FailedCommand       string            `json:"failed_command"`
-	OpenedLink          *bool             `json:"opened_link"`
-	OpenedLinkInBrowser bool              `json:"opened_link_in_browser"`
-	Code                string            `json:"code"`
+	Plan          actionauthor.Spec                      `json:"plan"`
+	Fixture       string                                 `json:"fixture"`
+	Captures      map[string]string                      `json:"captures"`
+	Passed        bool                                   `json:"passed"`
+	FailedCommand string                                 `json:"failed_command"`
+	OpenedLinks   map[string]actionauthor.FCAFOpenedLink `json:"opened_links,omitempty"`
+	Code          string                                 `json:"code"`
 }
 
 // ReadActionAuthorCaptureSessionOutput is the Capture session of a
 // fixture's session fetch (captureSessionPath): Fetched is false for a
-// fixture without that fetch, or for an issuer fixture read by a runner that
-// predates OpenedLink; Status is the session's status, Events the
+// fixture without that fetch, or for an issuer fixture read without
+// OpenedLinks; Status is the session's status, Events the
 // types of its events, Answered whether one of them records the wallet's
 // presentation response, and Retrieved whether Capture records any wallet
 // request for it (validators.ClassifyCaptureSession). Wallet is what the
@@ -158,13 +156,12 @@ func (a *ReadActionAuthorCaptureSessionActivity) readSession(
 	if !ok {
 		return output, nil
 	}
-	if payload.OpenedLink == nil && !walletroles.IsPresentationRequest(fixture.Request.Body) {
-		// A runner without opened_link reads only verifier sessions: an
-		// issuer session would change how it judges the replay.
+	if payload.OpenedLinks == nil && !walletroles.IsPresentationRequest(fixture.Request.Body) {
+		// Without opened_links only verifier sessions are read: an issuer
+		// session would change how a runner that predates them judges the
+		// replay.
 		return output, nil
 	}
-	direct := payload.OpenedLink != nil && *payload.OpenedLink
-	inBrowser := payload.OpenedLinkInBrowser
 	sessionID, err := fcafCapturedSessionID(payload.Captures)
 	if err != nil {
 		return ReadActionAuthorCaptureSessionOutput{}, err
@@ -188,11 +185,8 @@ func (a *ReadActionAuthorCaptureSessionActivity) readSession(
 	if link {
 		parameter = role.Parameters[0]
 	}
-	if (direct || inBrowser) && !actionauthor.CodeTrustsOpenLink(payload.Code, parameter) {
-		direct, inBrowser = false, false
-	}
 	facts := validators.DescribeCaptureSession(body)
-	opened := actionauthor.FCAFLinkOpenedFor(direct, inBrowser, facts)
+	opened, known := actionauthor.FCAFLinkOpened(payload.OpenedLinks, parameter, facts)
 	wallet := actionauthor.FCAFLinkWallet(facts, opened)
 	stop := ""
 	if !payload.Passed {
@@ -200,7 +194,7 @@ func (a *ReadActionAuthorCaptureSessionActivity) readSession(
 			payload.FailedCommand,
 			actionauthor.WalletCheckFailureCommands(payload.Code, role.Outcome),
 			link,
-			actionauthor.FCAFLinkDelivered(opened, wallet),
+			actionauthor.FCAFLinkDelivered(opened || !known, wallet),
 		)
 	}
 	output.Wallet = string(wallet)
