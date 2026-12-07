@@ -169,9 +169,10 @@ const injectedReset = "reset-wallet"
 // name). scenarioFiles maps a scenario's step ID prefix
 // (aggregate.ScenarioPrefix) to its file name. Each ok or failing action
 // gets its facts and verdict (fcafStepJudge): walletChecks gives the failed
-// commands of an action's wallet checks (nil: none), contract the outcome
-// of its role (nil, or an unknown role: no verdict). It returns nil when no
-// step runs a wallet action.
+// commands of an action's wallet checks (nil: none), actionCode the code of
+// an action (nil, or ok false: unknown, so the open line alone tells whether
+// its link opened), contract the outcome of its role (nil, or an unknown
+// role: no verdict). It returns nil when no step runs a wallet action.
 func FCAFRoleOutcomesOf(
 	definition *pipeline.WorkflowDefinition,
 	results map[string]FCAFStepResult,
@@ -179,6 +180,7 @@ func FCAFRoleOutcomesOf(
 	roleOf func(action string) string,
 	contract *walletroles.Contract,
 	walletChecks func(action string) []string,
+	actionCode func(action string) (string, bool),
 ) *FCAFRoleOutcomes {
 	if definition == nil {
 		return nil
@@ -213,7 +215,14 @@ func FCAFRoleOutcomesOf(
 		return name
 	}
 	fixtures := stepFixtures(definition.Steps, scenarioFiles)
-	judge := newFCAFStepJudge(definition.Steps, results, prefix, contract, walletChecks)
+	judge := newFCAFStepJudge(
+		definition.Steps,
+		results,
+		prefix,
+		contract,
+		walletChecks,
+		actionCode,
+	)
 	for index, step := range definition.Steps {
 		ids := stepActionIDs(step)
 		result := results[step.ID]
@@ -1094,6 +1103,28 @@ func WalletCheckFailures(
 		}
 		cache[action] = checks
 		return checks
+	}
+}
+
+// WalletActionCode gives the code of a wallet action path; ok is false when
+// the path resolves to no wallet action. Each action is read once.
+func WalletActionCode(app core.App) func(action string) (string, bool) {
+	type code struct {
+		text string
+		ok   bool
+	}
+	cache := map[string]code{}
+	return func(action string) (string, bool) {
+		if cached, ok := cache[action]; ok {
+			return cached.text, cached.ok
+		}
+		var found code
+		record, err := canonify.Resolve(app, action)
+		if err == nil && record != nil && record.Collection().Name == "wallet_actions" {
+			found = code{text: record.GetString("code"), ok: true}
+		}
+		cache[action] = found
+		return found.text, found.ok
 	}
 }
 

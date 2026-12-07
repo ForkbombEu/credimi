@@ -338,9 +338,21 @@ func TestFCAFRoleOutcomesOfVerdicts(t *testing.T) {
 		tapShare = "Tap on \"Share\"... FAILED\n"
 		// What Maestro prints for a labelled command, an openLink included.
 		labelled = "Open settings... COMPLETED\n"
+		browser  = "Open ${deeplink} in browser... COMPLETED\n"
+		// The code of an action that opens its link itself, and three that
+		// may print the open line without opening it: a label, a runFlow
+		// env that changes ${deeplink}, a label split by U+2028.
+		openCode  = "appId: eu.example\n---\n- openLink: ${deeplink}\n"
+		labelCode = openCode + "- tapOn:\n    text: Settings\n    label: Open ${deeplink}\n"
+		envCode   = "appId: eu.example\n---\n- runFlow:\n    env:\n" +
+			"      deeplink: https://example.org\n    commands:\n      - openLink: ${deeplink}\n"
+		lsepCode = openCode + "- tapOn:\n    text: Settings\n" +
+			"    label: \"x\\u2028Open ${deeplink}\"\n"
 	)
 	byValue := verifierRecord("created")
 	byValue["request_delivery"] = "by_value"
+	dcAPI := verifierRecord("created")
+	dcAPI["dc_api"] = map[string]any{}
 	tokenRejected := map[string]any{
 		"path": "/token", "method": "POST", "at": "2026-12-01T10:00:00Z",
 		"response": map[string]any{"status": 400.0},
@@ -360,6 +372,7 @@ func TestFCAFRoleOutcomesOfVerdicts(t *testing.T) {
 		more    []pipeline.StepDefinition
 		record  any // the fetched record; nil: the fetch failed
 		stdout  string
+		code    string // the action's code; "": unknown
 		passed  bool
 		wallet  validators.CaptureWallet
 		stop    string
@@ -382,6 +395,48 @@ func TestFCAFRoleOutcomesOfVerdicts(t *testing.T) {
 			stdout: labelled + review,
 			wallet: validators.CaptureWalletNotReceived, stop: FCAFStopBeforeDelivery,
 			verdict: FCAFStepBroken,
+		},
+		{
+			name: "by value, opened in the browser", role: present, record: byValue,
+			stdout: browser + review,
+			wallet: validators.CaptureWalletNotReceived, stop: FCAFStopBeforeDelivery,
+			verdict: FCAFStepBroken,
+		},
+		{
+			name: "DC API, opened in the browser", role: present, record: dcAPI,
+			stdout: browser + tapShare,
+			wallet: validators.CaptureWalletNotReceived, stop: FCAFStopInteraction,
+			verdict: FCAFStepUnjudged,
+		},
+		{
+			name: "by value, the code opens the link", role: present, record: byValue,
+			stdout: opened + review, code: openCode,
+			wallet: validators.CaptureWalletSilent, stop: FCAFStopCheck,
+			verdict: FCAFStepWalletFinding,
+		},
+		{
+			name: "by value, a label of the code prints the open line", role: present,
+			record: byValue, stdout: opened + review, code: labelCode,
+			wallet: validators.CaptureWalletNotReceived, stop: FCAFStopBeforeDelivery,
+			verdict: FCAFStepBroken,
+		},
+		{
+			name: "by value, a runFlow env sets the link", role: present, record: byValue,
+			stdout: opened + review, code: envCode,
+			wallet: validators.CaptureWalletNotReceived, stop: FCAFStopBeforeDelivery,
+			verdict: FCAFStepBroken,
+		},
+		{
+			name: "by value, a label line split by U+2028", role: present, record: byValue,
+			stdout: "x\u2028Open ${deeplink}... COMPLETED\n" + review, code: lsepCode,
+			wallet: validators.CaptureWalletNotReceived, stop: FCAFStopBeforeDelivery,
+			verdict: FCAFStepBroken,
+		},
+		{
+			name: "issued, a labelled openLink", role: offer,
+			record: issuerRecord("credential_issued"), stdout: labelled + review,
+			wallet: validators.CaptureWalletUnknown, stop: FCAFStopCheck,
+			verdict: FCAFStepUnjudged,
 		},
 		{
 			name: "retrieved, a labelled openLink", role: present,
@@ -480,16 +535,26 @@ func TestFCAFRoleOutcomesOfVerdicts(t *testing.T) {
 			if tc.record != nil {
 				results["fetch"] = fetched(tc.record)
 			}
-			outcomes := FCAFRoleOutcomesOf(definition, results, nil, nil, contract, nil)
+			var code func(string) (string, bool)
+			if tc.code != "" {
+				code = func(action string) (string, bool) {
+					require.Equal(t, fcafRunPrefix+tc.role, action)
+					return tc.code, true
+				}
+			}
+			outcomes := FCAFRoleOutcomesOf(definition, results, nil, nil, contract, nil, code)
 			step := outcomes.Steps[0]
 			assert.Equal(t, string(tc.wallet), step.Wallet)
 			assert.Equal(t, tc.stop, step.Stop)
 			assert.Equal(t, tc.verdict, step.Verdict)
 			assert.Empty(t, step.Cause)
 
-			// Without a contract the facts stay, and no verdict.
-			unjudged := FCAFRoleOutcomesOf(definition, results, nil, nil, nil, nil).Steps[0]
-			assert.Equal(t, step.Stop, unjudged.Stop)
+			// Without a contract no verdict; the facts stay those of the
+			// open line alone.
+			unjudged := FCAFRoleOutcomesOf(definition, results, nil, nil, nil, nil, nil).Steps[0]
+			if tc.code == "" {
+				assert.Equal(t, step.Stop, unjudged.Stop)
+			}
 			assert.Empty(t, unjudged.Verdict)
 
 			unreached := FCAFUnreachedSteps(definition, outcomes)
@@ -503,24 +568,86 @@ func TestFCAFRoleOutcomesOfVerdicts(t *testing.T) {
 }
 
 // TestLinkOpened pins the openLink lines Maestro prints (cli-2.13.0
-// OpenLinkCommand.description()) for the link parameter, and that a label,
-// another parameter or a failed open never count.
+// OpenLinkCommand.description()) for the link parameter, direct or in the
+// browser, and that a label, another parameter or a failed open never count.
 func TestLinkOpened(t *testing.T) {
-	for line, want := range map[string]bool{
-		"Open ${deeplink}... COMPLETED":                                   true,
-		"Open ${deeplink} in browser... COMPLETED":                        true,
-		"Open ${deeplink} with auto verification... COMPLETED":            true,
-		"Open ${deeplink} with auto verification in browser... COMPLETED": true,
-		"Open ${deeplink}... FAILED":                                      false,
-		"Open ${deeplink} in browser... FAILED":                           false,
-		"Open ${deeplink_2}... COMPLETED":                                 false,
-		"Open ${deeplink} in settings... COMPLETED":                       false,
-		"Open settings... COMPLETED":                                      false,
-		"Open https://capture.example/sessions/x in browser... COMPLETED": false,
+	type opened struct{ direct, inBrowser bool }
+	for line, want := range map[string]opened{
+		"Open ${deeplink}... COMPLETED":                                   {direct: true},
+		"Open ${deeplink} in browser... COMPLETED":                        {inBrowser: true},
+		"Open ${deeplink} with auto verification... COMPLETED":            {direct: true},
+		"Open ${deeplink} with auto verification in browser... COMPLETED": {inBrowser: true},
+		"Open ${deeplink}... FAILED":                                      {},
+		"Open ${deeplink} in browser... FAILED":                           {},
+		"Open ${deeplink}_2... COMPLETED":                                 {},
+		"Open ${deeplink_2}... COMPLETED":                                 {},
+		"Open ${deeplink} in settings... COMPLETED":                       {},
+		"Open settings... COMPLETED":                                      {},
+		"Open https://capture.example/sessions/x in browser... COMPLETED": {},
+		"Tap\u2028Open ${deeplink}... COMPLETED":                          {direct: true},
+		"Tap\rOpen ${deeplink} in browser... COMPLETED":                   {inBrowser: true},
 	} {
-		assert.Equal(t, want, linkOpened("Launch app... COMPLETED\n"+line+"\n", "deeplink"), line)
+		direct, inBrowser := linkOpened("Launch app... COMPLETED\n"+line+"\n", "deeplink")
+		assert.Equal(t, want, opened{direct, inBrowser}, line)
 	}
-	assert.False(t, linkOpened("Open ${}... COMPLETED", ""))
+	direct, inBrowser := linkOpened("Open ${}... COMPLETED", "")
+	assert.False(t, direct || inBrowser)
+}
+
+// TestMaestroLines pins that Maestro output splits into lines as Python's
+// str.splitlines() splits them in the runner.
+func TestMaestroLines(t *testing.T) {
+	assert.Equal(t,
+		[]string{"a", "b", "c", "d", "e", "f", "g", "h", "i", "j", "k", "", "l"},
+		maestroLines("a\r\nb\rc\vd\fe\x1cf\x1dg\x1eh\u0085i\u2028j\u2029k\n\nl\n"),
+	)
+	assert.Empty(t, maestroLines(""))
+	assert.Equal(t, []string{"\x85"}, maestroLines("\x85"), "a lone byte is no U+0085")
+}
+
+// TestCodeTrustsOpenLink pins when an open line of a parameter can only come
+// from the code's own openLink of it.
+func TestCodeTrustsOpenLink(t *testing.T) {
+	const header = "appId: eu.example\n---\n"
+	for name, tc := range map[string]struct {
+		code, parameter string
+		want            bool
+	}{
+		"string form":     {header + "- openLink: ${deeplink}\n", "deeplink", true},
+		"map form":        {header + "- openLink:\n    link: ${deeplink}\n", "deeplink", true},
+		"in a retry body": {header + "- retry:\n    commands:\n      - openLink: ${deeplink}\n", "deeplink", true},
+		"another parameter": {
+			header + "- openLink: ${deeplink_2}\n", "deeplink", false,
+		},
+		"a literal link":  {header + "- openLink: https://example.org\n", "deeplink", false},
+		"no parameter":    {header + "- openLink: ${deeplink}\n", "", false},
+		"no command list": {"appId: eu.example\n", "deeplink", false},
+		"does not parse":  {header + "- openLink: [\n", "deeplink", false},
+		"a label of another parameter": {
+			header + "- openLink: ${deeplink}\n- back:\n    label: \"  Open ${x}\"\n",
+			"deeplink", false,
+		},
+		"a nested label": {
+			header + "- openLink: ${deeplink}\n- repeat:\n    times: 1\n    commands:\n" +
+				"      - back:\n          label: \"x\\fOpen ${deeplink}\"\n",
+			"deeplink", false,
+		},
+		"a label that only mentions it": {
+			header + "- openLink: ${deeplink}\n- back:\n    label: Reopen ${deeplink}\n",
+			"deeplink", true,
+		},
+		"a nested runFlow env": {
+			header + "- openLink: ${deeplink}\n- retry:\n    commands:\n      - runFlow:\n" +
+				"          env:\n            deeplink: x\n          commands:\n            - back\n",
+			"deeplink", false,
+		},
+		"a runFlow env of another name": {
+			header + "- runFlow:\n    env:\n      other: x\n    commands:\n      - openLink: ${deeplink}\n",
+			"deeplink", true,
+		},
+	} {
+		assert.Equal(t, tc.want, CodeTrustsOpenLink(tc.code, tc.parameter), name)
+	}
 }
 
 // TestFCAFRoleOutcomesOfAStoredCredentialOffer pins that the deeplink of a
@@ -552,7 +679,7 @@ func TestFCAFRoleOutcomesOfAStoredCredentialOffer(t *testing.T) {
 					Stdout: tc.stdout,
 				},
 			}
-			step := FCAFRoleOutcomesOf(definition, results, nil, nil, contract, nil).Steps[0]
+			step := FCAFRoleOutcomesOf(definition, results, nil, nil, contract, nil, nil).Steps[0]
 			assert.Equal(t, tc.stop, step.Stop)
 			assert.Equal(t, tc.verdict, step.Verdict)
 		})
@@ -576,7 +703,7 @@ func TestFCAFRoleOutcomesOfAWalletCheck(t *testing.T) {
 		require.Equal(t, fcafRunPrefix+"fcaf-expect-request-rejected", action)
 		return []string{`Assert that "Share" is not visible`}
 	}
-	step := FCAFRoleOutcomesOf(definition, results, nil, nil, fcafTestScope(t).Contract, checks).Steps[0]
+	step := FCAFRoleOutcomesOf(definition, results, nil, nil, fcafTestScope(t).Contract, checks, nil).Steps[0]
 	assert.Equal(t, FCAFStopWalletCheck, step.Stop)
 	assert.Equal(t, FCAFStepWalletFinding, step.Verdict)
 }
@@ -614,7 +741,7 @@ func TestFCAFRoleOutcomesOfAComposedFlow(t *testing.T) {
 		"present": {Failed: true, Code: errorcodes.MobileAutomationStepError, Stdout: stdout},
 		"fetch":   fetched(verifierRecord("request_retrieved")),
 		"fetch-2": fetched(verifierRecord("created")),
-	}, nil, nil, fcafTestScope(t).Contract, nil)
+	}, nil, nil, fcafTestScope(t).Contract, nil, nil)
 	require.Len(t, outcomes.Steps, 3)
 	assert.Equal(t, FCAFStepWorks, outcomes.Steps[0].Verdict)
 	assert.Equal(t, FCAFStepWorks, outcomes.Steps[1].Verdict)
@@ -648,7 +775,7 @@ func TestFCAFUnreachedStepsOfActionsThatDidNotRun(t *testing.T) {
 	outcomes := FCAFRoleOutcomesOf(definition, map[string]FCAFStepResult{
 		"present": {Failed: true, Code: errorcodes.MobileAutomationStepError, Stdout: stdout},
 		"done":    {Completed: true},
-	}, nil, nil, nil, nil)
+	}, nil, nil, nil, nil, nil)
 	assert.Equal(t, map[string]string{"present": "present", "fetch": "present"},
 		FCAFUnreachedSteps(definition, outcomes))
 }

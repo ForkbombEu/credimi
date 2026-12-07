@@ -34,17 +34,19 @@ const captureSessionPath = "/sessions/${session_id}"
 // replay ran, the values captured when the fixture's parameter was
 // generated, and how the replay ended: Passed, the FailedCommand of a failed
 // replay, whether its output shows the openLink of the link parameter
-// completed (OpenedLink, "Open ${<parameter>}... COMPLETED"; nil from a
-// runner that predates it), and the candidate's Code (for its wallet
-// checks).
+// completed directly (OpenedLink, "Open ${<parameter>}... COMPLETED" or its
+// " with auto verification" form; nil from a runner that predates it) or in
+// the browser (OpenedLinkInBrowser, the " in browser" forms), and the
+// candidate's Code (for its wallet checks and CodeTrustsOpenLink).
 type ReadActionAuthorCaptureSessionInput struct {
-	Plan          actionauthor.Spec `json:"plan"`
-	Fixture       string            `json:"fixture"`
-	Captures      map[string]string `json:"captures"`
-	Passed        bool              `json:"passed"`
-	FailedCommand string            `json:"failed_command"`
-	OpenedLink    *bool             `json:"opened_link"`
-	Code          string            `json:"code"`
+	Plan                actionauthor.Spec `json:"plan"`
+	Fixture             string            `json:"fixture"`
+	Captures            map[string]string `json:"captures"`
+	Passed              bool              `json:"passed"`
+	FailedCommand       string            `json:"failed_command"`
+	OpenedLink          *bool             `json:"opened_link"`
+	OpenedLinkInBrowser bool              `json:"opened_link_in_browser"`
+	Code                string            `json:"code"`
 }
 
 // ReadActionAuthorCaptureSessionOutput is the Capture session of a
@@ -159,7 +161,8 @@ func (a *ReadActionAuthorCaptureSessionActivity) readSession(
 		// issuer session would change how it judges the replay.
 		return output, nil
 	}
-	opened := payload.OpenedLink != nil && *payload.OpenedLink
+	direct := payload.OpenedLink != nil && *payload.OpenedLink
+	inBrowser := payload.OpenedLinkInBrowser
 	sessionID, err := fcafCapturedSessionID(payload.Captures)
 	if err != nil {
 		return ReadActionAuthorCaptureSessionOutput{}, err
@@ -179,7 +182,16 @@ func (a *ReadActionAuthorCaptureSessionActivity) readSession(
 	}
 	role, _ := scope.Contract.Role(plan.FCAFRole)
 	link := len(role.Parameters) > 0
-	wallet := actionauthor.FCAFLinkWallet(validators.DescribeCaptureSession(body), opened)
+	parameter := ""
+	if link {
+		parameter = role.Parameters[0]
+	}
+	if (direct || inBrowser) && !actionauthor.CodeTrustsOpenLink(payload.Code, parameter) {
+		direct, inBrowser = false, false
+	}
+	facts := validators.DescribeCaptureSession(body)
+	opened := actionauthor.FCAFLinkOpenedFor(direct, inBrowser, facts)
+	wallet := actionauthor.FCAFLinkWallet(facts, opened)
 	stop := ""
 	if !payload.Passed {
 		stop = actionauthor.FCAFStopOf(

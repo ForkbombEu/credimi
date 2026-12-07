@@ -286,7 +286,8 @@ func fcafRoleOutcomes(
 }
 
 // fcafRoleOutcomesWith is fcafRoleOutcomes with the scenario files of the
-// suite and the role contract (nil: no verdicts and no wallet checks).
+// suite and the role contract (nil: no verdicts, no wallet checks, and no
+// action code, so an open line alone tells whether a link opened).
 func fcafRoleOutcomesWith(
 	app core.App,
 	run *pipelinehistory.Run,
@@ -294,8 +295,10 @@ func fcafRoleOutcomesWith(
 	contract *walletroles.Contract,
 ) *actionauthor.FCAFRoleOutcomes {
 	var walletChecks func(action string) []string
+	var actionCode func(action string) (string, bool)
 	if contract != nil {
 		walletChecks = actionauthor.WalletCheckFailures(app, contract)
+		actionCode = actionauthor.WalletActionCode(app)
 	}
 	return actionauthor.FCAFRoleOutcomesOf(
 		run.Definition,
@@ -304,6 +307,7 @@ func fcafRoleOutcomesWith(
 		actionauthor.FCAFActionRoles(app),
 		contract,
 		walletChecks,
+		actionCode,
 	)
 }
 

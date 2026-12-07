@@ -9,6 +9,7 @@ import (
 	"path"
 	"slices"
 	"strings"
+	"unicode/utf8"
 
 	"github.com/forkbombeu/credimi/pkg/fcaf/validators"
 	"github.com/forkbombeu/credimi/pkg/fcaf/walletroles"
@@ -201,10 +202,9 @@ func actionOutputSegment(stdout string, ids []string, index int) string {
 	if len(ids) <= 1 {
 		return stdout
 	}
-	lines := strings.Split(stdout, "\n")
+	lines := maestroLines(stdout)
 	start, label := 0, 0
 	for i, line := range lines {
-		line = strings.TrimRight(line, "\r")
 		if !maestroLabelCompleted.MatchString(line) && !maestroLabelFailed.MatchString(line) {
 			continue
 		}
@@ -220,28 +220,65 @@ func actionOutputSegment(stdout string, ids []string, index int) string {
 	return ""
 }
 
+// maestroLines splits Maestro output into lines as Python's
+// str.splitlines() does, so Credimi and the runner read the same lines: on
+// "\n", "\r\n", "\r", "\v", "\f", "\x1c", "\x1d", "\x1e", U+0085, U+2028
+// and U+2029, without a last empty line.
+func maestroLines(text string) []string {
+	var lines []string
+	start := 0
+	for i := 0; i < len(text); {
+		r, size := utf8.DecodeRuneInString(text[i:])
+		switch r {
+		case '\n', '\r', '\v', '\f', '\x1c', '\x1d', '\x1e', '\u0085', '\u2028', '\u2029':
+			lines = append(lines, text[start:i])
+			if r == '\r' && i+1 < len(text) && text[i+1] == '\n' {
+				size++
+			}
+			start = i + size
+		}
+		i += size
+	}
+	if start < len(text) {
+		lines = append(lines, text[start:])
+	}
+	return lines
+}
+
 // linkOpened reports whether an action's Maestro output shows the openLink of
-// its link parameter completed: "Open ${<parameter>}", with Maestro's
-// " with auto verification" and " in browser" suffixes (cli-2.13.0
-// OpenLinkCommand.description()), then "... COMPLETED". A labelled command
-// prints its label instead, so it never matches.
-func linkOpened(segment, parameter string) bool {
+// its link parameter completed (cli-2.13.0 OpenLinkCommand.description()):
+// direct for "Open ${<parameter>}... COMPLETED" or its " with auto
+// verification" form, inBrowser for the " in browser" forms. A labelled
+// command prints its label instead, which can spell such a line: only code
+// that passes CodeTrustsOpenLink makes the line the action's own open
+// (fcafStepJudge.opened).
+func linkOpened(segment, parameter string) (direct, inBrowser bool) {
 	if parameter == "" {
-		return false
+		return false, false
 	}
 	link := "Open ${" + parameter + "}"
-	for line := range strings.SplitSeq(segment, "\n") {
+	for _, line := range maestroLines(segment) {
 		rest, ok := strings.CutPrefix(strings.TrimSpace(line), link)
 		if !ok {
 			continue
 		}
 		rest = strings.TrimPrefix(rest, " with auto verification")
-		rest = strings.TrimPrefix(rest, " in browser")
-		if rest == "... COMPLETED" {
-			return true
+		switch rest {
+		case "... COMPLETED":
+			direct = true
+		case " in browser... COMPLETED":
+			inBrowser = true
 		}
 	}
-	return false
+	return direct, inBrowser
+}
+
+// FCAFLinkOpenedFor reports whether an action's link opened in the wallet,
+// given its trusted open lines (linkOpened, CodeTrustsOpenLink) and the
+// facts of the session it opened: a direct open always does; a browser open
+// only for a DC API request, which the browser hands to the wallet.
+func FCAFLinkOpenedFor(direct, inBrowser bool, facts validators.CaptureFacts) bool {
+	return direct || inBrowser && facts.Delivery == validators.CaptureDeliveryDCAPI
 }
 
 // linkParameter is the parameter that carries an action's link: the session
@@ -270,6 +307,8 @@ type fcafStepJudge struct {
 	results      map[string]FCAFStepResult
 	contract     *walletroles.Contract
 	walletChecks func(action string) []string
+	// actionCode: the code of an action, ok false when it is unknown.
+	actionCode func(action string) (string, bool)
 	// notifies: the run's wallet notified credential_accepted for an issuer
 	// session.
 	notifies bool
@@ -281,12 +320,14 @@ func newFCAFStepJudge(
 	prefix string,
 	contract *walletroles.Contract,
 	walletChecks func(action string) []string,
+	actionCode func(action string) (string, bool),
 ) *fcafStepJudge {
 	judge := &fcafStepJudge{
 		fetches:      fcafSessionFetchIndex(steps),
 		results:      results,
 		contract:     contract,
 		walletChecks: walletChecks,
+		actionCode:   actionCode,
 	}
 	for _, step := range steps {
 		ids := stepActionIDs(step)
@@ -331,11 +372,18 @@ func (j *fcafStepJudge) judge(
 	}
 	passed := outcome.Status == FCAFRunOK
 	link := len(parameters) > 0
-	opened := linkOpened(segment, linkParameter(parameters))
+	var role walletroles.Role
+	known := false
+	if j.contract != nil {
+		role, known = j.contract.Role(outcome.Role)
+	}
 	wallet := validators.CaptureWalletUnknown
+	delivered := false
 	if link {
 		facts := validators.DescribeCaptureSession(j.record(parameters))
+		opened := j.opened(outcome.Action, role, parameters, segment, facts)
 		wallet = FCAFLinkWallet(facts, opened)
+		delivered = FCAFLinkDelivered(opened, wallet)
 		if wallet == validators.CaptureWalletIssued {
 			// Issued without a notification is a refusal only when the
 			// wallet notifies acceptance elsewhere in the run.
@@ -350,22 +398,40 @@ func (j *fcafStepJudge) judge(
 		if j.walletChecks != nil {
 			checks = j.walletChecks(outcome.Action)
 		}
-		outcome.Stop = FCAFStopOf(
-			outcome.FailedCommand,
-			checks,
-			link,
-			FCAFLinkDelivered(opened, wallet),
-		)
+		outcome.Stop = FCAFStopOf(outcome.FailedCommand, checks, link, delivered)
 	}
 	outcome.Wallet = string(wallet)
-	if j.contract == nil {
-		return
-	}
-	role, ok := j.contract.Role(outcome.Role)
-	if !ok {
+	if !known {
 		return
 	}
 	outcome.Verdict = JudgeFCAFStep(role.Outcome, link, passed, outcome.Stop, wallet)
+}
+
+// opened reports whether action's link opened in the wallet
+// (FCAFLinkOpenedFor): its output segment shows the openLink of its link
+// parameter (the role's first parameter, else linkParameter) completed, and
+// its code, when known, makes that line its own (CodeTrustsOpenLink).
+func (j *fcafStepJudge) opened(
+	action string,
+	role walletroles.Role,
+	parameters map[string]any,
+	segment string,
+	facts validators.CaptureFacts,
+) bool {
+	parameter := linkParameter(parameters)
+	if len(role.Parameters) > 0 {
+		parameter = role.Parameters[0]
+	}
+	direct, inBrowser := linkOpened(segment, parameter)
+	if !direct && !inBrowser {
+		return false
+	}
+	if j.actionCode != nil {
+		if code, ok := j.actionCode(action); ok && !CodeTrustsOpenLink(code, parameter) {
+			return false
+		}
+	}
+	return FCAFLinkOpenedFor(direct, inBrowser, facts)
 }
 
 // FCAFStopOf is where a failed action stopped at failedCommand: one of
@@ -386,15 +452,17 @@ func FCAFStopOf(failedCommand string, checks []string, link, delivered bool) str
 }
 
 // FCAFLinkDelivered reports whether an action's link reached the wallet:
-// its own output shows the openLink of its link parameter completed
-// (opened), or Capture shows the wallet answered or held the session
-// (wallet, after FCAFLinkWallet, is completed, declined or silent), so
-// Capture's evidence wins over a missing openLink line.
+// it opened (FCAFLinkOpenedFor), or Capture shows the wallet answered, held
+// or was issued the session (wallet, after FCAFLinkWallet and before an
+// issued credential is read as accepted or refused, is completed, declined,
+// silent or issued), so Capture's evidence wins over a missing openLink
+// line.
 func FCAFLinkDelivered(opened bool, wallet validators.CaptureWallet) bool {
 	switch wallet {
 	case validators.CaptureWalletCompleted,
 		validators.CaptureWalletDeclined,
-		validators.CaptureWalletSilent:
+		validators.CaptureWalletSilent,
+		validators.CaptureWalletIssued:
 		return true
 	}
 	return opened
@@ -403,9 +471,8 @@ func FCAFLinkDelivered(opened bool, wallet validators.CaptureWallet) bool {
 // FCAFLinkWallet is what Capture proves the wallet did with the session an
 // action's link opened: facts.Wallet, except that a verifier request carried
 // in the link itself (any delivery but by_reference and dc_api) counts as
-// received (silent) once the link opened (the action's output shows
-// "Open ${<link parameter>}... COMPLETED"), since Capture cannot see it
-// received.
+// received (silent) once the link opened (FCAFLinkOpenedFor), since Capture
+// cannot see it received.
 func FCAFLinkWallet(facts validators.CaptureFacts, opened bool) validators.CaptureWallet {
 	if facts.Wallet == validators.CaptureWalletNotReceived && opened &&
 		facts.Delivery != "" &&

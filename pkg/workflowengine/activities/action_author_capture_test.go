@@ -37,6 +37,7 @@ func TestReadActionAuthorCaptureSession(t *testing.T) {
 		w.Header().Set("Content-Type", "application/json")
 		events := []map[string]any{{"type": "vp_request_retrieved"}}
 		status := "request_retrieved"
+		record := map[string]any{"request_delivery": "by_reference"}
 		switch {
 		case strings.HasSuffix(r.URL.Path, "/missing"):
 			w.WriteHeader(http.StatusNotFound)
@@ -44,13 +45,12 @@ func TestReadActionAuthorCaptureSession(t *testing.T) {
 			events = append(events, map[string]any{"type": captureAnsweredEvent})
 		case strings.HasSuffix(r.URL.Path, "/created"):
 			events, status = []map[string]any{{"type": "vp_session_created"}}, "created"
+		case strings.HasSuffix(r.URL.Path, "/dcapi"):
+			events, status = []map[string]any{{"type": "vp_session_created"}}, "created"
+			record["dc_api"] = map[string]any{}
 		}
-		_ = json.NewEncoder(w).Encode(map[string]any{
-			"session_id":       "s1",
-			"status":           status,
-			"request_delivery": "by_reference",
-			"events":           events,
-		})
+		record["session_id"], record["status"], record["events"] = "s1", status, events
+		_ = json.NewEncoder(w).Encode(record)
 	}))
 	t.Cleanup(server.Close)
 	serverURL, err := url.Parse(server.URL)
@@ -68,6 +68,7 @@ func TestReadActionAuthorCaptureSession(t *testing.T) {
 		Captures:      map[string]string{"session_id": "s1"},
 		FailedCommand: `Assert that "Share" is not visible`,
 		OpenedLink:    new(true),
+		Code:          "appId: eu.example\n---\n- openLink: ${deeplink}\n",
 	}
 
 	// A strict-rejection replay that stopped at a check while the wallet
@@ -103,6 +104,28 @@ func TestReadActionAuthorCaptureSession(t *testing.T) {
 	beforeDelivery, err := read(unopened)
 	require.NoError(t, err)
 	require.Equal(t, actionauthor.FCAFStepBroken, beforeDelivery.Verdict)
+
+	// The open line of a label is no open: the code's label prints it.
+	labelled := createdInput
+	labelled.Code += "- back:\n    label: Open ${deeplink}\n"
+	labelledRead, err := read(labelled)
+	require.NoError(t, err)
+	require.Equal(t, actionauthor.FCAFStepBroken, labelledRead.Verdict)
+
+	// A browser open delivers only a DC API request: a stop at a tap after it
+	// is the action's, and Capture shows nothing to judge; a request by
+	// reference never reached the wallet.
+	browser := createdInput
+	browser.OpenedLink, browser.OpenedLinkInBrowser = new(false), true
+	browser.FailedCommand = `Tap on "Share"`
+	browserRead, err := read(browser)
+	require.NoError(t, err)
+	require.Equal(t, actionauthor.FCAFStepBroken, browserRead.Verdict)
+	browser.Captures = map[string]string{"session_id": "dcapi"}
+	dcAPIRead, err := read(browser)
+	require.NoError(t, err)
+	require.Equal(t, "not_received", dcAPIRead.Wallet)
+	require.Equal(t, actionauthor.FCAFStepUnjudged, dcAPIRead.Verdict)
 
 	// A runner that predates opened_link still reads a verifier session.
 	old := valid
@@ -211,44 +234,58 @@ func TestReadActionAuthorCaptureSessionReadsIssuerSessions(t *testing.T) {
 	server := httptest.NewTLSServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		fetched.Store(r.Method + " " + r.URL.Path)
 		w.Header().Set("Content-Type", "application/json")
+		events := []map[string]any{{
+			"type":   "notification_received",
+			"detail": map[string]any{"event": "credential_accepted"},
+		}}
+		if strings.HasSuffix(r.URL.Path, "/issued") {
+			events = []map[string]any{}
+		}
 		_ = json.NewEncoder(w).Encode(map[string]any{
 			"session_id":        "s1",
 			"status":            "credential_issued",
 			"issuer_identifier": "https://issuer.example",
-			"events": []map[string]any{{
-				"type":   "notification_received",
-				"detail": map[string]any{"event": "credential_accepted"},
-			}},
+			"events":            events,
 		})
 	}))
 	t.Cleanup(server.Close)
 	serverURL, err := url.Parse(server.URL)
 	require.NoError(t, err)
-	read := func(opened *bool) ReadActionAuthorCaptureSessionOutput {
+	read := func(payload ReadActionAuthorCaptureSessionInput) ReadActionAuthorCaptureSessionOutput {
 		a := NewReadActionAuthorCaptureSessionActivity(app)
 		a.authorSessionLookup = fcafSessionLookup(t, app, session).lookup()
 		a.transport = hostRewrite{host: serverURL.Host, next: server.Client().Transport}
-		output, err := a.read(t.Context(), authorTestCaller(), ReadActionAuthorCaptureSessionInput{
-			Plan:       withStarts(fixture.Plan, described.StartsFrom),
-			Fixture:    fixture.ID,
-			Captures:   map[string]string{"session_id": "s1"},
-			Passed:     true,
-			OpenedLink: opened,
-		})
+		payload.Plan = withStarts(fixture.Plan, described.StartsFrom)
+		payload.Fixture = fixture.ID
+		if payload.Captures == nil {
+			payload.Captures = map[string]string{"session_id": "s1"}
+		}
+		output, err := a.read(t.Context(), authorTestCaller(), payload)
 		require.NoError(t, err)
 		return output
 	}
-	output := read(new(true))
+	output := read(ReadActionAuthorCaptureSessionInput{Passed: true, OpenedLink: new(true)})
 	require.Equal(t, "GET /sessions/s1", fetched.Load())
 	require.True(t, output.Fetched)
 	require.True(t, output.Retrieved)
 	require.Equal(t, "completed", output.Wallet)
 	require.Equal(t, actionauthor.FCAFStepWorks, output.Verdict)
 
+	// An issued credential was delivered, open line or not: a stop at a
+	// check after it cannot be judged without the wallet's notification.
+	issued := read(ReadActionAuthorCaptureSessionInput{
+		Captures:      map[string]string{"session_id": "issued"},
+		FailedCommand: `Assert that "Credential added" is visible`,
+		OpenedLink:    new(false),
+	})
+	require.Equal(t, "issued", issued.Wallet)
+	require.Equal(t, actionauthor.FCAFStepUnjudged, issued.Verdict)
+
 	// A runner that predates opened_link reads no issuer session: it would
 	// take a retrieved session without a presentation answer as a wallet
 	// that never answered.
-	require.Equal(t, ReadActionAuthorCaptureSessionOutput{Events: []string{}}, read(nil))
+	require.Equal(t, ReadActionAuthorCaptureSessionOutput{Events: []string{}},
+		read(ReadActionAuthorCaptureSessionInput{Passed: true}))
 }
 
 func TestCaptureSessionFetch(t *testing.T) {
