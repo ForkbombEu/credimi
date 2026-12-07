@@ -221,15 +221,23 @@ func actionOutputSegment(stdout string, ids []string, index int) string {
 }
 
 // linkOpened reports whether an action's Maestro output shows the openLink of
-// its link parameter completed: a line "Open ${<parameter>}... COMPLETED".
-// A labelled command prints its label instead, so it never matches.
+// its link parameter completed: "Open ${<parameter>}", with Maestro's
+// " with auto verification" and " in browser" suffixes (cli-2.13.0
+// OpenLinkCommand.description()), then "... COMPLETED". A labelled command
+// prints its label instead, so it never matches.
 func linkOpened(segment, parameter string) bool {
 	if parameter == "" {
 		return false
 	}
-	opened := "Open ${" + parameter + "}... COMPLETED"
+	link := "Open ${" + parameter + "}"
 	for line := range strings.SplitSeq(segment, "\n") {
-		if strings.TrimSpace(line) == opened {
+		rest, ok := strings.CutPrefix(strings.TrimSpace(line), link)
+		if !ok {
+			continue
+		}
+		rest = strings.TrimPrefix(rest, " with auto verification")
+		rest = strings.TrimPrefix(rest, " in browser")
+		if rest == "... COMPLETED" {
 			return true
 		}
 	}

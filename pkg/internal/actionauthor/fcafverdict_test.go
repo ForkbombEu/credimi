@@ -502,6 +502,27 @@ func TestFCAFRoleOutcomesOfVerdicts(t *testing.T) {
 	}
 }
 
+// TestLinkOpened pins the openLink lines Maestro prints (cli-2.13.0
+// OpenLinkCommand.description()) for the link parameter, and that a label,
+// another parameter or a failed open never count.
+func TestLinkOpened(t *testing.T) {
+	for line, want := range map[string]bool{
+		"Open ${deeplink}... COMPLETED":                                   true,
+		"Open ${deeplink} in browser... COMPLETED":                        true,
+		"Open ${deeplink} with auto verification... COMPLETED":            true,
+		"Open ${deeplink} with auto verification in browser... COMPLETED": true,
+		"Open ${deeplink}... FAILED":                                      false,
+		"Open ${deeplink} in browser... FAILED":                           false,
+		"Open ${deeplink_2}... COMPLETED":                                 false,
+		"Open ${deeplink} in settings... COMPLETED":                       false,
+		"Open settings... COMPLETED":                                      false,
+		"Open https://capture.example/sessions/x in browser... COMPLETED": false,
+	} {
+		assert.Equal(t, want, linkOpened("Launch app... COMPLETED\n"+line+"\n", "deeplink"), line)
+	}
+	assert.False(t, linkOpened("Open ${}... COMPLETED", ""))
+}
+
 // TestFCAFRoleOutcomesOfAStoredCredentialOffer pins that the deeplink of a
 // stored credential's offer step (${{ <step>.outputs }}, no Capture session
 // to read back) counts as the action's link: once it opened, a stop at a
