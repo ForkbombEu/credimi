@@ -541,6 +541,110 @@ func TestAggregateHoldsACredentialForEveryPresentation(t *testing.T) {
 	}
 }
 
+// TestBuildReadsBackEveryWalletSession pins that every Capture session a
+// wallet step opens is read back after that step, so the run records what the
+// wallet did with it: the injected PID issuer sessions and the scenario
+// sessions no scenario step reads back itself.
+func TestBuildReadsBackEveryWalletSession(t *testing.T) {
+	built := buildComplete(t, testScenarioPaths(t), nil)
+	var definition walletroles.Scenario
+	require.NoError(t, yaml.Unmarshal(built.YAML, &definition))
+	stepIndex := make(map[string]int, len(definition.Steps))
+	for index, step := range definition.Steps {
+		id, _ := step["id"].(string)
+		stepIndex[id] = index
+	}
+	field := func(step map[string]any, key string) string {
+		with, _ := step["with"].(map[string]any)
+		value, _ := with[key].(string)
+		return value
+	}
+	readBacks := func(createID string) []int {
+		var found []int
+		for index, step := range definition.Steps {
+			if step["use"] == "http-request" &&
+				walletroles.IsSessionFetch(field(step, "method"), field(step, "url"), createID) {
+				found = append(found, index)
+			}
+		}
+		return found
+	}
+
+	pidSession := regexp.MustCompile(`-issue-pid(?:-[0-9]+)?-session$`)
+	pidSessions := 0
+	for _, step := range definition.Steps {
+		id, _ := step["id"].(string)
+		if !pidSession.MatchString(id) {
+			continue
+		}
+		pidSessions++
+		fetchID := strings.TrimSuffix(id, "-session") + "-fetch"
+		index, ok := stepIndex[fetchID]
+		require.Truef(t, ok, "PID issuer session %q has no read-back %q", id, fetchID)
+		fetch := definition.Steps[index]
+		require.Equal(t, "http-request", fetch["use"], fetchID)
+		require.Equal(t, true, fetch["continue_on_error"], fetchID)
+		require.Equal(t, "GET", field(fetch, "method"), fetchID)
+		require.Equal(
+			t,
+			field(step, "url")+"/${{ "+id+".outputs.body.session_id }}",
+			field(fetch, "url"),
+			fetchID,
+		)
+	}
+	require.Positive(t, pidSessions)
+
+	added := []string{}
+	for index, step := range definition.Steps {
+		if step["use"] != mobileAutomationTask {
+			continue
+		}
+		for _, action := range walletStepActions(t, step) {
+			with, _ := action["with"].(map[string]any)
+			parameters, _ := with["parameters"].(map[string]any)
+			createID := walletroles.SessionCreateStep(parameters)
+			createIndex, created := stepIndex[createID]
+			if !created {
+				continue
+			}
+			create := definition.Steps[createIndex]
+			if create["use"] != "http-request" || field(create, "method") != "POST" ||
+				!strings.HasSuffix(field(create, "url"), "/sessions") {
+				continue
+			}
+			fetches := readBacks(createID)
+			require.Truef(
+				t,
+				slices.ContainsFunc(fetches, func(fetch int) bool { return fetch > index }),
+				"session %q opened by %q is not read back after it",
+				createID,
+				step["id"],
+			)
+			if !pidSession.MatchString(createID) &&
+				slices.Contains(fetches, stepIndex[createID+"-fetch"]) {
+				added = append(added, createID+"-fetch")
+			}
+		}
+	}
+	require.ElementsMatch(t, []string{
+		"credential-status-list-13040d21-create-status-sdjwt-issuance-session-fetch",
+		"credential-status-list-13040d21-create-status-mdoc-issuance-session-fetch",
+		"dcql-credential-formats-3cfeac03-credential-formats-035-create-pid-person-b-issuance-fetch",
+		"dcql-degree-array-index-4bda57a0-create-degree-issuance-session-fetch",
+		"dcql-degree-array-selector-5794d6e6-create-degree-issuance-session-fetch",
+		"dcql-degree-index-selector-9bbb109a-create-degree-issuance-session-fetch",
+		"interaction-degree-sdjwt-d51c1dad-create-degree-issuance-session-fetch",
+		"interaction-degree-sdjwt-d51c1dad-create-degree-issuance-for-all-degrees-fetch",
+		"interaction-degree-sdjwt-d51c1dad-create-degree-issuance-for-first-degree-fetch",
+		"interaction-degree-sdjwt-d51c1dad-create-degree-issuance-for-last-degree-fetch",
+		"interaction-degree-sdjwt-d51c1dad-create-degree-issuance-for-address-property-fetch",
+		"interaction-pid-sdjwt-ec048f5c-create-pid-issuance-session-fetch",
+		"mdoc-multiple-device-responses-78e404d8-create-baseline-mdoc-issuance-fetch",
+		"mdoc-multiple-device-responses-78e404d8-create-second-identity-mdoc-issuance-fetch",
+		"mdoc-multiple-device-responses-78e404d8-create-under-18-mdoc-issuance-fetch",
+	}, added, "the scenario sessions no scenario step reads back get a generated read-back")
+}
+
 // walletStepActions returns a wallet step's actions, in run order, each as a
 // single-action step carrying the step's id: an `actions` entry gets the
 // step's parameters, overridden by its own.

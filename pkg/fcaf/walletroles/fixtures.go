@@ -7,6 +7,7 @@ package walletroles
 import (
 	"encoding/json"
 	"fmt"
+	"maps"
 	"os"
 	"path/filepath"
 	"regexp"
@@ -778,10 +779,7 @@ func sessionFetches(createID string, steps []map[string]any) []FixtureFetch {
 		with, _ := step["with"].(map[string]any)
 		method, _ := with["method"].(string)
 		url, _ := with["url"].(string)
-		if !strings.EqualFold(method, "GET") || strings.Count(url, "${{") != 1 {
-			continue
-		}
-		if refs := pipelineexpr.ExpressionRefs(url); len(refs) != 1 || refs[0] != sessionRef {
+		if !IsSessionFetch(method, url, createID) {
 			continue
 		}
 		id, _ := step["id"].(string)
@@ -791,6 +789,39 @@ func sessionFetches(createID string, steps []map[string]any) []FixtureFetch {
 		})
 	}
 	return fetches
+}
+
+// sessionBodyRef is a "<step>.outputs.body.<field>" expression body; group 1
+// is the step.
+var sessionBodyRef = regexp.MustCompile(`^([A-Za-z0-9_-]+)\.outputs\.body\.[A-Za-z0-9_.]+$`)
+
+// SessionCreateStep is the step whose response created the session an
+// action's parameters open: the first parameter, by sorted key, whose string
+// value holds exactly one ${{ }} expression, of the form
+// "<step>.outputs.body.<field>"; "" when none does.
+func SessionCreateStep(parameters map[string]any) string {
+	for _, key := range slices.Sorted(maps.Keys(parameters)) {
+		text, _ := parameters[key].(string)
+		refs := pipelineexpr.ExpressionRefs(text)
+		if len(refs) != 1 || strings.Count(text, "${{") != 1 {
+			continue
+		}
+		if match := sessionBodyRef.FindStringSubmatch(refs[0]); match != nil {
+			return match[1]
+		}
+	}
+	return ""
+}
+
+// IsSessionFetch reports whether a GET http-request with this URL reads back
+// the session createID created: the URL holds exactly one ${{ }} expression,
+// createID's session_id.
+func IsSessionFetch(method, url, createID string) bool {
+	if createID == "" || !strings.EqualFold(method, "GET") || strings.Count(url, "${{") != 1 {
+		return false
+	}
+	refs := pipelineexpr.ExpressionRefs(url)
+	return len(refs) == 1 && refs[0] == createID+".outputs.body.session_id"
 }
 
 // requestCredentialQueries returns the DCQL credential queries of a

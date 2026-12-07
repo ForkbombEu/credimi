@@ -240,15 +240,18 @@ func TestFCAFValidationActivityStoresRoleOutcomes(t *testing.T) {
 		{
 			StepID: aggregate.PreludeStepID, Action: outcomeWallet + "fcaf-reset-and-onboard",
 			Role: "fcaf-reset-and-onboard", Status: actionauthor.FCAFRunOK,
+			Verdict: actionauthor.FCAFStepWorks,
 		},
 		{
 			StepID: prefix + "-present", Action: outcomeWallet + "fcaf-issue-pid",
 			Role: "fcaf-issue-pid", FixtureID: fixture + "present", Status: actionauthor.FCAFRunOK,
+			Verdict: actionauthor.FCAFStepWorks,
 		},
 		{
 			StepID: prefix + "-present", Action: outcomeWallet + "fcaf-engagement-haip-vp",
 			Role: "fcaf-engagement-haip-vp", FixtureID: fixture + "present",
 			Status: actionauthor.FCAFRunFailing, FailedCommand: `Tap on "Share"`,
+			Stop: actionauthor.FCAFStopInteraction, Verdict: actionauthor.FCAFStepBroken,
 		},
 		{
 			StepID: prefix + "-again", Action: outcomeWallet + "fcaf-expect-request-rejected",

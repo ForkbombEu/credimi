@@ -1,0 +1,415 @@
+// SPDX-FileCopyrightText: 2026 Forkbomb BV
+//
+// SPDX-License-Identifier: AGPL-3.0-or-later
+
+package actionauthor
+
+import (
+	"path"
+	"regexp"
+	"slices"
+	"strings"
+
+	"github.com/forkbombeu/credimi/pkg/fcaf/validators"
+	"github.com/forkbombeu/credimi/pkg/fcaf/walletroles"
+	"github.com/forkbombeu/credimi/pkg/internal/pipeline"
+)
+
+// Why a wallet action's step failed, as reports stored before verdicts
+// recorded it (FCAFStepOutcome.Cause). Only coverage reads them, for those
+// reports.
+const (
+	// FCAFCauseWallet: the wallet received the request or offer and did not
+	// do what the role requires: a wallet finding.
+	FCAFCauseWallet = "wallet"
+	// FCAFCauseAction: the wallet did what the role requires and the action
+	// did not recognize it: the action is broken.
+	FCAFCauseAction = "action"
+	// FCAFCauseUnknown: Capture records no wallet request at all: the step
+	// cannot judge the wallet.
+	FCAFCauseUnknown = "unknown"
+)
+
+// Where a failed action stopped (FCAFStepOutcome.Stop); "" for an action
+// that passed or did not run.
+const (
+	// FCAFStopWalletCheck: the failed command is one of the action's wallet
+	// checks (WalletCheckFailureCommands of the code that ran).
+	FCAFStopWalletCheck = "wallet_check"
+	// FCAFStopBeforeDelivery: the action opens a link but failed before an
+	// "Open … COMPLETED" line in its own output.
+	FCAFStopBeforeDelivery = "before_delivery"
+	// FCAFStopCheck: the failed command is an assertion ("Assert that ").
+	FCAFStopCheck = "check"
+	// FCAFStopInteraction: any other failed command (tap, input, swipe,
+	// scroll, back, launch).
+	FCAFStopInteraction = "interaction"
+)
+
+// The verdict of one wallet step (FCAFStepOutcome.Verdict).
+const (
+	FCAFStepWorks         = "works"
+	FCAFStepWalletFinding = "wallet_finding"
+	FCAFStepBroken        = "broken"
+	FCAFStepUnjudged      = "unjudged"
+)
+
+// HTTP methods of the steps that create and read back a Capture session.
+const (
+	httpRequestUse = "http-request"
+)
+
+// maestroAssertionPrefix starts what Maestro prints for an assertion
+// (assertVisible, assertNotVisible, extendedWaitUntil, assertTrue).
+const maestroAssertionPrefix = "Assert that "
+
+// maestroLinkOpened is the line Maestro prints when an openLink command
+// completed.
+var maestroLinkOpened = regexp.MustCompile(`^\s*Open .*\.\.\. COMPLETED\s*$`)
+
+// JudgeFCAFStep is the verdict on one wallet step of an action whose role
+// has outcome; link says the action opens a link (its role has parameters),
+// passed that its step ran it to the end, stop where it failed and wallet
+// what Capture proves the wallet did with the link's session.
+//
+// Principle: a step is broken only with evidence that the wallet did its
+// part, or that the action failed before the request reached the wallet;
+// without evidence it can't be judged.
+func JudgeFCAFStep(
+	outcome walletroles.Outcome,
+	link bool,
+	passed bool,
+	stop string,
+	wallet validators.CaptureWallet,
+) string {
+	if !link {
+		// Only the action touched the wallet's UI.
+		if passed {
+			return FCAFStepWorks
+		}
+		return FCAFStepBroken
+	}
+	if wallet == validators.CaptureWalletIssued {
+		// Issued without a notification proves nothing on its own.
+		wallet = validators.CaptureWalletUnknown
+	}
+	if passed {
+		switch {
+		case outcome == walletroles.OutcomeSuccess && wallet == validators.CaptureWalletNotReceived,
+			outcome == walletroles.OutcomeRejection && wallet == validators.CaptureWalletCompleted:
+			// A pass the wallet's own record contradicts.
+			return FCAFStepBroken
+		}
+		return FCAFStepWorks
+	}
+	switch stop {
+	case FCAFStopWalletCheck:
+		return FCAFStepWalletFinding
+	case FCAFStopBeforeDelivery:
+		return FCAFStepBroken
+	}
+	switch wallet {
+	case validators.CaptureWalletNotReceived, validators.CaptureWalletUnknown:
+		return FCAFStepUnjudged
+	}
+	switch outcome {
+	case walletroles.OutcomeSuccess:
+		switch wallet {
+		case validators.CaptureWalletDeclined:
+			return FCAFStepWalletFinding
+		case validators.CaptureWalletSilent:
+			// The screen the action waited for never came; a stop at a tap
+			// or an input is the action's own.
+			if stop == FCAFStopCheck {
+				return FCAFStepWalletFinding
+			}
+			return FCAFStepBroken
+		default:
+			return FCAFStepBroken
+		}
+	case walletroles.OutcomeRejection:
+		if wallet == validators.CaptureWalletCompleted {
+			return FCAFStepWalletFinding
+		}
+		return FCAFStepBroken
+	default:
+		// Tolerant and wait roles accept any wallet answer.
+		return FCAFStepBroken
+	}
+}
+
+// stepActionParameters returns the parameters of each action a
+// mobile-automation step runs, in stepActionIDs order: the step's own
+// parameters for an action_id step, each entry's for an actions step.
+func stepActionParameters(step pipeline.StepDefinition) []map[string]any {
+	ids := stepActionIDs(step)
+	parameters := make([]map[string]any, len(ids))
+	if len(ids) == 0 {
+		return parameters
+	}
+	if _, many := step.With.Payload[mobileActionsKey]; !many {
+		parameters[0], _ = step.With.Payload["parameters"].(map[string]any)
+		return parameters
+	}
+	entries, _ := step.With.Payload[mobileActionsKey].([]any)
+	for i, entry := range entries {
+		fields, _ := entry.(map[string]any)
+		parameters[i], _ = fields["parameters"].(map[string]any)
+	}
+	return parameters
+}
+
+// fcafSessionFetches returns the IDs of the http-request steps that read
+// back the session createID created (walletroles.IsSessionFetch).
+func fcafSessionFetches(steps []pipeline.StepDefinition, createID string) []string {
+	if createID == "" {
+		return nil
+	}
+	var fetches []string
+	for _, step := range steps {
+		if step.Use != httpRequestUse || step.With.Payload == nil {
+			continue
+		}
+		if walletroles.IsSessionFetch(
+			stringValue(step.With.Payload["method"]),
+			stringValue(step.With.Payload["url"]),
+			createID,
+		) {
+			fetches = append(fetches, step.ID)
+		}
+	}
+	return fetches
+}
+
+// fcafSessionRecord is the Capture session record of the first of fetches
+// that completed with a response body; nil when none did.
+func fcafSessionRecord(fetches []string, results map[string]FCAFStepResult) any {
+	for _, id := range fetches {
+		result := results[id]
+		if !result.Completed {
+			continue
+		}
+		output, _ := result.Output.(map[string]any)
+		if body, ok := output["body"]; ok && body != nil {
+			return body
+		}
+	}
+	return nil
+}
+
+// actionOutputSegment is the part of a step's Maestro output that belongs
+// to its action at index: the whole output for a single action; in a
+// composed flow, the lines after the previous action's label line up to
+// this action's label line (or the end of the output when the flow stopped
+// before it); "" when the output never reaches the action.
+func actionOutputSegment(stdout string, ids []string, index int) string {
+	if len(ids) <= 1 {
+		return stdout
+	}
+	lines := strings.Split(stdout, "\n")
+	start, label := 0, 0
+	for i, line := range lines {
+		line = strings.TrimRight(line, "\r")
+		if !maestroLabelCompleted.MatchString(line) && !maestroLabelFailed.MatchString(line) {
+			continue
+		}
+		if label == index {
+			return strings.Join(lines[start:i+1], "\n")
+		}
+		label++
+		start = i + 1
+	}
+	if label == index {
+		return strings.Join(lines[start:], "\n")
+	}
+	return ""
+}
+
+// linkOpened reports whether an action's Maestro output shows an openLink
+// that completed.
+func linkOpened(segment string) bool {
+	for _, line := range strings.Split(segment, "\n") {
+		if maestroLinkOpened.MatchString(strings.TrimRight(line, "\r")) {
+			return true
+		}
+	}
+	return false
+}
+
+// fcafStepJudge records the facts and the verdict of each wallet step of a
+// run (FCAFRoleOutcomesOf).
+type fcafStepJudge struct {
+	steps        []pipeline.StepDefinition
+	results      map[string]FCAFStepResult
+	contract     *walletroles.Contract
+	walletChecks func(action string) []string
+	// notifies: the run's wallet notified credential_accepted for an issuer
+	// session.
+	notifies bool
+}
+
+func newFCAFStepJudge(
+	steps []pipeline.StepDefinition,
+	results map[string]FCAFStepResult,
+	prefix string,
+	contract *walletroles.Contract,
+	walletChecks func(action string) []string,
+) *fcafStepJudge {
+	judge := &fcafStepJudge{
+		steps:        steps,
+		results:      results,
+		contract:     contract,
+		walletChecks: walletChecks,
+	}
+	for _, step := range steps {
+		ids := stepActionIDs(step)
+		if len(ids) == 0 {
+			continue
+		}
+		for i, parameters := range stepActionParameters(step) {
+			if path.Dir(ids[i])+"/" != prefix {
+				continue
+			}
+			record := judge.record(parameters)
+			if validators.ClassifyCaptureSession(record) == validators.CaptureCredentialIssued &&
+				validators.DescribeCaptureSession(
+					record,
+				).Wallet == validators.CaptureWalletCompleted {
+				judge.notifies = true
+				return judge
+			}
+		}
+	}
+	return judge
+}
+
+// record is the Capture record of the session an action's parameters open.
+func (j *fcafStepJudge) record(parameters map[string]any) any {
+	createID := walletroles.SessionCreateStep(parameters)
+	if createID == "" {
+		return nil
+	}
+	return fcafSessionRecord(fcafSessionFetches(j.steps, createID), j.results)
+}
+
+// judge sets the facts and the verdict of an ok or failing outcome of an
+// action with parameters, whose output is segment.
+func (j *fcafStepJudge) judge(
+	outcome *FCAFStepOutcome,
+	parameters map[string]any,
+	segment string,
+) {
+	if outcome.Status != FCAFRunOK && outcome.Status != FCAFRunFailing {
+		return
+	}
+	passed := outcome.Status == FCAFRunOK
+	link := len(parameters) > 0
+	opened := linkOpened(segment)
+	if !passed {
+		var checks []string
+		if j.walletChecks != nil {
+			checks = j.walletChecks(outcome.Action)
+		}
+		switch {
+		case slices.Contains(checks, outcome.FailedCommand):
+			outcome.Stop = FCAFStopWalletCheck
+		case link && !opened:
+			outcome.Stop = FCAFStopBeforeDelivery
+		case strings.HasPrefix(outcome.FailedCommand, maestroAssertionPrefix):
+			outcome.Stop = FCAFStopCheck
+		default:
+			outcome.Stop = FCAFStopInteraction
+		}
+	}
+	wallet := validators.CaptureWalletUnknown
+	if link {
+		facts := validators.DescribeCaptureSession(j.record(parameters))
+		wallet = facts.Wallet
+		switch {
+		case wallet == validators.CaptureWalletIssued && j.notifies:
+			// The wallet notifies acceptance elsewhere in the run, so its
+			// silence here is a refusal.
+			wallet = validators.CaptureWalletDeclined
+		case wallet == validators.CaptureWalletIssued:
+			wallet = validators.CaptureWalletUnknown
+		case wallet == validators.CaptureWalletNotReceived && opened &&
+			facts.Delivery != "" &&
+			facts.Delivery != validators.CaptureDeliveryByReference &&
+			facts.Delivery != validators.CaptureDeliveryDCAPI:
+			// The request was in the link itself: Capture cannot see it
+			// received.
+			wallet = validators.CaptureWalletSilent
+		}
+	}
+	outcome.Wallet = string(wallet)
+	if j.contract == nil {
+		return
+	}
+	role, ok := j.contract.Role(outcome.Role)
+	if !ok {
+		return
+	}
+	outcome.Verdict = JudgeFCAFStep(role.Outcome, link, passed, outcome.Stop, wallet)
+}
+
+// FCAFUnreachedSteps names the steps whose evidence cannot judge the wallet
+// because the wallet step stopped before the wallet received its request:
+// for every wallet step with an action of outcomes that did not run, that
+// failed before its link was delivered, or whose verdict is unjudged, the
+// step itself and the session fetches of those actions, each mapped to the
+// wallet step's ID.
+func FCAFUnreachedSteps(
+	definition *pipeline.WorkflowDefinition,
+	outcomes *FCAFRoleOutcomes,
+) map[string]string {
+	unreached := map[string]string{}
+	if definition == nil || outcomes == nil {
+		return unreached
+	}
+	byID := make(map[string]pipeline.StepDefinition, len(definition.Steps))
+	for _, step := range definition.Steps {
+		byID[step.ID] = step
+	}
+	// The occurrence of each action in its step, as FCAFRoleOutcomesOf
+	// records a step's actions in order.
+	seen := map[[2]string]int{}
+	for _, outcome := range outcomes.Steps {
+		key := [2]string{outcome.StepID, outcome.Action}
+		occurrence := seen[key]
+		seen[key]++
+		step, ok := byID[outcome.StepID]
+		if !ok || !fcafStepUnreached(outcome) {
+			continue
+		}
+		unreached[step.ID] = step.ID
+		parameters := stepActionParameters(step)
+		for i, id := range stepActionIDs(step) {
+			if id != outcome.Action {
+				continue
+			}
+			if occurrence > 0 {
+				occurrence--
+				continue
+			}
+			for _, fetch := range fcafSessionFetches(
+				definition.Steps,
+				walletroles.SessionCreateStep(parameters[i]),
+			) {
+				unreached[fetch] = step.ID
+			}
+			break
+		}
+	}
+	return unreached
+}
+
+func fcafStepUnreached(outcome FCAFStepOutcome) bool {
+	switch outcome.Status {
+	case FCAFRunNotRun:
+		return true
+	case FCAFRunFailing:
+		return outcome.Verdict == FCAFStepUnjudged || outcome.Stop == FCAFStopBeforeDelivery
+	default:
+		return false
+	}
+}

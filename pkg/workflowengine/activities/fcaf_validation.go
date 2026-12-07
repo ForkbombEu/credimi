@@ -261,8 +261,9 @@ type storedFCAFReport struct {
 
 // fcafRoleOutcomes reads how each wallet action of the run did from its
 // definition and its steps' ends, naming each action's role from its saved
-// fcaf_role and the cause of each failing action from the role contract
-// (LoadFCAFContract; none when it does not load); nil without a run.
+// fcaf_role and judging each step with the role contract (LoadFCAFContract;
+// none when it does not load) and the wallet checks of the action's code;
+// nil without a run.
 func fcafRoleOutcomes(
 	app core.App,
 	run *pipelinehistory.Run,
@@ -271,18 +272,7 @@ func fcafRoleOutcomes(
 	if run == nil {
 		return nil
 	}
-	results := make(map[string]actionauthor.FCAFStepResult, len(run.Outputs))
-	for id, output := range run.Outputs {
-		results[id] = actionauthor.FCAFStepResult{Completed: true, Output: output}
-	}
-	for id, failure := range run.Failures {
-		stdout, _ := failure.Details["stdout"].(string)
-		results[id] = actionauthor.FCAFStepResult{
-			Failed: true,
-			Code:   failure.Code,
-			Stdout: stdout,
-		}
-	}
+	results := fcafStepResults(run)
 	scenarioFiles := map[string]string{}
 	if paths, err := aggregate.ScenarioPaths(fcafTemplatesRoot(), suite); err == nil {
 		for _, path := range paths {
@@ -299,7 +289,43 @@ func fcafRoleOutcomes(
 		scenarioFiles,
 		actionauthor.FCAFActionRoles(app),
 		contract,
+		actionauthor.WalletCheckFailures(app, contract),
 	)
+}
+
+// fcafStepResults is how each main step of a run ended: completed with its
+// output (and the Maestro output of a mobile step), or failed with its code
+// and Maestro output.
+func fcafStepResults(run *pipelinehistory.Run) map[string]actionauthor.FCAFStepResult {
+	results := make(map[string]actionauthor.FCAFStepResult, len(run.Outputs))
+	for id, output := range run.Outputs {
+		results[id] = actionauthor.FCAFStepResult{
+			Completed: true,
+			Output:    output,
+			Stdout:    mobileStepStdout(output),
+		}
+	}
+	for id, failure := range run.Failures {
+		stdout, _ := failure.Details["stdout"].(string)
+		results[id] = actionauthor.FCAFStepResult{
+			Failed: true,
+			Code:   failure.Code,
+			Stdout: stdout,
+		}
+	}
+	return results
+}
+
+// mobileStepStdout is the Maestro output a completed mobile step returned
+// (its flow_output's output, or that of its mobile_flow after a post-install
+// check); "" for any other output.
+func mobileStepStdout(output any) string {
+	flow, _ := workflowengine.AsMap(output)["flow_output"].(map[string]any)
+	if nested, ok := flow["mobile_flow"].(map[string]any); ok {
+		flow = nested
+	}
+	stdout, _ := flow["output"].(string)
+	return stdout
 }
 
 // fcafUnreachedEvidence maps every evidence binding

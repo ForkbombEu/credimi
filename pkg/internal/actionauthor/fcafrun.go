@@ -94,10 +94,12 @@ type FCAFStepResult struct {
 
 // FCAFStepOutcome is how one wallet action of a pipeline step did: the
 // role it runs, the step, the scenario fixture the step belongs to
-// (<scenario file>#<scenario step id>) and its status. Cause, for a failing
-// action, is what Capture's record of its session says failed
-// (FCAFCauseWallet, FCAFCauseAction or FCAFCauseUnknown; empty when it proves
-// nothing).
+// (<scenario file>#<scenario step id>) and its status. For an ok or failing
+// action, Wallet is what Capture proves the wallet did with the session its
+// link opened (validators.CaptureWallet, after the run's adjustments), Stop
+// where a failing action stopped (FCAFStop*), and Verdict the step's
+// verdict (JudgeFCAFStep; empty without the role's contract). Cause is read
+// only from reports stored before verdicts.
 type FCAFStepOutcome struct {
 	StepID        string `json:"step_id"`
 	Action        string `json:"action"`
@@ -106,6 +108,9 @@ type FCAFStepOutcome struct {
 	Status        string `json:"status"`
 	FailedCommand string `json:"failed_command,omitempty"`
 	Cause         string `json:"cause,omitempty"`
+	Wallet        string `json:"wallet,omitempty"`
+	Stop          string `json:"stop,omitempty"`
+	Verdict       string `json:"verdict,omitempty"`
 }
 
 // FCAFRoleOutcome sums the step outcomes of one wallet action: failing when
@@ -148,9 +153,10 @@ var maestroLabelCompleted = regexp.MustCompile(
 
 // injectedIssuance is the step ID, after its scenario prefix, of a PID
 // issuance the generator injects for a scenario step (aggregate's
-// pidIssuance): "<step id>-issue-pid[-N]" and its issuer session
-// "<step id>-issue-pid[-N]-session".
-var injectedIssuance = regexp.MustCompile(`^(.+)-issue-pid(?:-[0-9]+)?(?:-session)?$`)
+// pidIssuance): "<step id>-issue-pid[-N]", its issuer session
+// "<step id>-issue-pid[-N]-session" and the session's read-back
+// "<step id>-issue-pid[-N]-fetch".
+var injectedIssuance = regexp.MustCompile(`^(.+)-issue-pid(?:-[0-9]+)?(?:-session|-fetch)?$`)
 
 // injectedReset is the step ID, after its scenario prefix, of the wallet
 // reset the generator injects before a scenario's next step (aggregate's
@@ -163,16 +169,18 @@ const injectedReset = "reset-wallet"
 // reset); its actions are those under the same "<org>/<wallet>/" prefix.
 // roleOf names an action's FCAF role ("" or a nil roleOf: the path's base
 // name). scenarioFiles maps a scenario's step ID prefix
-// (aggregate.ScenarioPrefix) to its file name. A failing action's Cause comes
-// from the Capture record its session's fetch read (fcafCauseOf, on the
-// outcome contract gives its role; a nil contract or an unknown role leaves
-// it empty). It returns nil when no step runs a wallet action.
+// (aggregate.ScenarioPrefix) to its file name. Each ok or failing action
+// gets its facts and verdict (fcafStepJudge): walletChecks gives the failed
+// commands of an action's wallet checks (nil: none), contract the outcome
+// of its role (nil, or an unknown role: no verdict). It returns nil when no
+// step runs a wallet action.
 func FCAFRoleOutcomesOf(
 	definition *pipeline.WorkflowDefinition,
 	results map[string]FCAFStepResult,
 	scenarioFiles map[string]string,
 	roleOf func(action string) string,
 	contract *walletroles.Contract,
+	walletChecks func(action string) []string,
 ) *FCAFRoleOutcomes {
 	if definition == nil {
 		return nil
@@ -207,9 +215,11 @@ func FCAFRoleOutcomesOf(
 		return name
 	}
 	fixtures := stepFixtures(definition.Steps, scenarioFiles)
+	judge := newFCAFStepJudge(definition.Steps, results, prefix, contract, walletChecks)
 	for index, step := range definition.Steps {
 		ids := stepActionIDs(step)
-		statuses, failedCommand := actionStatuses(ids, results[step.ID])
+		result := results[step.ID]
+		statuses, failedCommand := actionStatuses(ids, result)
 		fixture := fixtures[index]
 		var parameters []map[string]any
 		for i, id := range ids {
@@ -225,12 +235,11 @@ func FCAFRoleOutcomesOf(
 			}
 			if outcome.Status == FCAFRunFailing {
 				outcome.FailedCommand = failedCommand
-				if parameters == nil {
-					parameters = stepActionParameters(step)
-				}
-				outcome.Cause = fcafStepCause(definition.Steps, results, parameters[i],
-					contract, outcome.Role, failedCommand)
 			}
+			if parameters == nil {
+				parameters = stepActionParameters(step)
+			}
+			judge.judge(&outcome, parameters[i], actionOutputSegment(result.Stdout, ids, i))
 			outcomes.Steps = append(outcomes.Steps, outcome)
 		}
 	}
@@ -686,7 +695,7 @@ type fcafFinishedRun struct {
 // same way. Each outcome is then judged (FCAFRoleRun.Verdict) on the tests
 // roleTests (walletroles Contract.RoleTests) gives the role the run named
 // for the action; a failing step is a finding step when it failed at one of
-// the action's wallet checks (walletCheckFailures, on contract's roles). A
+// the action's wallet checks (WalletCheckFailures, on contract's roles). A
 // jwt-proof report's key_attestation_scenarios exempt their failing steps
 // (roleRunOf), keeping only base names of scenarios (scenarios, the suite's
 // Contract.ScenarioNames); any other report's list is ignored. The
@@ -783,7 +792,7 @@ func ReadFCAFLastRun(
 	// Oldest first, so the newest run of each action and test wins.
 	statuses := map[string]string{}
 	roles := map[string]string{}
-	walletChecks := walletCheckFailures(app, contract)
+	walletChecks := WalletCheckFailures(app, contract)
 	for i := len(runs) - 1; i >= 0; i-- {
 		runs[i].apply(last, statuses, roles, resetAction, i == len(runs)-1, walletChecks, scenarios)
 	}
@@ -1041,12 +1050,12 @@ func fixtureScenarios(fixtures []string) []string {
 	return scenarios
 }
 
-// walletCheckFailures gives the failed commands of the wallet checks
+// WalletCheckFailures gives the failed commands of the wallet checks
 // (WalletCheckFailureCommands) of a wallet action path, for the outcome of
 // the role the action was saved for (its fcaf_role in contract, as
 // FCAFActionRoles reads it); nil when the path resolves to no wallet action.
 // Each action is read once.
-func walletCheckFailures(
+func WalletCheckFailures(
 	app core.App,
 	contract *walletroles.Contract,
 ) func(action string) []string {
