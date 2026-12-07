@@ -83,6 +83,7 @@ func TestReadActionAuthorCaptureSession(t *testing.T) {
 		Retrieved: true,
 		Events:    []string{"vp_request_retrieved"},
 		Wallet:    "silent",
+		Stop:      actionauthor.FCAFStopCheck,
 		Verdict:   actionauthor.FCAFStepBroken,
 	}, silent)
 
@@ -104,6 +105,7 @@ func TestReadActionAuthorCaptureSession(t *testing.T) {
 	beforeDelivery, err := read(unopened)
 	require.NoError(t, err)
 	require.Equal(t, actionauthor.FCAFStepBroken, beforeDelivery.Verdict)
+	require.Equal(t, actionauthor.FCAFStopBeforeDelivery, beforeDelivery.Stop)
 
 	// The open line of a label is no open: the code's label prints it.
 	labelled := createdInput
@@ -141,6 +143,7 @@ func TestReadActionAuthorCaptureSession(t *testing.T) {
 	passed, err := read(passedInput)
 	require.NoError(t, err)
 	require.Equal(t, actionauthor.FCAFStepWorks, passed.Verdict)
+	require.Empty(t, passed.Stop)
 
 	answeredInput := valid
 	answeredInput.Captures = map[string]string{"session_id": "answered"}

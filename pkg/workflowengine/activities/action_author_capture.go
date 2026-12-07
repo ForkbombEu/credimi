@@ -56,9 +56,10 @@ type ReadActionAuthorCaptureSessionInput struct {
 // types of its events, Answered whether one of them records the wallet's
 // presentation response, and Retrieved whether Capture records any wallet
 // request for it (validators.ClassifyCaptureSession). Wallet is what the
-// session proves the wallet did (actionauthor.FCAFLinkWallet), and Verdict
-// the replay's verdict (actionauthor.JudgeFCAFStep), both empty when not
-// fetched.
+// session proves the wallet did (actionauthor.FCAFLinkWallet), Stop where a
+// failed replay stopped (actionauthor.FCAFStopOf; empty for a passed one),
+// and Verdict the replay's verdict (actionauthor.JudgeFCAFStep), all empty
+// when not fetched.
 type ReadActionAuthorCaptureSessionOutput struct {
 	Fetched   bool     `json:"fetched"`
 	Status    string   `json:"status"`
@@ -66,6 +67,7 @@ type ReadActionAuthorCaptureSessionOutput struct {
 	Retrieved bool     `json:"retrieved"`
 	Events    []string `json:"events"`
 	Wallet    string   `json:"wallet"`
+	Stop      string   `json:"stop"`
 	Verdict   string   `json:"verdict"`
 }
 
@@ -202,6 +204,7 @@ func (a *ReadActionAuthorCaptureSessionActivity) readSession(
 		)
 	}
 	output.Wallet = string(wallet)
+	output.Stop = stop
 	output.Verdict = actionauthor.JudgeFCAFStep(role.Outcome, link, payload.Passed, stop, wallet)
 	events, _ := body["events"].([]any)
 	for _, event := range events {
