@@ -502,6 +502,42 @@ func TestFCAFRoleOutcomesOfVerdicts(t *testing.T) {
 	}
 }
 
+// TestFCAFRoleOutcomesOfAStoredCredentialOffer pins that the deeplink of a
+// stored credential's offer step (${{ <step>.outputs }}, no Capture session
+// to read back) counts as the action's link: once it opened, a stop at a
+// check can't be judged; without the open line the action never delivered it.
+func TestFCAFRoleOutcomesOfAStoredCredentialOffer(t *testing.T) {
+	definition := &pipeline.WorkflowDefinition{Steps: []pipeline.StepDefinition{
+		{StepSpec: pipeline.StepSpec{ID: "offer", Use: "credential-offer"}},
+		fcafRunStep("wallet", "", map[string]any{
+			"action_id":  fcafRunPrefix + "getcredential-generic-credential-without-authentication",
+			"parameters": map[string]any{"deeplink": "${{ offer.outputs }}"},
+		}),
+	}}
+	contract := fcafTestScope(t).Contract
+	review := "Assert that \"Review the request\" is visible... FAILED\n"
+	for _, tc := range []struct {
+		name, stdout, stop, verdict string
+	}{
+		{"opened", "Open ${deeplink}... COMPLETED\n" + review, FCAFStopCheck, FCAFStepUnjudged},
+		{"not opened", review, FCAFStopBeforeDelivery, FCAFStepBroken},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			results := map[string]FCAFStepResult{
+				"offer": {Completed: true},
+				"wallet": {
+					Failed: true,
+					Code:   errorcodes.MobileAutomationStepError,
+					Stdout: tc.stdout,
+				},
+			}
+			step := FCAFRoleOutcomesOf(definition, results, nil, nil, contract, nil).Steps[0]
+			assert.Equal(t, tc.stop, step.Stop)
+			assert.Equal(t, tc.verdict, step.Verdict)
+		})
+	}
+}
+
 // TestFCAFRoleOutcomesOfAWalletCheck pins that a failed command among the
 // action's wallet checks stops at the wallet check, a wallet finding
 // whatever Capture recorded.

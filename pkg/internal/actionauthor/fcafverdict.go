@@ -5,6 +5,7 @@
 package actionauthor
 
 import (
+	"maps"
 	"path"
 	"slices"
 	"strings"
@@ -12,6 +13,7 @@ import (
 	"github.com/forkbombeu/credimi/pkg/fcaf/validators"
 	"github.com/forkbombeu/credimi/pkg/fcaf/walletroles"
 	"github.com/forkbombeu/credimi/pkg/internal/pipeline"
+	"github.com/forkbombeu/credimi/pkg/internal/pipelineexpr"
 )
 
 // Why a wallet action's step failed, as reports stored before verdicts
@@ -234,6 +236,23 @@ func linkOpened(segment, parameter string) bool {
 	return false
 }
 
+// linkParameter is the parameter that carries an action's link: the session
+// link (walletroles.SessionLink), else the first parameter, by sorted key,
+// whose value is a pipeline expression, such as the deeplink a stored
+// credential's offer step returns (${{ <step>.outputs }}).
+func linkParameter(parameters map[string]any) string {
+	if key, _ := walletroles.SessionLink(parameters); key != "" {
+		return key
+	}
+	for _, key := range slices.Sorted(maps.Keys(parameters)) {
+		text, _ := parameters[key].(string)
+		if len(pipelineexpr.ExpressionRefs(text)) > 0 {
+			return key
+		}
+	}
+	return ""
+}
+
 // fcafStepJudge records the facts and the verdict of each wallet step of a
 // run (FCAFRoleOutcomesOf).
 type fcafStepJudge struct {
@@ -304,8 +323,7 @@ func (j *fcafStepJudge) judge(
 	}
 	passed := outcome.Status == FCAFRunOK
 	link := len(parameters) > 0
-	parameter, _ := walletroles.SessionLink(parameters)
-	opened := linkOpened(segment, parameter)
+	opened := linkOpened(segment, linkParameter(parameters))
 	wallet := validators.CaptureWalletUnknown
 	if link {
 		facts := validators.DescribeCaptureSession(j.record(parameters))
