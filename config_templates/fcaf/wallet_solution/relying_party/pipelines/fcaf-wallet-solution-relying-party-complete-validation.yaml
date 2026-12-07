@@ -1279,6 +1279,36 @@ steps:
         method: GET
         url: ${fixture.verifier_url}/openid4vp/sessions/${{ credential-status-list-13040d21-create-status-mdoc-presentation.outputs.body.session_id }}
     - continue_on_error: true
+      id: dc-api-invalid-signature-32532cf2-invoke-dc-api-invalid-signature-issue-pid-session
+      use: http-request
+      with:
+        body:
+            credential_configuration_id: urn:eu.europa.ec.eudi:pid:1.sd-jwt.key-attestation-required
+            issuer_configuration_id: eu-pid-device-bound
+        expected_status: 201
+        headers:
+            Content-Type: application/json
+        method: POST
+        url: https://capture-wallet.credimi.io/sessions
+    - continue_on_error: true
+      id: dc-api-invalid-signature-32532cf2-invoke-dc-api-invalid-signature-issue-pid
+      linked_to: dc-api-invalid-signature-32532cf2-invoke-dc-api-invalid-signature-issue-pid-session
+      use: mobile-automation
+      with:
+        actions:
+            - id: fcaf-1/eudiw-beta-wallet/fcaf-reset-and-onboard
+            - id: fcaf-1/eudiw-beta-wallet/fcaf-issue-pid
+              parameters:
+                deeplink: ${{ dc-api-invalid-signature-32532cf2-invoke-dc-api-invalid-signature-issue-pid-session.outputs.body.deeplink }}
+        version_id: installed_from_external_source
+    - continue_on_error: true
+      id: dc-api-invalid-signature-32532cf2-invoke-dc-api-invalid-signature-issue-pid-fetch
+      use: http-request
+      with:
+        expected_status: 200
+        method: GET
+        url: https://capture-wallet.credimi.io/sessions/${{ dc-api-invalid-signature-32532cf2-invoke-dc-api-invalid-signature-issue-pid-session.outputs.body.session_id }}
+    - continue_on_error: true
       id: dc-api-invalid-signature-32532cf2-create-dc-api-invalid-signature
       use: http-request
       with:
@@ -1306,40 +1336,8 @@ steps:
         method: POST
         url: ${fixture.verifier_url}/openid4vp/sessions
     - continue_on_error: true
-      id: dc-api-invalid-signature-32532cf2-invoke-dc-api-invalid-signature-issue-pid-session
-      linked_to: dc-api-invalid-signature-32532cf2-create-dc-api-invalid-signature
-      use: http-request
-      with:
-        body:
-            credential_configuration_id: urn:eu.europa.ec.eudi:pid:1.sd-jwt.key-attestation-required
-            issuer_configuration_id: eu-pid-device-bound
-        expected_status: 201
-        headers:
-            Content-Type: application/json
-        method: POST
-        url: https://capture-wallet.credimi.io/sessions
-    - continue_on_error: true
-      id: dc-api-invalid-signature-32532cf2-invoke-dc-api-invalid-signature-issue-pid
-      linked_to: dc-api-invalid-signature-32532cf2-invoke-dc-api-invalid-signature-issue-pid-session
-      use: mobile-automation
-      with:
-        actions:
-            - id: fcaf-1/eudiw-beta-wallet/fcaf-reset-and-onboard
-            - id: fcaf-1/eudiw-beta-wallet/fcaf-issue-pid
-              parameters:
-                deeplink: ${{ dc-api-invalid-signature-32532cf2-invoke-dc-api-invalid-signature-issue-pid-session.outputs.body.deeplink }}
-        version_id: installed_from_external_source
-    - continue_on_error: true
-      id: dc-api-invalid-signature-32532cf2-invoke-dc-api-invalid-signature-issue-pid-fetch
-      linked_to: dc-api-invalid-signature-32532cf2-invoke-dc-api-invalid-signature-issue-pid
-      use: http-request
-      with:
-        expected_status: 200
-        method: GET
-        url: https://capture-wallet.credimi.io/sessions/${{ dc-api-invalid-signature-32532cf2-invoke-dc-api-invalid-signature-issue-pid-session.outputs.body.session_id }}
-    - continue_on_error: true
       id: dc-api-invalid-signature-32532cf2-invoke-dc-api-invalid-signature
-      linked_to: dc-api-invalid-signature-32532cf2-invoke-dc-api-invalid-signature-issue-pid-fetch
+      linked_to: dc-api-invalid-signature-32532cf2-create-dc-api-invalid-signature
       use: mobile-automation
       with:
         action_id: fcaf-1/eudiw-beta-wallet/fcaf-dc-api-expect-rejected
@@ -1353,6 +1351,36 @@ steps:
         expected_status: 200
         method: GET
         url: ${fixture.verifier_url}/openid4vp/sessions/${{ dc-api-invalid-signature-32532cf2-create-dc-api-invalid-signature.outputs.body.session_id }}
+    - continue_on_error: true
+      id: dc-api-multisigned-492c82d7-invoke-dc-api-multisigned-issue-pid-session
+      use: http-request
+      with:
+        body:
+            credential_configuration_id: urn:eu.europa.ec.eudi:pid:1.sd-jwt.key-attestation-required
+            issuer_configuration_id: eu-pid-device-bound
+        expected_status: 201
+        headers:
+            Content-Type: application/json
+        method: POST
+        url: https://capture-wallet.credimi.io/sessions
+    - continue_on_error: true
+      id: dc-api-multisigned-492c82d7-invoke-dc-api-multisigned-issue-pid
+      linked_to: dc-api-multisigned-492c82d7-invoke-dc-api-multisigned-issue-pid-session
+      use: mobile-automation
+      with:
+        actions:
+            - id: fcaf-1/eudiw-beta-wallet/fcaf-reset-and-onboard
+            - id: fcaf-1/eudiw-beta-wallet/fcaf-issue-pid
+              parameters:
+                deeplink: ${{ dc-api-multisigned-492c82d7-invoke-dc-api-multisigned-issue-pid-session.outputs.body.deeplink }}
+        version_id: installed_from_external_source
+    - continue_on_error: true
+      id: dc-api-multisigned-492c82d7-invoke-dc-api-multisigned-issue-pid-fetch
+      use: http-request
+      with:
+        expected_status: 200
+        method: GET
+        url: https://capture-wallet.credimi.io/sessions/${{ dc-api-multisigned-492c82d7-invoke-dc-api-multisigned-issue-pid-session.outputs.body.session_id }}
     - continue_on_error: true
       id: dc-api-multisigned-492c82d7-create-dc-api-multisigned
       use: http-request
@@ -1379,40 +1407,8 @@ steps:
         method: POST
         url: ${fixture.verifier_url}/openid4vp/sessions
     - continue_on_error: true
-      id: dc-api-multisigned-492c82d7-invoke-dc-api-multisigned-issue-pid-session
-      linked_to: dc-api-multisigned-492c82d7-create-dc-api-multisigned
-      use: http-request
-      with:
-        body:
-            credential_configuration_id: urn:eu.europa.ec.eudi:pid:1.sd-jwt.key-attestation-required
-            issuer_configuration_id: eu-pid-device-bound
-        expected_status: 201
-        headers:
-            Content-Type: application/json
-        method: POST
-        url: https://capture-wallet.credimi.io/sessions
-    - continue_on_error: true
-      id: dc-api-multisigned-492c82d7-invoke-dc-api-multisigned-issue-pid
-      linked_to: dc-api-multisigned-492c82d7-invoke-dc-api-multisigned-issue-pid-session
-      use: mobile-automation
-      with:
-        actions:
-            - id: fcaf-1/eudiw-beta-wallet/fcaf-reset-and-onboard
-            - id: fcaf-1/eudiw-beta-wallet/fcaf-issue-pid
-              parameters:
-                deeplink: ${{ dc-api-multisigned-492c82d7-invoke-dc-api-multisigned-issue-pid-session.outputs.body.deeplink }}
-        version_id: installed_from_external_source
-    - continue_on_error: true
-      id: dc-api-multisigned-492c82d7-invoke-dc-api-multisigned-issue-pid-fetch
-      linked_to: dc-api-multisigned-492c82d7-invoke-dc-api-multisigned-issue-pid
-      use: http-request
-      with:
-        expected_status: 200
-        method: GET
-        url: https://capture-wallet.credimi.io/sessions/${{ dc-api-multisigned-492c82d7-invoke-dc-api-multisigned-issue-pid-session.outputs.body.session_id }}
-    - continue_on_error: true
       id: dc-api-multisigned-492c82d7-invoke-dc-api-multisigned
-      linked_to: dc-api-multisigned-492c82d7-invoke-dc-api-multisigned-issue-pid-fetch
+      linked_to: dc-api-multisigned-492c82d7-create-dc-api-multisigned
       use: mobile-automation
       with:
         action_id: fcaf-1/eudiw-beta-wallet/fcaf-dc-api-present
@@ -1426,6 +1422,36 @@ steps:
         expected_status: 200
         method: GET
         url: ${fixture.verifier_url}/openid4vp/sessions/${{ dc-api-multisigned-492c82d7-create-dc-api-multisigned.outputs.body.session_id }}
+    - continue_on_error: true
+      id: dc-api-signed-encrypted-34d23faf-invoke-dc-api-signed-encrypted-issue-pid-session
+      use: http-request
+      with:
+        body:
+            credential_configuration_id: urn:eu.europa.ec.eudi:pid:1.sd-jwt.key-attestation-required
+            issuer_configuration_id: eu-pid-device-bound
+        expected_status: 201
+        headers:
+            Content-Type: application/json
+        method: POST
+        url: https://capture-wallet.credimi.io/sessions
+    - continue_on_error: true
+      id: dc-api-signed-encrypted-34d23faf-invoke-dc-api-signed-encrypted-issue-pid
+      linked_to: dc-api-signed-encrypted-34d23faf-invoke-dc-api-signed-encrypted-issue-pid-session
+      use: mobile-automation
+      with:
+        actions:
+            - id: fcaf-1/eudiw-beta-wallet/fcaf-reset-and-onboard
+            - id: fcaf-1/eudiw-beta-wallet/fcaf-issue-pid
+              parameters:
+                deeplink: ${{ dc-api-signed-encrypted-34d23faf-invoke-dc-api-signed-encrypted-issue-pid-session.outputs.body.deeplink }}
+        version_id: installed_from_external_source
+    - continue_on_error: true
+      id: dc-api-signed-encrypted-34d23faf-invoke-dc-api-signed-encrypted-issue-pid-fetch
+      use: http-request
+      with:
+        expected_status: 200
+        method: GET
+        url: https://capture-wallet.credimi.io/sessions/${{ dc-api-signed-encrypted-34d23faf-invoke-dc-api-signed-encrypted-issue-pid-session.outputs.body.session_id }}
     - continue_on_error: true
       id: dc-api-signed-encrypted-34d23faf-create-dc-api-signed-encrypted
       use: http-request
@@ -1452,40 +1478,8 @@ steps:
         method: POST
         url: ${fixture.verifier_url}/openid4vp/sessions
     - continue_on_error: true
-      id: dc-api-signed-encrypted-34d23faf-invoke-dc-api-signed-encrypted-issue-pid-session
-      linked_to: dc-api-signed-encrypted-34d23faf-create-dc-api-signed-encrypted
-      use: http-request
-      with:
-        body:
-            credential_configuration_id: urn:eu.europa.ec.eudi:pid:1.sd-jwt.key-attestation-required
-            issuer_configuration_id: eu-pid-device-bound
-        expected_status: 201
-        headers:
-            Content-Type: application/json
-        method: POST
-        url: https://capture-wallet.credimi.io/sessions
-    - continue_on_error: true
-      id: dc-api-signed-encrypted-34d23faf-invoke-dc-api-signed-encrypted-issue-pid
-      linked_to: dc-api-signed-encrypted-34d23faf-invoke-dc-api-signed-encrypted-issue-pid-session
-      use: mobile-automation
-      with:
-        actions:
-            - id: fcaf-1/eudiw-beta-wallet/fcaf-reset-and-onboard
-            - id: fcaf-1/eudiw-beta-wallet/fcaf-issue-pid
-              parameters:
-                deeplink: ${{ dc-api-signed-encrypted-34d23faf-invoke-dc-api-signed-encrypted-issue-pid-session.outputs.body.deeplink }}
-        version_id: installed_from_external_source
-    - continue_on_error: true
-      id: dc-api-signed-encrypted-34d23faf-invoke-dc-api-signed-encrypted-issue-pid-fetch
-      linked_to: dc-api-signed-encrypted-34d23faf-invoke-dc-api-signed-encrypted-issue-pid
-      use: http-request
-      with:
-        expected_status: 200
-        method: GET
-        url: https://capture-wallet.credimi.io/sessions/${{ dc-api-signed-encrypted-34d23faf-invoke-dc-api-signed-encrypted-issue-pid-session.outputs.body.session_id }}
-    - continue_on_error: true
       id: dc-api-signed-encrypted-34d23faf-invoke-dc-api-signed-encrypted
-      linked_to: dc-api-signed-encrypted-34d23faf-invoke-dc-api-signed-encrypted-issue-pid-fetch
+      linked_to: dc-api-signed-encrypted-34d23faf-create-dc-api-signed-encrypted
       use: mobile-automation
       with:
         action_id: fcaf-1/eudiw-beta-wallet/fcaf-dc-api-present
@@ -1499,6 +1493,36 @@ steps:
         expected_status: 200
         method: GET
         url: ${fixture.verifier_url}/openid4vp/sessions/${{ dc-api-signed-encrypted-34d23faf-create-dc-api-signed-encrypted.outputs.body.session_id }}
+    - continue_on_error: true
+      id: dc-api-unencrypted-f995d5b2-invoke-dc-api-unencrypted-issue-pid-session
+      use: http-request
+      with:
+        body:
+            credential_configuration_id: urn:eu.europa.ec.eudi:pid:1.sd-jwt.key-attestation-required
+            issuer_configuration_id: eu-pid-device-bound
+        expected_status: 201
+        headers:
+            Content-Type: application/json
+        method: POST
+        url: https://capture-wallet.credimi.io/sessions
+    - continue_on_error: true
+      id: dc-api-unencrypted-f995d5b2-invoke-dc-api-unencrypted-issue-pid
+      linked_to: dc-api-unencrypted-f995d5b2-invoke-dc-api-unencrypted-issue-pid-session
+      use: mobile-automation
+      with:
+        actions:
+            - id: fcaf-1/eudiw-beta-wallet/fcaf-reset-and-onboard
+            - id: fcaf-1/eudiw-beta-wallet/fcaf-issue-pid
+              parameters:
+                deeplink: ${{ dc-api-unencrypted-f995d5b2-invoke-dc-api-unencrypted-issue-pid-session.outputs.body.deeplink }}
+        version_id: installed_from_external_source
+    - continue_on_error: true
+      id: dc-api-unencrypted-f995d5b2-invoke-dc-api-unencrypted-issue-pid-fetch
+      use: http-request
+      with:
+        expected_status: 200
+        method: GET
+        url: https://capture-wallet.credimi.io/sessions/${{ dc-api-unencrypted-f995d5b2-invoke-dc-api-unencrypted-issue-pid-session.outputs.body.session_id }}
     - continue_on_error: true
       id: dc-api-unencrypted-f995d5b2-create-dc-api-unencrypted
       use: http-request
@@ -1525,40 +1549,8 @@ steps:
         method: POST
         url: ${fixture.verifier_url}/openid4vp/sessions
     - continue_on_error: true
-      id: dc-api-unencrypted-f995d5b2-invoke-dc-api-unencrypted-issue-pid-session
-      linked_to: dc-api-unencrypted-f995d5b2-create-dc-api-unencrypted
-      use: http-request
-      with:
-        body:
-            credential_configuration_id: urn:eu.europa.ec.eudi:pid:1.sd-jwt.key-attestation-required
-            issuer_configuration_id: eu-pid-device-bound
-        expected_status: 201
-        headers:
-            Content-Type: application/json
-        method: POST
-        url: https://capture-wallet.credimi.io/sessions
-    - continue_on_error: true
-      id: dc-api-unencrypted-f995d5b2-invoke-dc-api-unencrypted-issue-pid
-      linked_to: dc-api-unencrypted-f995d5b2-invoke-dc-api-unencrypted-issue-pid-session
-      use: mobile-automation
-      with:
-        actions:
-            - id: fcaf-1/eudiw-beta-wallet/fcaf-reset-and-onboard
-            - id: fcaf-1/eudiw-beta-wallet/fcaf-issue-pid
-              parameters:
-                deeplink: ${{ dc-api-unencrypted-f995d5b2-invoke-dc-api-unencrypted-issue-pid-session.outputs.body.deeplink }}
-        version_id: installed_from_external_source
-    - continue_on_error: true
-      id: dc-api-unencrypted-f995d5b2-invoke-dc-api-unencrypted-issue-pid-fetch
-      linked_to: dc-api-unencrypted-f995d5b2-invoke-dc-api-unencrypted-issue-pid
-      use: http-request
-      with:
-        expected_status: 200
-        method: GET
-        url: https://capture-wallet.credimi.io/sessions/${{ dc-api-unencrypted-f995d5b2-invoke-dc-api-unencrypted-issue-pid-session.outputs.body.session_id }}
-    - continue_on_error: true
       id: dc-api-unencrypted-f995d5b2-invoke-dc-api-unencrypted
-      linked_to: dc-api-unencrypted-f995d5b2-invoke-dc-api-unencrypted-issue-pid-fetch
+      linked_to: dc-api-unencrypted-f995d5b2-create-dc-api-unencrypted
       use: mobile-automation
       with:
         action_id: fcaf-1/eudiw-beta-wallet/fcaf-dc-api-expect-rejected
@@ -1572,6 +1564,36 @@ steps:
         expected_status: 200
         method: GET
         url: ${fixture.verifier_url}/openid4vp/sessions/${{ dc-api-unencrypted-f995d5b2-create-dc-api-unencrypted.outputs.body.session_id }}
+    - continue_on_error: true
+      id: dc-api-unsigned-a813364d-invoke-dc-api-unsigned-issue-pid-session
+      use: http-request
+      with:
+        body:
+            credential_configuration_id: urn:eu.europa.ec.eudi:pid:1.sd-jwt.key-attestation-required
+            issuer_configuration_id: eu-pid-device-bound
+        expected_status: 201
+        headers:
+            Content-Type: application/json
+        method: POST
+        url: https://capture-wallet.credimi.io/sessions
+    - continue_on_error: true
+      id: dc-api-unsigned-a813364d-invoke-dc-api-unsigned-issue-pid
+      linked_to: dc-api-unsigned-a813364d-invoke-dc-api-unsigned-issue-pid-session
+      use: mobile-automation
+      with:
+        actions:
+            - id: fcaf-1/eudiw-beta-wallet/fcaf-reset-and-onboard
+            - id: fcaf-1/eudiw-beta-wallet/fcaf-issue-pid
+              parameters:
+                deeplink: ${{ dc-api-unsigned-a813364d-invoke-dc-api-unsigned-issue-pid-session.outputs.body.deeplink }}
+        version_id: installed_from_external_source
+    - continue_on_error: true
+      id: dc-api-unsigned-a813364d-invoke-dc-api-unsigned-issue-pid-fetch
+      use: http-request
+      with:
+        expected_status: 200
+        method: GET
+        url: https://capture-wallet.credimi.io/sessions/${{ dc-api-unsigned-a813364d-invoke-dc-api-unsigned-issue-pid-session.outputs.body.session_id }}
     - continue_on_error: true
       id: dc-api-unsigned-a813364d-create-dc-api-unsigned
       use: http-request
@@ -1598,40 +1620,8 @@ steps:
         method: POST
         url: ${fixture.verifier_url}/openid4vp/sessions
     - continue_on_error: true
-      id: dc-api-unsigned-a813364d-invoke-dc-api-unsigned-issue-pid-session
-      linked_to: dc-api-unsigned-a813364d-create-dc-api-unsigned
-      use: http-request
-      with:
-        body:
-            credential_configuration_id: urn:eu.europa.ec.eudi:pid:1.sd-jwt.key-attestation-required
-            issuer_configuration_id: eu-pid-device-bound
-        expected_status: 201
-        headers:
-            Content-Type: application/json
-        method: POST
-        url: https://capture-wallet.credimi.io/sessions
-    - continue_on_error: true
-      id: dc-api-unsigned-a813364d-invoke-dc-api-unsigned-issue-pid
-      linked_to: dc-api-unsigned-a813364d-invoke-dc-api-unsigned-issue-pid-session
-      use: mobile-automation
-      with:
-        actions:
-            - id: fcaf-1/eudiw-beta-wallet/fcaf-reset-and-onboard
-            - id: fcaf-1/eudiw-beta-wallet/fcaf-issue-pid
-              parameters:
-                deeplink: ${{ dc-api-unsigned-a813364d-invoke-dc-api-unsigned-issue-pid-session.outputs.body.deeplink }}
-        version_id: installed_from_external_source
-    - continue_on_error: true
-      id: dc-api-unsigned-a813364d-invoke-dc-api-unsigned-issue-pid-fetch
-      linked_to: dc-api-unsigned-a813364d-invoke-dc-api-unsigned-issue-pid
-      use: http-request
-      with:
-        expected_status: 200
-        method: GET
-        url: https://capture-wallet.credimi.io/sessions/${{ dc-api-unsigned-a813364d-invoke-dc-api-unsigned-issue-pid-session.outputs.body.session_id }}
-    - continue_on_error: true
       id: dc-api-unsigned-a813364d-invoke-dc-api-unsigned
-      linked_to: dc-api-unsigned-a813364d-invoke-dc-api-unsigned-issue-pid-fetch
+      linked_to: dc-api-unsigned-a813364d-create-dc-api-unsigned
       use: mobile-automation
       with:
         action_id: fcaf-1/eudiw-beta-wallet/fcaf-dc-api-present

@@ -645,6 +645,30 @@ func TestBuildReadsBackEveryWalletSession(t *testing.T) {
 	}, added, "the scenario sessions no scenario step reads back get a generated read-back")
 }
 
+// TestBuildReadsBackAPIDIssuanceOutsideItsPresentationBlock pins that a PID
+// issuance run as its own step (a DC API presentation drives the browser) is
+// read back outside any linked block: a failed issuance stops its block,
+// which would skip the read-back.
+func TestBuildReadsBackAPIDIssuanceOutsideItsPresentationBlock(t *testing.T) {
+	built := buildComplete(t, testScenarioPaths(t), nil)
+	var definition walletroles.Scenario
+	require.NoError(t, yaml.Unmarshal(built.YAML, &definition))
+	pidFetch := regexp.MustCompile(`-issue-pid(?:-[0-9]+)?-fetch$`)
+	fetches := 0
+	for index, step := range definition.Steps {
+		id, _ := step["id"].(string)
+		if !pidFetch.MatchString(id) {
+			continue
+		}
+		fetches++
+		require.Nil(t, step["linked_to"], id)
+		for _, later := range definition.Steps[index+1:] {
+			require.NotEqual(t, id, later["linked_to"], "%s is linked to %s", later["id"], id)
+		}
+	}
+	require.Positive(t, fetches)
+}
+
 // walletStepActions returns a wallet step's actions, in run order, each as a
 // single-action step carrying the step's id: an `actions` entry gets the
 // step's parameters, overridden by its own.
