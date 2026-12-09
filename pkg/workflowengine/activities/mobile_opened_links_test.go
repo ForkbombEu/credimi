@@ -7,6 +7,7 @@ package activities
 import (
 	"os"
 	"path/filepath"
+	"strings"
 	"testing"
 
 	"github.com/forkbombeu/credimi/pkg/internal/actionauthor"
@@ -69,12 +70,39 @@ func TestMobileOpenedLinks(t *testing.T) {
 	require.NotNil(t, links)
 	require.Empty(t, links)
 
+	// A failed command's entry holding a screen hierarchy over 8 MiB (the
+	// wallet controls the screen) does not hide the open before it.
+	hierarchy := strings.Repeat(`{"text":"wallet text","children":[]},`, 300_000)
+	large := writeCommandsReport(t, `[
+ {"metadata":{"status":"COMPLETED","evaluatedCommand":{"openLinkCommand":{"link":"https://x/1"}}}},
+ {"metadata":{"status":"FAILED","error":{"message":"Assertion is false",
+  "hierarchyRoot":{"children":[`+hierarchy+`{}]}}}}
+]`)
+	info, err := os.Stat(filepath.Join(large, "commands.json"))
+	require.NoError(t, err)
+	require.Greater(t, info.Size(), int64(8<<20))
+	links, ok = mobileOpenedLinks(large, map[string]string{"a": "https://x/1"})
+	require.True(t, ok)
+	require.Equal(t, map[string]actionauthor.FCAFOpenedLink{"a": {}}, links)
+
+	// A commands.json that is not a regular file is not read.
+	symlinked := t.TempDir()
+	require.NoError(t, os.Symlink(
+		filepath.Join(dir, "commands.json"),
+		filepath.Join(symlinked, "commands.json"),
+	))
+	links, ok = mobileOpenedLinks(symlinked, parameters)
+	require.False(t, ok)
+	require.Nil(t, links)
+
 	for name, flowDir := range map[string]string{
 		"no directory":   "",
 		"no report":      t.TempDir(),
 		"not a report":   writeCommandsReport(t, `{"metadata":{}}`),
 		"null report":    writeCommandsReport(t, `null`),
 		"truncated file": writeCommandsReport(t, maestroCommandsReport[:40]),
+		"unclosed list": writeCommandsReport(t, strings.TrimSuffix(
+			strings.TrimSpace(maestroCommandsReport), "]")),
 		// A completed openLink whose evaluated link the report does not
 		// carry: it may have opened any parameter's link.
 		"an open without its evaluated link": writeCommandsReport(t, `[
