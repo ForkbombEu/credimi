@@ -633,6 +633,13 @@ func TestActionParameters(t *testing.T) {
 		"- inputText: ${_private}\n- inputText: ${9lives}\n"
 	assert.Equal(t, []string{"PIN", "deeplink"}, ActionParameters(code))
 	assert.Equal(t, []string{}, ActionParameters("appId: x\n---\n- launchApp\n"))
+	assert.Equal(
+		t,
+		[]string{"PIN"},
+		ActionParameters(
+			"appId: x\n---\n- inputText: ${CREDIMI_DEVICE_PIN}\n- inputText: ${PIN}\n",
+		),
+	)
 }
 
 func TestCheckRecordAccess(t *testing.T) {

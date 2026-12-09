@@ -1011,3 +1011,14 @@ Do not treat an entry here as approved policy until a human maintainer resolves 
 - decision: yes, on by default at session start (the user can untick it), on any runner the user can use, shared ones included (default changed to on 2026-12-02).
 - default risk: a shared runner's owner controls the agent and can save valid but unwanted FCAF role actions on the wallet; they appear as "not reviewed" in the FCAF coverage for an owner of the organization to keep or discard. An automatic save never saves an action without an FCAF role nor replaces a published action, and a not-reviewed profile is not given to later sessions. An action whose replaced version is too large to keep with it (provenance over 60000 bytes) cannot be restored by discarding it; the runner can make the new provenance large enough that only the replaced version's provenance is dropped: Discard restores the code; the old provenance comes back only when it fit. An automatic save may also replace in place an unpublished FCAF role action of the organization (`replaceAction`), which the organization's FCAF pipelines use at once until an owner discards it. An unreviewed action cannot be published until an owner keeps it.
 - follow-up: none.
+
+### 2026-12-09 - Device screen lock PIN and the reserved ${CREDIMI_DEVICE_PIN}
+
+- status: resolved
+- owner: human maintainer (decided by the user)
+- context: some wallets (`nl.vidua.wallet`) refuse to run without a secure lock screen; others (`com.compellio.wallet`, "Log in with biometrics") open Android's own "Authentication required" prompt, which asks for the phone's PIN in the middle of a flow.
+- question: how do runner devices with a screen lock PIN get unlocked, and how do wallet actions type that PIN?
+- options considered: set and clear a PIN at runtime with `locksettings`; keep the PIN in the device images and give it to the runner per device.
+- decision: devices may carry a 4–16 digit screen lock PIN in the runner config (`screen_lock_pin`, read by activities as `SCREEN_LOCK_PIN`). credimi-extra unlocks Android devices with it before installs and every Maestro run, and passes it as `-e CREDIMI_DEVICE_PIN`, which `ValidateCode` and the agent's validation accept as the one reserved substitution and `ActionParameters` leaves out. Golden and redroid images carry their PIN; nothing sets or clears a lock at runtime.
+- default risk: the PIN is in Temporal history inside the Maestro failure `args`, like every `-e` value. It is masked on the run page and in telemetry.
+- follow-up: none.

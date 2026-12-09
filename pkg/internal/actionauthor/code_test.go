@@ -303,6 +303,20 @@ tags:
 			},
 		},
 		{
+			name:   "device pin",
+			code:   header + "- inputText: ${CREDIMI_DEVICE_PIN}\n- pressKey: Enter\n" + codeTestTail,
+			appIDs: wallet,
+		},
+		{
+			name:       "openLink device pin",
+			code:       header + "- openLink: ${CREDIMI_DEVICE_PIN}\n" + codeTestTail,
+			appIDs:     wallet,
+			parameters: []string{"b", "a"},
+			want: []string{
+				"commands[0]: openLink must open a session parameter: write link: ${NAME}, with NAME one of a, b",
+			},
+		},
+		{
 			name: "install-app store page",
 			code: header + "- openLink:\n    link: \"market://details?id=com.example.wallet\"\n" +
 				"    autoVerify: false\n" +
