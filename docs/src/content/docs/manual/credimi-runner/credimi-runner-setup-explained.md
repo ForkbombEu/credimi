@@ -88,6 +88,10 @@ You will need to provide:
 - device IP address  
 - port (default: `5555`)  
 
+### Screen lock PIN
+
+Some wallets run only on a phone locked with a PIN. Turn on **Screen lock PIN** for the device (Android phones, emulators and Redroid) and enter the device's PIN, 4 to 16 digits (default `1234`). Set the PIN on the phone yourself; for emulators and Redroid, bake it into the golden or base image. The runner unlocks the device with it before every run and gives it to actions as `${CREDIMI_DEVICE_PIN}`. Use a test-only PIN: flows that run on the device can read it.
+
 ---
 
 ## Redroid configuration
