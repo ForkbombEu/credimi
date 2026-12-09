@@ -224,17 +224,20 @@ func DecodeFCAFOpenedLinks(raw any) map[string]FCAFOpenedLink {
 }
 
 // FCAFLinkOpened reports whether the link of step parameter key opened in
-// the wallet, given the run's opened links and the facts of the session it
-// opens: a direct open always does; a browser open only for a DC API
-// request, which the browser hands to the wallet. known is false when the
-// run's opened links are unknown (nil).
+// the wallet, given the run's opened links, whether the action passed and
+// the facts of the session it opens: a direct open always does; a browser
+// open only for a DC API request, which the browser hands to the wallet.
+// known is false when the run's opened links are unknown (nil); then an
+// action that passed counts as having opened its link, since nothing
+// contradicts it, so an unknown open fact never makes a step broken.
 func FCAFLinkOpened(
 	links map[string]FCAFOpenedLink,
 	key string,
+	passed bool,
 	facts validators.CaptureFacts,
 ) (opened, known bool) {
 	if links == nil {
-		return false, false
+		return passed, false
 	}
 	entry, found := links[key]
 	return found && (!entry.Browser || facts.Delivery == validators.CaptureDeliveryDCAPI), true
@@ -362,7 +365,7 @@ func (j *fcafStepJudge) judge(
 	delivered := false
 	if link {
 		facts := validators.DescribeCaptureSession(j.record(parameters))
-		opened, knownOpen := FCAFLinkOpened(links, key, facts)
+		opened, knownOpen := FCAFLinkOpened(links, key, passed, facts)
 		wallet = FCAFLinkWallet(facts, opened)
 		delivered = FCAFLinkDelivered(opened || !knownOpen, wallet)
 		if wallet == validators.CaptureWalletIssued {

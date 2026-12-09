@@ -646,26 +646,34 @@ func TestBuildReadsBackEveryWalletSession(t *testing.T) {
 }
 
 // TestBuildReadsBackAPIDIssuanceOutsideItsPresentationBlock pins that a PID
-// issuance run as its own step (a DC API presentation drives the browser) is
-// read back outside any linked block: a failed issuance stops its block,
-// which would skip the read-back.
+// issuance run as its own step (a DC API presentation drives the browser)
+// stays in its presentation's linked block, so a failed issuance stops the
+// presentation, and is read back after it, outside any linked block, so the
+// read-back runs even when the issuance fails.
 func TestBuildReadsBackAPIDIssuanceOutsideItsPresentationBlock(t *testing.T) {
 	built := buildComplete(t, testScenarioPaths(t), nil)
 	var definition walletroles.Scenario
 	require.NoError(t, yaml.Unmarshal(built.YAML, &definition))
+	pidStep := regexp.MustCompile(`-issue-pid(?:-[0-9]+)?$`)
 	pidFetch := regexp.MustCompile(`-issue-pid(?:-[0-9]+)?-fetch$`)
-	fetches := 0
+	separate, fetches := 0, 0
 	for index, step := range definition.Steps {
 		id, _ := step["id"].(string)
-		if !pidFetch.MatchString(id) {
-			continue
-		}
-		fetches++
-		require.Nil(t, step["linked_to"], id)
-		for _, later := range definition.Steps[index+1:] {
-			require.NotEqual(t, id, later["linked_to"], "%s is linked to %s", later["id"], id)
+		switch {
+		case pidStep.MatchString(id):
+			separate++
+			require.NotNil(t, step["linked_to"], "%s is outside its presentation's block", id)
+			next := definition.Steps[index+1]
+			require.Equal(t, id, next["linked_to"], "%s does not gate the next step", id)
+		case pidFetch.MatchString(id):
+			fetches++
+			require.Nil(t, step["linked_to"], id)
+			for _, later := range definition.Steps[index+1:] {
+				require.NotEqual(t, id, later["linked_to"], "%s is linked to %s", later["id"], id)
+			}
 		}
 	}
+	require.Positive(t, separate)
 	require.Positive(t, fetches)
 }
 

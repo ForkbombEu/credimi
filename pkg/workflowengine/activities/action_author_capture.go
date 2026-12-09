@@ -43,7 +43,7 @@ type ReadActionAuthorCaptureSessionInput struct {
 	Captures      map[string]string                      `json:"captures"`
 	Passed        bool                                   `json:"passed"`
 	FailedCommand string                                 `json:"failed_command"`
-	OpenedLinks   map[string]actionauthor.FCAFOpenedLink `json:"opened_links,omitempty"`
+	OpenedLinks   map[string]actionauthor.FCAFOpenedLink `json:"opened_links"`
 	Code          string                                 `json:"code"`
 }
 
@@ -186,7 +186,12 @@ func (a *ReadActionAuthorCaptureSessionActivity) readSession(
 		parameter = role.Parameters[0]
 	}
 	facts := validators.DescribeCaptureSession(body)
-	opened, known := actionauthor.FCAFLinkOpened(payload.OpenedLinks, parameter, facts)
+	opened, known := actionauthor.FCAFLinkOpened(
+		payload.OpenedLinks,
+		parameter,
+		payload.Passed,
+		facts,
+	)
 	wallet := actionauthor.FCAFLinkWallet(facts, opened)
 	stop := ""
 	if !payload.Passed {

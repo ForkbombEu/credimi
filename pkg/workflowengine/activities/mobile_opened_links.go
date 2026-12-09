@@ -25,25 +25,34 @@ const (
 	mobileCommandsReportLimit = 8 << 20
 )
 
+// maestroOpenLink is the openLinkCommand of a commands.json entry.
+type maestroOpenLink struct {
+	Link    string `json:"link"`
+	Browser bool   `json:"browser"`
+}
+
 // maestroCommandReport is the part of one entry of Maestro's commands.json
 // that says whether it opened a link (cli-2.13.0: every command, nested
-// runFlow children included, is a top-level entry).
+// runFlow children included, is a top-level entry): the command as written
+// and, under metadata, as evaluated (its ${...} substituted).
 type maestroCommandReport struct {
+	Command struct {
+		OpenLinkCommand *maestroOpenLink `json:"openLinkCommand"`
+	} `json:"command"`
 	Metadata struct {
 		Status           string `json:"status"`
-		EvaluatedCommand struct {
-			OpenLinkCommand *struct {
-				Link    string `json:"link"`
-				Browser bool   `json:"browser"`
-			} `json:"openLinkCommand"`
+		EvaluatedCommand *struct {
+			OpenLinkCommand *maestroOpenLink `json:"openLinkCommand"`
 		} `json:"evaluatedCommand"`
 	} `json:"metadata"`
 }
 
 // mobileOpenedLinks reads <flowDir>/commands.json (at most 8 MiB) and
 // returns, per parameter, whether a completed openLink opened exactly its
-// value, and if only in the browser; ok is false when flowDir is empty or
-// the file is missing or cannot be decoded.
+// value, and if only in the browser; ok is false when flowDir is empty, the
+// file is missing, cannot be decoded or is not a list, or a completed
+// openLink lacks its evaluated link (a report this reader does not know,
+// where "nothing opened" would be a guess).
 func mobileOpenedLinks(
 	flowDir string,
 	parameters map[string]string,
@@ -58,13 +67,22 @@ func mobileOpenedLinks(
 	defer file.Close()
 	var commands []maestroCommandReport
 	if err := json.NewDecoder(io.LimitReader(file, mobileCommandsReportLimit)).
-		Decode(&commands); err != nil {
+		Decode(&commands); err != nil || commands == nil {
 		return nil, false
 	}
 	links = map[string]actionauthor.FCAFOpenedLink{}
 	for _, command := range commands {
-		open := command.Metadata.EvaluatedCommand.OpenLinkCommand
-		if command.Metadata.Status != "COMPLETED" || open == nil {
+		if command.Metadata.Status != "COMPLETED" {
+			continue
+		}
+		var open *maestroOpenLink
+		if evaluated := command.Metadata.EvaluatedCommand; evaluated != nil {
+			open = evaluated.OpenLinkCommand
+		}
+		if open == nil {
+			if command.Command.OpenLinkCommand != nil {
+				return nil, false
+			}
 			continue
 		}
 		for key, value := range parameters {

@@ -329,7 +329,7 @@ func Build(root string, paths []string, opts Options) (Result, error) {
 			if use == mobileAutomationTask {
 				stepReset, reset = reset, nil
 			}
-			ahead, before, after, err := walletStepsBefore(
+			before, after, err := walletStepsBefore(
 				rewritten,
 				stepReset,
 				emitted,
@@ -341,19 +341,12 @@ func Build(root string, paths []string, opts Options) (Result, error) {
 				return Result{}, fmt.Errorf("FCAF scenario %s step %q: %w", path, id, err)
 			}
 			after = append(after, scenarioSessionFetches(rewritten, scenarioSteps, fetched)...)
-			for _, inserted := range slices.Concat(ahead, before, after) {
+			for _, inserted := range slices.Concat(before, after) {
 				if insertedID, _ := inserted["id"].(string); insertedID != resetID {
 					if err := claimStepID(seenStepIDs, insertedID, path); err != nil {
 						return Result{}, err
 					}
 				}
-			}
-			if len(ahead) > 0 {
-				// Outside the step's linked block: a failed issuance must not
-				// stop its own read-back.
-				candidate := append(slices.Clip(steps), rewritten)
-				at := blockStart(candidate, stepIndex(candidate), len(steps))
-				steps = slices.Insert(steps, at, ahead...)
 			}
 			steps = append(steps, before...)
 			steps = append(steps, rewritten)
@@ -619,10 +612,10 @@ func pidIssuancesBefore(
 	return sessions, fetches, issuances, missing
 }
 
-// walletStepsBefore returns the steps to insert ahead of a scenario step's
-// linked block, right before it and after it: the PIDs its presentation needs
-// (pidIssuancesBefore) with their read-backs and its scenario's wallet reset,
-// run inside the step's own flow when they can be (injectWalletActions).
+// walletStepsBefore returns the steps to insert before and after a scenario
+// step: the PIDs its presentation needs (pidIssuancesBefore) with their
+// read-backs and its scenario's wallet reset, run inside the step's own flow
+// when they can be (injectWalletActions).
 func walletStepsBefore(
 	step map[string]any,
 	reset map[string]any,
@@ -630,10 +623,10 @@ func walletStepsBefore(
 	available map[credentialFormat]int,
 	fixture map[string]string,
 	roles walletRoles,
-) (ahead, before, after []map[string]any, err error) {
+) (before, after []map[string]any, err error) {
 	consumed, err := credentialInstancesConsumed(step, roles)
 	if err != nil {
-		return nil, nil, nil, err
+		return nil, nil, err
 	}
 	sessions, fetches, issuances, err := pidIssuancesBefore(
 		step,
@@ -644,25 +637,25 @@ func walletStepsBefore(
 		roles,
 	)
 	if err != nil {
-		return nil, nil, nil, err
+		return nil, nil, err
 	}
 	return injectWalletActions(step, reset, sessions, fetches, issuances, roles)
 }
 
-// injectWalletActions returns the steps to insert ahead of a wallet step's
-// linked block (blockStart), right before it and after it, for the wallet
-// actions it needs first: the scenario's wallet reset when it is the
-// scenario's first wallet step, then the PIDs issued for it, each with the
-// read-back of its issuer session. When every such action drives the step's
-// own app, the step lists them, followed by its own action, as `actions` run
-// in one Maestro flow, which saves a mobile-automation run each, and the
-// read-backs follow the step; a failed one then fails the step, which would
-// otherwise run on a wallet still holding an earlier scenario's credentials or
-// lacking the PID it needs. A step driving another app, such as the browser of
-// a DC API flow, cannot run wallet commands, so its issuances stay separate
-// steps, each followed by its read-back, the first of which runs the reset
-// when it can; they go ahead of the step's linked block, so a failed issuance
-// still has its read-back run.
+// injectWalletActions returns the steps to insert before and after a wallet
+// step for the wallet actions it needs first: the scenario's wallet reset when
+// it is the scenario's first wallet step, then the PIDs issued for it, each
+// with the read-back of its issuer session. When every such action drives the
+// step's own app, the step lists them, followed by its own action, as
+// `actions` run in one Maestro flow, which saves a mobile-automation run each,
+// and the read-backs follow the step; a failed one then fails the step, which
+// would otherwise run on a wallet still holding an earlier scenario's
+// credentials or lacking the PID it needs. A step driving another app, such as
+// the browser of a DC API flow, cannot run wallet commands, so its issuances
+// stay separate steps before it, the first of which runs the reset when it
+// can; they stay in the step's linked block, so a failed one stops the step,
+// and their read-backs follow the step, outside the block, so they run even
+// when an issuance fails.
 func injectWalletActions(
 	step map[string]any,
 	reset map[string]any,
@@ -670,21 +663,21 @@ func injectWalletActions(
 	fetches []map[string]any,
 	issuances []map[string]any,
 	roles walletRoles,
-) (ahead, before, after []map[string]any, err error) {
+) (before, after []map[string]any, err error) {
 	if reset == nil && len(issuances) == 0 {
-		return nil, sessions, nil, nil
+		return sessions, nil, nil
 	}
 	if use, _ := step["use"].(string); use != mobileAutomationTask {
-		return nil, nil, nil, fmt.Errorf("a %q step cannot run wallet actions", use)
+		return nil, nil, fmt.Errorf("a %q step cannot run wallet actions", use)
 	}
 	with, _ := step["with"].(map[string]any)
 	if code, _ := with["action_code"].(string); code != "" {
-		return nil, nil, nil, inlineActionCodeError()
+		return nil, nil, inlineActionCodeError()
 	}
 	actionID, _ := with["action_id"].(string)
 	stepRole, err := roles.role(actionID)
 	if err != nil {
-		return nil, nil, nil, err
+		return nil, nil, err
 	}
 
 	actions := make([]any, 0, len(issuances)+2)
@@ -699,7 +692,7 @@ func injectWalletActions(
 		id, _ := entry.(map[string]any)["id"].(string)
 		role, err := roles.role(id)
 		if err != nil {
-			return nil, nil, nil, err
+			return nil, nil, err
 		}
 		combinable = combinable && role.HeaderApp == stepRole.HeaderApp
 	}
@@ -712,7 +705,7 @@ func injectWalletActions(
 		delete(with, "action_id")
 		delete(with, "parameters")
 		with["actions"] = append(actions, own)
-		return nil, sessions, fetches, nil
+		return sessions, fetches, nil
 	}
 	steps := make([]map[string]any, 0, 3*len(issuances)+1)
 	for i, issuance := range issuances {
@@ -727,19 +720,19 @@ func injectWalletActions(
 				"parameters": issuance["parameters"],
 			},
 		}
-		_, resetSteps, _, err := injectWalletActions(issue, reset, nil, nil, nil, roles)
+		resetSteps, _, err := injectWalletActions(issue, reset, nil, nil, nil, roles)
 		if err != nil {
-			return nil, nil, nil, err
+			return nil, nil, err
 		}
 		reset = nil
 		steps = append(steps, sessions[i])
 		steps = append(steps, resetSteps...)
-		steps = append(steps, issue, fetches[i])
+		steps = append(steps, issue)
 	}
 	if reset != nil {
 		steps = append(steps, reset)
 	}
-	return steps, nil, nil, nil
+	return steps, fetches, nil
 }
 
 func removeTestsWithoutAvailableEvidence(
@@ -974,12 +967,32 @@ var deeplinkProducers = map[string]struct{}{
 // step's retry policy sets the chain's attempts, so a policy set on an earlier
 // step moves to the last one, unless that step has its own.
 func linkScenarioBlocks(steps []map[string]any) {
-	index := stepIndex(steps)
+	index := make(map[string]int, len(steps))
+	for i, step := range steps {
+		if id, _ := step["id"].(string); id != "" {
+			index[id] = i
+		}
+	}
 	for j, step := range steps {
 		if use, _ := step["use"].(string); use != mobileAutomationTask {
 			continue
 		}
-		for k := blockStart(steps, index, j) + 1; k <= j; k++ {
+		with, err := yaml.Marshal(step["with"])
+		if err != nil {
+			continue
+		}
+		start := j
+		for _, match := range deeplinkSource.FindAllStringSubmatch(string(with), -1) {
+			i, found := index[match[1]]
+			if !found || i >= j {
+				continue
+			}
+			if use, _ := steps[i]["use"].(string); !isDeeplinkProducer(use) {
+				continue
+			}
+			start = min(start, i)
+		}
+		for k := start + 1; k <= j; k++ {
 			steps[k]["linked_to"] = steps[k-1]["id"]
 		}
 	}
@@ -1009,38 +1022,6 @@ func linkScenarioBlocks(steps []map[string]any) {
 		}
 		carried = nil
 	}
-}
-
-// stepIndex maps each step ID to its position.
-func stepIndex(steps []map[string]any) map[string]int {
-	index := make(map[string]int, len(steps))
-	for i, step := range steps {
-		if id, _ := step["id"].(string); id != "" {
-			index[id] = i
-		}
-	}
-	return index
-}
-
-// blockStart is the index of the earliest deeplink producer the step at
-// position j opens (the start of its linked block), j when it opens none.
-func blockStart(steps []map[string]any, index map[string]int, j int) int {
-	with, err := yaml.Marshal(steps[j]["with"])
-	if err != nil {
-		return j
-	}
-	start := j
-	for _, match := range deeplinkSource.FindAllStringSubmatch(string(with), -1) {
-		i, found := index[match[1]]
-		if !found || i >= j {
-			continue
-		}
-		if use, _ := steps[i]["use"].(string); !isDeeplinkProducer(use) {
-			continue
-		}
-		start = min(start, i)
-	}
-	return start
 }
 
 func isDeeplinkProducer(use string) bool {

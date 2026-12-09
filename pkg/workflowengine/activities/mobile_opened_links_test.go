@@ -73,7 +73,15 @@ func TestMobileOpenedLinks(t *testing.T) {
 		"no directory":   "",
 		"no report":      t.TempDir(),
 		"not a report":   writeCommandsReport(t, `{"metadata":{}}`),
+		"null report":    writeCommandsReport(t, `null`),
 		"truncated file": writeCommandsReport(t, maestroCommandsReport[:40]),
+		// A completed openLink whose evaluated link the report does not
+		// carry: it may have opened any parameter's link.
+		"an open without its evaluated link": writeCommandsReport(t, `[
+ {"command":{"openLinkCommand":{"link":"${a}"}},"metadata":{"status":"COMPLETED"}}]`),
+		"an evaluated command without the open": writeCommandsReport(t, `[
+ {"command":{"openLinkCommand":{"link":"${a}"}},"metadata":{"status":"COMPLETED",
+  "evaluatedCommand":{"tapOnElement":{}}}}]`),
 	} {
 		links, ok := mobileOpenedLinks(flowDir, parameters)
 		require.False(t, ok, name)

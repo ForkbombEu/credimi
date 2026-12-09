@@ -482,6 +482,13 @@ func TestFCAFRoleOutcomesOfVerdicts(t *testing.T) {
 			wallet: validators.CaptureWalletNotReceived, verdict: FCAFStepBroken,
 		},
 		{
+			// Nothing contradicts a pass whose opened links are unknown: the
+			// by-value request travelled in the link it ran.
+			name: "success: passed by value, unknown open fact", role: present, passed: true,
+			record: byValue,
+			wallet: validators.CaptureWalletSilent, verdict: FCAFStepWorks,
+		},
+		{
 			name: "tolerant: retrieved", role: observe,
 			record: verifierRecord("request_retrieved"), stdout: review, links: opened,
 			wallet: validators.CaptureWalletSilent, stop: FCAFStopCheck,
@@ -555,7 +562,8 @@ func TestDecodeFCAFOpenedLinks(t *testing.T) {
 
 // TestFCAFLinkOpened pins the open fact of a link: a direct open always
 // opens it in the wallet, a browser open only for a DC API request, and
-// unknown opened links are not known.
+// unknown opened links are not known and count as opened only for an action
+// that passed.
 func TestFCAFLinkOpened(t *testing.T) {
 	dcAPI := validators.CaptureFacts{Delivery: validators.CaptureDeliveryDCAPI}
 	links := map[string]FCAFOpenedLink{"direct": {}, "browser": {Browser: true}}
@@ -563,17 +571,19 @@ func TestFCAFLinkOpened(t *testing.T) {
 		name          string
 		links         map[string]FCAFOpenedLink
 		key           string
+		passed        bool
 		facts         validators.CaptureFacts
 		opened, known bool
 	}{
-		{"direct", links, "direct", validators.CaptureFacts{}, true, true},
-		{"browser, not DC API", links, "browser", validators.CaptureFacts{}, false, true},
-		{"browser, DC API", links, "browser", dcAPI, true, true},
-		{"another key", links, "other", dcAPI, false, true},
-		{"no key", links, "", dcAPI, false, true},
-		{"unknown", nil, "direct", dcAPI, false, false},
+		{"direct", links, "direct", false, validators.CaptureFacts{}, true, true},
+		{"browser, not DC API", links, "browser", false, validators.CaptureFacts{}, false, true},
+		{"browser, DC API", links, "browser", false, dcAPI, true, true},
+		{"another key", links, "other", true, dcAPI, false, true},
+		{"no key", links, "", true, dcAPI, false, true},
+		{"unknown, failed", nil, "direct", false, dcAPI, false, false},
+		{"unknown, passed", nil, "direct", true, dcAPI, true, false},
 	} {
-		opened, known := FCAFLinkOpened(tc.links, tc.key, tc.facts)
+		opened, known := FCAFLinkOpened(tc.links, tc.key, tc.passed, tc.facts)
 		assert.Equal(t, tc.opened, opened, tc.name)
 		assert.Equal(t, tc.known, known, tc.name)
 	}
