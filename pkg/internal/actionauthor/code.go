@@ -72,6 +72,10 @@ var codeInteractions = map[string]bool{
 	"pasteText":          true,
 }
 
+// DevicePINVariable is the Maestro variable the runner sets to the device's
+// screen lock PIN, for actions that type it into Android's own credential prompt.
+const DevicePINVariable = "CREDIMI_DEVICE_PIN"
+
 var (
 	// codeSubstitution matches a Maestro `${...}` substitution, unterminated ones included.
 	codeSubstitution = regexp.MustCompile(`\$\{([^}]*)\}?`)
@@ -201,7 +205,7 @@ func ValidateCode(code string, scope CodeScope) []string {
 		codeStrings(guard, doc, func(text string) {
 			for _, m := range codeSubstitution.FindAllStringSubmatch(text, -1) {
 				ok := strings.HasSuffix(m[0], "}") && codeIdentifier.MatchString(m[1]) &&
-					slices.Contains(parameters, m[1])
+					(slices.Contains(parameters, m[1]) || m[1] == DevicePINVariable)
 				if !ok && !foreignSeen[m[0]] {
 					foreignSeen[m[0]] = true
 					foreign = append(foreign, m[0])

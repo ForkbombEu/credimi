@@ -694,7 +694,8 @@ func LookupPath(v any, path string) (string, bool) {
 }
 
 // ActionParameters returns the sorted unique bare ${name} references of an
-// action YAML, minus the keys of its header env map.
+// action YAML, minus the keys of its header env map and DevicePINVariable,
+// which the runner sets and nobody passes.
 func ActionParameters(code string) []string {
 	var header struct {
 		Env map[string]any `yaml:"env"`
@@ -704,7 +705,7 @@ func ActionParameters(code string) []string {
 	names := []string{}
 	for _, match := range actionParameter.FindAllStringSubmatch(code, -1) {
 		name := match[1]
-		if _, local := header.Env[name]; local || seen[name] {
+		if _, local := header.Env[name]; local || seen[name] || name == DevicePINVariable {
 			continue
 		}
 		seen[name] = true
