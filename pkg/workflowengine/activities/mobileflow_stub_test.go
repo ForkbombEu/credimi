@@ -20,7 +20,6 @@ func TestMobileFlowStubActivities(t *testing.T) {
 		NewSetupMobileDeviceActivity(),
 		NewApkInstallActivity(),
 		NewApkPostInstallChecksActivity(),
-		NewUnlockEmulatorActivity(),
 		NewStartIOSSimulatorActivity(),
 		NewInstallIOSAppActivity(),
 		NewIOSPostInstallChecksActivity(),
