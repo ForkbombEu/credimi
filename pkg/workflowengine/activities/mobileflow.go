@@ -666,10 +666,15 @@ func (a *RunMobileFlowActivity) Execute(
 	input workflowengine.ActivityInput,
 ) (workflowengine.ActivityResult, error) {
 	ctx = mobile.WithTelemetryContext(ctx, input.Config)
+	// An undecodable payload is reported by RunMobileFlow itself.
+	payload, _ := mobile.DecodePayload[mobile.RunMobileFlowPayload](input.Payload)
 	runInput := buildMobileInput(
 		ctx,
 		input.Payload,
-		a.NewActivityError,
+		func(failure workflowengine.ActivityError) error {
+			withOpenedLinks(failure.Details, payload.Parameters)
+			return a.NewActivityError(failure)
+		},
 		map[string]mobile.ErrorCode{
 			"TempFileCreationFailed": {
 				Code:        errorcodes.Codes[errorcodes.TempFileCreationFailed].Code,
@@ -687,6 +692,7 @@ func (a *RunMobileFlowActivity) Execute(
 	if err != nil {
 		return workflowengine.ActivityResult{}, err
 	}
+	withOpenedLinks(res, payload.Parameters)
 
 	return workflowengine.ActivityResult{
 		Output: res,

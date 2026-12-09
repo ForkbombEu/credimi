@@ -288,11 +288,12 @@ func Build(root string, paths []string, opts Options) (Result, error) {
 		// The reset runs in the scenario's first wallet step when it can (see
 		// injectWalletActions).
 		var reset map[string]any
+		resetID := ""
 		usedBefore := walletUsed
 		if drivesWallet(definition.Steps) {
 			if walletUsed {
 				reset = walletResetStep(prefix, roles)
-				resetID, _ := reset["id"].(string)
+				resetID, _ = reset["id"].(string)
 				if err := claimStepID(seenStepIDs, resetID, path); err != nil {
 					return Result{}, err
 				}
@@ -302,14 +303,23 @@ func Build(root string, paths []string, opts Options) (Result, error) {
 		}
 		steps := []map[string]any{}
 		validations := []map[string]any{}
+		// A wallet step's Capture sessions are read back after it runs (see
+		// scenarioSessionFetches), unless a step of the scenario already does.
+		scenarioSteps := map[string]map[string]any{}
+		rewrittenSteps := make([]map[string]any, 0, len(definition.Steps))
 		for _, step := range definition.Steps {
-			use, _ := step["use"].(string)
-			if use == validationTask {
+			if use, _ := step["use"].(string); use == validationTask {
 				validations = append(validations, step)
 				continue
 			}
-
 			rewritten := rewriteValue(step, stepIDs, fixture).(map[string]any)
+			id, _ := rewritten["id"].(string)
+			scenarioSteps[id] = rewritten
+			rewrittenSteps = append(rewrittenSteps, rewritten)
+		}
+		fetched := scenarioSessionsFetched(scenarioSteps)
+		for _, rewritten := range rewrittenSteps {
+			use, _ := rewritten["use"].(string)
 			rewritten["continue_on_error"] = true
 			id, _ := rewritten["id"].(string)
 			if err := claimStepID(seenStepIDs, id, path); err != nil {
@@ -319,7 +329,7 @@ func Build(root string, paths []string, opts Options) (Result, error) {
 			if use == mobileAutomationTask {
 				stepReset, reset = reset, nil
 			}
-			inserted, err := walletStepsBefore(
+			before, after, err := walletStepsBefore(
 				rewritten,
 				stepReset,
 				emitted,
@@ -330,8 +340,17 @@ func Build(root string, paths []string, opts Options) (Result, error) {
 			if err != nil {
 				return Result{}, fmt.Errorf("FCAF scenario %s step %q: %w", path, id, err)
 			}
-			steps = append(steps, inserted...)
+			after = append(after, scenarioSessionFetches(rewritten, scenarioSteps, fetched)...)
+			for _, inserted := range slices.Concat(before, after) {
+				if insertedID, _ := inserted["id"].(string); insertedID != resetID {
+					if err := claimStepID(seenStepIDs, insertedID, path); err != nil {
+						return Result{}, err
+					}
+				}
+			}
+			steps = append(steps, before...)
 			steps = append(steps, rewritten)
+			steps = append(steps, after...)
 			emitted[id] = rewritten
 		}
 		if missing := roles.missingRoles(steps, opts.ActionIDs); len(missing) > 0 {
@@ -511,10 +530,11 @@ func claimStepID(seen map[string]string, id string, path string) error {
 }
 
 // pidIssuancesBefore updates the scenario's unspent PIDs for a step and returns
-// the issuer sessions and the wallet actions accepting their offers that the
-// step needs first (see injectIssuances). A presentation that shares spends one
-// instance per Share, and a query with multiple: true spends every instance of
-// its format the wallet holds, because the wallet returns all of them. A
+// the issuer sessions, their read-backs and the wallet actions accepting their
+// offers that the step needs (see injectWalletActions). A presentation that
+// shares spends one instance per Share, and a query with multiple: true spends
+// every instance of its format the wallet holds, because the wallet returns
+// all of them. A
 // presentation the wallet refuses or cannot satisfy spends nothing, but its
 // evidence only means something when the wallet holds a PID of the requested
 // format: otherwise a rejection or a no-match screen is just the empty wallet.
@@ -529,14 +549,11 @@ func pidIssuancesBefore(
 	available map[credentialFormat]int,
 	fixture map[string]string,
 	roles walletRoles,
-) ([]map[string]any, []map[string]any, error) {
+) (sessions, fetches, issuances []map[string]any, missing error) {
 	if issuesCredential(step, roles) {
 		available[issuedCredentialFormat(source)]++
 	}
 	id, _ := step["id"].(string)
-	var sessions []map[string]any
-	var issuances []map[string]any
-	var missing error
 	issue := func(format credentialFormat) bool {
 		if !isPIDFormat(format) {
 			if missing == nil {
@@ -549,7 +566,7 @@ func pidIssuancesBefore(
 			}
 			return false
 		}
-		session, issuance, err := pidIssuance(
+		session, fetch, issuance, err := pidIssuance(
 			id,
 			len(issuances),
 			format,
@@ -563,6 +580,7 @@ func pidIssuancesBefore(
 			return false
 		}
 		sessions = append(sessions, session)
+		fetches = append(fetches, fetch)
 		issuances = append(issuances, issuance)
 		return true
 	}
@@ -581,7 +599,7 @@ func pidIssuancesBefore(
 		}
 	}
 	if consumed > 0 || !opensPresentationRequest(step, source) || probesAbsence(step, roles) {
-		return sessions, issuances, missing
+		return sessions, fetches, issuances, missing
 	}
 	for _, format := range presentedCredentialFormats(source, 1, available) {
 		if available[format] > 0 {
@@ -591,12 +609,13 @@ func pidIssuancesBefore(
 			available[format]++
 		}
 	}
-	return sessions, issuances, missing
+	return sessions, fetches, issuances, missing
 }
 
-// walletStepsBefore returns the steps to insert before a scenario step: the
-// PIDs its presentation needs (pidIssuancesBefore) and its scenario's wallet
-// reset, run inside the step's own flow when they can be (injectWalletActions).
+// walletStepsBefore returns the steps to insert before and after a scenario
+// step: the PIDs its presentation needs (pidIssuancesBefore) with their
+// read-backs and its scenario's wallet reset, run inside the step's own flow
+// when they can be (injectWalletActions).
 func walletStepsBefore(
 	step map[string]any,
 	reset map[string]any,
@@ -604,12 +623,12 @@ func walletStepsBefore(
 	available map[credentialFormat]int,
 	fixture map[string]string,
 	roles walletRoles,
-) ([]map[string]any, error) {
+) (before, after []map[string]any, err error) {
 	consumed, err := credentialInstancesConsumed(step, roles)
 	if err != nil {
-		return nil, err
+		return nil, nil, err
 	}
-	sessions, issuances, err := pidIssuancesBefore(
+	sessions, fetches, issuances, err := pidIssuancesBefore(
 		step,
 		deeplinkSourceStep(step, emitted),
 		consumed,
@@ -618,57 +637,62 @@ func walletStepsBefore(
 		roles,
 	)
 	if err != nil {
-		return nil, err
+		return nil, nil, err
 	}
-	return injectWalletActions(step, reset, sessions, issuances, roles)
+	return injectWalletActions(step, reset, sessions, fetches, issuances, roles)
 }
 
-// injectWalletActions returns the steps to insert before a wallet step for
-// the wallet actions it needs first: the scenario's wallet reset when it is
-// the scenario's first wallet step, then the PIDs issued for it. When every
-// such action drives the step's own app, the step lists them, followed by its
-// own action, as `actions` run in one Maestro flow, which saves a
-// mobile-automation run each; a failed one then fails the step, which would
-// otherwise run on a wallet still holding an earlier scenario's credentials or
-// lacking the PID it needs. A step driving another app, such as the browser of
-// a DC API flow, cannot run wallet commands, so its issuances stay separate
-// steps, the first of which runs the reset when it can.
+// injectWalletActions returns the steps to insert before and after a wallet
+// step for the wallet actions it needs first: the scenario's wallet reset when
+// it is the scenario's first wallet step, then the PIDs issued for it, each
+// with the read-back of its issuer session. When every such action drives the
+// step's own app, the step lists them, followed by its own action, as
+// `actions` run in one Maestro flow, which saves a mobile-automation run each,
+// and the read-backs follow the step; a failed one then fails the step, which
+// would otherwise run on a wallet still holding an earlier scenario's
+// credentials or lacking the PID it needs. A step driving another app, such as
+// the browser of a DC API flow, cannot run wallet commands, so its issuances
+// stay separate steps before it, the first of which runs the reset when it
+// can; they stay in the step's linked block, so a failed one stops the step,
+// and their read-backs follow the step, outside the block, so they run even
+// when an issuance fails.
 func injectWalletActions(
 	step map[string]any,
 	reset map[string]any,
 	sessions []map[string]any,
+	fetches []map[string]any,
 	issuances []map[string]any,
 	roles walletRoles,
-) ([]map[string]any, error) {
+) (before, after []map[string]any, err error) {
 	if reset == nil && len(issuances) == 0 {
-		return sessions, nil
+		return sessions, nil, nil
 	}
 	if use, _ := step["use"].(string); use != mobileAutomationTask {
-		return nil, fmt.Errorf("a %q step cannot run wallet actions", use)
+		return nil, nil, fmt.Errorf("a %q step cannot run wallet actions", use)
 	}
 	with, _ := step["with"].(map[string]any)
 	if code, _ := with["action_code"].(string); code != "" {
-		return nil, inlineActionCodeError()
+		return nil, nil, inlineActionCodeError()
 	}
 	actionID, _ := with["action_id"].(string)
 	stepRole, err := roles.role(actionID)
 	if err != nil {
-		return nil, err
+		return nil, nil, err
 	}
 
-	before := make([]any, 0, len(issuances)+2)
+	actions := make([]any, 0, len(issuances)+2)
 	if reset != nil {
-		before = append(before, map[string]any{"id": roles.resetActionID})
+		actions = append(actions, map[string]any{"id": roles.resetActionID})
 	}
 	combinable := true
 	for _, issuance := range issuances {
-		before = append(before, issuance)
+		actions = append(actions, issuance)
 	}
-	for _, entry := range before {
+	for _, entry := range actions {
 		id, _ := entry.(map[string]any)["id"].(string)
 		role, err := roles.role(id)
 		if err != nil {
-			return nil, err
+			return nil, nil, err
 		}
 		combinable = combinable && role.HeaderApp == stepRole.HeaderApp
 	}
@@ -680,10 +704,10 @@ func injectWalletActions(
 		}
 		delete(with, "action_id")
 		delete(with, "parameters")
-		with["actions"] = append(before, own)
-		return sessions, nil
+		with["actions"] = append(actions, own)
+		return sessions, fetches, nil
 	}
-	steps := make([]map[string]any, 0, 2*len(issuances)+1)
+	steps := make([]map[string]any, 0, 3*len(issuances)+1)
 	for i, issuance := range issuances {
 		sessionID, _ := sessions[i]["id"].(string)
 		issue := map[string]any{
@@ -696,9 +720,9 @@ func injectWalletActions(
 				"parameters": issuance["parameters"],
 			},
 		}
-		resetSteps, err := injectWalletActions(issue, reset, nil, nil, roles)
+		resetSteps, _, err := injectWalletActions(issue, reset, nil, nil, nil, roles)
 		if err != nil {
-			return nil, err
+			return nil, nil, err
 		}
 		reset = nil
 		steps = append(steps, sessions[i])
@@ -708,7 +732,7 @@ func injectWalletActions(
 	if reset != nil {
 		steps = append(steps, reset)
 	}
-	return steps, nil
+	return steps, fetches, nil
 }
 
 func removeTestsWithoutAvailableEvidence(
@@ -1116,16 +1140,17 @@ func credentialQueryFormat(credential map[string]any) credentialFormat {
 
 // pidIssuance issues one fresh PID of the given format for the presentation
 // it precedes: an issuer session step with the contract's PID issuance
-// request (walletroles.PIDIssuance) sent to the scenario's issuer, and the
-// `actions` entry that accepts its offer, which runs in the presentation's
-// own flow.
+// request (walletroles.PIDIssuance) sent to the scenario's issuer, the step
+// reading that session back from Capture once the wallet ran (sessionFetch),
+// and the `actions` entry that accepts its offer, which runs in the
+// presentation's own flow.
 func pidIssuance(
 	presentationID string,
 	index int,
 	format credentialFormat,
 	fixture map[string]string,
 	roles walletRoles,
-) (map[string]any, map[string]any, error) {
+) (session map[string]any, fetch map[string]any, issuance map[string]any, err error) {
 	base := "${fixture.verifier_url}"
 	if _, declared := fixture["issuer_url"]; declared {
 		base = "${fixture.issuer_url}"
@@ -1137,7 +1162,7 @@ func pidIssuance(
 	if roles.twins != nil {
 		twinned, _, err := roles.twins.Request(request)
 		if err != nil {
-			return nil, nil, err
+			return nil, nil, nil, err
 		}
 		request = twinned
 	}
@@ -1148,7 +1173,7 @@ func pidIssuance(
 		suffix = fmt.Sprintf("-%d", index+1)
 	}
 	sessionID := presentationID + "-issue-pid" + suffix + "-session"
-	session := map[string]any{
+	session = map[string]any{
 		"id":                sessionID,
 		"use":               "http-request",
 		"continue_on_error": true,
@@ -1160,13 +1185,102 @@ func pidIssuance(
 			"body":            request.Body,
 		},
 	}
-	issuance := map[string]any{
+	issuance = map[string]any{
 		"id": roles.issuanceActionID,
 		"parameters": map[string]any{
 			"deeplink": "${{ " + sessionID + ".outputs.body.deeplink }}",
 		},
 	}
-	return session, issuance, nil
+	fetch = sessionFetch(
+		strings.TrimSuffix(sessionID, "-session")+"-fetch",
+		base+"/sessions",
+		sessionID,
+	)
+	return session, fetch, issuance, nil
+}
+
+// sessionFetch is the step reading back from Capture the session createID
+// created with a POST to sessionsURL, so the run records what the wallet did
+// with it (walletroles.IsSessionFetch).
+func sessionFetch(id string, sessionsURL string, createID string) map[string]any {
+	return map[string]any{
+		"id":                id,
+		"use":               "http-request",
+		"continue_on_error": true,
+		"with": map[string]any{
+			"method":          "GET",
+			"url":             sessionsURL + "/${{ " + createID + ".outputs.body.session_id }}",
+			"expected_status": 200,
+		},
+	}
+}
+
+// scenarioSessionFetches returns the read-backs a wallet step of a scenario
+// needs: one per Capture session its actions open (walletroles.SessionCreateStep)
+// that an earlier step of the scenario created with a POST to /sessions and
+// that no step of the scenario reads back. fetched records the sessions
+// already read back, so each gets one read-back.
+func scenarioSessionFetches(
+	step map[string]any,
+	scenario map[string]map[string]any,
+	fetched map[string]bool,
+) []map[string]any {
+	if use, _ := step["use"].(string); use != mobileAutomationTask {
+		return nil
+	}
+	with, _ := step["with"].(map[string]any)
+	parameters := []map[string]any{}
+	if own, ok := with["parameters"].(map[string]any); ok {
+		parameters = append(parameters, own)
+	}
+	entries, _ := with["actions"].([]any)
+	for _, raw := range entries {
+		entry, _ := raw.(map[string]any)
+		if own, ok := entry["parameters"].(map[string]any); ok {
+			parameters = append(parameters, own)
+		}
+	}
+	var fetches []map[string]any
+	for _, values := range parameters {
+		createID := walletroles.SessionCreateStep(values)
+		if createID == "" || fetched[createID] {
+			continue
+		}
+		create, ok := scenario[createID]
+		if !ok {
+			continue
+		}
+		createWith, _ := create["with"].(map[string]any)
+		method, _ := createWith["method"].(string)
+		sessionsURL, _ := createWith["url"].(string)
+		if use, _ := create["use"].(string); use != "http-request" ||
+			!strings.EqualFold(method, "POST") || !strings.HasSuffix(sessionsURL, "/sessions") {
+			continue
+		}
+		fetched[createID] = true
+		fetches = append(fetches, sessionFetch(createID+"-fetch", sessionsURL, createID))
+	}
+	return fetches
+}
+
+// scenarioSessionsFetched returns the sessions the steps of a scenario read
+// back themselves (walletroles.IsSessionFetch).
+func scenarioSessionsFetched(steps map[string]map[string]any) map[string]bool {
+	fetched := map[string]bool{}
+	for _, step := range steps {
+		if use, _ := step["use"].(string); use != "http-request" {
+			continue
+		}
+		with, _ := step["with"].(map[string]any)
+		method, _ := with["method"].(string)
+		fetchURL, _ := with["url"].(string)
+		for createID := range steps {
+			if walletroles.IsSessionFetch(method, fetchURL, createID) {
+				fetched[createID] = true
+			}
+		}
+	}
+	return fetched
 }
 
 func scenarioStepIDs(

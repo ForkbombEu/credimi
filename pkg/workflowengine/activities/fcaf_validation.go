@@ -261,8 +261,9 @@ type storedFCAFReport struct {
 
 // fcafRoleOutcomes reads how each wallet action of the run did from its
 // definition and its steps' ends, naming each action's role from its saved
-// fcaf_role and the cause of each failing action from the role contract
-// (LoadFCAFContract; none when it does not load); nil without a run.
+// fcaf_role and judging each step with the role contract (LoadFCAFContract;
+// none when it does not load) and the wallet checks of the action's code;
+// nil without a run.
 func fcafRoleOutcomes(
 	app core.App,
 	run *pipelinehistory.Run,
@@ -270,18 +271,6 @@ func fcafRoleOutcomes(
 ) *actionauthor.FCAFRoleOutcomes {
 	if run == nil {
 		return nil
-	}
-	results := make(map[string]actionauthor.FCAFStepResult, len(run.Outputs))
-	for id, output := range run.Outputs {
-		results[id] = actionauthor.FCAFStepResult{Completed: true, Output: output}
-	}
-	for id, failure := range run.Failures {
-		stdout, _ := failure.Details["stdout"].(string)
-		results[id] = actionauthor.FCAFStepResult{
-			Failed: true,
-			Code:   failure.Code,
-			Stdout: stdout,
-		}
 	}
 	scenarioFiles := map[string]string{}
 	if paths, err := aggregate.ScenarioPaths(fcafTemplatesRoot(), suite); err == nil {
@@ -293,13 +282,68 @@ func fcafRoleOutcomes(
 	if err != nil {
 		contract = nil
 	}
+	return fcafRoleOutcomesWith(app, run, scenarioFiles, contract)
+}
+
+// fcafRoleOutcomesWith is fcafRoleOutcomes with the scenario files of the
+// suite and the role contract (nil: no verdicts and no wallet checks).
+func fcafRoleOutcomesWith(
+	app core.App,
+	run *pipelinehistory.Run,
+	scenarioFiles map[string]string,
+	contract *walletroles.Contract,
+) *actionauthor.FCAFRoleOutcomes {
+	var walletChecks func(action string) []string
+	if contract != nil {
+		walletChecks = actionauthor.WalletCheckFailures(app, contract)
+	}
 	return actionauthor.FCAFRoleOutcomesOf(
 		run.Definition,
-		results,
+		fcafStepResults(run),
 		scenarioFiles,
 		actionauthor.FCAFActionRoles(app),
 		contract,
+		walletChecks,
 	)
+}
+
+// fcafStepResults is how each main step of a run ended: completed with its
+// output (and the Maestro output and opened links of a mobile step), or
+// failed with its code, Maestro output and opened links.
+func fcafStepResults(run *pipelinehistory.Run) map[string]actionauthor.FCAFStepResult {
+	results := make(map[string]actionauthor.FCAFStepResult, len(run.Outputs))
+	for id, output := range run.Outputs {
+		stdout, _ := mobileStepField(output, "output").(string)
+		results[id] = actionauthor.FCAFStepResult{
+			Completed: true,
+			Output:    output,
+			Stdout:    stdout,
+			OpenedLinks: actionauthor.DecodeFCAFOpenedLinks(
+				mobileStepField(output, mobileOpenedLinksKey),
+			),
+		}
+	}
+	for id, failure := range run.Failures {
+		stdout, _ := failure.Details["stdout"].(string)
+		results[id] = actionauthor.FCAFStepResult{
+			Failed:      true,
+			Code:        failure.Code,
+			Stdout:      stdout,
+			OpenedLinks: actionauthor.DecodeFCAFOpenedLinks(failure.Details[mobileOpenedLinksKey]),
+		}
+	}
+	return results
+}
+
+// mobileStepField is the value of key in the flow a completed mobile step returned
+// (its flow_output, or its mobile_flow after a post-install check); nil for
+// any other output.
+func mobileStepField(output any, key string) any {
+	flow, _ := workflowengine.AsMap(output)["flow_output"].(map[string]any)
+	if nested, ok := flow["mobile_flow"].(map[string]any); ok {
+		flow = nested
+	}
+	return flow[key]
 }
 
 // fcafUnreachedEvidence maps every evidence binding

@@ -134,8 +134,9 @@ export type FcafRoleCoverage = {
 };
 
 /**
- * Whether a role's action can run in the FCAF pipeline: broken (it stopped in a run since its last
- * save), cannot_judge (in that run the wallet never received the requests it stopped on),
+ * Whether a role's action can run in the FCAF pipeline: broken (in a run since its last save it
+ * stopped, or reported success, without evidence the wallet was at fault), cannot_judge (that run
+ * couldn't show whether the wallet received the requests it stopped on),
  * to_write (no action for the role), out_of_date (the role changed since), partly_checked
  * (the agent replayed it on some kinds of request only), not_possible (the agent found the wallet
  * cannot do it), not_run (written, no pipeline ran it since) or ready (it went through a run).
@@ -154,11 +155,15 @@ export type FcafReadiness =
 export type FcafReadinessDetail = {
 	/** broken: the Maestro command the action stopped at. */
 	failed_command: string;
-	/** broken: how many requests the action stopped on. */
+	/** broken: how many requests the action stopped on, or reported as passed without the wallet. */
 	broken_steps: number;
-	/** cannot_judge: how many requests the action stopped on that the wallet never received. */
+	/** broken: how many requests the action reported as passed that the wallet never received. */
+	false_pass_steps: number;
+	/** ready: how many requests the wallet failed (wallet findings). */
+	finding_steps: number;
+	/** cannot_judge: how many requests the action stopped on that the wallet may never have received. */
 	unjudged_steps: number;
-	/** broken, cannot_judge: how many requests the action ran. */
+	/** broken, cannot_judge, ready: how many requests the action ran. */
 	steps_run: number;
 	/** broken, cannot_judge: the readable names of the scenarios it stopped in. */
 	scenarios: string[];
@@ -191,6 +196,8 @@ export type FcafRoleRun = {
 	status: 'ok' | 'failing' | 'finding' | 'unjudged' | 'not_run';
 	/** The role's verdict from the run: the action's failure, else its tests' results. */
 	verdict: FcafPipelineVerdict | 'not_run';
+	/** How many requests the action reported as passed that the wallet never received. */
+	false_pass_steps: number;
 	/** How many requests the action stopped on for its own reasons. */
 	failed_steps: number;
 	/** The Maestro command the action stopped at, empty when it did not stop. */

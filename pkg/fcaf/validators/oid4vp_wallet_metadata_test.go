@@ -104,6 +104,8 @@ func TestOID4VPWalletMetadataValidator(t *testing.T) {
 
 func TestOID4VPUnencryptedRequestObjectRejectedValidator(t *testing.T) {
 	const encryptingMetadata = `{"jwks":{"keys":[{"kty":"EC","crv":"P-256","x":"x","y":"y"}]}}`
+	// noMetadata stands for a Request URI POST without wallet_metadata.
+	const noMetadata = "<no wallet_metadata>"
 	tests := []struct {
 		name          string
 		metadata      any
@@ -155,6 +157,20 @@ func TestOID4VPUnencryptedRequestObjectRejectedValidator(t *testing.T) {
 			response:      map[string]any{"error": "invalid_request"},
 			want:          StatusFail,
 		},
+		{
+			name:          "a Wallet that posted no wallet_metadata does not require encryption",
+			metadata:      noMetadata,
+			requestObject: "header.payload.signature",
+			response:      map[string]any{"error": "invalid_request"},
+			want:          StatusNotApplicable,
+		},
+		{
+			name:          "a malformed wallet_metadata still fails",
+			metadata:      "not json",
+			requestObject: "header.payload.signature",
+			response:      map[string]any{"error": "invalid_request"},
+			want:          StatusFail,
+		},
 	}
 
 	for _, test := range tests {
@@ -171,9 +187,11 @@ func TestOID4VPUnencryptedRequestObjectRejectedValidator(t *testing.T) {
 			}
 			if test.metadata != nil {
 				observed, _ := session["observed"].(map[string]any)
-				observed["request_uri_payload"] = map[string]any{
-					"value": map[string]any{"wallet_metadata": test.metadata},
+				value := map[string]any{"wallet_metadata": test.metadata}
+				if test.metadata == noMetadata {
+					value = map[string]any{"wallet_nonce": "nonce"}
 				}
+				observed["request_uri_payload"] = map[string]any{"value": value}
 			}
 
 			got := OID4VPUnencryptedRequestObjectRejectedValidator{}.Validate(

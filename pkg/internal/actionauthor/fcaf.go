@@ -243,17 +243,21 @@ var FCAFReadinessStates = []string{
 }
 
 // FCAFReadinessDetail is what the coverage sheet says of a role's readiness.
-// For broken: FailedCommand (the first broken step's), BrokenSteps (every
-// broken step), StepsRun, Scenarios and the run's RunURL and RunDate; for
+// For broken: FailedCommand (the first broken step's that has one),
+// BrokenSteps (every broken step), FalsePassSteps (the broken steps that
+// passed), StepsRun, Scenarios and the run's RunURL and RunDate; for
 // cannot_judge: UnjudgedSteps (every unjudged step), StepsRun, Scenarios,
-// RunURL and RunDate; for ready: RunURL and RunDate; for partly_checked:
-// CheckedKinds of TotalKinds (the role's current authoring set); for
-// not_possible: Note. Other fields are empty; Scenarios is never nil.
+// RunURL and RunDate; for ready: FindingSteps (the wallet findings),
+// StepsRun, RunURL and RunDate; for partly_checked: CheckedKinds of
+// TotalKinds (the role's current authoring set); for not_possible: Note.
+// Other fields are empty; Scenarios is never nil.
 type FCAFReadinessDetail struct {
-	FailedCommand string `json:"failed_command"`
-	BrokenSteps   int    `json:"broken_steps"`
-	UnjudgedSteps int    `json:"unjudged_steps"`
-	StepsRun      int    `json:"steps_run"`
+	FailedCommand  string `json:"failed_command"`
+	BrokenSteps    int    `json:"broken_steps"`
+	FalsePassSteps int    `json:"false_pass_steps"`
+	FindingSteps   int    `json:"finding_steps"`
+	UnjudgedSteps  int    `json:"unjudged_steps"`
+	StepsRun       int    `json:"steps_run"`
 	// Scenarios are the readable names (walletroles Contract.ScenarioNames)
 	// of the scenarios of every broken step (for cannot_judge, of every
 	// unjudged step), once each in step order.
@@ -386,6 +390,7 @@ func fcafReadinessState(
 		}
 		detail.FailedCommand = run.FailedCommand
 		detail.BrokenSteps = max(run.FailedSteps, 1)
+		detail.FalsePassSteps = run.FalsePassSteps
 		detail.StepsRun = max(run.StepsRun, detail.BrokenSteps)
 		return FCAFReadinessBroken, detail
 	}
@@ -398,6 +403,8 @@ func fcafReadinessState(
 		(evidence.run.Status == FCAFRunOK || evidence.run.Status == FCAFRunFinding) {
 		detail.RunURL = evidence.run.RunURL
 		detail.RunDate = fcafRunDate(evidence.ranAt)
+		detail.FindingSteps = evidence.run.FindingSteps
+		detail.StepsRun = evidence.run.StepsRun
 		return FCAFReadinessReady, detail
 	}
 	return FCAFReadinessNotRun, detail
