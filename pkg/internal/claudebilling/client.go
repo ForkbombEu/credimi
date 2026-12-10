@@ -268,11 +268,20 @@ func (c *Client) CreateUserProfile(ctx context.Context, name, referenceID string
 	return out.ID, nil
 }
 
-// PushAuthorization pushes the authorization request linking profileID and
-// returns its request_uri.
+// CallbackPath is the path of Credimi's link callback, the redirect URI
+// registered in the Claude Console under Credimi's Application URL.
+const CallbackPath = "/api/claude-billing/callback"
+
+// RedirectURI returns the link callback of the Credimi served at appURL.
+func RedirectURI(appURL string) string {
+	return strings.TrimRight(appURL, "/") + CallbackPath
+}
+
+// PushAuthorization pushes the authorization request linking profileID,
+// answered at redirectURI, and returns its request_uri.
 func (c *Client) PushAuthorization(
 	ctx context.Context,
-	profileID, state, challenge string,
+	redirectURI, profileID, state, challenge string,
 ) (string, error) {
 	ctx, cancel := context.WithTimeout(ctx, requestTimeout)
 	defer cancel()
@@ -283,7 +292,7 @@ func (c *Client) PushAuthorization(
 	req, err := jsonRequest(ctx, http.MethodPost, c.cfg.AuthURL+"/v1/oauth/par", map[string]string{
 		"response_type":          "code",
 		"client_id":              c.cfg.ClientID,
-		"redirect_uri":           c.cfg.RedirectURI,
+		"redirect_uri":           redirectURI,
 		"scope":                  "billing:attribution",
 		"connection_type":        "organization_shared",
 		"connection_auth_target": "platform",
@@ -315,9 +324,13 @@ func (c *Client) AuthorizeURL(requestURI string) string {
 		"&request_uri=" + url.QueryEscape(requestURI)
 }
 
-// ExchangeCode completes a link and returns its connection id. The access
-// token Anthropic returns is discarded. OAuth errors are *OAuthError.
-func (c *Client) ExchangeCode(ctx context.Context, code, verifier string) (string, error) {
+// ExchangeCode completes a link whose authorization request named
+// redirectURI and returns its connection id. The access token Anthropic
+// returns is discarded. OAuth errors are *OAuthError.
+func (c *Client) ExchangeCode(
+	ctx context.Context,
+	code, verifier, redirectURI string,
+) (string, error) {
 	ctx, cancel := context.WithTimeout(ctx, requestTimeout)
 	defer cancel()
 	assertion, err := c.cfg.assertion(c.cfg.AssertionAudience, time.Now())
@@ -332,7 +345,7 @@ func (c *Client) ExchangeCode(ctx context.Context, code, verifier string) (strin
 			"grant_type":            "authorization_code",
 			"code":                  code,
 			"code_verifier":         verifier,
-			"redirect_uri":          c.cfg.RedirectURI,
+			"redirect_uri":          redirectURI,
 			"client_id":             c.cfg.ClientID,
 			"client_assertion_type": clientAssertionType,
 			"client_assertion":      assertion,

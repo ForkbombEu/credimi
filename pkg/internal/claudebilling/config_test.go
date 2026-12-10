@@ -37,7 +37,6 @@ func setRequiredEnv(t *testing.T) {
 	t.Setenv("CREDIMI_CLAUDE_WORKSPACE_ID", "ws")
 	t.Setenv("CREDIMI_CLAUDE_ASSERTION_AUDIENCE", "assertion-aud")
 	t.Setenv("CREDIMI_CLAUDE_FEDERATION_AUDIENCE", "federation-aud")
-	t.Setenv("CREDIMI_CLAUDE_REDIRECT_URI", "https://credimi.test/api/claude-billing/callback")
 	t.Setenv(JWTKeyEnvVar, encodedTestKey(t))
 	for _, name := range []string{
 		"CREDIMI_CLAUDE_ISSUER", "CREDIMI_CLAUDE_SUBJECT", "CREDIMI_CLAUDE_API_URL",

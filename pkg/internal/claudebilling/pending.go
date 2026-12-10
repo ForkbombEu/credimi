@@ -23,12 +23,14 @@ const maxPendingLinksPerUser = 5
 
 // PendingLink is a started link of organization OrganizationID by user
 // UserID, completed with the PKCE Verifier until Expires, in the browser
-// holding BrowserNonce.
+// holding BrowserNonce. RedirectURI is the callback its authorization request
+// named, which the code exchange must repeat.
 type PendingLink struct {
 	OrganizationID string
 	UserID         string
 	Verifier       string
 	BrowserNonce   string
+	RedirectURI    string
 	Expires        time.Time
 }
 

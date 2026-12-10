@@ -24,12 +24,14 @@ paths:
         billing) and are shared with the caller''s organization as for pipelines (`mobilerunner.SharedWith`:
         published), with the authoring platform each device implies. billing_options
         lists who can pay for a session on the device: runner (the runner''s own model
-        key) and linked (the caller organization''s linked Claude organization). Every
-        session runs in its runner''s namespace, runner-<runner record id>. agent_available
-        reports whether the runner''s action author polled its task queue there in
-        the last two minutes (false when Temporal is unreachable); only devices with
-        is_online and agent_available can start a session. Sorted by runner name,
-        then device name. A caller without an organization gets an empty list.'
+        key) and linked (the caller organization''s linked Claude organization); an
+        organization linked to Claude gets only linked on other organizations'' runners
+        that accept it. Every session runs in its runner''s namespace, runner-<runner
+        record id>. agent_available reports whether the runner''s action author polled
+        its task queue there in the last two minutes (false when Temporal is unreachable);
+        only devices with is_online and agent_available can start a session. Sorted
+        by runner name, then device name. A caller without an organization gets an
+        empty list.'
       operationId: actionAuthor.listDevices
       parameters:
       - description: Bearer token for authentication.
@@ -413,12 +415,13 @@ paths:
         its workflow_id is the session and <workflow_id>-author is the chat workflow.
         Unless fcaf_auto_save, this endpoint does not save an action: the session''s
         user accepts or refuses each candidate through POST /api/action-author/reviews.
-        billing is runner (default) or linked; billing_token_budget (10000-10000000,
-        default 600000) is the token budget of a linked session. Errors: 409 billing_not_available
-        when the device''s runner does not accept that billing, 402 link_required
-        when the organization is not linked to a Claude organization, 429 budget_exhausted
-        when its daily Claude budget is used, 422 budget_too_large when the session
-        budget exceeds what is left today.'
+        billing is runner or linked (empty: runner when the runner accepts it, else
+        linked); billing_token_budget (10000-10000000, default 600000) is the token
+        budget of a linked session. Errors: 409 billing_not_available when the device''s
+        runner does not accept that billing, 402 link_required when the organization
+        is not linked to a Claude organization, 429 budget_exhausted when its daily
+        Claude budget is used, 422 budget_too_large when the session budget exceeds
+        what is left today.'
       operationId: actionAuthor.startSession
       parameters:
       - description: Bearer token for authentication.

@@ -80,17 +80,25 @@ const (
 // organization.
 type BillingOptions struct{ Runner, Linked bool }
 
-// BillingOptionsFor returns the billings runner accepts for sessions of
-// orgID: its own key when it has one and offers the agent to orgID, linked
-// billing when Credimi has it on (linkedEnabled) and the runner accepts it
-// with an Anthropic model that Anthropic can bill to a linked organization.
-func BillingOptionsFor(runner *core.Record, orgID string, linkedEnabled bool) BillingOptions {
+// BillingOptionsFor returns the billings runner accepts for sessions of org:
+// linked billing when Credimi has it on (linkedEnabled) and the runner accepts
+// it with an Anthropic model that Anthropic can bill to a linked
+// organization; its own key when it has one and offers the agent to org,
+// except that an organization linked to Claude pays on another organization's
+// runner that accepts linked billing.
+func BillingOptionsFor(runner, org *core.Record, linkedEnabled bool) BillingOptions {
+	linked := linkedEnabled &&
+		runner.GetBool("agent_linked_billing") &&
+		runner.GetString("agent_provider") == "anthropic" &&
+		claudebilling.ModelSupported(runner.GetString("agent_model"))
+	paysElsewhere := linked &&
+		runner.GetString("owner") != org.Id &&
+		org.GetString("claude_link_status") == claudebilling.LinkStatusLinked
 	return BillingOptions{
-		Runner: !runner.GetBool("agent_no_runner_key") && AllowanceFor(runner, orgID).Offered(),
-		Linked: linkedEnabled &&
-			runner.GetBool("agent_linked_billing") &&
-			runner.GetString("agent_provider") == "anthropic" &&
-			claudebilling.ModelSupported(runner.GetString("agent_model")),
+		Runner: !paysElsewhere &&
+			!runner.GetBool("agent_no_runner_key") &&
+			AllowanceFor(runner, org.Id).Offered(),
+		Linked: linked,
 	}
 }
 

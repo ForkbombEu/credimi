@@ -43,7 +43,6 @@ type Config struct {
 	Subject            string
 	AssertionAudience  string
 	FederationAudience string
-	RedirectURI        string
 	APIURL             string
 	AuthURL            string
 	AnalyticsAPIKey    string
@@ -74,7 +73,6 @@ func LoadConfig() (Config, bool, error) {
 	cfg.WorkspaceID = required("CREDIMI_CLAUDE_WORKSPACE_ID")
 	cfg.AssertionAudience = required("CREDIMI_CLAUDE_ASSERTION_AUDIENCE")
 	cfg.FederationAudience = required("CREDIMI_CLAUDE_FEDERATION_AUDIENCE")
-	cfg.RedirectURI = required("CREDIMI_CLAUDE_REDIRECT_URI")
 	required(JWTKeyEnvVar)
 	if len(missing) > 0 {
 		return Config{}, false, fmt.Errorf(

@@ -57,7 +57,6 @@ func NewTestConfig(apiURL, authURL string) (Config, error) {
 		Subject:            defaultSubject,
 		AssertionAudience:  "test-assertion-audience",
 		FederationAudience: "test-federation-audience",
-		RedirectURI:        "http://localhost/api/claude-billing/callback",
 		APIURL:             strings.TrimRight(apiURL, "/"),
 		AuthURL:            strings.TrimRight(authURL, "/"),
 		AnalyticsAPIKey:    "test-analytics-key",

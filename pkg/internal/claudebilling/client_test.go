@@ -249,7 +249,13 @@ func TestPushAuthorization(t *testing.T) {
 		body = decodeBody(t, r)
 		writeJSON(w, http.StatusCreated, map[string]string{"request_uri": "urn:par:1"})
 	})
-	uri, err := client.PushAuthorization(context.Background(), "uprof_1", "state1", "challenge1")
+	uri, err := client.PushAuthorization(
+		context.Background(),
+		testRedirectURI,
+		"uprof_1",
+		"state1",
+		"challenge1",
+	)
 	require.NoError(t, err)
 	assert.Equal(t, "urn:par:1", uri)
 	assert.Equal(t, "billing:attribution", body["scope"])
@@ -260,7 +266,7 @@ func TestPushAuthorization(t *testing.T) {
 	assert.Equal(t, "code", body["response_type"])
 	assert.Equal(t, "organization_shared", body["connection_type"])
 	assert.Equal(t, "platform", body["connection_auth_target"])
-	assert.Equal(t, client.cfg.RedirectURI, body["redirect_uri"])
+	assert.Equal(t, testRedirectURI, body["redirect_uri"])
 	assert.Equal(t, clientAssertionType, body["client_assertion_type"])
 	claims := verifyAssertion(t, client.cfg, body["client_assertion"])
 	assert.Equal(t, client.cfg.AssertionAudience, claims["aud"])
@@ -279,10 +285,17 @@ func TestPushAuthorizationRateLimitedIsNotRetried(t *testing.T) {
 		calls.Add(1)
 		http.Error(w, "slow down", http.StatusTooManyRequests)
 	})
-	_, err := client.PushAuthorization(context.Background(), "uprof_1", "s", "c")
+	_, err := client.PushAuthorization(context.Background(), testRedirectURI, "uprof_1", "s", "c")
 	require.Error(t, err)
 	assert.Contains(t, err.Error(), "status 429")
 	assert.Equal(t, int32(1), calls.Load())
+}
+
+const testRedirectURI = "https://credimi.test/api/claude-billing/callback"
+
+func TestRedirectURIJoinsTheApplicationURL(t *testing.T) {
+	assert.Equal(t, testRedirectURI, RedirectURI("https://credimi.test/"))
+	assert.Equal(t, testRedirectURI, RedirectURI("https://credimi.test"))
 }
 
 func TestExchangeCode(t *testing.T) {
@@ -317,11 +330,17 @@ func TestExchangeCode(t *testing.T) {
 				body = decodeBody(t, r)
 				writeJSON(w, tc.status, tc.answer)
 			})
-			id, err := client.ExchangeCode(context.Background(), "code1", "verifier1")
+			id, err := client.ExchangeCode(
+				context.Background(),
+				"code1",
+				"verifier1",
+				testRedirectURI,
+			)
 			assert.Equal(t, "authorization_code", body["grant_type"])
 			assert.Equal(t, "code1", body["code"])
 			assert.Equal(t, "verifier1", body["code_verifier"])
 			assert.Equal(t, client.cfg.ClientID, body["client_id"])
+			assert.Equal(t, testRedirectURI, body["redirect_uri"])
 			if tc.wantCode != "" {
 				var oe *OAuthError
 				require.True(t, errors.As(err, &oe), "error %v", err)

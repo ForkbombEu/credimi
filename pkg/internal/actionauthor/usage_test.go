@@ -88,3 +88,48 @@ func TestAllowanceExhaustedReadsTodaysReportedUsage(t *testing.T) {
 		})
 	}
 }
+
+func TestBillingOptionsForLetsALinkedOrganizationPayOnOtherRunners(t *testing.T) {
+	app, runner, orgID, otherID := usageFixture(t)
+	runner.Set("agent_others_daily_tokens", 1000)
+	runner.Set("agent_provider", "anthropic")
+	runner.Set("agent_model", "claude-sonnet-5-5")
+	for name, tc := range map[string]struct {
+		orgID         string
+		orgLinked     bool
+		runnerAccepts bool
+		linkedEnabled bool
+		want          BillingOptions
+	}{
+		"own runner, linked organization": {
+			orgID: orgID, orgLinked: true, runnerAccepts: true, linkedEnabled: true,
+			want: BillingOptions{Runner: true, Linked: true},
+		},
+		"other runner, organization not linked": {
+			orgID: otherID, runnerAccepts: true, linkedEnabled: true,
+			want: BillingOptions{Runner: true, Linked: true},
+		},
+		"other runner, linked organization": {
+			orgID: otherID, orgLinked: true, runnerAccepts: true, linkedEnabled: true,
+			want: BillingOptions{Linked: true},
+		},
+		"other runner without linked billing, linked organization": {
+			orgID: otherID, orgLinked: true, linkedEnabled: true,
+			want: BillingOptions{Runner: true},
+		},
+		"linked billing off in Credimi, linked organization": {
+			orgID: otherID, orgLinked: true, runnerAccepts: true,
+			want: BillingOptions{Runner: true},
+		},
+	} {
+		t.Run(name, func(t *testing.T) {
+			org, err := app.FindRecordById("organizations", tc.orgID)
+			require.NoError(t, err)
+			if tc.orgLinked {
+				org.Set("claude_link_status", "linked")
+			}
+			runner.Set("agent_linked_billing", tc.runnerAccepts)
+			assert.Equal(t, tc.want, BillingOptionsFor(runner, org, tc.linkedEnabled))
+		})
+	}
+}

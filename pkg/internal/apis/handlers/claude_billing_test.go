@@ -29,12 +29,14 @@ const claudeTestProfile = "uprof_usera"
 
 // fakeAnthropic answers the Anthropic calls of linking as a profile with
 // connectionStatus (connected when empty) would, and records the paths it
-// served and the state of the last pushed authorization request.
+// served, the state of the last pushed authorization request and the
+// redirect URIs of the link requests and code exchanges, in order.
 type fakeAnthropic struct {
 	mu               sync.Mutex
 	calls            []string
 	connectionStatus string
 	parState         string
+	redirectURIs     []string
 }
 
 func (f *fakeAnthropic) called(p string) bool {
@@ -61,6 +63,10 @@ func useFakeAnthropic(t *testing.T) *fakeAnthropic {
 		w.Header().Set("Content-Type", "application/json")
 		switch {
 		case r.URL.Path == "/v1/oauth/token" && body["grant_type"] == "authorization_code":
+			fake.mu.Lock()
+			redirectURI, _ := body["redirect_uri"].(string)
+			fake.redirectURIs = append(fake.redirectURIs, redirectURI)
+			fake.mu.Unlock()
 			_, _ = io.WriteString(w, `{"access_token":"discarded","connection_id":"conn_1"}`)
 		case r.URL.Path == "/v1/oauth/token":
 			_, _ = io.WriteString(w, `{"access_token":"sa-token","expires_in":3600}`)
@@ -77,6 +83,8 @@ func useFakeAnthropic(t *testing.T) *fakeAnthropic {
 		case r.URL.Path == "/v1/oauth/par":
 			fake.mu.Lock()
 			fake.parState, _ = body["state"].(string)
+			redirectURI, _ := body["redirect_uri"].(string)
+			fake.redirectURIs = append(fake.redirectURIs, redirectURI)
 			fake.mu.Unlock()
 			w.WriteHeader(http.StatusCreated)
 			_, _ = io.WriteString(w, `{"request_uri":"urn:ietf:params:oauth:request_uri:abc"}`)
@@ -204,7 +212,7 @@ func TestClaudeBillingLinkAndCallback(t *testing.T) {
 	fake := useFakeAnthropic(t)
 	token := authoringToken(t, "userA")
 
-	var nonce string
+	var nonce, redirectURI string
 	(&tests.ApiScenario{
 		Name:            "owner starts a link",
 		Method:          http.MethodPost,
@@ -214,6 +222,7 @@ func TestClaudeBillingLinkAndCallback(t *testing.T) {
 		ExpectedContent: []string{`"redirect":"http://127.0.0.1`, "request_uri=urn"},
 		TestAppFactory:  setupClaudeBillingApp,
 		AfterTestFunc: func(t testing.TB, app *tests.TestApp, res *http.Response) {
+			redirectURI = app.Settings().Meta.AppURL + claudebilling.CallbackPath
 			require.Equal(
 				t,
 				claudeTestProfile,
@@ -228,7 +237,7 @@ func TestClaudeBillingLinkAndCallback(t *testing.T) {
 			require.NotNil(t, cookie)
 			require.NotEmpty(t, cookie.Value)
 			nonce = cookie.Value
-			require.Equal(t, claudeLinkCookiePath, cookie.Path)
+			require.Equal(t, claudebilling.CallbackPath, cookie.Path)
 			require.True(t, cookie.HttpOnly)
 			require.True(t, cookie.Secure)
 			require.Equal(t, http.SameSiteLaxMode, cookie.SameSite)
@@ -257,6 +266,28 @@ func TestClaudeBillingLinkAndCallback(t *testing.T) {
 			require.Equal(t, "conn_1", org.GetString("claude_connection_id"))
 			require.Equal(t, user.Id, org.GetString("claude_linked_by"))
 			require.False(t, org.GetDateTime("claude_linked_at").IsZero())
+		},
+	}).Test(t)
+	// The code exchange repeats the redirect URI of the link request, built
+	// from Credimi's Application URL.
+	fake.mu.Lock()
+	require.Equal(t, []string{redirectURI, redirectURI}, fake.redirectURIs)
+	fake.mu.Unlock()
+
+	(&tests.ApiScenario{
+		Name:           "a link without an Application URL",
+		Method:         http.MethodPost,
+		URL:            "/api/claude-billing/link",
+		Headers:        map[string]string{"Authorization": "Bearer " + token},
+		ExpectedStatus: http.StatusServiceUnavailable,
+		ExpectedContent: []string{
+			`"app_url_missing"`,
+			"Credimi's Application URL is not set in its settings",
+		},
+		TestAppFactory: func(t testing.TB) *tests.TestApp {
+			app := setupClaudeBillingApp(t)
+			app.Settings().Meta.AppURL = ""
+			return app
 		},
 	}).Test(t)
 
@@ -776,6 +807,59 @@ func TestClaudeBillingActionAuthorStartSignsLinkedSession(t *testing.T) {
 				actionauthor.ErrForbidden,
 			)
 		},
+	}).Test(t)
+	require.Equal(t, "linked", enqueued.ActionAuthor["billing"])
+}
+
+// offerForeignRunner publishes userB's runner to other organizations with an
+// allowance and linked billing.
+func offerForeignRunner(t testing.TB, app core.App) {
+	t.Helper()
+	runner, err := app.FindFirstRecordByData("mobile_runners", "name", "foreign-admin-runner")
+	require.NoError(t, err)
+	runner.Set("published", true)
+	runner.Set("agent_others_daily_tokens", 100000)
+	runner.Set("agent_linked_billing", true)
+	runner.Set("agent_provider", "anthropic")
+	runner.Set("agent_model", "claude-sonnet-4-6")
+	require.NoError(t, app.Save(runner))
+}
+
+func TestClaudeBillingLinkedOrganizationPaysOnOtherRunners(t *testing.T) {
+	useFakeAnthropic(t)
+	token := authoringToken(t, "userA")
+	device := `{"device_id":"` + authoringForeignRunner + `/android-emulator",` +
+		`"wallet_version_identifier":"` + authoringAndroidVersion + `"`
+	factory := func(t testing.TB) *tests.TestApp {
+		app := setupClaudeBillingApp(t)
+		offerForeignRunner(t, app)
+		linkUserAOrganization(t, app, 0)
+		return app
+	}
+
+	enqueued := stubActionAuthorQueue(t, true)
+	(&tests.ApiScenario{
+		Name:            "runner billing on another organization's runner",
+		Method:          http.MethodPost,
+		URL:             "/api/action-author/sessions",
+		Body:            strings.NewReader(device + `,"billing":"runner"}`),
+		Headers:         map[string]string{"Authorization": "Bearer " + token},
+		ExpectedStatus:  http.StatusConflict,
+		ExpectedContent: []string{`"billing_not_available"`, "your organization is linked to Claude"},
+		TestAppFactory:  factory,
+	}).Test(t)
+	require.Empty(t, enqueued.TicketID)
+
+	enqueued = stubActionAuthorQueue(t, true)
+	(&tests.ApiScenario{
+		Name:            "no billing named",
+		Method:          http.MethodPost,
+		URL:             "/api/action-author/sessions",
+		Body:            strings.NewReader(device + `}`),
+		Headers:         map[string]string{"Authorization": "Bearer " + token},
+		ExpectedStatus:  http.StatusAccepted,
+		ExpectedContent: []string{`"status":"queued"`},
+		TestAppFactory:  factory,
 	}).Test(t)
 	require.Equal(t, "linked", enqueued.ActionAuthor["billing"])
 }

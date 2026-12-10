@@ -24,6 +24,7 @@ import (
 	"github.com/forkbombeu/credimi/pkg/internal/onetime"
 	"github.com/forkbombeu/credimi/pkg/internal/pbutils"
 	"github.com/forkbombeu/credimi/pkg/internal/routing"
+	"github.com/forkbombeu/credimi/pkg/workflowengine"
 	"github.com/pocketbase/dbx"
 	"github.com/pocketbase/pocketbase/core"
 	"github.com/pocketbase/pocketbase/tools/hook"
@@ -38,10 +39,7 @@ const (
 
 // claudeLinkCookie binds a pending link to the browser that started it; it
 // is sent only to the callback.
-const (
-	claudeLinkCookie     = "credimi_claude_link"
-	claudeLinkCookiePath = "/api/claude-billing/callback"
-)
+const claudeLinkCookie = "credimi_claude_link"
 
 // claudeCallbackIssuer is the iss Anthropic's authorization server sends to
 // the link callback.
@@ -481,6 +479,18 @@ func HandleClaudeBillingLink() func(*core.RequestEvent) error {
 				"your organization is already linked to a Claude organization",
 			)
 		}
+		// Anthropic sends the owner back to the callback under Credimi's
+		// Application URL, the address registered in the Claude Console.
+		appURL := workflowengine.AppURL(e.App)
+		if appURL == "" {
+			return apierror.New(
+				http.StatusServiceUnavailable,
+				"claude_billing",
+				"app_url_missing",
+				"Credimi's Application URL is not set in its settings",
+			)
+		}
+		redirectURI := claudebilling.RedirectURI(appURL)
 		client, _ := claudebilling.DefaultClient()
 		ctx := e.Request.Context()
 		profileID, err := claudeProfileID(ctx, e.App, client, org.Id)
@@ -511,6 +521,7 @@ func HandleClaudeBillingLink() func(*core.RequestEvent) error {
 			UserID:         e.Auth.Id,
 			Verifier:       verifier,
 			BrowserNonce:   nonce,
+			RedirectURI:    redirectURI,
 			Expires:        now.Add(claudebilling.PendingLinkTTL),
 		}, now)
 		switch {
@@ -531,7 +542,13 @@ func HandleClaudeBillingLink() func(*core.RequestEvent) error {
 		case err != nil:
 			return claudeBillingInternalError(e, "issue link state", err)
 		}
-		requestURI, err := client.PushAuthorization(ctx, profileID, state, challenge)
+		requestURI, err := client.PushAuthorization(
+			ctx,
+			redirectURI,
+			profileID,
+			state,
+			challenge,
+		)
 		if err != nil {
 			claudeBillingPending.Discard(state)
 			return claudeAnthropicUnavailable(
@@ -544,7 +561,7 @@ func HandleClaudeBillingLink() func(*core.RequestEvent) error {
 		e.SetCookie(&http.Cookie{
 			Name:     claudeLinkCookie,
 			Value:    nonce,
-			Path:     claudeLinkCookiePath,
+			Path:     claudebilling.CallbackPath,
 			MaxAge:   int(claudebilling.PendingLinkTTL / time.Second),
 			HttpOnly: true,
 			Secure:   true,
@@ -570,7 +587,7 @@ func HandleClaudeBillingCallback() func(*core.RequestEvent) error {
 	return func(e *core.RequestEvent) error {
 		e.SetCookie(&http.Cookie{
 			Name:     claudeLinkCookie,
-			Path:     claudeLinkCookiePath,
+			Path:     claudebilling.CallbackPath,
 			MaxAge:   -1,
 			HttpOnly: true,
 			Secure:   true,
@@ -616,6 +633,7 @@ func HandleClaudeBillingCallback() func(*core.RequestEvent) error {
 			context.WithoutCancel(e.Request.Context()),
 			code,
 			link.Verifier,
+			link.RedirectURI,
 		)
 		if err != nil {
 			var oauthErr *claudebilling.OAuthError

@@ -19,6 +19,7 @@ import (
 	"github.com/forkbombeu/credimi/pkg/internal/actionauthor"
 	"github.com/forkbombeu/credimi/pkg/internal/apierror"
 	"github.com/forkbombeu/credimi/pkg/internal/canonify"
+	"github.com/forkbombeu/credimi/pkg/internal/claudebilling"
 	"github.com/forkbombeu/credimi/pkg/internal/middlewares"
 	"github.com/forkbombeu/credimi/pkg/internal/mobilerunner"
 	"github.com/forkbombeu/credimi/pkg/internal/pbutils"
@@ -64,7 +65,7 @@ var ActionAuthorRoutes = routing.RouteGroup{
 			Handler:        HandleActionAuthorDevices,
 			OperationID:    "actionAuthor.listDevices",
 			Summary:        "List devices available for authoring",
-			Description:    "List the Android devices and iOS simulators the caller's organization can author on: devices of its own enabled runners, and of enabled runners of other organizations that offer the agent to other organizations (`agent_others_daily_tokens` above 0) or accept sessions billed to the caller's Claude organization (linked billing) and are shared with the caller's organization as for pipelines (`mobilerunner.SharedWith`: published), with the authoring platform each device implies. billing_options lists who can pay for a session on the device: runner (the runner's own model key) and linked (the caller organization's linked Claude organization). Every session runs in its runner's namespace, runner-<runner record id>. agent_available reports whether the runner's action author polled its task queue there in the last two minutes (false when Temporal is unreachable); only devices with is_online and agent_available can start a session. Sorted by runner name, then device name. A caller without an organization gets an empty list.",
+			Description:    "List the Android devices and iOS simulators the caller's organization can author on: devices of its own enabled runners, and of enabled runners of other organizations that offer the agent to other organizations (`agent_others_daily_tokens` above 0) or accept sessions billed to the caller's Claude organization (linked billing) and are shared with the caller's organization as for pipelines (`mobilerunner.SharedWith`: published), with the authoring platform each device implies. billing_options lists who can pay for a session on the device: runner (the runner's own model key) and linked (the caller organization's linked Claude organization); an organization linked to Claude gets only linked on other organizations' runners that accept it. Every session runs in its runner's namespace, runner-<runner record id>. agent_available reports whether the runner's action author polled its task queue there in the last two minutes (false when Temporal is unreachable); only devices with is_online and agent_available can start a session. Sorted by runner name, then device name. A caller without an organization gets an empty list.",
 			ResponseSchema: ActionAuthorDevicesResponse{},
 		},
 		{
@@ -73,7 +74,7 @@ var ActionAuthorRoutes = routing.RouteGroup{
 			Handler:        HandleActionAuthorStart,
 			OperationID:    "actionAuthor.startSession",
 			Summary:        "Queue a wallet-action authoring session on a runner device",
-			Description:    "Queue an authoring session for a member of an organization (the user's first organization, as for pipeline runs) on the selected device through the mobile-device semaphore. The session runs in the device runner's namespace, runner-<runner record id>. The device type decides the platform (Android devices: android, iOS simulators: ios). wallet_version_identifier is organization/wallet/version for an uploaded installer of that platform of a wallet of the caller's organization or a published wallet of another organization (downloadable versions only), or, on an Android device only, organization/wallet for its wallet installed from the Play Store at session start (the device needs the Play Store with a signed-in account; otherwise the agent reports the failure in the chat and closes the session); GET /api/action-author/wallet-versions lists both. Saved actions are owned by the caller's organization. The iOS simulator has no App Store: organization/wallet on an iOS simulator answers 400 invalid_request before anything is queued. An unpublished wallet of another organization, or a non-downloadable version of one, answers 403 forbidden. The device must belong to an enabled, online runner of the caller's organization, or to a published runner of another organization that offers the agent to other organizations; any other device answers 404 device_not_found, and a disabled runner answers like an offline one (503). A caller who is not a member of any organization answers 403 forbidden. A runner whose action author has not polled <runner_id>-ActionAuthor in the runner's namespace in the last two minutes answers 503 agent_unavailable. The agent sets each action's plan in the chat and Credimi checks it on every call that uses it; the session can save several actions. mode fcaf (Android devices only, else 422 fcaf_not_supported) authors the wallet's FCAF actions of the relying-party suite; with fcaf_fix true (only with mode fcaf, else 400 invalid_request) the session fixes only the roles whose action failed in the wallet's last FCAF pipeline run (their coverage verdict is failing), starting from their saved actions and replaying them on the requests they failed on, and answers 422 fcaf_nothing_to_fix when no role failed. With fcaf_auto_save true (only with mode fcaf, else 400 invalid_request) the session saves its actions at the end without a review, marked unreviewed in the FCAF coverage for an owner to keep or discard (POST /api/action-author/fcaf-actions/keep and /discard), and closes after saving. The runner owner sets two daily limits of model tokens (UTC day) in the runner's configuration: one for sessions of the runner's own organization (0: no limit) and one shared by every other organization (0: the agent is not offered to them). A start after the day's tokens of the caller's pool reach its limit answers 429 quota_exceeded. Poll GET /api/pipeline/queue/{ticket_id}?device_ids=<device_id>: once running, its workflow_id is the session and <workflow_id>-author is the chat workflow. Unless fcaf_auto_save, this endpoint does not save an action: the session's user accepts or refuses each candidate through POST /api/action-author/reviews. billing is runner (default) or linked; billing_token_budget (10000-10000000, default 600000) is the token budget of a linked session. Errors: 409 billing_not_available when the device's runner does not accept that billing, 402 link_required when the organization is not linked to a Claude organization, 429 budget_exhausted when its daily Claude budget is used, 422 budget_too_large when the session budget exceeds what is left today.",
+			Description:    "Queue an authoring session for a member of an organization (the user's first organization, as for pipeline runs) on the selected device through the mobile-device semaphore. The session runs in the device runner's namespace, runner-<runner record id>. The device type decides the platform (Android devices: android, iOS simulators: ios). wallet_version_identifier is organization/wallet/version for an uploaded installer of that platform of a wallet of the caller's organization or a published wallet of another organization (downloadable versions only), or, on an Android device only, organization/wallet for its wallet installed from the Play Store at session start (the device needs the Play Store with a signed-in account; otherwise the agent reports the failure in the chat and closes the session); GET /api/action-author/wallet-versions lists both. Saved actions are owned by the caller's organization. The iOS simulator has no App Store: organization/wallet on an iOS simulator answers 400 invalid_request before anything is queued. An unpublished wallet of another organization, or a non-downloadable version of one, answers 403 forbidden. The device must belong to an enabled, online runner of the caller's organization, or to a published runner of another organization that offers the agent to other organizations; any other device answers 404 device_not_found, and a disabled runner answers like an offline one (503). A caller who is not a member of any organization answers 403 forbidden. A runner whose action author has not polled <runner_id>-ActionAuthor in the runner's namespace in the last two minutes answers 503 agent_unavailable. The agent sets each action's plan in the chat and Credimi checks it on every call that uses it; the session can save several actions. mode fcaf (Android devices only, else 422 fcaf_not_supported) authors the wallet's FCAF actions of the relying-party suite; with fcaf_fix true (only with mode fcaf, else 400 invalid_request) the session fixes only the roles whose action failed in the wallet's last FCAF pipeline run (their coverage verdict is failing), starting from their saved actions and replaying them on the requests they failed on, and answers 422 fcaf_nothing_to_fix when no role failed. With fcaf_auto_save true (only with mode fcaf, else 400 invalid_request) the session saves its actions at the end without a review, marked unreviewed in the FCAF coverage for an owner to keep or discard (POST /api/action-author/fcaf-actions/keep and /discard), and closes after saving. The runner owner sets two daily limits of model tokens (UTC day) in the runner's configuration: one for sessions of the runner's own organization (0: no limit) and one shared by every other organization (0: the agent is not offered to them). A start after the day's tokens of the caller's pool reach its limit answers 429 quota_exceeded. Poll GET /api/pipeline/queue/{ticket_id}?device_ids=<device_id>: once running, its workflow_id is the session and <workflow_id>-author is the chat workflow. Unless fcaf_auto_save, this endpoint does not save an action: the session's user accepts or refuses each candidate through POST /api/action-author/reviews. billing is runner or linked (empty: runner when the runner accepts it, else linked); billing_token_budget (10000-10000000, default 600000) is the token budget of a linked session. Errors: 409 billing_not_available when the device's runner does not accept that billing, 402 link_required when the organization is not linked to a Claude organization, 429 budget_exhausted when its daily Claude budget is used, 422 budget_too_large when the session budget exceeds what is left today.",
 			ResponseStatus: http.StatusAccepted,
 			RequestSchema:  ActionAuthorStartRequest{},
 			ResponseSchema: ActionAuthorStartResponse{},
@@ -286,7 +287,7 @@ func HandleActionAuthorDevices() func(*core.RequestEvent) error {
 		runners := make([]*core.Record, 0, len(listed))
 		billingByRunner := make(map[string][]string, len(listed))
 		for _, runner := range enabledMobileRunnerRecords(listed) {
-			options := actionauthor.BillingOptionsFor(runner, org.Id, claudeBillingEnabled())
+			options := actionauthor.BillingOptionsFor(runner, org, claudeBillingEnabled())
 			if options.Any() {
 				runners = append(runners, runner)
 				billingByRunner[runner.Id] = options.List()
@@ -368,9 +369,10 @@ type ActionAuthorStartRequest struct {
 	// FCAFAutoSave, only with mode fcaf, starts a session that saves its
 	// actions without a review, marked not reviewed, and closes after saving.
 	FCAFAutoSave bool `json:"fcaf_auto_save"`
-	// Billing is who pays the session's model calls: "runner" (default) for
-	// the runner's own model key, "linked" for the caller's organization's
-	// linked Claude organization.
+	// Billing is who pays the session's model calls: "runner" for the
+	// runner's own model key, "linked" for the caller's organization's linked
+	// Claude organization; empty is "runner" when the runner accepts it, else
+	// "linked".
 	Billing string `json:"billing" validate:"omitempty,oneof=runner linked"`
 	// BillingTokenBudget, only with billing linked, is the session's token
 	// budget (default 600000).
@@ -414,8 +416,8 @@ func requireAuthoringUser(auth *core.Record) *apierror.APIError {
 // actionAuthorRunnerOffered reports whether a runner offers the agent to the
 // organization with any billing: its own key (always to its own organization,
 // to others when it has an allowance for them) or linked Claude billing.
-func actionAuthorRunnerOffered(runner *core.Record, orgID string) bool {
-	return actionauthor.BillingOptionsFor(runner, orgID, claudeBillingEnabled()).Any()
+func actionAuthorRunnerOffered(runner, org *core.Record) bool {
+	return actionauthor.BillingOptionsFor(runner, org, claudeBillingEnabled()).Any()
 }
 
 // actionAuthorPlatform maps a device type to its authoring platform; it is
@@ -534,13 +536,13 @@ func HandleActionAuthorStart() func(*core.RequestEvent) error {
 		case err != nil:
 			return authoringAPIError(e, err)
 		}
-		if !actionAuthorRunnerOffered(runner, org.Id) {
+		if !actionAuthorRunnerOffered(runner, org) {
 			return actionAuthorDeviceNotFound(deviceID)
 		}
 		billing, apiErr := actionAuthorBilling(
 			e,
 			runner,
-			org.Id,
+			org,
 			input.Billing,
 			input.BillingTokenBudget,
 		)
@@ -715,43 +717,49 @@ func actionAuthorQuotaExceeded(allowance actionauthor.Allowance) *apierror.APIEr
 // names none.
 const defaultLinkedSessionBudget = 600000
 
-// actionAuthorBilling returns the billing of a session on runner for orgID:
-// requested, runner when empty. It answers 409 billing_not_available unless
-// runner accepts that billing for sessions of orgID. A token budget
-// (requestedBudget) is only accepted with linked billing.
+// actionAuthorBilling returns the billing of a session on runner for org:
+// requested, else the runner's own key when runner accepts it, else linked
+// billing. It answers 409 billing_not_available unless runner accepts that
+// billing for sessions of org. A token budget (requestedBudget) is only
+// accepted with linked billing.
 func actionAuthorBilling(
 	e *core.RequestEvent,
-	runner *core.Record,
-	orgID, requested string,
+	runner, org *core.Record,
+	requested string,
 	requestedBudget int,
 ) (string, *apierror.APIError) {
+	options := actionauthor.BillingOptionsFor(runner, org, claudeBillingEnabled())
 	billing := requested
 	if billing == "" {
 		billing = actionauthor.BillingRunner
+		if !options.Runner && options.Linked {
+			billing = actionauthor.BillingLinked
+		}
 	}
 	if billing == actionauthor.BillingRunner && requestedBudget != 0 {
 		return "", authoringAPIError(e, fmt.Errorf(
 			"%w: billing_token_budget needs billing linked", actionauthor.ErrInvalid,
 		))
 	}
-	options := actionauthor.BillingOptionsFor(runner, orgID, claudeBillingEnabled())
 	switch {
 	case billing == actionauthor.BillingLinked && !options.Linked:
-		return "", apierror.New(
-			http.StatusConflict,
-			"action_author",
-			"billing_not_available",
+		return "", billingNotAvailable(
 			"this runner does not accept sessions paid by your Claude organization",
 		)
-	case billing == actionauthor.BillingRunner && !options.Runner:
-		return "", apierror.New(
-			http.StatusConflict,
-			"action_author",
-			"billing_not_available",
-			"this runner does not accept sessions paid by its own key",
+	case billing == actionauthor.BillingRunner && options.Linked &&
+		runner.GetString("owner") != org.Id &&
+		org.GetString("claude_link_status") == claudebilling.LinkStatusLinked:
+		return "", billingNotAvailable(
+			"your organization is linked to Claude: sessions on other organizations' runners are paid by your Claude organization",
 		)
+	case billing == actionauthor.BillingRunner && !options.Runner:
+		return "", billingNotAvailable("this runner does not accept sessions paid by its own key")
 	}
 	return billing, nil
+}
+
+func billingNotAvailable(message string) *apierror.APIError {
+	return apierror.New(http.StatusConflict, "action_author", "billing_not_available", message)
 }
 
 // requireSessionBilling checks what pays a new session of org on runner and
@@ -1676,7 +1684,7 @@ func HandleActionAuthorSessions() func(*core.RequestEvent) error {
 		var executions []*workflowpb.WorkflowExecutionInfo
 		namespaces, failed := 0, 0
 		for _, runner := range enabledMobileRunnerRecords(listed) {
-			if !actionAuthorRunnerOffered(runner, org.Id) ||
+			if !actionAuthorRunnerOffered(runner, org) ||
 				!mobilerunner.AgentEnabled(runner) ||
 				!mobilerunner.RunnerNamespaceReady(runner) {
 				continue
