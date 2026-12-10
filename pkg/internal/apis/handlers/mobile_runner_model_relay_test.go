@@ -32,13 +32,15 @@ type relayCall struct {
 }
 
 // relayAnthropic answers the relay's calls as Anthropic would: the service
-// account token, then status and reply after delay for every model call.
+// account token, then status and reply after delay for every model call,
+// running beforeAnswer, when set, just before answering.
 type relayAnthropic struct {
-	mu     sync.Mutex
-	calls  []relayCall
-	status int
-	reply  string
-	delay  time.Duration
+	mu           sync.Mutex
+	calls        []relayCall
+	status       int
+	reply        string
+	delay        time.Duration
+	beforeAnswer func()
 }
 
 func (a *relayAnthropic) answer(status int, reply string) {
@@ -88,9 +90,12 @@ func setupRelayFixture(t *testing.T, dailyTokens int) relayFixture {
 			fake.calls,
 			relayCall{path: r.URL.Path, header: r.Header.Clone(), body: body},
 		)
-		status, reply, delay := fake.status, fake.reply, fake.delay
+		status, reply, delay, beforeAnswer := fake.status, fake.reply, fake.delay, fake.beforeAnswer
 		fake.mu.Unlock()
 		time.Sleep(delay)
+		if beforeAnswer != nil {
+			beforeAnswer()
+		}
 		w.Header().Set("Request-Id", "req_1")
 		w.WriteHeader(status)
 		_, _ = io.WriteString(w, reply)
@@ -296,6 +301,49 @@ func TestModelRelayMessages(t *testing.T) {
 		require.Equal(t, message, usage["message"])
 	})
 
+	t.Run("a refusal after a relink leaves the new link alone", func(t *testing.T) {
+		f := setupRelayFixture(t, 0)
+		sessionID := f.linkedSession(t, 600000)
+		f.anthropic.answer(
+			http.StatusForbidden,
+			`{"type":"error","error":{"type":"permission_error",`+
+				`"message":"no","details":{"error_code":"user_profile_billing_not_authorized"}}}`,
+		)
+		f.anthropic.mu.Lock()
+		// The organization is relinked while the call is in flight.
+		f.anthropic.beforeAnswer = func() {
+			org, err := f.app.FindRecordById("organizations", f.orgID)
+			if err == nil {
+				org.Set("claude_connection_id", "conn_2")
+				err = f.app.Save(org)
+			}
+			if err != nil {
+				t.Errorf("relink: %v", err)
+			}
+		}
+		f.anthropic.mu.Unlock()
+
+		rec, err := f.messages(t, sessionID, relayMessage)
+		require.NoError(t, err)
+		require.Equal(t, http.StatusForbidden, rec.Code)
+
+		org := userAOrganization(t, f.app)
+		require.Equal(t, claudebilling.LinkStatusLinked, org.GetString("claude_link_status"))
+		require.Equal(t, "conn_2", org.GetString("claude_connection_id"))
+		require.Empty(t, org.GetString("claude_link_error"))
+
+		rec, err = f.messages(t, sessionID, relayMessage)
+		require.NoError(t, err)
+		requireAnthropicError(
+			t,
+			rec,
+			http.StatusForbidden,
+			"permission_error",
+			"your Claude organization is no longer linked to Credimi",
+		)
+		require.Len(t, f.anthropic.modelCalls(), 1)
+	})
+
 	t.Run("a revoked link unlinks the organization", func(t *testing.T) {
 		f := setupRelayFixture(t, 0)
 		sessionID := f.linkedSession(t, 600000)
@@ -310,7 +358,7 @@ func TestModelRelayMessages(t *testing.T) {
 		require.Equal(t, http.StatusForbidden, rec.Code)
 
 		org := userAOrganization(t, f.app)
-		require.Equal(t, claudeLinkUnlinked, org.GetString("claude_link_status"))
+		require.Equal(t, claudebilling.LinkStatusUnlinked, org.GetString("claude_link_status"))
 		require.Equal(t, "user_profile_billing_not_authorized", org.GetString("claude_link_error"))
 
 		message := "your Claude organization is no longer linked to Credimi"
@@ -516,6 +564,24 @@ func TestModelRelayUsage(t *testing.T) {
 	f := setupRelayFixture(t, 100000)
 	sessionID := f.linkedSession(t, 50000)
 	f.billSession(t, sessionID, 30000)
+
+	// A call in flight reserves its estimate until it settles.
+	settle, refused, err := modelRelay.admit(
+		f.app,
+		userAOrganization(t, f.app).Id,
+		sessionID,
+		15000,
+		100000,
+		50000,
+	)
+	require.NoError(t, err)
+	require.Empty(t, refused)
+	require.Equal(t, map[string]any{
+		"exhausted":        false,
+		"tokens_remaining": float64(5000),
+		"message":          nil,
+	}, f.usage(t, sessionID))
+	settle(nil)
 
 	require.Equal(t, map[string]any{
 		"exhausted":        false,

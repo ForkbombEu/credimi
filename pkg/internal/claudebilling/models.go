@@ -55,3 +55,16 @@ var SupportedModels = map[string]bool{
 func ModelSupported(model string) bool {
 	return SupportedModels[model]
 }
+
+// Claude link states of an organization (claude_link_status).
+const (
+	LinkStatusLinked   = "linked"
+	LinkStatusUnlinked = "unlinked"
+	LinkStatusError    = "error"
+)
+
+// Credimi's own claude_link_error codes; the others are Anthropic's.
+const (
+	LinkErrorUnlinkedInConsole = "unlinked_in_claude_console"
+	LinkErrorUnlinkedIdle      = "unlinked_idle"
+)

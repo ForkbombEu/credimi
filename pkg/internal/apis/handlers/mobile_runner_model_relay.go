@@ -316,7 +316,7 @@ func modelRelaySessionOf(
 // requireRelayLink refuses org unless it is linked to a Claude organization.
 func requireRelayLink(org *core.Record) *apierror.APIError {
 	if org.GetString("claude_user_profile_id") == "" ||
-		org.GetString("claude_link_status") != claudeLinkLinked {
+		org.GetString("claude_link_status") != claudebilling.LinkStatusLinked {
 		return apierror.New(
 			http.StatusPaymentRequired,
 			"claude_billing",
@@ -379,142 +379,138 @@ func HandleModelRelayModels() func(*core.RequestEvent) error {
 // Anthropic, billed to the session organization's Claude organization, and
 // records its usage.
 func HandleModelRelayMessages() func(*core.RequestEvent) error {
-	return relayMessages
-}
-
-// relayMessages forwards a model call to /v1/messages, checked against the
-// budgets and recorded in the ledger.
-func relayMessages(e *core.RequestEvent) error {
-	record, apiErr := modelRelayRunner(e)
-	if apiErr != nil {
-		return apiErr
-	}
-	sessionID := strings.TrimSpace(e.Request.Header.Get(modelRelaySessionHeader))
-	ref, org, apiErr := modelRelaySessionOf(e, record, sessionID)
-	if apiErr != nil {
-		return apiErr
-	}
-	// A refusal stands for the rest of the session, also once it unlinked
-	// the organization.
-	if refused, ok := modelRelay.refusal(sessionID); ok {
-		return anthropicError(e, http.StatusForbidden, "permission_error", refused)
-	}
-	if apiErr := requireRelayLink(org); apiErr != nil {
-		return apiErr
-	}
-	raw, err := io.ReadAll(
-		http.MaxBytesReader(e.Response, e.Request.Body, claudebilling.MaxRequestBody),
-	)
-	var tooLarge *http.MaxBytesError
-	if errors.As(err, &tooLarge) {
-		return anthropicError(
-			e,
-			http.StatusRequestEntityTooLarge,
-			"request_too_large",
-			"request body is too large",
+	return func(e *core.RequestEvent) error {
+		record, apiErr := modelRelayRunner(e)
+		if apiErr != nil {
+			return apiErr
+		}
+		sessionID := strings.TrimSpace(e.Request.Header.Get(modelRelaySessionHeader))
+		ref, org, apiErr := modelRelaySessionOf(e, record, sessionID)
+		if apiErr != nil {
+			return apiErr
+		}
+		// A refusal stands for the rest of the session, also once it unlinked
+		// the organization.
+		if refused, ok := modelRelay.refusal(sessionID); ok {
+			return anthropicError(e, http.StatusForbidden, "permission_error", refused)
+		}
+		if apiErr := requireRelayLink(org); apiErr != nil {
+			return apiErr
+		}
+		raw, err := io.ReadAll(
+			http.MaxBytesReader(e.Response, e.Request.Body, claudebilling.MaxRequestBody),
 		)
-	}
-	if err != nil {
-		return anthropicError(
-			e,
-			http.StatusBadRequest,
-			"invalid_request_error",
-			"cannot read the request body",
-		)
-	}
-	var body map[string]json.RawMessage
-	if err := json.Unmarshal(raw, &body); err != nil || body == nil {
-		return anthropicError(
-			e,
-			http.StatusBadRequest,
-			"invalid_request_error",
-			"request body must be a JSON object",
-		)
-	}
-	model, maxTokens, message := checkRelayRequest(body)
-	if message != "" {
-		return anthropicError(e, http.StatusBadRequest, "invalid_request_error", message)
-	}
-	settle, refused, err := modelRelay.admit(
-		e.App,
-		org.Id,
-		sessionID,
-		maxTokens+int64(len(raw)/3),
-		int64(org.GetInt("claude_daily_tokens")),
-		int64(ref.BillingTokenBudget),
-	)
-	if err != nil {
-		return claudeBillingInternalError(e, "relay usage", err)
-	}
-	if refused != "" {
-		return anthropicError(e, http.StatusForbidden, "permission_error", refused)
-	}
-	defer settle(nil)
-	body["billing_policy"] = modelRelayBillingPolicy
-	forwarded, err := json.Marshal(body)
-	if err != nil {
-		return claudeBillingInternalError(e, "relay encode", err)
-	}
-	if err := http.NewResponseController(e.Response).
-		SetWriteDeadline(time.Time{}); errors.Is(
-		err,
-		http.ErrNotSupported,
-	) {
-		e.App.Logger().Warn("claude billing relay: SetWriteDeadline is not supported")
-	} else if err != nil {
-		return claudeBillingInternalError(e, "relay write deadline", err)
-	}
-	// A runner hanging up does not cancel the call, so its usage is still
-	// recorded.
-	ctx, cancel := context.WithTimeout(
-		context.WithoutCancel(e.Request.Context()),
-		modelRelayTimeout,
-	)
-	defer cancel()
-	client, _ := claudebilling.DefaultClient()
-	profileID := org.GetString("claude_user_profile_id")
-	resp, err := client.ForwardMessages(ctx, profileID, e.Request.Header, forwarded)
-	if err != nil {
-		e.App.Logger().Error("claude billing relay failed", "session", sessionID, "error", err)
-		return anthropicError(e, http.StatusBadGateway, "api_error", "Anthropic did not answer")
-	}
-	defer resp.Body.Close()
-	reply, err := io.ReadAll(io.LimitReader(resp.Body, claudebilling.MaxResponseBody+1))
-	if err == nil && len(reply) > claudebilling.MaxResponseBody {
-		err = fmt.Errorf("reply larger than %d bytes", claudebilling.MaxResponseBody)
-	}
-	if err != nil {
-		e.App.Logger().
-			Error("claude billing relay reply failed", "session", sessionID, "error", err)
-		return anthropicError(
-			e,
-			http.StatusBadGateway,
-			"api_error",
-			"Anthropic's reply could not be read",
-		)
-	}
-	requestID := resp.Header.Get("Request-Id")
-	switch {
-	case resp.StatusCode >= 200 && resp.StatusCode < 300:
-		settle(func() {
-			recordRelayUsage(
-				e.App,
-				org.Id,
-				sessionID,
-				ref.Session.ActorID,
-				record.Id,
-				model,
-				requestID,
-				reply,
+		var tooLarge *http.MaxBytesError
+		if errors.As(err, &tooLarge) {
+			return anthropicError(
+				e,
+				http.StatusRequestEntityTooLarge,
+				"request_too_large",
+				"request body is too large",
 			)
-		})
-	case resp.StatusCode == http.StatusPaymentRequired || resp.StatusCode == http.StatusForbidden:
-		recordRelayRefusal(e.App, org.Id, profileID, sessionID, reply)
+		}
+		if err != nil {
+			return anthropicError(
+				e,
+				http.StatusBadRequest,
+				"invalid_request_error",
+				"cannot read the request body",
+			)
+		}
+		var body map[string]json.RawMessage
+		if err := json.Unmarshal(raw, &body); err != nil || body == nil {
+			return anthropicError(
+				e,
+				http.StatusBadRequest,
+				"invalid_request_error",
+				"request body must be a JSON object",
+			)
+		}
+		model, maxTokens, message := checkRelayRequest(body)
+		if message != "" {
+			return anthropicError(e, http.StatusBadRequest, "invalid_request_error", message)
+		}
+		settle, refused, err := modelRelay.admit(
+			e.App,
+			org.Id,
+			sessionID,
+			maxTokens+int64(len(raw)/3),
+			int64(org.GetInt("claude_daily_tokens")),
+			int64(ref.BillingTokenBudget),
+		)
+		if err != nil {
+			return claudeBillingInternalError(e, "relay usage", err)
+		}
+		if refused != "" {
+			return anthropicError(e, http.StatusForbidden, "permission_error", refused)
+		}
+		defer settle(nil)
+		body["billing_policy"] = modelRelayBillingPolicy
+		forwarded, err := json.Marshal(body)
+		if err != nil {
+			return claudeBillingInternalError(e, "relay encode", err)
+		}
+		if err := http.NewResponseController(e.Response).
+			SetWriteDeadline(time.Time{}); errors.Is(
+			err,
+			http.ErrNotSupported,
+		) {
+			e.App.Logger().Warn("claude billing relay: SetWriteDeadline is not supported")
+		} else if err != nil {
+			return claudeBillingInternalError(e, "relay write deadline", err)
+		}
+		// A runner hanging up does not cancel the call, so its usage is still
+		// recorded.
+		ctx, cancel := context.WithTimeout(
+			context.WithoutCancel(e.Request.Context()),
+			modelRelayTimeout,
+		)
+		defer cancel()
+		client, _ := claudebilling.DefaultClient()
+		profileID := org.GetString("claude_user_profile_id")
+		resp, err := client.ForwardMessages(ctx, profileID, e.Request.Header, forwarded)
+		if err != nil {
+			e.App.Logger().Error("claude billing relay failed", "session", sessionID, "error", err)
+			return anthropicError(e, http.StatusBadGateway, "api_error", "Anthropic did not answer")
+		}
+		defer resp.Body.Close()
+		reply, err := io.ReadAll(io.LimitReader(resp.Body, claudebilling.MaxResponseBody+1))
+		if err == nil && len(reply) > claudebilling.MaxResponseBody {
+			err = fmt.Errorf("reply larger than %d bytes", claudebilling.MaxResponseBody)
+		}
+		if err != nil {
+			e.App.Logger().
+				Error("claude billing relay reply failed", "session", sessionID, "error", err)
+			return anthropicError(
+				e,
+				http.StatusBadGateway,
+				"api_error",
+				"Anthropic's reply could not be read",
+			)
+		}
+		requestID := resp.Header.Get("Request-Id")
+		switch {
+		case resp.StatusCode >= 200 && resp.StatusCode < 300:
+			settle(func() {
+				recordRelayUsage(
+					e.App,
+					org.Id,
+					sessionID,
+					ref.Session.ActorID,
+					record.Id,
+					model,
+					requestID,
+					reply,
+				)
+			})
+		case resp.StatusCode == http.StatusPaymentRequired || resp.StatusCode == http.StatusForbidden:
+			recordRelayRefusal(e.App, org, sessionID, reply)
+		}
+		if requestID != "" {
+			e.Response.Header().Set("Request-Id", requestID)
+		}
+		return e.Blob(resp.StatusCode, resp.Header.Get("Content-Type"), reply)
 	}
-	if requestID != "" {
-		e.Response.Header().Set("Request-Id", requestID)
-	}
-	return e.Blob(resp.StatusCode, resp.Header.Get("Content-Type"), reply)
 }
 
 // checkRelayRequest checks a model call's body and returns its model and
@@ -599,6 +595,7 @@ func recordRelayUsage(
 	); err != nil {
 		slog.Error("claude billing ledger write failed",
 			"organization", orgID, "session", sessionID, "request_id", requestID, "error", err)
+		return
 	}
 	slog.Info("claude billed request",
 		"organization", orgID, "session", sessionID, "tokens", total, "request_id", requestID)
@@ -629,9 +626,12 @@ func saveRelayUsage(
 }
 
 // recordRelayRefusal remembers, for the rest of the session, Anthropic's
-// refusal to bill organization orgID; a refusal meaning the link is gone
-// unlinks the organization while it is still linked.
-func recordRelayRefusal(app core.App, orgID, profileID, sessionID string, reply []byte) {
+// refusal to bill organization org; a refusal meaning the link is gone
+// unlinks the organization while it still holds the connection of org, the
+// snapshot the call was relayed with.
+func recordRelayRefusal(app core.App, org *core.Record, sessionID string, reply []byte) {
+	orgID := org.Id
+	connectionID := org.GetString("claude_connection_id")
 	var parsed struct {
 		Error struct {
 			Details struct {
@@ -651,18 +651,18 @@ func recordRelayRefusal(app core.App, orgID, profileID, sessionID string, reply 
 	if !modelRelayUnlinkCodes[code] {
 		return
 	}
-	if _, err := pbutils.UpdateOrganization(app, orgID, func(org *core.Record) bool {
-		if org.GetString("claude_link_status") != claudeLinkLinked {
+	if _, err := pbutils.UpdateOrganization(app, orgID, func(stored *core.Record) bool {
+		if stored.GetString("claude_link_status") != claudebilling.LinkStatusLinked ||
+			stored.GetString("claude_connection_id") != connectionID {
 			return false
 		}
-		org.Set("claude_link_status", claudeLinkUnlinked)
-		org.Set("claude_link_error", code)
+		stored.Set("claude_link_status", claudebilling.LinkStatusUnlinked)
+		stored.Set("claude_link_error", code)
 		return true
 	}); err != nil {
 		app.Logger().
 			Error("claude billing relay unlink failed", "organization", orgID, "error", err)
 	}
-	forgetClaudeLinkStatus(profileID)
 }
 
 // ModelRelayUsageResponse is what is left of a linked session's budgets.

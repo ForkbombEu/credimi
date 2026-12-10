@@ -262,7 +262,8 @@ type ActionAuthorDevicesResponse struct {
 // HandleActionAuthorDevices lists the supported devices of the caller's
 // organization's own enabled runners (admin-managed or not) and of runners of
 // other organizations that offer the agent to other organizations
-// (agent_others_daily_tokens above 0) and are shared with the caller's
+// (agent_others_daily_tokens above 0) or accept sessions billed to the
+// caller's linked Claude organization, and are shared with the caller's
 // organization as for pipelines (mobilerunner.SharedWith). Every session runs
 // in its runner's namespace (mobilerunner.RunnerNamespace).
 func HandleActionAuthorDevices() func(*core.RequestEvent) error {
@@ -283,9 +284,12 @@ func HandleActionAuthorDevices() func(*core.RequestEvent) error {
 			return authoringAPIError(e, fmt.Errorf("list authoring runners: %w", err))
 		}
 		runners := make([]*core.Record, 0, len(listed))
+		billingByRunner := make(map[string][]string, len(listed))
 		for _, runner := range enabledMobileRunnerRecords(listed) {
-			if actionAuthorRunnerOffered(runner, org.Id) {
+			options := actionauthor.BillingOptionsFor(runner, org.Id, claudeBillingEnabled())
+			if options.Any() {
 				runners = append(runners, runner)
+				billingByRunner[runner.Id] = options.List()
 			}
 		}
 		agents := runnersActionAuthorAvailable(e, runners)
@@ -299,7 +303,6 @@ func HandleActionAuthorDevices() func(*core.RequestEvent) error {
 			runnerOnline := mobilerunner.RecentlyAlive(runner, now) &&
 				mobilerunner.URLUsable(mobilerunner.RunnerURL(runner))
 			agentAvailable := agents[runner.Id]
-			billing := actionauthor.BillingOptionsFor(runner, org.Id, claudeBillingEnabled()).List()
 			devices, err := e.App.FindAllRecords(
 				"mobile_devices",
 				dbx.HashExp{"runner": runner.Id},
@@ -326,7 +329,7 @@ func HandleActionAuthorDevices() func(*core.RequestEvent) error {
 					Platform:       platform,
 					IsOnline:       runnerOnline && device.GetBool("online"),
 					AgentAvailable: agentAvailable,
-					BillingOptions: billing,
+					BillingOptions: billingByRunner[runner.Id],
 				}
 				if entry.IsOnline {
 					// One unreadable queue never fails the list.
@@ -534,7 +537,13 @@ func HandleActionAuthorStart() func(*core.RequestEvent) error {
 		if !actionAuthorRunnerOffered(runner, org.Id) {
 			return actionAuthorDeviceNotFound(deviceID)
 		}
-		billing, apiErr := actionAuthorBilling(runner, org.Id, input.Billing)
+		billing, apiErr := actionAuthorBilling(
+			e,
+			runner,
+			org.Id,
+			input.Billing,
+			input.BillingTokenBudget,
+		)
 		if apiErr != nil {
 			return apiErr
 		}
@@ -708,14 +717,22 @@ const defaultLinkedSessionBudget = 600000
 
 // actionAuthorBilling returns the billing of a session on runner for orgID:
 // requested, runner when empty. It answers 409 billing_not_available unless
-// runner accepts that billing for sessions of orgID.
+// runner accepts that billing for sessions of orgID. A token budget
+// (requestedBudget) is only accepted with linked billing.
 func actionAuthorBilling(
+	e *core.RequestEvent,
 	runner *core.Record,
 	orgID, requested string,
+	requestedBudget int,
 ) (string, *apierror.APIError) {
 	billing := requested
 	if billing == "" {
 		billing = actionauthor.BillingRunner
+	}
+	if billing == actionauthor.BillingRunner && requestedBudget != 0 {
+		return "", authoringAPIError(e, fmt.Errorf(
+			"%w: billing_token_budget needs billing linked", actionauthor.ErrInvalid,
+		))
 	}
 	options := actionauthor.BillingOptionsFor(runner, orgID, claudeBillingEnabled())
 	switch {

@@ -109,7 +109,8 @@ func unlinkIdleClaudeOrganizations(
 	cutoff := claudebilling.StoredTime(now.AddDate(0, 0, -idleDays))
 	var orgs []*core.Record
 	err := app.RecordQuery("organizations").
-		AndWhere(dbx.HashExp{"claude_link_status": "linked"}).
+		AndWhere(dbx.HashExp{"claude_link_status": claudebilling.LinkStatusLinked}).
+		AndWhere(dbx.NewExp("[[claude_connection_id]] != ''")).
 		AndWhere(dbx.NewExp("[[claude_linked_at]] < {:cutoff}", dbx.Params{"cutoff": cutoff})).
 		AndWhere(dbx.NewExp(
 			"NOT EXISTS (SELECT 1 FROM claude_billing_usage u"+
@@ -123,20 +124,20 @@ func unlinkIdleClaudeOrganizations(
 	}
 
 	for _, org := range orgs {
-		profileID := org.GetString("claude_user_profile_id")
-		if err := client.Unlink(ctx, profileID); err != nil {
+		connectionID := org.GetString("claude_connection_id")
+		if err := client.UnlinkConnection(ctx, connectionID); err != nil {
 			slog.Warn("claude billing idle unlink failed", "organization", org.Id, "error", err)
 			continue
 		}
 		updated := false
 		_, err := pbutils.UpdateOrganization(app, org.Id, func(stored *core.Record) bool {
-			if stored.GetString("claude_link_status") != "linked" ||
-				stored.GetString("claude_user_profile_id") != profileID {
+			if stored.GetString("claude_link_status") != claudebilling.LinkStatusLinked ||
+				stored.GetString("claude_connection_id") != connectionID {
 				return false
 			}
-			stored.Set("claude_link_status", "unlinked")
+			stored.Set("claude_link_status", claudebilling.LinkStatusUnlinked)
 			stored.Set("claude_connection_id", "")
-			stored.Set("claude_link_error", "unlinked_idle")
+			stored.Set("claude_link_error", claudebilling.LinkErrorUnlinkedIdle)
 			updated = true
 			return true
 		})

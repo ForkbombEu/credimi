@@ -18,8 +18,9 @@ import (
 	"github.com/spf13/cobra"
 )
 
-// remoteCommands are HTTP clients of a Credimi instance: they never use the
-// local PocketBase app, so running them must not bootstrap pb_data.
+// remoteCommands never use the local PocketBase app (HTTP clients of a
+// Credimi instance and local key tools), so running them must not bootstrap
+// pb_data.
 func remoteCommands() []*cobra.Command {
 	return []*cobra.Command{
 		cli.NewPipelineCmd(),

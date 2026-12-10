@@ -23,12 +23,14 @@ import (
 	"github.com/stretchr/testify/require"
 )
 
-// fakeClaudeAnthropic answers revoke and analytics calls and records them.
+// fakeClaudeAnthropic answers revoke and analytics calls and records them;
+// onRevoke, when set, runs before a revoke is answered.
 type fakeClaudeAnthropic struct {
 	mu           sync.Mutex
 	revoked      []string
 	usage        map[string]int64
 	usageQueries int
+	onRevoke     func()
 }
 
 func (f *fakeClaudeAnthropic) ServeHTTP(w http.ResponseWriter, r *http.Request) {
@@ -39,7 +41,10 @@ func (f *fakeClaudeAnthropic) ServeHTTP(w http.ResponseWriter, r *http.Request) 
 	case "/v1/oauth/revoke":
 		var body map[string]string
 		_ = json.NewDecoder(r.Body).Decode(&body)
-		f.revoked = append(f.revoked, body["user_profile_id"])
+		f.revoked = append(f.revoked, body["connection_id"])
+		if f.onRevoke != nil {
+			f.onRevoke()
+		}
 		_, _ = w.Write([]byte(`{"revoked_connection_ids":["conn"]}`))
 	case "/v1/organizations/analytics/usage":
 		f.usageQueries++
@@ -148,7 +153,7 @@ func TestClaudeBillingMaintenanceUnlinksIdleOrganizations(t *testing.T) {
 	var m claudeBillingMaintenance
 	m.run(context.Background(), app, client, cfg, now)
 
-	require.Equal(t, []string{"uprof_idle"}, fake.revoked)
+	require.Equal(t, []string{"conn_uprof_idle"}, fake.revoked)
 	require.Zero(t, fake.usageQueries)
 
 	idle, err := app.FindRecordById("organizations", idle.Id)
@@ -164,6 +169,39 @@ func TestClaudeBillingMaintenanceUnlinksIdleOrganizations(t *testing.T) {
 		require.Equal(t, "linked", org.GetString("claude_link_status"))
 		require.NotEmpty(t, org.GetString("claude_connection_id"))
 	}
+}
+
+func TestClaudeBillingMaintenanceIdleUnlinkKeepsANewLink(t *testing.T) {
+	fake := &fakeClaudeAnthropic{}
+	app, client, cfg := newClaudeBillingMaintenanceFixture(t, fake)
+	cfg.AnalyticsAPIKey = ""
+	now := time.Date(2026, 12, 4, 12, 0, 0, 0, time.UTC)
+	idle := claudeBillingOrg(t, app, "userA's organization")
+	linkClaudeBillingOrg(t, app, idle, "uprof_idle", now.AddDate(0, 0, -45))
+	// The owner links again while the idle link is being revoked. The hook
+	// runs on the fake server's goroutine, where require cannot stop the test.
+	fake.onRevoke = func() {
+		org, err := app.FindRecordById("organizations", idle.Id)
+		if err != nil {
+			t.Errorf("find organization: %v", err)
+			return
+		}
+		org.Set("claude_connection_id", "conn_new")
+		org.Set("claude_linked_at", now)
+		if err := app.Save(org); err != nil {
+			t.Errorf("relink organization: %v", err)
+		}
+	}
+
+	var m claudeBillingMaintenance
+	m.run(context.Background(), app, client, cfg, now)
+
+	require.Equal(t, []string{"conn_uprof_idle"}, fake.revoked)
+	org, err := app.FindRecordById("organizations", idle.Id)
+	require.NoError(t, err)
+	require.Equal(t, "linked", org.GetString("claude_link_status"))
+	require.Equal(t, "conn_new", org.GetString("claude_connection_id"))
+	require.Empty(t, org.GetString("claude_link_error"))
 }
 
 func TestClaudeBillingMaintenanceIdleUnlinkDisabled(t *testing.T) {

@@ -393,6 +393,22 @@ func TestUnlink(t *testing.T) {
 	assert.NotEmpty(t, body["client_assertion"])
 }
 
+func TestUnlinkConnection(t *testing.T) {
+	var body map[string]string
+	_, client := newFakeAnthropic(t, func(w http.ResponseWriter, r *http.Request) {
+		assert.Equal(t, http.MethodPost, r.Method)
+		assert.Equal(t, "/auth/v1/oauth/revoke", r.URL.Path)
+		body = decodeBody(t, r)
+		writeJSON(w, http.StatusOK, map[string]any{"revoked_connection_ids": []string{"ocon_1"}})
+	})
+	require.NoError(t, client.UnlinkConnection(context.Background(), "ocon_1"))
+	assert.Equal(t, "ocon_1", body["connection_id"])
+	assert.NotContains(t, body, "user_profile_id")
+	assert.Equal(t, testClientID, body["client_id"])
+	assert.Equal(t, clientAssertionType, body["client_assertion_type"])
+	assert.NotEmpty(t, body["client_assertion"])
+}
+
 func TestForwardMessagesHeaders(t *testing.T) {
 	var got http.Header
 	var gotBody string

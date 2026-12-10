@@ -21,6 +21,7 @@ import (
 	"github.com/forkbombeu/credimi/pkg/internal/apierror"
 	"github.com/forkbombeu/credimi/pkg/internal/claudebilling"
 	"github.com/forkbombeu/credimi/pkg/internal/middlewares"
+	"github.com/forkbombeu/credimi/pkg/internal/onetime"
 	"github.com/forkbombeu/credimi/pkg/internal/pbutils"
 	"github.com/forkbombeu/credimi/pkg/internal/routing"
 	"github.com/pocketbase/dbx"
@@ -28,17 +29,6 @@ import (
 	"github.com/pocketbase/pocketbase/tools/hook"
 	"github.com/pocketbase/pocketbase/tools/types"
 )
-
-// Claude link states of an organization (claude_link_status).
-const (
-	claudeLinkLinked   = "linked"
-	claudeLinkUnlinked = "unlinked"
-	claudeLinkError    = "error"
-)
-
-// claudeLinkErrorUnlinkedInConsole is the claude_link_error of a link revoked
-// in the Claude Console.
-const claudeLinkErrorUnlinkedInConsole = "unlinked_in_claude_console"
 
 // Results of a link in the claude_link parameter of the callback's redirect.
 const (
@@ -153,7 +143,6 @@ var ClaudeBillingCallbackRoutes = routing.RouteGroup{
 
 // ClaudeBillingStatusResponse is an organization's Claude link.
 type ClaudeBillingStatusResponse struct {
-	Enabled      bool   `json:"enabled"`
 	Status       string `json:"status"`
 	LinkedByName string `json:"linked_by_name"`
 	// LinkedAt is RFC 3339, empty when never linked.
@@ -213,10 +202,13 @@ var claudeProfileMu sync.Mutex
 // errClaudeProfileCreate marks Anthropic's failure to create a user profile.
 var errClaudeProfileCreate = errors.New("create user profile")
 
-// claudeLinkCheck is Anthropic's last answer about a profile's link.
+// claudeLinkCheck is Anthropic's last answer about a profile's link, while
+// the organization held connection connectionID: an answer about an earlier
+// connection never applies to a newer link.
 type claudeLinkCheck struct {
-	state     claudebilling.LinkState
-	checkedAt time.Time
+	connectionID string
+	state        claudebilling.LinkState
+	checkedAt    time.Time
 }
 
 // claudeLinkStatuses caches claudeLinkCheck by profile id.
@@ -228,22 +220,17 @@ func claudeBillingEnabled() bool {
 	return enabled
 }
 
-// forgetClaudeLinkStatus drops the cached link state of profileID, after
-// Credimi itself linked or unlinked it.
-func forgetClaudeLinkStatus(profileID string) {
-	claudeLinkStatuses.Delete(profileID)
-}
-
 // linkActive reports whether org is linked to its Claude organization. It
 // asks Anthropic at most once per claudeLinkStatusInterval per profile; a
 // link revoked in the Claude Console unlinks org. When Anthropic cannot
 // answer, org's stored state stands: the relay still sees a revoked link in
 // Anthropic's refusals.
 func linkActive(ctx context.Context, app core.App, org *core.Record) (bool, error) {
-	if org.GetString("claude_link_status") != claudeLinkLinked {
+	if org.GetString("claude_link_status") != claudebilling.LinkStatusLinked {
 		return false, nil
 	}
 	profileID := org.GetString("claude_user_profile_id")
+	connectionID := org.GetString("claude_connection_id")
 	client, enabled := claudebilling.DefaultClient()
 	if profileID == "" || !enabled {
 		return false, nil
@@ -251,8 +238,8 @@ func linkActive(ctx context.Context, app core.App, org *core.Record) (bool, erro
 	now := time.Now()
 	check, cached := claudeLinkStatuses.Load(profileID)
 	var state claudebilling.LinkState
-	unavailable := false
-	if cached && now.Sub(check.(claudeLinkCheck).checkedAt) < claudeLinkStatusInterval {
+	if cached && check.(claudeLinkCheck).connectionID == connectionID &&
+		now.Sub(check.(claudeLinkCheck).checkedAt) < claudeLinkStatusInterval {
 		state = check.(claudeLinkCheck).state
 	} else {
 		var err error
@@ -263,28 +250,29 @@ func linkActive(ctx context.Context, app core.App, org *core.Record) (bool, erro
 				"organization", org.Id,
 				"error", err,
 			)
-			unavailable = true
 			state = claudebilling.LinkUnknown
+		} else if state == claudebilling.LinkUnknown {
+			app.Logger().
+				Warn("claude link state unknown; keeping it linked", "organization", org.Id)
 		}
-		claudeLinkStatuses.Store(profileID, claudeLinkCheck{state: state, checkedAt: now})
+		claudeLinkStatuses.Store(profileID, claudeLinkCheck{
+			connectionID: connectionID,
+			state:        state,
+			checkedAt:    now,
+		})
 	}
 	switch state {
 	case claudebilling.LinkDisconnected, claudebilling.LinkNotConnected:
 		_, err := pbutils.UpdateOrganization(app, org.Id, func(stored *core.Record) bool {
-			if stored.GetString("claude_link_status") != claudeLinkLinked ||
-				stored.GetString("claude_user_profile_id") != profileID {
+			if stored.GetString("claude_link_status") != claudebilling.LinkStatusLinked ||
+				stored.GetString("claude_connection_id") != connectionID {
 				return false
 			}
-			stored.Set("claude_link_status", claudeLinkUnlinked)
-			stored.Set("claude_link_error", claudeLinkErrorUnlinkedInConsole)
+			stored.Set("claude_link_status", claudebilling.LinkStatusUnlinked)
+			stored.Set("claude_link_error", claudebilling.LinkErrorUnlinkedInConsole)
 			return true
 		})
 		return false, err
-	case claudebilling.LinkUnknown:
-		if !unavailable {
-			app.Logger().
-				Warn("claude link state unknown; keeping it linked", "organization", org.Id)
-		}
 	}
 	return true, nil
 }
@@ -396,10 +384,9 @@ func claudeBillingStatus(app core.App, org *core.Record) (ClaudeBillingStatusRes
 	}
 	status := org.GetString("claude_link_status")
 	if status == "" {
-		status = claudeLinkUnlinked
+		status = claudebilling.LinkStatusUnlinked
 	}
 	response := ClaudeBillingStatusResponse{
-		Enabled:     true,
 		Status:      status,
 		Error:       org.GetString("claude_link_error"),
 		DailyTokens: org.GetInt("claude_daily_tokens"),
@@ -486,7 +473,7 @@ func HandleClaudeBillingLink() func(*core.RequestEvent) error {
 		if apiErr != nil {
 			return apiErr
 		}
-		if org.GetString("claude_link_status") == claudeLinkLinked {
+		if org.GetString("claude_link_status") == claudebilling.LinkStatusLinked {
 			return apierror.New(
 				http.StatusConflict,
 				"claude_billing",
@@ -518,21 +505,23 @@ func HandleClaudeBillingLink() func(*core.RequestEvent) error {
 		if err != nil {
 			return claudeBillingInternalError(e, "browser nonce", err)
 		}
+		now := time.Now()
 		state, err := claudeBillingPending.Issue(claudebilling.PendingLink{
 			OrganizationID: org.Id,
 			UserID:         e.Auth.Id,
 			Verifier:       verifier,
 			BrowserNonce:   nonce,
-		}, time.Now())
+			Expires:        now.Add(claudebilling.PendingLinkTTL),
+		}, now)
 		switch {
-		case errors.Is(err, claudebilling.ErrTooManyUserLinks):
+		case errors.Is(err, onetime.ErrOwnerFull):
 			return apierror.New(
 				http.StatusTooManyRequests,
 				"claude_billing",
 				"too_many_links",
 				"you started too many links; finish one or try again in a few minutes",
 			)
-		case errors.Is(err, claudebilling.ErrTooManyLinks):
+		case errors.Is(err, onetime.ErrFull):
 			return apierror.New(
 				http.StatusServiceUnavailable,
 				"claude_billing",
@@ -600,10 +589,7 @@ func HandleClaudeBillingCallback() func(*core.RequestEvent) error {
 		if query.Get("iss") != claudeCallbackIssuer {
 			return claudeLinkRedirect(e, claudeLinkResultError, "invalid_callback")
 		}
-		client, enabled := claudebilling.DefaultClient()
-		if !enabled {
-			return claudeLinkRedirect(e, claudeLinkResultError, "anthropic_error")
-		}
+		client, _ := claudebilling.DefaultClient()
 		if code := query.Get("error"); code != "" {
 			reason := "anthropic_error"
 			switch code {
@@ -626,7 +612,11 @@ func HandleClaudeBillingCallback() func(*core.RequestEvent) error {
 		if code == "" {
 			return claudeLinkRedirect(e, claudeLinkResultError, "invalid_callback")
 		}
-		connectionID, err := client.ExchangeCode(e.Request.Context(), code, link.Verifier)
+		connectionID, err := client.ExchangeCode(
+			context.WithoutCancel(e.Request.Context()),
+			code,
+			link.Verifier,
+		)
 		if err != nil {
 			var oauthErr *claudebilling.OAuthError
 			if errors.As(err, &oauthErr) && oauthErr.Code == "user_profile_already_linked" {
@@ -639,12 +629,12 @@ func HandleClaudeBillingCallback() func(*core.RequestEvent) error {
 			)
 			return claudeLinkRedirect(e, claudeLinkResultError, "anthropic_error")
 		}
-		org, err := pbutils.UpdateOrganization(
+		_, err = pbutils.UpdateOrganization(
 			e.App,
 			link.OrganizationID,
 			func(org *core.Record) bool {
 				org.Set("claude_connection_id", connectionID)
-				org.Set("claude_link_status", claudeLinkLinked)
+				org.Set("claude_link_status", claudebilling.LinkStatusLinked)
 				org.Set("claude_linked_by", link.UserID)
 				org.Set("claude_linked_at", types.NowDateTime())
 				org.Set("claude_link_error", "")
@@ -659,7 +649,6 @@ func HandleClaudeBillingCallback() func(*core.RequestEvent) error {
 			)
 			return claudeLinkRedirect(e, claudeLinkResultError, "anthropic_error")
 		}
-		forgetClaudeLinkStatus(org.GetString("claude_user_profile_id"))
 		return claudeLinkRedirect(e, claudeLinkResultLinked, "")
 	}
 }
@@ -669,10 +658,10 @@ func HandleClaudeBillingCallback() func(*core.RequestEvent) error {
 // link leaves a working one alone.
 func saveClaudeLinkFailure(e *core.RequestEvent, orgID, code string) {
 	_, err := pbutils.UpdateOrganization(e.App, orgID, func(org *core.Record) bool {
-		if org.GetString("claude_link_status") == claudeLinkLinked {
+		if org.GetString("claude_link_status") == claudebilling.LinkStatusLinked {
 			return false
 		}
-		org.Set("claude_link_status", claudeLinkError)
+		org.Set("claude_link_status", claudebilling.LinkStatusError)
 		org.Set("claude_link_error", code)
 		return true
 	})
@@ -698,7 +687,7 @@ func HandleClaudeBillingUnlink() func(*core.RequestEvent) error {
 			)
 		}
 		client, _ := claudebilling.DefaultClient()
-		if err := client.Unlink(e.Request.Context(), profileID); err != nil {
+		if err := client.Unlink(context.WithoutCancel(e.Request.Context()), profileID); err != nil {
 			return claudeAnthropicUnavailable(
 				e,
 				"unlink",
@@ -707,7 +696,7 @@ func HandleClaudeBillingUnlink() func(*core.RequestEvent) error {
 			)
 		}
 		_, err := pbutils.UpdateOrganization(e.App, org.Id, func(org *core.Record) bool {
-			org.Set("claude_link_status", claudeLinkUnlinked)
+			org.Set("claude_link_status", claudebilling.LinkStatusUnlinked)
 			org.Set("claude_connection_id", "")
 			org.Set("claude_link_error", "")
 			return true
@@ -715,8 +704,10 @@ func HandleClaudeBillingUnlink() func(*core.RequestEvent) error {
 		if err != nil {
 			return claudeBillingInternalError(e, "unlink save", err)
 		}
-		forgetClaudeLinkStatus(profileID)
-		return e.JSON(http.StatusOK, ClaudeBillingUnlinkResponse{Status: claudeLinkUnlinked})
+		return e.JSON(
+			http.StatusOK,
+			ClaudeBillingUnlinkResponse{Status: claudebilling.LinkStatusUnlinked},
+		)
 	}
 }
 

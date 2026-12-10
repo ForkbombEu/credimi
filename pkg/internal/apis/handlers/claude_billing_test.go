@@ -5,6 +5,7 @@
 package handlers
 
 import (
+	"context"
 	"encoding/json"
 	"io"
 	"net/http"
@@ -26,11 +27,14 @@ import (
 
 const claudeTestProfile = "uprof_usera"
 
-// fakeAnthropic answers the Anthropic calls of linking as a connected
-// profile would, and records the paths it served.
+// fakeAnthropic answers the Anthropic calls of linking as a profile with
+// connectionStatus (connected when empty) would, and records the paths it
+// served and the state of the last pushed authorization request.
 type fakeAnthropic struct {
-	mu    sync.Mutex
-	calls []string
+	mu               sync.Mutex
+	calls            []string
+	connectionStatus string
+	parState         string
 }
 
 func (f *fakeAnthropic) called(p string) bool {
@@ -63,8 +67,17 @@ func useFakeAnthropic(t *testing.T) *fakeAnthropic {
 		case r.URL.Path == "/v1/user_profiles" && r.Method == http.MethodPost:
 			_, _ = io.WriteString(w, `{"id":"`+claudeTestProfile+`"}`)
 		case strings.HasPrefix(r.URL.Path, "/v1/user_profiles/"):
-			_, _ = io.WriteString(w, `{"connection_status":{"type":"connected"}}`)
+			fake.mu.Lock()
+			status := fake.connectionStatus
+			fake.mu.Unlock()
+			if status == "" {
+				status = "connected"
+			}
+			_, _ = io.WriteString(w, `{"connection_status":{"type":"`+status+`"}}`)
 		case r.URL.Path == "/v1/oauth/par":
+			fake.mu.Lock()
+			fake.parState, _ = body["state"].(string)
+			fake.mu.Unlock()
 			w.WriteHeader(http.StatusCreated)
 			_, _ = io.WriteString(w, `{"request_uri":"urn:ietf:params:oauth:request_uri:abc"}`)
 		case r.URL.Path == "/v1/oauth/revoke":
@@ -162,6 +175,7 @@ func issueUserALink(t *testing.T, nonce string) string {
 		UserID:         user.Id,
 		Verifier:       "verifier",
 		BrowserNonce:   nonce,
+		Expires:        time.Now().Add(claudebilling.PendingLinkTTL),
 	}, time.Now())
 	require.NoError(t, err)
 	return state
@@ -190,6 +204,7 @@ func TestClaudeBillingLinkAndCallback(t *testing.T) {
 	fake := useFakeAnthropic(t)
 	token := authoringToken(t, "userA")
 
+	var nonce string
 	(&tests.ApiScenario{
 		Name:            "owner starts a link",
 		Method:          http.MethodPost,
@@ -212,6 +227,7 @@ func TestClaudeBillingLinkAndCallback(t *testing.T) {
 			}
 			require.NotNil(t, cookie)
 			require.NotEmpty(t, cookie.Value)
+			nonce = cookie.Value
 			require.Equal(t, claudeLinkCookiePath, cookie.Path)
 			require.True(t, cookie.HttpOnly)
 			require.True(t, cookie.Secure)
@@ -221,12 +237,15 @@ func TestClaudeBillingLinkAndCallback(t *testing.T) {
 	require.True(t, fake.called("POST /v1/oauth/par"))
 
 	approve := url.Values{"iss": {claudeCallbackIssuer}, "code": {"code-1"}}
-	state := issueUserALink(t, "n1")
+	fake.mu.Lock()
+	state := fake.parState
+	fake.mu.Unlock()
+	require.NotEmpty(t, state)
 	(&tests.ApiScenario{
 		Name:           "Claude approves the link",
 		Method:         http.MethodGet,
 		URL:            claudeLinkCallbackURL(state, approve),
-		Headers:        claudeLinkCookieHeader("n1"),
+		Headers:        claudeLinkCookieHeader(nonce),
 		ExpectedStatus: http.StatusSeeOther,
 		TestAppFactory: setupClaudeBillingApp,
 		AfterTestFunc: func(t testing.TB, app *tests.TestApp, res *http.Response) {
@@ -245,7 +264,7 @@ func TestClaudeBillingLinkAndCallback(t *testing.T) {
 		Name:           "a state used once",
 		Method:         http.MethodGet,
 		URL:            claudeLinkCallbackURL(state, approve),
-		Headers:        claudeLinkCookieHeader("n1"),
+		Headers:        claudeLinkCookieHeader(nonce),
 		ExpectedStatus: http.StatusSeeOther,
 		TestAppFactory: setupClaudeBillingApp,
 		AfterTestFunc: func(t testing.TB, _ *tests.TestApp, res *http.Response) {
@@ -528,7 +547,7 @@ func TestClaudeBillingOwnersOnly(t *testing.T) {
 		URL:             "/api/claude-billing",
 		Headers:         headers,
 		ExpectedStatus:  http.StatusOK,
-		ExpectedContent: []string{`"enabled":true`},
+		ExpectedContent: []string{`"status":"unlinked"`},
 		TestAppFactory:  memberApp,
 	}).Test(t)
 }
@@ -550,11 +569,22 @@ func TestClaudeBillingActionAuthorStart(t *testing.T) {
 	useFakeAnthropic(t)
 	token := authoringToken(t, "userA")
 	for _, tc := range []struct {
-		name    string
+		name string
+		// body is the start request; empty means linkedSessionBody().
+		body    string
 		setup   func(testing.TB, *tests.TestApp)
 		status  int
 		content []string
 	}{
+		{
+			name: "budget without linked billing",
+			body: `{"device_id":"` + authoringAdminRunner + `/android-emulator",` +
+				`"wallet_version_identifier":"` + authoringAndroidVersion + `",` +
+				`"billing":"runner","billing_token_budget":50000}`,
+			setup:   func(t testing.TB, app *tests.TestApp) { acceptLinkedBilling(t, app) },
+			status:  http.StatusBadRequest,
+			content: []string{`"invalid_request"`, "billing_token_budget needs billing linked"},
+		},
 		{
 			name:    "runner that does not accept linked sessions",
 			setup:   func(t testing.TB, app *tests.TestApp) { linkUserAOrganization(t, app, 0) },
@@ -588,12 +618,16 @@ func TestClaudeBillingActionAuthorStart(t *testing.T) {
 			content: []string{`"budget_exhausted"`},
 		},
 	} {
+		body := tc.body
+		if body == "" {
+			body = linkedSessionBody()
+		}
 		enqueued := stubActionAuthorQueue(t, true)
 		(&tests.ApiScenario{
 			Name:            tc.name,
 			Method:          http.MethodPost,
 			URL:             "/api/action-author/sessions",
-			Body:            strings.NewReader(linkedSessionBody()),
+			Body:            strings.NewReader(body),
 			Headers:         map[string]string{"Authorization": "Bearer " + token},
 			ExpectedStatus:  tc.status,
 			ExpectedContent: tc.content,
@@ -605,6 +639,86 @@ func TestClaudeBillingActionAuthorStart(t *testing.T) {
 		}).Test(t)
 		require.Empty(t, enqueued.TicketID, tc.name)
 	}
+}
+
+func TestClaudeBillingLinkRevokedInConsole(t *testing.T) {
+	fake := useFakeAnthropic(t)
+	fake.mu.Lock()
+	fake.connectionStatus = "disconnected"
+	fake.mu.Unlock()
+
+	t.Run("a linked session start unlinks the organization", func(t *testing.T) {
+		claudeLinkStatuses.Clear()
+		enqueued := stubActionAuthorQueue(t, true)
+		(&tests.ApiScenario{
+			Name:   "link revoked in the Claude Console",
+			Method: http.MethodPost,
+			URL:    "/api/action-author/sessions",
+			Body:   strings.NewReader(linkedSessionBody()),
+			Headers: map[string]string{
+				"Authorization": "Bearer " + authoringToken(t, "userA"),
+			},
+			ExpectedStatus:  http.StatusPaymentRequired,
+			ExpectedContent: []string{`"link_required"`},
+			TestAppFactory: func(t testing.TB) *tests.TestApp {
+				app := setupClaudeBillingApp(t)
+				acceptLinkedBilling(t, app)
+				linkUserAOrganization(t, app, 0)
+				return app
+			},
+			AfterTestFunc: func(t testing.TB, app *tests.TestApp, _ *http.Response) {
+				org := userAOrganization(t, app)
+				require.Equal(t, "unlinked", org.GetString("claude_link_status"))
+				require.Equal(t, "unlinked_in_claude_console", org.GetString("claude_link_error"))
+			},
+		}).Test(t)
+		require.Empty(t, enqueued.TicketID)
+	})
+
+	t.Run("a stale snapshot leaves a newer link alone", func(t *testing.T) {
+		claudeLinkStatuses.Clear()
+		app := setupClaudeBillingApp(t)
+		defer app.Cleanup()
+		linkUserAOrganization(t, app, 0)
+		snapshot := userAOrganization(t, app).Clone()
+		snapshot.Set("claude_connection_id", "conn_old")
+
+		linked, err := linkActive(context.Background(), app, snapshot)
+		require.NoError(t, err)
+		require.False(t, linked)
+
+		org := userAOrganization(t, app)
+		require.Equal(t, "linked", org.GetString("claude_link_status"))
+		require.Equal(t, "conn_1", org.GetString("claude_connection_id"))
+		require.Empty(t, org.GetString("claude_link_error"))
+	})
+
+	t.Run("an answer about an earlier connection is not reused", func(t *testing.T) {
+		claudeLinkStatuses.Clear()
+		fake.mu.Lock()
+		fake.connectionStatus = "connected"
+		fake.mu.Unlock()
+		t.Cleanup(func() {
+			fake.mu.Lock()
+			fake.connectionStatus = "disconnected"
+			fake.mu.Unlock()
+		})
+		app := setupClaudeBillingApp(t)
+		defer app.Cleanup()
+		linkUserAOrganization(t, app, 0)
+		// Anthropic said the previous connection was revoked, just before the
+		// owner linked again.
+		claudeLinkStatuses.Store(claudeTestProfile, claudeLinkCheck{
+			connectionID: "conn_old",
+			state:        claudebilling.LinkDisconnected,
+			checkedAt:    time.Now(),
+		})
+
+		linked, err := linkActive(context.Background(), app, userAOrganization(t, app))
+		require.NoError(t, err)
+		require.True(t, linked)
+		require.Equal(t, "linked", userAOrganization(t, app).GetString("claude_link_status"))
+	})
 }
 
 func TestClaudeBillingActionAuthorStartSignsLinkedSession(t *testing.T) {

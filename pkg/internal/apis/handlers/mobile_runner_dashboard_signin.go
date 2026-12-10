@@ -17,6 +17,7 @@ import (
 	"github.com/forkbombeu/credimi/pkg/internal/apierror"
 	"github.com/forkbombeu/credimi/pkg/internal/middlewares"
 	"github.com/forkbombeu/credimi/pkg/internal/mobilerunner"
+	"github.com/forkbombeu/credimi/pkg/internal/onetime"
 	"github.com/forkbombeu/credimi/pkg/internal/routing"
 	"github.com/pocketbase/pocketbase/core"
 	"github.com/pocketbase/pocketbase/tools/hook"
@@ -138,7 +139,7 @@ func HandleMobileRunnerDashboardCode() func(*core.RequestEvent) error {
 			ReturnTo:       input.ReturnTo,
 			Expires:        now.Add(mobilerunner.DashboardCodeTTL),
 		}, now)
-		if errors.Is(err, mobilerunner.ErrTooManyUserDashboardCodes) {
+		if errors.Is(err, onetime.ErrOwnerFull) {
 			return apierror.New(
 				http.StatusTooManyRequests,
 				"dashboard_code",
@@ -146,7 +147,7 @@ func HandleMobileRunnerDashboardCode() func(*core.RequestEvent) error {
 				tooManyDashboardCodesMessage,
 			)
 		}
-		if errors.Is(err, mobilerunner.ErrTooManyDashboardCodes) {
+		if errors.Is(err, onetime.ErrFull) {
 			return apierror.New(
 				http.StatusServiceUnavailable,
 				"dashboard_code",

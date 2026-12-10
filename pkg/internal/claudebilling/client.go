@@ -180,9 +180,17 @@ func (c *Client) serviceAccountToken(ctx context.Context) (string, error) {
 
 // exchangeServiceAccountToken exchanges a federation assertion for a service
 // account token and caches it. It runs on its own context so that one caller
-// giving up does not fail the others waiting on it.
+// giving up does not fail the others waiting on it. A token cached by an
+// exchange that finished since the caller looked is returned as is.
 func (c *Client) exchangeServiceAccountToken() (any, error) {
 	now := time.Now()
+	c.mu.Lock()
+	if c.saToken != "" && now.Before(c.saExpires) {
+		token := c.saToken
+		c.mu.Unlock()
+		return token, nil
+	}
+	c.mu.Unlock()
 	assertion, err := c.cfg.assertion(c.cfg.FederationAudience, now)
 	if err != nil {
 		return "", err
@@ -379,11 +387,22 @@ func (c *Client) LinkStatus(ctx context.Context, profileID string) (LinkState, e
 // Unlink revokes every connection of profileID to Credimi's app. Revoking a
 // profile with no connection succeeds.
 func (c *Client) Unlink(ctx context.Context, profileID string) error {
+	return c.revoke(ctx, "unlink", "user_profile_id", profileID)
+}
+
+// UnlinkConnection revokes connectionID only; a link made since keeps its
+// own connection.
+func (c *Client) UnlinkConnection(ctx context.Context, connectionID string) error {
+	return c.revoke(ctx, "unlink connection", "connection_id", connectionID)
+}
+
+// revoke revokes the connections to Credimi's app selected by field: value.
+func (c *Client) revoke(ctx context.Context, op, field, value string) error {
 	ctx, cancel := context.WithTimeout(ctx, requestTimeout)
 	defer cancel()
 	assertion, err := c.cfg.assertion(c.cfg.AssertionAudience, time.Now())
 	if err != nil {
-		return fmt.Errorf("unlink: %w", err)
+		return fmt.Errorf("%s: %w", op, err)
 	}
 	req, err := jsonRequest(
 		ctx,
@@ -393,16 +412,13 @@ func (c *Client) Unlink(ctx context.Context, profileID string) error {
 			"client_id":             c.cfg.ClientID,
 			"client_assertion_type": clientAssertionType,
 			"client_assertion":      assertion,
-			"user_profile_id":       profileID,
+			field:                   value,
 		},
 	)
 	if err != nil {
-		return fmt.Errorf("unlink: %w", err)
+		return fmt.Errorf("%s: %w", op, err)
 	}
-	var out struct {
-		RevokedConnectionIDs []string `json:"revoked_connection_ids"`
-	}
-	return c.call(req, "unlink", 0, true, &out)
+	return c.call(req, op, 0, true, nil)
 }
 
 // ForwardMessages sends a Messages API call billed to profileID. Only the

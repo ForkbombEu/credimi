@@ -135,20 +135,3 @@ func TestLoadConfigIdleDaysZero(t *testing.T) {
 	require.True(t, enabled)
 	assert.Equal(t, 0, cfg.IdleDays)
 }
-
-func TestSetDefaultForTest(t *testing.T) {
-	cfg, err := NewTestConfig("http://api.test", "http://auth.test")
-	require.NoError(t, err)
-	restore := SetDefaultForTest(cfg, true)
-	got, enabled := Default()
-	assert.True(t, enabled)
-	assert.Equal(t, "http://api.test", got.APIURL)
-	client, enabled := DefaultClient()
-	assert.True(t, enabled)
-	assert.NotNil(t, client)
-	restore()
-	restore = SetDefaultForTest(Config{}, false)
-	defer restore()
-	_, enabled = Default()
-	assert.False(t, enabled)
-}
