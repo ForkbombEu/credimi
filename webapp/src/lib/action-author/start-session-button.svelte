@@ -58,8 +58,17 @@ SPDX-License-Identifier: AGPL-3.0-or-later
 
 	let { wallet, walletOwner, organization }: Props = $props();
 
-	/** claudeLinked: whether the caller's organization is linked to a Claude organization. */
-	type Options = { builds: BuildOption[]; devices: AuthorDevice[]; claudeLinked: boolean };
+	/**
+	 * claudeLinked: whether the caller's organization is linked to a Claude organization.
+	 * claudeError: why its link state could not be read; empty when it was read, or when
+	 * claude billing is off on this Credimi.
+	 */
+	type Options = {
+		builds: BuildOption[];
+		devices: AuthorDevice[];
+		claudeLinked: boolean;
+		claudeError: string;
+	};
 
 	const defaultBillingTokenBudget = 600000;
 
@@ -115,7 +124,9 @@ SPDX-License-Identifier: AGPL-3.0-or-later
 		return {
 			builds: walletBuildList,
 			devices: devices.value,
-			claudeLinked: claude.isOk && claude.value.status === 'linked'
+			claudeLinked: claude.isOk && claude.value.status === 'linked',
+			claudeError:
+				claude.isErr && claude.error.reason !== 'not_enabled' ? claude.error.message : ''
 		};
 	}
 
@@ -175,7 +186,7 @@ SPDX-License-Identifier: AGPL-3.0-or-later
 			fcafFix && fixableCount > 0,
 			fcafAutoSave,
 			billing,
-			billing === 'linked' ? (billingTokenBudget ?? undefined) : undefined
+			billing === 'linked' ? billingTokenBudget! : undefined
 		);
 		starting = false;
 		if (res.isErr) {
@@ -385,7 +396,11 @@ SPDX-License-Identifier: AGPL-3.0-or-later
 									</p>
 								{/if}
 
-								{#if billing === 'linked' && !opts.claudeLinked}
+								{#if billing === 'linked' && opts.claudeError}
+									<p class="text-sm text-destructive" role="alert">
+										{opts.claudeError}
+									</p>
+								{:else if billing === 'linked' && !opts.claudeLinked}
 									<p class="text-sm">
 										<a
 											href={resolve(localizeHref('/my/organization') as '/')}
@@ -421,7 +436,10 @@ SPDX-License-Identifier: AGPL-3.0-or-later
 									disabled={!selectedDevice ||
 										!selectedBuild ||
 										starting ||
-										(billing === 'linked' && !opts.claudeLinked)}
+										(billing === 'linked' &&
+											(!opts.claudeLinked ||
+												opts.claudeError !== '' ||
+												billingTokenBudget === null))}
 								>
 									{#if starting}
 										<Spinner size={14} />

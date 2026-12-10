@@ -5,7 +5,8 @@ SPDX-License-Identifier: AGPL-3.0-or-later
 -->
 
 <script lang="ts">
-	import { ChevronDownIcon, LinkIcon, TriangleAlertIcon, UnlinkIcon } from '@lucide/svelte';
+	import { ChevronDownIcon, TriangleAlertIcon } from '@lucide/svelte';
+	import { formatExecutionTimestamp } from '$lib/scoreboard/extras/format-date';
 	import { confirm } from '$lib/utils';
 	import { formatExecutionDate } from '$lib/workflows/format-execution-time';
 	import { onMount } from 'svelte';
@@ -21,7 +22,7 @@ SPDX-License-Identifier: AGPL-3.0-or-later
 	import { Input } from '@/components/ui/input';
 	import { Label } from '@/components/ui/label';
 	import * as Table from '@/components/ui/table';
-	import { m } from '@/i18n';
+	import { getLocale, m } from '@/i18n';
 	import { verifyUserRole } from '@/organizations';
 
 	import {
@@ -39,9 +40,11 @@ SPDX-License-Identifier: AGPL-3.0-or-later
 	type Props = {
 		/** The caller's organization: only its owners link, unlink and set the budget. */
 		organization: Pick<OrganizationsResponse, 'id'>;
+		/** Called after the owner unlinks or saves the budget. */
+		onChange?: () => void;
 	};
 
-	let { organization }: Props = $props();
+	let { organization, onChange }: Props = $props();
 
 	/** The link state; undefined while loading, null when claude billing is off on this Credimi. */
 	let billing = $state<ClaudeBilling | null>();
@@ -49,6 +52,8 @@ SPDX-License-Identifier: AGPL-3.0-or-later
 	/** Whether the caller owns their organization; undefined until known. */
 	let isOwner = $state<boolean>();
 	let busy = $state(false);
+	/** Whether the link request is in flight; it shows the Link button's spinner. */
+	let linking = $state(false);
 	let actionError = $state('');
 	/** The budget input; null while the input is empty. */
 	let dailyTokens = $state<number | null>(0);
@@ -91,10 +96,12 @@ SPDX-License-Identifier: AGPL-3.0-or-later
 	async function link() {
 		if (busy) return;
 		busy = true;
+		linking = true;
 		actionError = '';
 		const res = await linkClaude();
 		if (res.isErr) {
 			busy = false;
+			linking = false;
 			actionError = res.error.message;
 			return;
 		}
@@ -119,20 +126,22 @@ SPDX-License-Identifier: AGPL-3.0-or-later
 			actionError = res.error.message;
 			return;
 		}
+		onChange?.();
 		await load();
 	}
 
 	async function saveBudget(event: SubmitEvent) {
 		event.preventDefault();
-		if (busy) return;
+		if (busy || dailyTokens === null) return;
 		busy = true;
 		actionError = '';
-		const res = await setClaudeBudget(dailyTokens ?? 0);
+		const res = await setClaudeBudget(dailyTokens);
 		busy = false;
 		if (res.isErr) {
 			actionError = res.error.message;
 			return;
 		}
+		onChange?.();
 		show(res.value);
 	}
 
@@ -141,7 +150,27 @@ SPDX-License-Identifier: AGPL-3.0-or-later
 		return `${d}/${mo}/${y}`;
 	}
 
-	const tokens = new Intl.NumberFormat('en-GB');
+	const tokens = new Intl.NumberFormat(getLocale());
+
+	/** The message of a stored link error code; undefined for a code Credimi does not know. */
+	function claudeLinkErrorText(code: string): string | undefined {
+		switch (code) {
+			case 'access_denied':
+				return m.Claude_link_denied();
+			case 'user_profile_already_linked':
+				return m.Claude_link_already_linked_elsewhere();
+			case 'unlinked_in_claude_console':
+				return m.Claude_link_unlinked_in_console();
+			case 'unlinked_idle':
+				return m.Claude_link_unlinked_idle();
+			case 'user_profile_billing_not_authorized':
+				return m.Claude_link_billing_not_authorized();
+			case 'user_profile_not_billable':
+				return m.Claude_link_not_billable();
+			default:
+				return undefined;
+		}
+	}
 </script>
 
 {#if billing === undefined && loadError}
@@ -167,8 +196,16 @@ SPDX-License-Identifier: AGPL-3.0-or-later
 		</p>
 
 		{#if billing.error}
+			{@const errorText = claudeLinkErrorText(billing.error)}
 			<Alert variant="warning" icon={TriangleAlertIcon}>
-				<p class="font-mono text-sm break-words">{billing.error}</p>
+				{#if errorText}
+					<p class="text-sm">{errorText}</p>
+				{:else}
+					<p class="text-sm break-words">
+						{m.Claude_link_anthropic_error()}
+						<span class="font-mono">{billing.error}</span>
+					</p>
+				{/if}
 			</Alert>
 		{/if}
 
@@ -186,15 +223,12 @@ SPDX-License-Identifier: AGPL-3.0-or-later
 			<div class="flex justify-start">
 				{#if linked}
 					<Button variant="outline" onclick={unlink} disabled={busy}>
-						<UnlinkIcon />
 						{m.Claude_billing_unlink()}
 					</Button>
 				{:else}
 					<Button onclick={link} disabled={busy}>
-						{#if busy}
+						{#if linking}
 							<Spinner size={14} />
-						{:else}
-							<LinkIcon />
 						{/if}
 						{m.Claude_billing_link()}
 					</Button>
@@ -214,7 +248,9 @@ SPDX-License-Identifier: AGPL-3.0-or-later
 						bind:value={dailyTokens}
 					/>
 				</div>
-				<Button type="submit" variant="outline" disabled={busy}>{m.Save()}</Button>
+				<Button type="submit" variant="outline" disabled={busy || dailyTokens === null}
+					>{m.Save()}</Button
+				>
 			</form>
 
 			{#if actionError}
@@ -315,12 +351,12 @@ SPDX-License-Identifier: AGPL-3.0-or-later
 															>{s.model}</Table.Cell
 														>
 														<Table.Cell class="font-mono"
-															>{formatExecutionDate(
+															>{formatExecutionTimestamp(
 																s.first_at
 															)}</Table.Cell
 														>
 														<Table.Cell class="font-mono"
-															>{formatExecutionDate(
+															>{formatExecutionTimestamp(
 																s.last_at
 															)}</Table.Cell
 														>

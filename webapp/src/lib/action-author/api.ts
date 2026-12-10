@@ -4,7 +4,7 @@
 
 import type { WorkflowStatus } from '$lib/workflows/types';
 
-import { ClientResponseError } from 'pocketbase';
+import { toFailure, type ApiFailure } from '$lib/utils/api-failure';
 import { err, ok, Result } from 'true-myth/result';
 
 import { pb } from '@/pocketbase';
@@ -349,8 +349,6 @@ export type TranscriptEntry = {
 
 export type StartedSession = { session_id: string; ticket_id: string; device_id: string };
 
-export type ApiFailure = { status: number; reason: string; message: string };
-
 /** The agent's verdict on an FCAF action, as the review showed it. */
 export type FcafResult = { status: 'passed' | 'unsupported' | 'finding'; note: string };
 
@@ -395,20 +393,6 @@ export type ReviewResponse = {
 //
 
 const BASE = '/api/action-author';
-
-function toFailure(e: unknown): ApiFailure {
-	if (e instanceof ClientResponseError) {
-		const response = e.response as
-			| { message?: string; error?: { reason?: string } }
-			| undefined;
-		return {
-			status: e.status,
-			reason: response?.error?.reason ?? '',
-			message: response?.message || e.message
-		};
-	}
-	return { status: 0, reason: '', message: getExceptionMessage(e) };
-}
 
 async function call<T>(
 	path: string,

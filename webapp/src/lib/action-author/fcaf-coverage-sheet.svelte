@@ -5,6 +5,7 @@ SPDX-License-Identifier: AGPL-3.0-or-later
 -->
 
 <script lang="ts">
+	import type { ApiFailure } from '$lib/utils/api-failure';
 	import type { Result } from 'true-myth/result';
 
 	import { ListChecksIcon } from '@lucide/svelte';
@@ -23,7 +24,6 @@ SPDX-License-Identifier: AGPL-3.0-or-later
 		discardFcafAction,
 		getFcafCoverage,
 		keepFcafAction,
-		type ApiFailure,
 		type FcafActionReviewResult,
 		type FcafCoverage,
 		type FcafRoleCoverage

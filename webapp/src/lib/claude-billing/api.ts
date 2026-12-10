@@ -2,11 +2,10 @@
 //
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
-import { ClientResponseError } from 'pocketbase';
+import { toFailure, type ApiFailure } from '$lib/utils/api-failure';
 import { err, ok, Result } from 'true-myth/result';
 
 import { pb } from '@/pocketbase';
-import { getExceptionMessage } from '@/utils/errors';
 
 //
 
@@ -49,30 +48,9 @@ export type ClaudeUsage = {
 	sessions: ClaudeUsageSession[];
 };
 
-export type ApiFailure = {
-	status: number;
-	/** The backend's error reason, for example `not_enabled`; empty when unknown. */
-	reason: string;
-	message: string;
-};
-
 //
 
 const BASE = '/api/claude-billing';
-
-function toFailure(e: unknown): ApiFailure {
-	if (e instanceof ClientResponseError) {
-		const response = e.response as
-			| { message?: string; error?: { reason?: string } }
-			| undefined;
-		return {
-			status: e.status,
-			reason: response?.error?.reason ?? '',
-			message: response?.message || e.message
-		};
-	}
-	return { status: 0, reason: '', message: getExceptionMessage(e) };
-}
 
 async function call<T>(
 	path: string,
