@@ -136,8 +136,14 @@ jobs:
           args: --fix=false
 
   test:
-    name: 🧪 Test
+    name: 🧪 Test (${{ matrix.shard }})
     runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        # handlers is the slowest package and runs mostly serially; it gets its
+        # own runner so the job time is the slower shard, not the sum.
+        shard: [handlers, rest]
     env:
       ROOT_DIR: ${{ github.workspace }}
 
@@ -148,6 +154,24 @@ jobs:
 
       - uses: jdx/mise-action@v4
 
+      - name: Locate Go caches
+        id: go-cache
+        shell: bash
+        run: |
+          echo "build=$(go env GOCACHE)" >> "$GITHUB_OUTPUT"
+          echo "mod=$(go env GOMODCACHE)" >> "$GITHUB_OUTPUT"
+
+      # The sha suffix saves a fresh cache on every run; restore-keys picks the
+      # newest one, so later pushes reuse the -race build of earlier ones.
+      - uses: actions/cache@v6
+        with:
+          path: |
+            ${{ steps.go-cache.outputs.build }}
+            ${{ steps.go-cache.outputs.mod }}
+          key: go-test-${{ runner.os }}-${{ matrix.shard }}-${{ hashFiles('go.sum', '.mise.toml') }}-${{ github.sha }}
+          restore-keys: |
+            go-test-${{ runner.os }}-${{ matrix.shard }}-${{ hashFiles('go.sum', '.mise.toml') }}-
+
       - name: git config for credimi-extra
         env:
           CREDIMI_EXTRA_PAT: ${{ secrets.CREDIMI_EXTRA_PAT }}
@@ -156,7 +180,18 @@ jobs:
           git config --global url."https://x-access-token:${CREDIMI_EXTRA_PAT}@github.com/ForkbombEu/credimi-extra".insteadOf "https://github.com/forkbombeu/credimi-extra"
 
       - name: Run go tests
-        run: make test
+        shell: bash
+        env:
+          SHARD: ${{ matrix.shard }}
+        run: |
+          set -euo pipefail
+          handlers=github.com/forkbombeu/credimi/pkg/internal/apis/handlers
+          if [ "$SHARD" = handlers ]; then
+            pkgs="$handlers"
+          else
+            pkgs="$(go list ./... | grep -vxF "$handlers" | tr '\n' ' ')"
+          fi
+          make test TEST_PKGS="$pkgs"
 
   action-author-ui:
     name: 📱 Action author UI
