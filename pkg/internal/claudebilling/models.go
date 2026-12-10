@@ -4,6 +4,22 @@
 
 package claudebilling
 
+import (
+	"time"
+
+	"github.com/pocketbase/pocketbase/tools/types"
+)
+
+// StoredTime formats t as PocketBase stores dates.
+func StoredTime(t time.Time) string {
+	return t.UTC().Format(types.DefaultDateLayout)
+}
+
+// DayStart is the start of t's UTC day.
+func DayStart(t time.Time) time.Time {
+	return t.UTC().Truncate(24 * time.Hour)
+}
+
 const (
 	// MaxReplyTokens is the agent's per-call max_tokens.
 	MaxReplyTokens = 8192

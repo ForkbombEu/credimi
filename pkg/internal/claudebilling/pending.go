@@ -32,11 +32,13 @@ var ErrTooManyLinks = errors.New("too many pending Claude links")
 var ErrTooManyUserLinks = errors.New("too many pending Claude links for the user")
 
 // PendingLink is a started link of organization OrganizationID by user
-// UserID, completed with the PKCE Verifier until Expires.
+// UserID, completed with the PKCE Verifier until Expires, in the browser
+// holding BrowserNonce.
 type PendingLink struct {
 	OrganizationID string
 	UserID         string
 	Verifier       string
+	BrowserNonce   string
 	Expires        time.Time
 }
 
@@ -97,4 +99,11 @@ func (s *PendingLinks) Redeem(state string, now time.Time) (PendingLink, bool) {
 		return PendingLink{}, false
 	}
 	return link, true
+}
+
+// Discard removes state, for a link that could not start.
+func (s *PendingLinks) Discard(state string) {
+	s.mu.Lock()
+	delete(s.links, state)
+	s.mu.Unlock()
 }

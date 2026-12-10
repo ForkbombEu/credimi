@@ -18,6 +18,7 @@ import (
 
 	"github.com/forkbombeu/credimi/pkg/internal/actionauthor"
 	"github.com/forkbombeu/credimi/pkg/internal/claudebilling"
+	"github.com/pocketbase/dbx"
 	"github.com/pocketbase/pocketbase/core"
 	"github.com/pocketbase/pocketbase/tests"
 	"github.com/stretchr/testify/require"
@@ -66,6 +67,8 @@ func useFakeAnthropic(t *testing.T) *fakeAnthropic {
 		case r.URL.Path == "/v1/oauth/par":
 			w.WriteHeader(http.StatusCreated)
 			_, _ = io.WriteString(w, `{"request_uri":"urn:ietf:params:oauth:request_uri:abc"}`)
+		case r.URL.Path == "/v1/oauth/revoke":
+			_, _ = io.WriteString(w, `{"revoked_connection_ids":["conn_1"]}`)
 		default:
 			http.NotFound(w, r)
 		}
@@ -135,6 +138,54 @@ func linkedSessionBody() string {
 		`"wallet_version_identifier":"` + authoringAndroidVersion + `","billing":"linked"}`
 }
 
+// claudeLinkCallbackURL is Claude's callback for state with the query values
+// in params.
+func claudeLinkCallbackURL(state string, params url.Values) string {
+	query := url.Values{"state": {state}}
+	for key, values := range params {
+		query[key] = values
+	}
+	return "/api/claude-billing/callback?" + query.Encode()
+}
+
+// issueUserALink starts, as userA, a pending link of userA's organization in
+// the browser holding nonce, and returns its state.
+func issueUserALink(t *testing.T, nonce string) string {
+	t.Helper()
+	setup, err := tests.NewTestApp(testDataDir)
+	require.NoError(t, err)
+	defer setup.Cleanup()
+	user, err := setup.FindAuthRecordByEmail("users", "userA@example.org")
+	require.NoError(t, err)
+	state, err := claudeBillingPending.Issue(claudebilling.PendingLink{
+		OrganizationID: userAOrganization(t, setup).Id,
+		UserID:         user.Id,
+		Verifier:       "verifier",
+		BrowserNonce:   nonce,
+	}, time.Now())
+	require.NoError(t, err)
+	return state
+}
+
+// claudeLinkCookieHeader is the Cookie header of the browser holding nonce.
+func claudeLinkCookieHeader(nonce string) map[string]string {
+	return map[string]string{"Cookie": claudeLinkCookie + "=" + nonce}
+}
+
+// claudeLinkLocation asserts the callback redirected to want and cleared the
+// link cookie.
+func claudeLinkLocation(t testing.TB, res *http.Response, want string) {
+	t.Helper()
+	require.Equal(t, want, res.Header.Get("Location"))
+	var cleared bool
+	for _, cookie := range res.Cookies() {
+		if cookie.Name == claudeLinkCookie && cookie.MaxAge < 0 {
+			cleared = true
+		}
+	}
+	require.True(t, cleared, "the callback clears the link cookie")
+}
+
 func TestClaudeBillingLinkAndCallback(t *testing.T) {
 	fake := useFakeAnthropic(t)
 	token := authoringToken(t, "userA")
@@ -147,51 +198,42 @@ func TestClaudeBillingLinkAndCallback(t *testing.T) {
 		ExpectedStatus:  http.StatusOK,
 		ExpectedContent: []string{`"redirect":"http://127.0.0.1`, "request_uri=urn"},
 		TestAppFactory:  setupClaudeBillingApp,
-		AfterTestFunc: func(t testing.TB, app *tests.TestApp, _ *http.Response) {
+		AfterTestFunc: func(t testing.TB, app *tests.TestApp, res *http.Response) {
 			require.Equal(
 				t,
 				claudeTestProfile,
 				userAOrganization(t, app).GetString("claude_user_profile_id"),
 			)
+			var cookie *http.Cookie
+			for _, c := range res.Cookies() {
+				if c.Name == claudeLinkCookie {
+					cookie = c
+				}
+			}
+			require.NotNil(t, cookie)
+			require.NotEmpty(t, cookie.Value)
+			require.Equal(t, claudeLinkCookiePath, cookie.Path)
+			require.True(t, cookie.HttpOnly)
+			require.True(t, cookie.Secure)
+			require.Equal(t, http.SameSiteLaxMode, cookie.SameSite)
 		},
 	}).Test(t)
 	require.True(t, fake.called("POST /v1/oauth/par"))
 
-	setup, err := tests.NewTestApp(testDataDir)
-	require.NoError(t, err)
-	orgID := userAOrganization(t, setup).Id
-	user, err := setup.FindAuthRecordByEmail("users", "userA@example.org")
-	require.NoError(t, err)
-	setup.Cleanup()
-
-	state, err := claudeBillingPending.Issue(claudebilling.PendingLink{
-		OrganizationID: orgID,
-		UserID:         user.Id,
-		Verifier:       "verifier",
-	}, time.Now())
-	require.NoError(t, err)
-	callback := func(state, iss string) string {
-		return "/api/claude-billing/callback?" + url.Values{
-			"state": {state},
-			"iss":   {iss},
-			"code":  {"code-1"},
-		}.Encode()
-	}
-	location := func(want string) func(testing.TB, *tests.TestApp, *http.Response) {
-		return func(t testing.TB, _ *tests.TestApp, res *http.Response) {
-			require.Equal(t, want, res.Header.Get("Location"))
-		}
-	}
-
+	approve := url.Values{"iss": {claudeCallbackIssuer}, "code": {"code-1"}}
+	state := issueUserALink(t, "n1")
 	(&tests.ApiScenario{
 		Name:           "Claude approves the link",
 		Method:         http.MethodGet,
-		URL:            callback(state, claudeCallbackIssuer),
+		URL:            claudeLinkCallbackURL(state, approve),
+		Headers:        claudeLinkCookieHeader("n1"),
 		ExpectedStatus: http.StatusSeeOther,
 		TestAppFactory: setupClaudeBillingApp,
 		AfterTestFunc: func(t testing.TB, app *tests.TestApp, res *http.Response) {
-			location("/my/organization?claude_link=linked")(t, app, res)
+			claudeLinkLocation(t, res, "/my/organization?claude_link=linked")
 			org := userAOrganization(t, app)
+			user, err := app.FindAuthRecordByEmail("users", "userA@example.org")
+			require.NoError(t, err)
 			require.Equal(t, "linked", org.GetString("claude_link_status"))
 			require.Equal(t, "conn_1", org.GetString("claude_connection_id"))
 			require.Equal(t, user.Id, org.GetString("claude_linked_by"))
@@ -202,28 +244,292 @@ func TestClaudeBillingLinkAndCallback(t *testing.T) {
 	(&tests.ApiScenario{
 		Name:           "a state used once",
 		Method:         http.MethodGet,
-		URL:            callback(state, claudeCallbackIssuer),
+		URL:            claudeLinkCallbackURL(state, approve),
+		Headers:        claudeLinkCookieHeader("n1"),
 		ExpectedStatus: http.StatusSeeOther,
 		TestAppFactory: setupClaudeBillingApp,
-		AfterTestFunc:  location("/my/organization?claude_link=error&reason=expired"),
+		AfterTestFunc: func(t testing.TB, _ *tests.TestApp, res *http.Response) {
+			claudeLinkLocation(t, res, "/my/organization?claude_link=error&reason=expired")
+		},
 	}).Test(t)
 
-	state, err = claudeBillingPending.Issue(claudebilling.PendingLink{
-		OrganizationID: orgID,
-		UserID:         user.Id,
-		Verifier:       "verifier",
-	}, time.Now())
-	require.NoError(t, err)
+	state = issueUserALink(t, "n2")
 	(&tests.ApiScenario{
-		Name:           "a callback from another issuer",
-		Method:         http.MethodGet,
-		URL:            callback(state, "https://attacker.example"),
+		Name:   "a callback from another issuer",
+		Method: http.MethodGet,
+		URL: claudeLinkCallbackURL(state, url.Values{
+			"iss":  {"https://attacker.example"},
+			"code": {"code-1"},
+		}),
+		Headers:        claudeLinkCookieHeader("n2"),
 		ExpectedStatus: http.StatusSeeOther,
 		TestAppFactory: setupClaudeBillingApp,
 		AfterTestFunc: func(t testing.TB, app *tests.TestApp, res *http.Response) {
-			location("/my/organization?claude_link=error&reason=invalid_callback")(t, app, res)
+			claudeLinkLocation(t, res, "/my/organization?claude_link=error&reason=invalid_callback")
 			require.Empty(t, userAOrganization(t, app).GetString("claude_link_status"))
 		},
+	}).Test(t)
+}
+
+func TestClaudeBillingCallbackErrors(t *testing.T) {
+	useFakeAnthropic(t)
+	denied := url.Values{"iss": {claudeCallbackIssuer}, "error": {"access_denied"}}
+
+	state := issueUserALink(t, "n1")
+	(&tests.ApiScenario{
+		Name:           "the owner denies the link",
+		Method:         http.MethodGet,
+		URL:            claudeLinkCallbackURL(state, denied),
+		Headers:        claudeLinkCookieHeader("n1"),
+		ExpectedStatus: http.StatusSeeOther,
+		TestAppFactory: setupClaudeBillingApp,
+		AfterTestFunc: func(t testing.TB, app *tests.TestApp, res *http.Response) {
+			claudeLinkLocation(t, res, "/my/organization?claude_link=error&reason=denied")
+			org := userAOrganization(t, app)
+			require.Equal(t, "error", org.GetString("claude_link_status"))
+			require.Equal(t, "access_denied", org.GetString("claude_link_error"))
+		},
+	}).Test(t)
+
+	state = issueUserALink(t, "n1")
+	(&tests.ApiScenario{
+		Name:           "a denied second link leaves the working link alone",
+		Method:         http.MethodGet,
+		URL:            claudeLinkCallbackURL(state, denied),
+		Headers:        claudeLinkCookieHeader("n1"),
+		ExpectedStatus: http.StatusSeeOther,
+		TestAppFactory: func(t testing.TB) *tests.TestApp {
+			app := setupClaudeBillingApp(t)
+			linkUserAOrganization(t, app, 0)
+			return app
+		},
+		AfterTestFunc: func(t testing.TB, app *tests.TestApp, res *http.Response) {
+			claudeLinkLocation(t, res, "/my/organization?claude_link=error&reason=denied")
+			org := userAOrganization(t, app)
+			require.Equal(t, "linked", org.GetString("claude_link_status"))
+			require.Empty(t, org.GetString("claude_link_error"))
+		},
+	}).Test(t)
+
+	state = issueUserALink(t, "n1")
+	(&tests.ApiScenario{
+		Name:   "a callback in another browser",
+		Method: http.MethodGet,
+		URL: claudeLinkCallbackURL(state, url.Values{
+			"iss":  {claudeCallbackIssuer},
+			"code": {"code-1"},
+		}),
+		Headers:        claudeLinkCookieHeader("other"),
+		ExpectedStatus: http.StatusSeeOther,
+		TestAppFactory: setupClaudeBillingApp,
+		AfterTestFunc: func(t testing.TB, app *tests.TestApp, res *http.Response) {
+			claudeLinkLocation(t, res, "/my/organization?claude_link=error&reason=invalid_callback")
+			org := userAOrganization(t, app)
+			require.Empty(t, org.GetString("claude_link_status"))
+			require.Empty(t, org.GetString("claude_connection_id"))
+		},
+	}).Test(t)
+
+	state = issueUserALink(t, "n1")
+	(&tests.ApiScenario{
+		Name:           "a callback without the link cookie",
+		Method:         http.MethodGet,
+		URL:            claudeLinkCallbackURL(state, denied),
+		ExpectedStatus: http.StatusSeeOther,
+		TestAppFactory: setupClaudeBillingApp,
+		AfterTestFunc: func(t testing.TB, app *tests.TestApp, res *http.Response) {
+			claudeLinkLocation(t, res, "/my/organization?claude_link=error&reason=invalid_callback")
+			require.Empty(t, userAOrganization(t, app).GetString("claude_link_status"))
+		},
+	}).Test(t)
+}
+
+func TestClaudeBillingUnlink(t *testing.T) {
+	fake := useFakeAnthropic(t)
+	headers := map[string]string{"Authorization": "Bearer " + authoringToken(t, "userA")}
+
+	(&tests.ApiScenario{
+		Name:            "owner unlinks a linked organization",
+		Method:          http.MethodPost,
+		URL:             "/api/claude-billing/unlink",
+		Headers:         headers,
+		ExpectedStatus:  http.StatusOK,
+		ExpectedContent: []string{`{"status":"unlinked"}`},
+		TestAppFactory: func(t testing.TB) *tests.TestApp {
+			app := setupClaudeBillingApp(t)
+			linkUserAOrganization(t, app, 0)
+			org := userAOrganization(t, app)
+			org.Set("claude_link_error", "access_denied")
+			require.NoError(t, app.Save(org))
+			return app
+		},
+		AfterTestFunc: func(t testing.TB, app *tests.TestApp, _ *http.Response) {
+			org := userAOrganization(t, app)
+			require.Equal(t, "unlinked", org.GetString("claude_link_status"))
+			require.Empty(t, org.GetString("claude_connection_id"))
+			require.Empty(t, org.GetString("claude_link_error"))
+			require.Equal(t, claudeTestProfile, org.GetString("claude_user_profile_id"))
+		},
+	}).Test(t)
+	require.True(t, fake.called("POST /v1/oauth/revoke"))
+
+	(&tests.ApiScenario{
+		Name:            "an organization without a user profile",
+		Method:          http.MethodPost,
+		URL:             "/api/claude-billing/unlink",
+		Headers:         headers,
+		ExpectedStatus:  http.StatusConflict,
+		ExpectedContent: []string{`"not_linked"`},
+		TestAppFactory:  setupClaudeBillingApp,
+	}).Test(t)
+}
+
+func TestClaudeBillingBudget(t *testing.T) {
+	useFakeAnthropic(t)
+	headers := map[string]string{"Authorization": "Bearer " + authoringToken(t, "userA")}
+
+	(&tests.ApiScenario{
+		Name:            "owner sets the daily budget",
+		Method:          http.MethodPut,
+		URL:             "/api/claude-billing/budget",
+		Body:            strings.NewReader(`{"daily_tokens":50000}`),
+		Headers:         headers,
+		ExpectedStatus:  http.StatusOK,
+		ExpectedContent: []string{`"daily_tokens":50000`},
+		TestAppFactory:  setupClaudeBillingApp,
+		AfterTestFunc: func(t testing.TB, app *tests.TestApp, _ *http.Response) {
+			require.Equal(t, 50000, userAOrganization(t, app).GetInt("claude_daily_tokens"))
+		},
+	}).Test(t)
+
+	(&tests.ApiScenario{
+		Name:            "a negative budget",
+		Method:          http.MethodPut,
+		URL:             "/api/claude-billing/budget",
+		Body:            strings.NewReader(`{"daily_tokens":-1}`),
+		Headers:         headers,
+		ExpectedStatus:  http.StatusBadRequest,
+		ExpectedContent: []string{`"Validation failed"`},
+		TestAppFactory:  setupClaudeBillingApp,
+	}).Test(t)
+}
+
+// addClaudeUsageRow adds a ledger row of userA's organization for sessionID,
+// created at created.
+func addClaudeUsageRow(
+	t testing.TB,
+	app core.App,
+	sessionID string,
+	tokens int,
+	created time.Time,
+) {
+	t.Helper()
+	collection, err := app.FindCollectionByNameOrId("claude_billing_usage")
+	require.NoError(t, err)
+	row := core.NewRecord(collection)
+	row.Set("organization", userAOrganization(t, app).Id)
+	row.Set("session_id", sessionID)
+	row.Set("model", "claude-sonnet-4-6")
+	row.Set("total_tokens", tokens)
+	require.NoError(t, app.Save(row))
+	_, err = app.DB().Update(
+		"claude_billing_usage",
+		dbx.Params{"created": claudebilling.StoredTime(created)},
+		dbx.HashExp{"id": row.Id},
+	).Execute()
+	require.NoError(t, err)
+}
+
+func TestClaudeBillingUsage(t *testing.T) {
+	useFakeAnthropic(t)
+	headers := map[string]string{"Authorization": "Bearer " + authoringToken(t, "userA")}
+	now := time.Now().UTC()
+	today := claudebilling.DayStart(now)
+
+	(&tests.ApiScenario{
+		Name:            "usage of the last 7 days",
+		Method:          http.MethodGet,
+		URL:             "/api/claude-billing/usage?days=7",
+		Headers:         headers,
+		ExpectedStatus:  http.StatusOK,
+		ExpectedContent: []string{`"days":[`},
+		TestAppFactory: func(t testing.TB) *tests.TestApp {
+			app := setupClaudeBillingApp(t)
+			addClaudeUsageRow(t, app, "session-today", 100, today)
+			addClaudeUsageRow(t, app, "session-today", 200, now)
+			addClaudeUsageRow(t, app, "session-old", 50, today.AddDate(0, 0, -3))
+			return app
+		},
+		AfterTestFunc: func(t testing.TB, _ *tests.TestApp, res *http.Response) {
+			var usage ClaudeBillingUsageResponse
+			require.NoError(t, json.NewDecoder(res.Body).Decode(&usage))
+			require.Len(t, usage.Days, 7)
+			require.Equal(t, ClaudeBillingUsageDay{
+				Day:      today.Format(time.DateOnly),
+				Tokens:   300,
+				Requests: 2,
+			}, usage.Days[0])
+			require.Equal(t, ClaudeBillingUsageDay{
+				Day:      today.AddDate(0, 0, -3).Format(time.DateOnly),
+				Tokens:   50,
+				Requests: 1,
+			}, usage.Days[3])
+			require.Equal(t, today.AddDate(0, 0, -6).Format(time.DateOnly), usage.Days[6].Day)
+			require.Len(t, usage.Sessions, 2)
+			require.Equal(t, "session-today", usage.Sessions[0].SessionID)
+			require.Equal(t, int64(300), usage.Sessions[0].Tokens)
+			require.Equal(t, int64(2), usage.Sessions[0].Requests)
+		},
+	}).Test(t)
+
+	for _, days := range []string{"0", "91"} {
+		(&tests.ApiScenario{
+			Name:            "days=" + days,
+			Method:          http.MethodGet,
+			URL:             "/api/claude-billing/usage?days=" + days,
+			Headers:         headers,
+			ExpectedStatus:  http.StatusBadRequest,
+			ExpectedContent: []string{"days must be between 1 and 90"},
+			TestAppFactory:  setupClaudeBillingApp,
+		}).Test(t)
+	}
+}
+
+func TestClaudeBillingOwnersOnly(t *testing.T) {
+	useFakeAnthropic(t)
+	headers := map[string]string{"Authorization": "Bearer " + authoringToken(t, "userA")}
+	memberApp := func(t testing.TB) *tests.TestApp {
+		app := setupClaudeBillingApp(t)
+		demoteToMember(t, app, "userA@example.org")
+		return app
+	}
+
+	for _, route := range []struct{ method, url, body string }{
+		{http.MethodPost, "/api/claude-billing/link", ""},
+		{http.MethodPost, "/api/claude-billing/unlink", ""},
+		{http.MethodPut, "/api/claude-billing/budget", `{"daily_tokens":1000}`},
+		{http.MethodGet, "/api/claude-billing/usage", ""},
+	} {
+		(&tests.ApiScenario{
+			Name:            "a member on " + route.method + " " + route.url,
+			Method:          route.method,
+			URL:             route.url,
+			Body:            strings.NewReader(route.body),
+			Headers:         headers,
+			ExpectedStatus:  http.StatusForbidden,
+			ExpectedContent: []string{"only owners of your organization can do this"},
+			TestAppFactory:  memberApp,
+		}).Test(t)
+	}
+
+	(&tests.ApiScenario{
+		Name:            "a member reads the link",
+		Method:          http.MethodGet,
+		URL:             "/api/claude-billing",
+		Headers:         headers,
+		ExpectedStatus:  http.StatusOK,
+		ExpectedContent: []string{`"enabled":true`},
+		TestAppFactory:  memberApp,
 	}).Test(t)
 }
 

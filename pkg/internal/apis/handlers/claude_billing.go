@@ -8,8 +8,10 @@ import (
 	"context"
 	"crypto/rand"
 	"crypto/sha256"
+	"crypto/subtle"
 	"encoding/base64"
 	"errors"
+	"fmt"
 	"net/http"
 	"net/url"
 	"strconv"
@@ -32,6 +34,23 @@ const (
 	claudeLinkLinked   = "linked"
 	claudeLinkUnlinked = "unlinked"
 	claudeLinkError    = "error"
+)
+
+// claudeLinkErrorUnlinkedInConsole is the claude_link_error of a link revoked
+// in the Claude Console.
+const claudeLinkErrorUnlinkedInConsole = "unlinked_in_claude_console"
+
+// Results of a link in the claude_link parameter of the callback's redirect.
+const (
+	claudeLinkResultLinked = "linked"
+	claudeLinkResultError  = "error"
+)
+
+// claudeLinkCookie binds a pending link to the browser that started it; it
+// is sent only to the callback.
+const (
+	claudeLinkCookie     = "credimi_claude_link"
+	claudeLinkCookiePath = "/api/claude-billing/callback"
 )
 
 // claudeCallbackIssuer is the iss Anthropic's authorization server sends to
@@ -191,6 +210,9 @@ var claudeBillingPending = claudebilling.NewPendingLinks()
 // which Anthropic does not deduplicate.
 var claudeProfileMu sync.Mutex
 
+// errClaudeProfileCreate marks Anthropic's failure to create a user profile.
+var errClaudeProfileCreate = errors.New("create user profile")
+
 // claudeLinkCheck is Anthropic's last answer about a profile's link.
 type claudeLinkCheck struct {
 	state     claudebilling.LinkState
@@ -229,6 +251,7 @@ func linkActive(ctx context.Context, app core.App, org *core.Record) (bool, erro
 	now := time.Now()
 	check, cached := claudeLinkStatuses.Load(profileID)
 	var state claudebilling.LinkState
+	unavailable := false
 	if cached && now.Sub(check.(claudeLinkCheck).checkedAt) < claudeLinkStatusInterval {
 		state = check.(claudeLinkCheck).state
 	} else {
@@ -236,36 +259,34 @@ func linkActive(ctx context.Context, app core.App, org *core.Record) (bool, erro
 		state, err = client.LinkStatus(ctx, profileID)
 		if err != nil {
 			app.Logger().Warn(
-				"claude link status unavailable",
+				"claude link status unavailable; keeping it linked",
 				"organization", org.Id,
 				"error", err,
 			)
+			unavailable = true
 			state = claudebilling.LinkUnknown
 		}
 		claudeLinkStatuses.Store(profileID, claudeLinkCheck{state: state, checkedAt: now})
 	}
 	switch state {
 	case claudebilling.LinkDisconnected, claudebilling.LinkNotConnected:
-		org.Set("claude_link_status", claudeLinkUnlinked)
-		org.Set("claude_link_error", "unlinked in the Claude Console")
-		if err := app.Save(org); err != nil {
-			return false, err
-		}
-		return false, nil
+		_, err := pbutils.UpdateOrganization(app, org.Id, func(stored *core.Record) bool {
+			if stored.GetString("claude_link_status") != claudeLinkLinked ||
+				stored.GetString("claude_user_profile_id") != profileID {
+				return false
+			}
+			stored.Set("claude_link_status", claudeLinkUnlinked)
+			stored.Set("claude_link_error", claudeLinkErrorUnlinkedInConsole)
+			return true
+		})
+		return false, err
 	case claudebilling.LinkUnknown:
-		app.Logger().Warn("claude link state unknown; keeping it linked", "organization", org.Id)
+		if !unavailable {
+			app.Logger().
+				Warn("claude link state unknown; keeping it linked", "organization", org.Id)
+		}
 	}
 	return true, nil
-}
-
-// claudeUsageDayStart is the start of now's UTC day, as PocketBase stores dates.
-func claudeUsageDayStart(now time.Time) time.Time {
-	return now.UTC().Truncate(24 * time.Hour)
-}
-
-// claudeUsageTime formats t as the created column of claude_billing_usage.
-func claudeUsageTime(t time.Time) string {
-	return t.UTC().Format(types.DefaultDateLayout)
 }
 
 // usedToday returns the tokens billed for orgID since today's 00:00 UTC.
@@ -278,7 +299,7 @@ func usedToday(app core.App, orgID string) (int64, error) {
 			" WHERE organization = {:org} AND created >= {:from}",
 	).Bind(dbx.Params{
 		"org":  orgID,
-		"from": claudeUsageTime(claudeUsageDayStart(time.Now())),
+		"from": claudebilling.StoredTime(claudebilling.DayStart(time.Now())),
 	}).One(&row)
 	return row.Total, err
 }
@@ -411,7 +432,8 @@ func HandleClaudeBillingStatus() func(*core.RequestEvent) error {
 }
 
 // claudeProfileID returns orgID's user profile, creating and storing it
-// first when the organization has none.
+// first when the organization has none. A failure of Anthropic wraps
+// errClaudeProfileCreate.
 func claudeProfileID(
 	ctx context.Context,
 	app core.App,
@@ -427,15 +449,34 @@ func claudeProfileID(
 	if profileID := org.GetString("claude_user_profile_id"); profileID != "" {
 		return profileID, nil
 	}
-	profileID, err := client.CreateUserProfile(ctx, org.GetString("name"), org.Id)
+	profileID, err := client.CreateUserProfile(
+		context.WithoutCancel(ctx),
+		org.GetString("name"),
+		org.Id,
+	)
+	if err != nil {
+		return "", fmt.Errorf("%w: %w", errClaudeProfileCreate, err)
+	}
+	stored, err := pbutils.UpdateOrganization(app, orgID, func(org *core.Record) bool {
+		if org.GetString("claude_user_profile_id") != "" {
+			return false
+		}
+		org.Set("claude_user_profile_id", profileID)
+		return true
+	})
 	if err != nil {
 		return "", err
 	}
-	org.Set("claude_user_profile_id", profileID)
-	if err := app.Save(org); err != nil {
+	return stored.GetString("claude_user_profile_id"), nil
+}
+
+// claudeRandomToken returns 32 random bytes, base64url-encoded.
+func claudeRandomToken() (string, error) {
+	raw := make([]byte, 32)
+	if _, err := rand.Read(raw); err != nil {
 		return "", err
 	}
-	return profileID, nil
+	return base64.RawURLEncoding.EncodeToString(raw), nil
 }
 
 // HandleClaudeBillingLink starts linking the caller's organization.
@@ -456,25 +497,32 @@ func HandleClaudeBillingLink() func(*core.RequestEvent) error {
 		client, _ := claudebilling.DefaultClient()
 		ctx := e.Request.Context()
 		profileID, err := claudeProfileID(ctx, e.App, client, org.Id)
-		if err != nil {
+		switch {
+		case errors.Is(err, errClaudeProfileCreate):
 			return claudeAnthropicUnavailable(
 				e,
 				"create user profile",
 				err,
 				"Anthropic did not accept the link request",
 			)
+		case err != nil:
+			return claudeBillingInternalError(e, "user profile", err)
 		}
-		raw := make([]byte, 32)
-		if _, err := rand.Read(raw); err != nil {
+		verifier, err := claudeRandomToken()
+		if err != nil {
 			return claudeBillingInternalError(e, "pkce verifier", err)
 		}
-		verifier := base64.RawURLEncoding.EncodeToString(raw)
 		digest := sha256.Sum256([]byte(verifier))
 		challenge := base64.RawURLEncoding.EncodeToString(digest[:])
+		nonce, err := claudeRandomToken()
+		if err != nil {
+			return claudeBillingInternalError(e, "browser nonce", err)
+		}
 		state, err := claudeBillingPending.Issue(claudebilling.PendingLink{
 			OrganizationID: org.Id,
 			UserID:         e.Auth.Id,
 			Verifier:       verifier,
+			BrowserNonce:   nonce,
 		}, time.Now())
 		switch {
 		case errors.Is(err, claudebilling.ErrTooManyUserLinks):
@@ -496,6 +544,7 @@ func HandleClaudeBillingLink() func(*core.RequestEvent) error {
 		}
 		requestURI, err := client.PushAuthorization(ctx, profileID, state, challenge)
 		if err != nil {
+			claudeBillingPending.Discard(state)
 			return claudeAnthropicUnavailable(
 				e,
 				"push authorization",
@@ -503,6 +552,15 @@ func HandleClaudeBillingLink() func(*core.RequestEvent) error {
 				"Anthropic did not accept the link request",
 			)
 		}
+		e.SetCookie(&http.Cookie{
+			Name:     claudeLinkCookie,
+			Value:    nonce,
+			Path:     claudeLinkCookiePath,
+			MaxAge:   int(claudebilling.PendingLinkTTL / time.Second),
+			HttpOnly: true,
+			Secure:   true,
+			SameSite: http.SameSiteLaxMode,
+		})
 		return e.JSON(http.StatusOK, ClaudeBillingLinkResponse{
 			Redirect: client.AuthorizeURL(requestURI),
 		})
@@ -521,17 +579,30 @@ func claudeLinkRedirect(e *core.RequestEvent, result, reason string) error {
 // HandleClaudeBillingCallback completes or records the failure of a link.
 func HandleClaudeBillingCallback() func(*core.RequestEvent) error {
 	return func(e *core.RequestEvent) error {
+		e.SetCookie(&http.Cookie{
+			Name:     claudeLinkCookie,
+			Path:     claudeLinkCookiePath,
+			MaxAge:   -1,
+			HttpOnly: true,
+			Secure:   true,
+			SameSite: http.SameSiteLaxMode,
+		})
 		query := e.Request.URL.Query()
 		link, ok := claudeBillingPending.Redeem(query.Get("state"), time.Now())
 		if !ok {
-			return claudeLinkRedirect(e, claudeLinkError, "expired")
+			return claudeLinkRedirect(e, claudeLinkResultError, "expired")
+		}
+		cookie, err := e.Request.Cookie(claudeLinkCookie)
+		if err != nil ||
+			subtle.ConstantTimeCompare([]byte(cookie.Value), []byte(link.BrowserNonce)) != 1 {
+			return claudeLinkRedirect(e, claudeLinkResultError, "invalid_callback")
 		}
 		if query.Get("iss") != claudeCallbackIssuer {
-			return claudeLinkRedirect(e, claudeLinkError, "invalid_callback")
+			return claudeLinkRedirect(e, claudeLinkResultError, "invalid_callback")
 		}
 		client, enabled := claudebilling.DefaultClient()
 		if !enabled {
-			return claudeLinkRedirect(e, claudeLinkError, "anthropic_error")
+			return claudeLinkRedirect(e, claudeLinkResultError, "anthropic_error")
 		}
 		if code := query.Get("error"); code != "" {
 			reason := "anthropic_error"
@@ -549,61 +620,62 @@ func HandleClaudeBillingCallback() func(*core.RequestEvent) error {
 				)
 			}
 			saveClaudeLinkFailure(e, link.OrganizationID, code)
-			return claudeLinkRedirect(e, claudeLinkError, reason)
+			return claudeLinkRedirect(e, claudeLinkResultError, reason)
 		}
 		code := query.Get("code")
 		if code == "" {
-			return claudeLinkRedirect(e, claudeLinkError, "invalid_callback")
+			return claudeLinkRedirect(e, claudeLinkResultError, "invalid_callback")
 		}
 		connectionID, err := client.ExchangeCode(e.Request.Context(), code, link.Verifier)
 		if err != nil {
 			var oauthErr *claudebilling.OAuthError
 			if errors.As(err, &oauthErr) && oauthErr.Code == "user_profile_already_linked" {
-				return claudeLinkRedirect(e, claudeLinkError, "already_linked_elsewhere")
+				return claudeLinkRedirect(e, claudeLinkResultError, "already_linked_elsewhere")
 			}
 			e.App.Logger().Error(
 				"claude link code exchange failed",
 				"organization", link.OrganizationID,
 				"error", err,
 			)
-			return claudeLinkRedirect(e, claudeLinkError, "anthropic_error")
+			return claudeLinkRedirect(e, claudeLinkResultError, "anthropic_error")
 		}
-		org, err := e.App.FindRecordById("organizations", link.OrganizationID)
+		org, err := pbutils.UpdateOrganization(
+			e.App,
+			link.OrganizationID,
+			func(org *core.Record) bool {
+				org.Set("claude_connection_id", connectionID)
+				org.Set("claude_link_status", claudeLinkLinked)
+				org.Set("claude_linked_by", link.UserID)
+				org.Set("claude_linked_at", types.NowDateTime())
+				org.Set("claude_link_error", "")
+				return true
+			},
+		)
 		if err != nil {
-			e.App.Logger().Error(
-				"claude link organization not found",
-				"organization", link.OrganizationID,
-				"error", err,
-			)
-			return claudeLinkRedirect(e, claudeLinkError, "anthropic_error")
-		}
-		org.Set("claude_connection_id", connectionID)
-		org.Set("claude_link_status", claudeLinkLinked)
-		org.Set("claude_linked_by", link.UserID)
-		org.Set("claude_linked_at", types.NowDateTime())
-		org.Set("claude_link_error", "")
-		if err := e.App.Save(org); err != nil {
 			e.App.Logger().Error(
 				"claude link save failed",
 				"organization", link.OrganizationID,
 				"error", err,
 			)
-			return claudeLinkRedirect(e, claudeLinkError, "anthropic_error")
+			return claudeLinkRedirect(e, claudeLinkResultError, "anthropic_error")
 		}
 		forgetClaudeLinkStatus(org.GetString("claude_user_profile_id"))
-		return claudeLinkRedirect(e, claudeLinkLinked, "")
+		return claudeLinkRedirect(e, claudeLinkResultLinked, "")
 	}
 }
 
 // saveClaudeLinkFailure records on organization orgID the error code Claude
-// answered a link with.
+// answered a link with, unless the organization is linked: a failed second
+// link leaves a working one alone.
 func saveClaudeLinkFailure(e *core.RequestEvent, orgID, code string) {
-	org, err := e.App.FindRecordById("organizations", orgID)
-	if err == nil {
+	_, err := pbutils.UpdateOrganization(e.App, orgID, func(org *core.Record) bool {
+		if org.GetString("claude_link_status") == claudeLinkLinked {
+			return false
+		}
 		org.Set("claude_link_status", claudeLinkError)
 		org.Set("claude_link_error", code)
-		err = e.App.Save(org)
-	}
+		return true
+	})
 	if err != nil {
 		e.App.Logger().Error("claude link failure save failed", "organization", orgID, "error", err)
 	}
@@ -634,9 +706,13 @@ func HandleClaudeBillingUnlink() func(*core.RequestEvent) error {
 				"Anthropic did not accept the unlink request",
 			)
 		}
-		org.Set("claude_link_status", claudeLinkUnlinked)
-		org.Set("claude_connection_id", "")
-		if err := e.App.Save(org); err != nil {
+		_, err := pbutils.UpdateOrganization(e.App, org.Id, func(org *core.Record) bool {
+			org.Set("claude_link_status", claudeLinkUnlinked)
+			org.Set("claude_connection_id", "")
+			org.Set("claude_link_error", "")
+			return true
+		})
+		if err != nil {
 			return claudeBillingInternalError(e, "unlink save", err)
 		}
 		forgetClaudeLinkStatus(profileID)
@@ -655,11 +731,14 @@ func HandleClaudeBillingBudget() func(*core.RequestEvent) error {
 		if apiErr != nil {
 			return apiErr
 		}
-		org.Set("claude_daily_tokens", input.DailyTokens)
-		if err := e.App.Save(org); err != nil {
+		stored, err := pbutils.UpdateOrganization(e.App, org.Id, func(org *core.Record) bool {
+			org.Set("claude_daily_tokens", input.DailyTokens)
+			return true
+		})
+		if err != nil {
 			return claudeBillingInternalError(e, "budget save", err)
 		}
-		response, err := claudeBillingStatus(e.App, org)
+		response, err := claudeBillingStatus(e.App, stored)
 		if err != nil {
 			return claudeBillingInternalError(e, "status", err)
 		}
@@ -696,9 +775,9 @@ func HandleClaudeBillingUsage() func(*core.RequestEvent) error {
 			}
 			days = parsed
 		}
-		today := claudeUsageDayStart(time.Now())
+		today := claudebilling.DayStart(time.Now())
 		from := today.AddDate(0, 0, 1-days)
-		params := dbx.Params{"org": org.Id, "from": claudeUsageTime(from)}
+		params := dbx.Params{"org": org.Id, "from": claudebilling.StoredTime(from)}
 
 		var dayRows []ClaudeBillingUsageDay
 		err := e.App.DB().NewQuery(

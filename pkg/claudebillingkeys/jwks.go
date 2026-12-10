@@ -7,22 +7,15 @@
 package claudebillingkeys
 
 import (
-	"errors"
-
 	"github.com/forkbombeu/credimi/pkg/internal/claudebilling"
 )
 
 // JWKS returns the public key of CREDIMI_CLAUDE_JWT_KEY as a JSON Web Key Set,
-// or the configuration error.
+// or the key's loading error.
 func JWKS() ([]byte, error) {
-	cfg, enabled, err := claudebilling.LoadConfig()
+	signer, err := claudebilling.LoadSigner()
 	if err != nil {
 		return nil, err
 	}
-	if !enabled {
-		return nil, errors.New(
-			"claude billing is not configured: CREDIMI_CLAUDE_CLIENT_ID is not set",
-		)
-	}
-	return cfg.JWKS()
+	return signer.JWKS()
 }

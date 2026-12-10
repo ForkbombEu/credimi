@@ -88,3 +88,30 @@ func GetOrganizationCanonifiedName(app core.App, orgID string) (string, error) {
 	}
 	return orgRecord.GetString("canonified_name"), nil
 }
+
+// UpdateOrganization re-reads organization orgID inside a transaction and,
+// when update returns true, saves it; it returns the record as stored. Use it
+// instead of saving a record loaded earlier, which would overwrite changes
+// made in between.
+func UpdateOrganization(
+	app core.App,
+	orgID string,
+	update func(org *core.Record) bool,
+) (*core.Record, error) {
+	var org *core.Record
+	err := app.RunInTransaction(func(tx core.App) error {
+		var err error
+		org, err = tx.FindRecordById("organizations", orgID)
+		if err != nil {
+			return err
+		}
+		if !update(org) {
+			return nil
+		}
+		return tx.Save(org)
+	})
+	if err != nil {
+		return nil, err
+	}
+	return org, nil
+}

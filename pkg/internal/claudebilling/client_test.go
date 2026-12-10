@@ -17,6 +17,7 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"net/url"
+	"sync"
 	"sync/atomic"
 	"testing"
 	"time"
@@ -71,7 +72,7 @@ func decodeBody(t *testing.T, r *http.Request) map[string]string {
 // verifyAssertion checks token against cfg's JWKS and returns its claims.
 func verifyAssertion(t *testing.T, cfg Config, token string) jwt.MapClaims {
 	t.Helper()
-	raw, err := cfg.JWKS()
+	raw, err := cfg.signer.JWKS()
 	require.NoError(t, err)
 	var set struct {
 		Keys []struct {
@@ -163,6 +164,61 @@ func TestServiceAccountTokenError(t *testing.T) {
 	require.Error(t, err)
 	assert.Contains(t, err.Error(), "status 401")
 	assert.Contains(t, err.Error(), "nope")
+}
+
+// newSlowTokenClient returns a client whose token endpoint answers after
+// 100 ms, and the count of token requests it received.
+func newSlowTokenClient(t *testing.T) (*Client, *atomic.Int32) {
+	t.Helper()
+	var calls atomic.Int32
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		n := calls.Add(1)
+		time.Sleep(100 * time.Millisecond)
+		writeJSON(w, http.StatusOK, map[string]any{
+			"access_token": fmt.Sprintf("sa-token-%d", n),
+			"expires_in":   3600,
+		})
+	}))
+	t.Cleanup(server.Close)
+	cfg, err := NewTestConfig(server.URL, server.URL)
+	require.NoError(t, err)
+	return New(cfg), &calls
+}
+
+func TestServiceAccountTokenConcurrentCallersShareOneExchange(t *testing.T) {
+	client, calls := newSlowTokenClient(t)
+	tokens := make([]string, 10)
+	errs := make([]error, 10)
+	var wg sync.WaitGroup
+	for i := range tokens {
+		wg.Go(func() {
+			tokens[i], errs[i] = client.serviceAccountToken(context.Background())
+		})
+	}
+	wg.Wait()
+	for i := range tokens {
+		require.NoError(t, errs[i])
+		assert.Equal(t, "sa-token-1", tokens[i])
+	}
+	assert.Equal(t, int32(1), calls.Load())
+}
+
+func TestServiceAccountTokenCancelledCallerDoesNotStopExchange(t *testing.T) {
+	client, calls := newSlowTokenClient(t)
+	ctx, cancel := context.WithCancel(context.Background())
+	cancel()
+	_, err := client.serviceAccountToken(ctx)
+	require.ErrorIs(t, err, context.Canceled)
+
+	token, err := client.serviceAccountToken(context.Background())
+	require.NoError(t, err)
+	assert.Equal(t, "sa-token-1", token)
+	assert.Equal(
+		t,
+		int32(1),
+		calls.Load(),
+		"the cancelled caller's exchange completed and was shared",
+	)
 }
 
 func TestCreateUserProfile(t *testing.T) {
@@ -356,7 +412,6 @@ func TestForwardMessagesHeaders(t *testing.T) {
 	in.Add("Anthropic-Beta", "b,a")
 	resp, err := client.ForwardMessages(
 		context.Background(),
-		"/v1/messages",
 		"uprof_1",
 		in,
 		[]byte(`{"x":1}`),
@@ -376,7 +431,6 @@ func TestForwardMessagesHeaders(t *testing.T) {
 
 	resp, err = client.ForwardMessages(
 		context.Background(),
-		"/v1/messages",
 		"uprof_1",
 		http.Header{},
 		nil,
@@ -418,18 +472,27 @@ func TestProfileUsage(t *testing.T) {
 		case q.Get("page") == "" && len(ids) == 100:
 			answer = map[string]any{
 				"data": []map[string]any{
-					{"user_profile_id": ids[0], "usage": map[string]int64{"total_tokens": 10}},
+					{
+						"group": map[string]string{"user_profile_id": ids[0]},
+						"usage": map[string]int64{"total_tokens": 10},
+					},
 				},
 				"has_more":  true,
 				"next_page": "p2",
 			}
 		case q.Get("page") == "p2":
 			answer["data"] = []map[string]any{
-				{"user_profile_id": ids[0], "usage": map[string]int64{"total_tokens": 5}},
+				{
+					"group": map[string]string{"user_profile_id": ids[0]},
+					"usage": map[string]int64{"total_tokens": 5},
+				},
 			}
 		default:
 			answer["data"] = []map[string]any{
-				{"user_profile_id": ids[0], "usage": map[string]int64{"total_tokens": 7}},
+				{
+					"group": map[string]string{"user_profile_id": ids[0]},
+					"usage": map[string]int64{"total_tokens": 7},
+				},
 			}
 		}
 		writeJSON(w, http.StatusOK, answer)

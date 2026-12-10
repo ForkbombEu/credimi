@@ -6,24 +6,22 @@ package pb
 
 import (
 	"context"
-	"fmt"
 	"log/slog"
 	"time"
 
 	"github.com/forkbombeu/credimi/pkg/internal/claudebilling"
+	"github.com/forkbombeu/credimi/pkg/internal/pbutils"
 	"github.com/pocketbase/dbx"
 	"github.com/pocketbase/pocketbase/core"
-	"github.com/pocketbase/pocketbase/tools/types"
 )
 
 const (
 	claudeBillingMaintenanceCancelStoreKey = "claude_billing_maintenance_cancel"
 	claudeBillingMaintenanceDelay          = 10 * time.Minute
-	claudeBillingMaintenanceInterval       = 24 * time.Hour
-	claudeBillingDayLayout                 = "2006-01-02"
+	claudeBillingMaintenanceInterval       = time.Hour
 )
 
-// bindClaudeBillingMaintenance runs, 10 minutes after start and then daily,
+// bindClaudeBillingMaintenance runs, 10 minutes after start and then hourly,
 // the idle unlink of linked organizations and the reconciliation of the
 // ledger with Anthropic's usage. It does nothing when Claude billing is off.
 func bindClaudeBillingMaintenance(app core.App) {
@@ -80,8 +78,8 @@ func runClaudeBillingMaintenance(
 	}
 }
 
-// claudeBillingMaintenance remembers the last reconciled day, so a run that
-// lands on the same day again does not repeat it.
+// claudeBillingMaintenance remembers the last reconciled day, so the hourly
+// runs reconcile a day once, and retry it until a run completes.
 type claudeBillingMaintenance struct {
 	lastReconciled string
 }
@@ -101,12 +99,6 @@ func (m *claudeBillingMaintenance) run(
 	}
 }
 
-// claudeBillingTime formats t as PocketBase stores dates, the format of the
-// claude_billing_usage created column and of claude_linked_at.
-func claudeBillingTime(t time.Time) string {
-	return t.UTC().Format(types.DefaultDateLayout)
-}
-
 func unlinkIdleClaudeOrganizations(
 	ctx context.Context,
 	app core.App,
@@ -114,7 +106,7 @@ func unlinkIdleClaudeOrganizations(
 	idleDays int,
 	now time.Time,
 ) {
-	cutoff := claudeBillingTime(now.AddDate(0, 0, -idleDays))
+	cutoff := claudebilling.StoredTime(now.AddDate(0, 0, -idleDays))
 	var orgs []*core.Record
 	err := app.RecordQuery("organizations").
 		AndWhere(dbx.HashExp{"claude_link_status": "linked"}).
@@ -131,14 +123,24 @@ func unlinkIdleClaudeOrganizations(
 	}
 
 	for _, org := range orgs {
-		if err := client.Unlink(ctx, org.GetString("claude_user_profile_id")); err != nil {
+		profileID := org.GetString("claude_user_profile_id")
+		if err := client.Unlink(ctx, profileID); err != nil {
 			slog.Warn("claude billing idle unlink failed", "organization", org.Id, "error", err)
 			continue
 		}
-		org.Set("claude_link_status", "unlinked")
-		org.Set("claude_connection_id", "")
-		org.Set("claude_link_error", fmt.Sprintf("unlinked after %d days without use", idleDays))
-		if err := app.Save(org); err != nil {
+		updated := false
+		_, err := pbutils.UpdateOrganization(app, org.Id, func(stored *core.Record) bool {
+			if stored.GetString("claude_link_status") != "linked" ||
+				stored.GetString("claude_user_profile_id") != profileID {
+				return false
+			}
+			stored.Set("claude_link_status", "unlinked")
+			stored.Set("claude_connection_id", "")
+			stored.Set("claude_link_error", "unlinked_idle")
+			updated = true
+			return true
+		})
+		if err != nil {
 			slog.Warn(
 				"claude billing idle unlink: save failed",
 				"organization",
@@ -148,7 +150,9 @@ func unlinkIdleClaudeOrganizations(
 			)
 			continue
 		}
-		slog.Info("claude billing idle unlink", "organization", org.Id, "idle_days", idleDays)
+		if updated {
+			slog.Info("claude billing idle unlink", "organization", org.Id, "idle_days", idleDays)
+		}
 	}
 }
 
@@ -161,9 +165,9 @@ func (m *claudeBillingMaintenance) reconcile(
 	client *claudebilling.Client,
 	now time.Time,
 ) {
-	from := now.UTC().Truncate(24*time.Hour).AddDate(0, 0, -2)
+	from := claudebilling.DayStart(now).AddDate(0, 0, -2)
 	to := from.AddDate(0, 0, 1)
-	day := from.Format(claudeBillingDayLayout)
+	day := from.Format(time.DateOnly)
 	if day == m.lastReconciled {
 		return
 	}
@@ -191,7 +195,10 @@ func (m *claudeBillingMaintenance) reconcile(
 	err = app.DB().NewQuery(
 		"SELECT organization, COALESCE(SUM(total_tokens), 0) AS total FROM claude_billing_usage" +
 			" WHERE created >= {:from} AND created < {:to} GROUP BY organization",
-	).Bind(dbx.Params{"from": claudeBillingTime(from), "to": claudeBillingTime(to)}).All(&ledgerRows)
+	).Bind(dbx.Params{
+		"from": claudebilling.StoredTime(from),
+		"to":   claudebilling.StoredTime(to),
+	}).All(&ledgerRows)
 	if err != nil {
 		slog.Warn("claude billing reconciliation: read ledger failed", "error", err)
 		return

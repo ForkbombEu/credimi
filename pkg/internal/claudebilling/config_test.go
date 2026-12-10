@@ -66,7 +66,7 @@ func TestLoadConfigDefaults(t *testing.T) {
 	assert.Equal(t, defaultAuthURL, cfg.AuthURL)
 	assert.Equal(t, 30, cfg.IdleDays)
 	assert.Empty(t, cfg.AnalyticsAPIKey)
-	jwks, err := cfg.JWKS()
+	jwks, err := cfg.signer.JWKS()
 	require.NoError(t, err)
 	assert.Contains(t, string(jwks), `"alg":"ES256"`)
 }

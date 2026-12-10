@@ -81,7 +81,7 @@ func LoadConfig() (Config, bool, error) {
 	cfg.AssertionAudience = required("CREDIMI_CLAUDE_ASSERTION_AUDIENCE")
 	cfg.FederationAudience = required("CREDIMI_CLAUDE_FEDERATION_AUDIENCE")
 	cfg.RedirectURI = required("CREDIMI_CLAUDE_REDIRECT_URI")
-	key := required(JWTKeyEnvVar)
+	required(JWTKeyEnvVar)
 	if len(missing) > 0 {
 		return Config{}, false, fmt.Errorf(
 			"claude billing: missing %s",
@@ -107,15 +107,21 @@ func LoadConfig() (Config, bool, error) {
 		cfg.IdleDays = days
 	}
 
-	if strings.Contains(key, ",") {
-		return Config{}, false, errors.New(JWTKeyEnvVar + " must hold exactly one key")
-	}
-	signer, err := temporalauth.ParseKeysNamed(JWTKeyEnvVar, key)
+	signer, err := LoadSigner()
 	if err != nil {
 		return Config{}, false, fmt.Errorf("claude billing: %w", err)
 	}
 	cfg.signer = signer
 	return cfg, true, nil
+}
+
+// LoadSigner reads the one assertion signing key of JWTKeyEnvVar.
+func LoadSigner() (*temporalauth.Signer, error) {
+	key := env(JWTKeyEnvVar)
+	if strings.Contains(key, ",") {
+		return nil, errors.New(JWTKeyEnvVar + " must hold exactly one key")
+	}
+	return temporalauth.ParseKeysNamed(JWTKeyEnvVar, key)
 }
 
 func env(name string) string {
@@ -219,12 +225,4 @@ func NewTestConfig(apiURL, authURL string) (Config, error) {
 		IdleDays:           defaultIdleDays,
 		signer:             signer,
 	}, nil
-}
-
-// JWKS returns the public key of the assertion signer as a JSON Web Key Set.
-func (c Config) JWKS() ([]byte, error) {
-	if c.signer == nil {
-		return nil, errors.New("claude billing: no signing key configured")
-	}
-	return c.signer.JWKS()
 }

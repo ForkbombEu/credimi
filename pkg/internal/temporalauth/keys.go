@@ -44,7 +44,7 @@ const (
 )
 
 // ErrKeysMissing is returned when no signing key is configured.
-var ErrKeysMissing = errors.New(KeysEnvVar + " is not set")
+var ErrKeysMissing = errors.New("signing key is not set")
 
 // Signer signs Temporal tokens with the first key and publishes all keys.
 type Signer struct {
@@ -99,10 +99,7 @@ func ParseKeysNamed(envName, value string) (*Signer, error) {
 		signer.keys = append(signer.keys, key)
 	}
 	if len(signer.keys) == 0 {
-		if envName == KeysEnvVar {
-			return nil, ErrKeysMissing
-		}
-		return nil, fmt.Errorf("%s is not set", envName)
+		return nil, fmt.Errorf("%s: %w", envName, ErrKeysMissing)
 	}
 	return signer, nil
 }
@@ -135,17 +132,15 @@ func (s *Signer) Sign(
 	now time.Time,
 ) (string, time.Time, error) {
 	expiresAt := now.Add(TokenTTL)
-	token := jwt.NewWithClaims(jwt.SigningMethodES256, jwt.MapClaims{
+	signed, err := s.SignClaims(jwt.MapClaims{
 		"iss":         issuer,
 		"sub":         subject,
 		"permissions": permissions,
 		"iat":         now.Unix(),
 		"exp":         expiresAt.Unix(),
 	})
-	token.Header["kid"] = s.keys[0].kid
-	signed, err := token.SignedString(s.keys[0].priv)
 	if err != nil {
-		return "", time.Time{}, fmt.Errorf("sign token: %w", err)
+		return "", time.Time{}, err
 	}
 	return signed, expiresAt, nil
 }

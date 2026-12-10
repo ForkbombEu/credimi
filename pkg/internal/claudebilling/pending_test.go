@@ -38,6 +38,22 @@ func TestPendingLinksExpire(t *testing.T) {
 	assert.False(t, ok)
 }
 
+func TestPendingLinksDiscardFreesTheUsersSlot(t *testing.T) {
+	store := NewPendingLinks()
+	now := time.Now()
+	var state string
+	for range maxPendingLinksPerUser {
+		var err error
+		state, err = store.Issue(PendingLink{UserID: "u"}, now)
+		require.NoError(t, err)
+	}
+	store.Discard(state)
+	_, ok := store.Redeem(state, now)
+	assert.False(t, ok)
+	_, err := store.Issue(PendingLink{UserID: "u"}, now)
+	require.NoError(t, err)
+}
+
 func TestPendingLinksPerUserCap(t *testing.T) {
 	store := NewPendingLinks()
 	now := time.Now()

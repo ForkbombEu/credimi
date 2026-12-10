@@ -137,7 +137,7 @@ func TestParseKeysNamedUsesEnvName(t *testing.T) {
 	assert.Contains(t, err.Error(), "OTHER_KEY entry 1")
 	_, err = ParseKeysNamed("OTHER_KEY", "")
 	require.Error(t, err)
-	assert.Contains(t, err.Error(), "OTHER_KEY is not set")
+	assert.Contains(t, err.Error(), "OTHER_KEY: signing key is not set")
 }
 
 func TestSignClaimsVerifiesAgainstJWKS(t *testing.T) {

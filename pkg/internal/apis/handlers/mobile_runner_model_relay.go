@@ -24,6 +24,7 @@ import (
 	"github.com/forkbombeu/credimi/pkg/internal/claudebilling"
 	"github.com/forkbombeu/credimi/pkg/internal/middlewares"
 	"github.com/forkbombeu/credimi/pkg/internal/observability"
+	"github.com/forkbombeu/credimi/pkg/internal/pbutils"
 	"github.com/forkbombeu/credimi/pkg/internal/routing"
 	"github.com/forkbombeu/credimi/pkg/workflowengine/activities"
 	"github.com/pocketbase/dbx"
@@ -77,14 +78,16 @@ type modelRelaySession struct {
 }
 
 // modelRelayState holds the relay's in-process state: checked sessions,
-// Anthropic's refusals per session, and the tokens reserved by calls in
-// flight per organization and per session.
+// Anthropic's refusals per session, the tokens reserved by calls in flight
+// per organization and per session, and the lock serializing each
+// organization's admissions and settlements.
 type modelRelayState struct {
 	mu          sync.Mutex
 	sessions    map[string]modelRelaySession
 	refusals    map[string]string
 	reservedOrg map[string]int64
 	reservedSes map[string]int64
+	orgLocks    map[string]*sync.Mutex
 }
 
 var modelRelay = newModelRelayState()
@@ -95,12 +98,21 @@ func newModelRelayState() *modelRelayState {
 		refusals:    map[string]string{},
 		reservedOrg: map[string]int64{},
 		reservedSes: map[string]int64{},
+		orgLocks:    map[string]*sync.Mutex{},
 	}
 }
 
-// resetModelRelayState drops the relay's in-process state. Tests only.
-func resetModelRelayState() {
-	modelRelay = newModelRelayState()
+// orgLock returns the lock of orgID. Locks are never deleted: there is one
+// per organization.
+func (s *modelRelayState) orgLock(orgID string) *sync.Mutex {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	lock, ok := s.orgLocks[orgID]
+	if !ok {
+		lock = &sync.Mutex{}
+		s.orgLocks[orgID] = lock
+	}
+	return lock
 }
 
 func (s *modelRelayState) session(key string, now time.Time) (modelRelaySession, bool) {
@@ -138,34 +150,57 @@ func (s *modelRelayState) refuse(sessionID, message string) {
 	s.refusals[sessionID] = message
 }
 
-// reserve reserves estimate tokens for a call of sessionID of orgID when the
-// organization's daily budget (orgLimit, 0 for none; orgUsed spent today)
-// and the session's budget (sessionLimit; sessionUsed spent) both leave room
-// for it with the calls in flight. It returns the refusal message otherwise,
-// and the release function of the reservation.
-func (s *modelRelayState) reserve(
+// admit reserves estimate tokens for a call of sessionID when the
+// organization's and the session's budgets are not used up, and returns the
+// function that settles the reservation, or the refusal message.
+func (s *modelRelayState) admit(
+	app core.App,
 	orgID, sessionID string,
-	estimate, orgLimit, orgUsed, sessionLimit, sessionUsed int64,
-) (func(), string) {
+	estimate, orgLimit, sessionLimit int64,
+) (settle func(record func()), refused string, err error) {
+	lock := s.orgLock(orgID)
+	lock.Lock()
+	defer lock.Unlock()
+	orgUsed, err := usedToday(app, orgID)
+	if err != nil {
+		return nil, "", err
+	}
+	spent, err := sessionUsed(app, sessionID)
+	if err != nil {
+		return nil, "", err
+	}
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	if orgLimit > 0 && orgUsed+s.reservedOrg[orgID]+estimate > orgLimit {
-		return nil, modelRelayOrgBudgetUsed
+	if orgLimit > 0 && orgUsed+s.reservedOrg[orgID] >= orgLimit {
+		return nil, modelRelayOrgBudgetUsed, nil
 	}
-	if sessionUsed+s.reservedSes[sessionID]+estimate > sessionLimit {
-		return nil, modelRelaySessionBudgetUsed
+	if spent+s.reservedSes[sessionID] >= sessionLimit {
+		return nil, modelRelaySessionBudgetUsed, nil
 	}
 	s.reservedOrg[orgID] += estimate
 	s.reservedSes[sessionID] += estimate
 	var once sync.Once
-	return func() {
+	return func(record func()) {
 		once.Do(func() {
+			lock.Lock()
+			defer lock.Unlock()
+			if record != nil {
+				record()
+			}
 			s.mu.Lock()
 			defer s.mu.Unlock()
 			releaseTokens(s.reservedOrg, orgID, estimate)
 			releaseTokens(s.reservedSes, sessionID, estimate)
 		})
-	}, ""
+	}, "", nil
+}
+
+// reserved returns the tokens reserved by the calls in flight of orgID and
+// of sessionID.
+func (s *modelRelayState) reserved(orgID, sessionID string) (org, session int64) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return s.reservedOrg[orgID], s.reservedSes[sessionID]
 }
 
 func releaseTokens(reserved map[string]int64, key string, tokens int64) {
@@ -344,22 +379,12 @@ func HandleModelRelayModels() func(*core.RequestEvent) error {
 // Anthropic, billed to the session organization's Claude organization, and
 // records its usage.
 func HandleModelRelayMessages() func(*core.RequestEvent) error {
-	return func(e *core.RequestEvent) error {
-		return relayMessages(e, "/v1/messages", true)
-	}
+	return relayMessages
 }
 
-// HandleModelRelayCountTokens forwards a linked session's token count to
-// Anthropic; it spends no budget.
-func HandleModelRelayCountTokens() func(*core.RequestEvent) error {
-	return func(e *core.RequestEvent) error {
-		return relayMessages(e, "/v1/messages/count_tokens", false)
-	}
-}
-
-// relayMessages forwards a model call to path; billed calls are checked
-// against the budgets and recorded in the ledger.
-func relayMessages(e *core.RequestEvent, path string, billed bool) error {
+// relayMessages forwards a model call to /v1/messages, checked against the
+// budgets and recorded in the ledger.
+func relayMessages(e *core.RequestEvent) error {
 	record, apiErr := modelRelayRunner(e)
 	if apiErr != nil {
 		return apiErr
@@ -371,7 +396,7 @@ func relayMessages(e *core.RequestEvent, path string, billed bool) error {
 	}
 	// A refusal stands for the rest of the session, also once it unlinked
 	// the organization.
-	if refused, ok := modelRelay.refusal(sessionID); ok && billed {
+	if refused, ok := modelRelay.refusal(sessionID); ok {
 		return anthropicError(e, http.StatusForbidden, "permission_error", refused)
 	}
 	if apiErr := requireRelayLink(org); apiErr != nil {
@@ -406,33 +431,25 @@ func relayMessages(e *core.RequestEvent, path string, billed bool) error {
 			"request body must be a JSON object",
 		)
 	}
-	model, maxTokens, message := checkRelayRequest(body, billed)
+	model, maxTokens, message := checkRelayRequest(body)
 	if message != "" {
 		return anthropicError(e, http.StatusBadRequest, "invalid_request_error", message)
 	}
-	if billed {
-		orgUsed, err := usedToday(e.App, org.Id)
-		if err != nil {
-			return claudeBillingInternalError(e, "relay usage", err)
-		}
-		spent, err := sessionUsed(e.App, sessionID)
-		if err != nil {
-			return claudeBillingInternalError(e, "relay usage", err)
-		}
-		release, refused := modelRelay.reserve(
-			org.Id,
-			sessionID,
-			maxTokens+int64(len(raw)/3),
-			int64(org.GetInt("claude_daily_tokens")),
-			orgUsed,
-			int64(ref.BillingTokenBudget),
-			spent,
-		)
-		if refused != "" {
-			return anthropicError(e, http.StatusForbidden, "permission_error", refused)
-		}
-		defer release()
+	settle, refused, err := modelRelay.admit(
+		e.App,
+		org.Id,
+		sessionID,
+		maxTokens+int64(len(raw)/3),
+		int64(org.GetInt("claude_daily_tokens")),
+		int64(ref.BillingTokenBudget),
+	)
+	if err != nil {
+		return claudeBillingInternalError(e, "relay usage", err)
 	}
+	if refused != "" {
+		return anthropicError(e, http.StatusForbidden, "permission_error", refused)
+	}
+	defer settle(nil)
 	body["billing_policy"] = modelRelayBillingPolicy
 	forwarded, err := json.Marshal(body)
 	if err != nil {
@@ -447,11 +464,16 @@ func relayMessages(e *core.RequestEvent, path string, billed bool) error {
 	} else if err != nil {
 		return claudeBillingInternalError(e, "relay write deadline", err)
 	}
-	ctx, cancel := context.WithTimeout(e.Request.Context(), modelRelayTimeout)
+	// A runner hanging up does not cancel the call, so its usage is still
+	// recorded.
+	ctx, cancel := context.WithTimeout(
+		context.WithoutCancel(e.Request.Context()),
+		modelRelayTimeout,
+	)
 	defer cancel()
 	client, _ := claudebilling.DefaultClient()
 	profileID := org.GetString("claude_user_profile_id")
-	resp, err := client.ForwardMessages(ctx, path, profileID, e.Request.Header, forwarded)
+	resp, err := client.ForwardMessages(ctx, profileID, e.Request.Header, forwarded)
 	if err != nil {
 		e.App.Logger().Error("claude billing relay failed", "session", sessionID, "error", err)
 		return anthropicError(e, http.StatusBadGateway, "api_error", "Anthropic did not answer")
@@ -473,19 +495,21 @@ func relayMessages(e *core.RequestEvent, path string, billed bool) error {
 	}
 	requestID := resp.Header.Get("Request-Id")
 	switch {
-	case billed && resp.StatusCode >= 200 && resp.StatusCode < 300:
-		recordRelayUsage(
-			e.App,
-			org.Id,
-			sessionID,
-			ref.Session.ActorID,
-			record.Id,
-			model,
-			requestID,
-			reply,
-		)
+	case resp.StatusCode >= 200 && resp.StatusCode < 300:
+		settle(func() {
+			recordRelayUsage(
+				e.App,
+				org.Id,
+				sessionID,
+				ref.Session.ActorID,
+				record.Id,
+				model,
+				requestID,
+				reply,
+			)
+		})
 	case resp.StatusCode == http.StatusPaymentRequired || resp.StatusCode == http.StatusForbidden:
-		recordRelayRefusal(e.App, org, sessionID, reply)
+		recordRelayRefusal(e.App, org.Id, profileID, sessionID, reply)
 	}
 	if requestID != "" {
 		e.Response.Header().Set("Request-Id", requestID)
@@ -493,11 +517,10 @@ func relayMessages(e *core.RequestEvent, path string, billed bool) error {
 	return e.Blob(resp.StatusCode, resp.Header.Get("Content-Type"), reply)
 }
 
-// checkRelayRequest checks a model call's body and returns its model and,
-// for billed calls, max_tokens; message is the reason to refuse it.
+// checkRelayRequest checks a model call's body and returns its model and
+// max_tokens; message is the reason to refuse it.
 func checkRelayRequest(
 	body map[string]json.RawMessage,
-	billed bool,
 ) (model string, maxTokens int64, message string) {
 	if stream, ok := body["stream"]; ok && string(bytes.TrimSpace(stream)) != "false" {
 		return "", 0, "streaming is not supported"
@@ -512,14 +535,12 @@ func checkRelayRequest(
 			model,
 		)
 	}
-	if billed {
-		if err := json.Unmarshal(body["max_tokens"], &maxTokens); err != nil ||
-			maxTokens < 1 || maxTokens > claudebilling.MaxReplyTokens {
-			return "", 0, fmt.Sprintf(
-				"max_tokens must be between 1 and %d",
-				claudebilling.MaxReplyTokens,
-			)
-		}
+	if err := json.Unmarshal(body["max_tokens"], &maxTokens); err != nil ||
+		maxTokens < 1 || maxTokens > claudebilling.MaxReplyTokens {
+		return "", 0, fmt.Sprintf(
+			"max_tokens must be between 1 and %d",
+			claudebilling.MaxReplyTokens,
+		)
 	}
 	if raw, ok := body["tools"]; ok {
 		var tools []struct {
@@ -608,8 +629,9 @@ func saveRelayUsage(
 }
 
 // recordRelayRefusal remembers, for the rest of the session, Anthropic's
-// refusal to bill org; a refusal meaning the link is gone unlinks org.
-func recordRelayRefusal(app core.App, org *core.Record, sessionID string, reply []byte) {
+// refusal to bill organization orgID; a refusal meaning the link is gone
+// unlinks the organization while it is still linked.
+func recordRelayRefusal(app core.App, orgID, profileID, sessionID string, reply []byte) {
 	var parsed struct {
 		Error struct {
 			Details struct {
@@ -629,13 +651,18 @@ func recordRelayRefusal(app core.App, org *core.Record, sessionID string, reply 
 	if !modelRelayUnlinkCodes[code] {
 		return
 	}
-	org.Set("claude_link_status", claudeLinkUnlinked)
-	org.Set("claude_link_error", code)
-	if err := app.Save(org); err != nil {
+	if _, err := pbutils.UpdateOrganization(app, orgID, func(org *core.Record) bool {
+		if org.GetString("claude_link_status") != claudeLinkLinked {
+			return false
+		}
+		org.Set("claude_link_status", claudeLinkUnlinked)
+		org.Set("claude_link_error", code)
+		return true
+	}); err != nil {
 		app.Logger().
-			Error("claude billing relay unlink failed", "organization", org.Id, "error", err)
+			Error("claude billing relay unlink failed", "organization", orgID, "error", err)
 	}
-	forgetClaudeLinkStatus(org.GetString("claude_user_profile_id"))
+	forgetClaudeLinkStatus(profileID)
 }
 
 // ModelRelayUsageResponse is what is left of a linked session's budgets.
@@ -671,21 +698,23 @@ func HandleModelRelayUsage() func(*core.RequestEvent) error {
 		if err != nil {
 			return claudeBillingInternalError(e, "relay usage", err)
 		}
-		remaining := int64(ref.BillingTokenBudget) - spent
+		orgReserved, sessionReserved := modelRelay.reserved(org.Id, sessionID)
+		sessionRemaining := int64(ref.BillingTokenBudget) - spent - sessionReserved
+		remaining := sessionRemaining
 		var message *string
 		if daily := int64(org.GetInt("claude_daily_tokens")); daily > 0 {
 			orgUsed, err := usedToday(e.App, org.Id)
 			if err != nil {
 				return claudeBillingInternalError(e, "relay usage", err)
 			}
-			orgRemaining := daily - orgUsed
+			orgRemaining := daily - orgUsed - orgReserved
 			remaining = min(remaining, orgRemaining)
-			if message == nil && orgRemaining <= 0 {
+			if orgRemaining <= 0 {
 				used := modelRelayOrgBudgetUsed
 				message = &used
 			}
 		}
-		if message == nil && int64(ref.BillingTokenBudget)-spent <= 0 {
+		if message == nil && sessionRemaining <= 0 {
 			used := modelRelaySessionBudgetUsed
 			message = &used
 		}

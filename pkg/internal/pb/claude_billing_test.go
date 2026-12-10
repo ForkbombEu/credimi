@@ -44,13 +44,16 @@ func (f *fakeClaudeAnthropic) ServeHTTP(w http.ResponseWriter, r *http.Request) 
 	case "/v1/organizations/analytics/usage":
 		f.usageQueries++
 		type row struct {
-			UserProfileID string           `json:"user_profile_id"`
-			Usage         map[string]int64 `json:"usage"`
+			Group map[string]string `json:"group"`
+			Usage map[string]int64  `json:"usage"`
 		}
 		data := []row{}
 		for _, id := range r.URL.Query()["user_profile_ids[]"] {
 			if tokens, ok := f.usage[id]; ok {
-				data = append(data, row{id, map[string]int64{"total_tokens": tokens}})
+				data = append(data, row{
+					Group: map[string]string{"user_profile_id": id},
+					Usage: map[string]int64{"total_tokens": tokens},
+				})
 			}
 		}
 		_ = json.NewEncoder(w).Encode(map[string]any{"data": data, "has_more": false})
@@ -111,7 +114,7 @@ func addClaudeBillingUsage(
 	require.NoError(t, app.Save(row))
 	_, err := app.DB().Update(
 		"claude_billing_usage",
-		dbx.Params{"created": claudeBillingTime(created)},
+		dbx.Params{"created": claudebilling.StoredTime(created)},
 		dbx.HashExp{"id": row.Id},
 	).Execute()
 	require.NoError(t, err)
@@ -153,7 +156,7 @@ func TestClaudeBillingMaintenanceUnlinksIdleOrganizations(t *testing.T) {
 	require.Equal(t, "unlinked", idle.GetString("claude_link_status"))
 	require.Empty(t, idle.GetString("claude_connection_id"))
 	require.Equal(t, "uprof_idle", idle.GetString("claude_user_profile_id"))
-	require.Equal(t, "unlinked after 30 days without use", idle.GetString("claude_link_error"))
+	require.Equal(t, "unlinked_idle", idle.GetString("claude_link_error"))
 
 	for _, id := range []string{used.Id, fresh.Id} {
 		org, err := app.FindRecordById("organizations", id)
@@ -219,6 +222,25 @@ func TestClaudeBillingMaintenanceReconciliation(t *testing.T) {
 	m.run(context.Background(), app, client, cfg, now.Add(20*time.Hour))
 	require.Equal(t, 1, fake.usageQueries)
 	require.Empty(t, claudeBillingAlerts(t, logs))
+}
+
+func TestClaudeBillingMaintenanceReconciliationWithoutLedger(t *testing.T) {
+	logs := captureClaudeBillingLogs(t)
+	fake := &fakeClaudeAnthropic{usage: map[string]int64{"uprof_a": 200000}}
+	app, client, cfg := newClaudeBillingMaintenanceFixture(t, fake)
+	cfg.IdleDays = 0
+	now := time.Date(2026, 12, 4, 3, 0, 0, 0, time.UTC)
+	org := claudeBillingOrg(t, app, "userA's organization")
+	linkClaudeBillingOrg(t, app, org, "uprof_a", now.AddDate(0, 0, -10))
+
+	var m claudeBillingMaintenance
+	m.run(context.Background(), app, client, cfg, now)
+
+	alerts := claudeBillingAlerts(t, logs)
+	require.Len(t, alerts, 1)
+	require.Equal(t, org.Id, alerts[0]["organization"])
+	require.InDelta(t, 200000, alerts[0]["anthropic_tokens"], 0)
+	require.InDelta(t, 0, alerts[0]["ledger_tokens"], 0)
 }
 
 func claudeBillingAlerts(t *testing.T, logs *bytes.Buffer) []map[string]any {

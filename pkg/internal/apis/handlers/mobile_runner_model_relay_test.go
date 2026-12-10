@@ -5,6 +5,7 @@
 package handlers
 
 import (
+	"context"
 	"encoding/json"
 	"io"
 	"net/http"
@@ -12,10 +13,12 @@ import (
 	"strings"
 	"sync"
 	"testing"
+	"time"
 
 	"github.com/forkbombeu/credimi/pkg/internal/actionauthor"
 	"github.com/forkbombeu/credimi/pkg/internal/claudebilling"
 	"github.com/pocketbase/pocketbase/core"
+	"github.com/pocketbase/pocketbase/tests"
 	"github.com/pocketbase/pocketbase/tools/router"
 	"github.com/stretchr/testify/require"
 	enumspb "go.temporal.io/api/enums/v1"
@@ -29,18 +32,23 @@ type relayCall struct {
 }
 
 // relayAnthropic answers the relay's calls as Anthropic would: the service
-// account token, then status and reply for every model call.
+// account token, then status and reply after delay for every model call.
 type relayAnthropic struct {
 	mu     sync.Mutex
 	calls  []relayCall
 	status int
 	reply  string
+	delay  time.Duration
 }
 
 func (a *relayAnthropic) answer(status int, reply string) {
+	a.answerAfter(0, status, reply)
+}
+
+func (a *relayAnthropic) answerAfter(delay time.Duration, status int, reply string) {
 	a.mu.Lock()
 	defer a.mu.Unlock()
-	a.status, a.reply = status, reply
+	a.delay, a.status, a.reply = delay, status, reply
 }
 
 func (a *relayAnthropic) modelCalls() []relayCall {
@@ -80,8 +88,9 @@ func setupRelayFixture(t *testing.T, dailyTokens int) relayFixture {
 			fake.calls,
 			relayCall{path: r.URL.Path, header: r.Header.Clone(), body: body},
 		)
-		status, reply := fake.status, fake.reply
+		status, reply, delay := fake.status, fake.reply, fake.delay
 		fake.mu.Unlock()
+		time.Sleep(delay)
 		w.Header().Set("Request-Id", "req_1")
 		w.WriteHeader(status)
 		_, _ = io.WriteString(w, reply)
@@ -118,7 +127,23 @@ func (f relayFixture) call(
 	method, target, sessionID, body string,
 ) (*httptest.ResponseRecorder, error) {
 	t.Helper()
-	req := httptest.NewRequest(method, "/api/mobile-runner/model"+target, strings.NewReader(body))
+	return f.callContext(t, context.Background(), handler, method, target, sessionID, body)
+}
+
+// callContext is call with the request's context ctx.
+func (f relayFixture) callContext(
+	t *testing.T,
+	ctx context.Context,
+	handler func() func(*core.RequestEvent) error,
+	method, target, sessionID, body string,
+) (*httptest.ResponseRecorder, error) {
+	t.Helper()
+	req := httptest.NewRequestWithContext(
+		ctx,
+		method,
+		"/api/mobile-runner/model"+target,
+		strings.NewReader(body),
+	)
 	req.Header.Set(modelRelayRunnerHeader, tokenTestRunnerID)
 	req.Header.Set(modelRelaySessionHeader, sessionID)
 	req.Header.Set("Credimi-Api-Key", "runner-credimi-key")
@@ -327,28 +352,107 @@ func TestModelRelayMessages(t *testing.T) {
 		)
 	})
 
-	t.Run("a call past the session budget is refused", func(t *testing.T) {
+	t.Run("the session's last call is admitted, then its budget is used", func(t *testing.T) {
 		f := setupRelayFixture(t, 0)
 		sessionID := f.linkedSession(t, 10000)
 		f.billSession(t, sessionID, 9000)
+		call := `{"model":"claude-sonnet-4-6","max_tokens":8192}`
 
-		rec, err := f.messages(t, sessionID, `{"model":"claude-sonnet-4-6","max_tokens":8192}`)
+		rec, err := f.messages(t, sessionID, call)
 		require.NoError(t, err)
-		requireAnthropicError(t, rec, http.StatusForbidden, "permission_error",
-			"this session's Claude budget is used")
-		require.Empty(t, f.anthropic.modelCalls())
+		require.Equal(t, http.StatusOK, rec.Code, rec.Body.String())
+		require.Len(t, f.anthropic.modelCalls(), 1)
+
+		// 9000 billed before, 127 by the call: 873 more reach the budget.
+		f.billSession(t, sessionID, 873)
+		rec, err = f.messages(t, sessionID, call)
+		require.NoError(t, err)
+		message := "this session's Claude budget is used"
+		requireAnthropicError(t, rec, http.StatusForbidden, "permission_error", message)
+		require.Len(t, f.anthropic.modelCalls(), 1)
 		require.Empty(t, modelRelay.reservedSes)
+		require.Equal(t, map[string]any{
+			"exhausted":        true,
+			"tokens_remaining": float64(0),
+			"message":          message,
+		}, f.usage(t, sessionID))
 	})
 
 	t.Run("a call past the organization's daily budget is refused", func(t *testing.T) {
 		f := setupRelayFixture(t, 5000)
 		sessionID := f.linkedSession(t, 600000)
+		f.billSession(t, "another-session", 5000)
 
 		rec, err := f.messages(t, sessionID, `{"model":"claude-sonnet-4-6","max_tokens":8192}`)
 		require.NoError(t, err)
 		requireAnthropicError(t, rec, http.StatusForbidden, "permission_error",
 			"your organization's daily Claude budget is used; it resets at 00:00 UTC")
 		require.Empty(t, f.anthropic.modelCalls())
+	})
+
+	t.Run("a runner hanging up does not lose the call's usage", func(t *testing.T) {
+		f := setupRelayFixture(t, 0)
+		sessionID := f.linkedSession(t, 600000)
+		f.anthropic.answerAfter(
+			200*time.Millisecond,
+			http.StatusOK,
+			`{"model":"claude-sonnet-4-6","usage":{"input_tokens":400,"output_tokens":100}}`,
+		)
+		ctx, cancel := context.WithCancel(context.Background())
+		defer cancel()
+		time.AfterFunc(50*time.Millisecond, cancel)
+
+		_, err := f.callContext(
+			t,
+			ctx,
+			HandleModelRelayMessages,
+			http.MethodPost,
+			"/v1/messages",
+			sessionID,
+			relayMessage,
+		)
+		require.NoError(t, err)
+		require.ErrorIs(t, ctx.Err(), context.Canceled)
+
+		rows, err := f.app.FindAllRecords("claude_billing_usage")
+		require.NoError(t, err)
+		require.Len(t, rows, 1)
+		require.Equal(t, 500, rows[0].GetInt("total_tokens"))
+	})
+
+	t.Run("concurrent calls of a session are all recorded", func(t *testing.T) {
+		f := setupRelayFixture(t, 0)
+		sessionID := f.linkedSession(t, 20000)
+		f.anthropic.answerAfter(
+			100*time.Millisecond,
+			http.StatusOK,
+			`{"model":"claude-sonnet-4-6","usage":{"input_tokens":9000,"output_tokens":0}}`,
+		)
+		call := `{"model":"claude-sonnet-4-6","max_tokens":8192}`
+
+		codes := make([]int, 2)
+		errs := make([]error, 2)
+		var wg sync.WaitGroup
+		for i := range codes {
+			wg.Go(func() {
+				rec, err := f.messages(t, sessionID, call)
+				codes[i], errs[i] = rec.Code, err
+			})
+		}
+		wg.Wait()
+		for i := range codes {
+			require.NoError(t, errs[i])
+			require.Equal(t, http.StatusOK, codes[i])
+		}
+		spent, err := sessionUsed(f.app, sessionID)
+		require.NoError(t, err)
+		require.Equal(t, int64(18000), spent)
+		require.Empty(t, modelRelay.reservedSes)
+
+		rec, err := f.messages(t, sessionID, call)
+		require.NoError(t, err)
+		require.Equal(t, http.StatusOK, rec.Code, rec.Body.String())
+		require.Len(t, f.anthropic.modelCalls(), 3)
 	})
 
 	t.Run("a session billed to the runner is refused", func(t *testing.T) {
@@ -425,4 +529,20 @@ func TestModelRelayUsage(t *testing.T) {
 		"tokens_remaining": float64(0),
 		"message":          "this session's Claude budget is used",
 	}, f.usage(t, sessionID))
+}
+
+func TestModelRelayCountTokensIsGone(t *testing.T) {
+	(&tests.ApiScenario{
+		Method:          http.MethodPost,
+		URL:             "/api/mobile-runner/model/v1/messages/count_tokens",
+		Body:            strings.NewReader(relayMessage),
+		ExpectedStatus:  http.StatusNotFound,
+		ExpectedContent: []string{`"status":404`},
+		TestAppFactory:  setupMobileRunnerApp,
+	}).Test(t)
+}
+
+// resetModelRelayState drops the relay's in-process state.
+func resetModelRelayState() {
+	modelRelay = newModelRelayState()
 }

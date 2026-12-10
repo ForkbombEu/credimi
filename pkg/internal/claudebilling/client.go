@@ -19,6 +19,7 @@ import (
 	"time"
 
 	"go.opentelemetry.io/contrib/instrumentation/net/http/otelhttp"
+	"golang.org/x/sync/singleflight"
 )
 
 const (
@@ -67,11 +68,12 @@ func (e *OAuthError) Error() string {
 // Client calls Anthropic as Credimi's operator service account. It never
 // retries: a 429 or 5xx is returned to the caller as an error.
 type Client struct {
-	cfg       Config
-	http      *http.Client
-	mu        sync.Mutex
-	saToken   string
-	saExpires time.Time
+	cfg         Config
+	http        *http.Client
+	tokenFlight singleflight.Group
+	mu          sync.Mutex
+	saToken     string
+	saExpires   time.Time
 }
 
 // New returns a client for cfg.
@@ -154,19 +156,38 @@ func jsonRequest(ctx context.Context, method, target string, body any) (*http.Re
 
 // serviceAccountToken returns the operator service account's access token,
 // exchanging a fresh federation assertion when the cached one is about to
-// expire.
+// expire. Concurrent callers share one exchange; each returns when its own
+// ctx ends.
 func (c *Client) serviceAccountToken(ctx context.Context) (string, error) {
 	c.mu.Lock()
-	defer c.mu.Unlock()
-	now := time.Now()
-	if c.saToken != "" && now.Before(c.saExpires) {
-		return c.saToken, nil
+	if c.saToken != "" && time.Now().Before(c.saExpires) {
+		token := c.saToken
+		c.mu.Unlock()
+		return token, nil
 	}
+	c.mu.Unlock()
+	ch := c.tokenFlight.DoChan("service-account", c.exchangeServiceAccountToken)
+	select {
+	case <-ctx.Done():
+		return "", ctx.Err()
+	case res := <-ch:
+		if res.Err != nil {
+			return "", res.Err
+		}
+		return res.Val.(string), nil
+	}
+}
+
+// exchangeServiceAccountToken exchanges a federation assertion for a service
+// account token and caches it. It runs on its own context so that one caller
+// giving up does not fail the others waiting on it.
+func (c *Client) exchangeServiceAccountToken() (any, error) {
+	now := time.Now()
 	assertion, err := c.cfg.assertion(c.cfg.FederationAudience, now)
 	if err != nil {
 		return "", err
 	}
-	ctx, cancel := context.WithTimeout(ctx, requestTimeout)
+	ctx, cancel := context.WithTimeout(context.Background(), requestTimeout)
 	defer cancel()
 	req, err := jsonRequest(ctx, http.MethodPost, c.cfg.APIURL+"/v1/oauth/token", map[string]string{
 		"grant_type":         jwtBearerGrant,
@@ -189,9 +210,11 @@ func (c *Client) serviceAccountToken(ctx context.Context) (string, error) {
 	if out.AccessToken == "" {
 		return "", errors.New("service account token: empty access_token")
 	}
+	c.mu.Lock()
 	c.saToken = out.AccessToken
 	c.saExpires = now.Add(time.Duration(out.ExpiresIn)*time.Second - tokenRefreshBefore)
-	return c.saToken, nil
+	c.mu.Unlock()
+	return out.AccessToken, nil
 }
 
 // apiRequest builds a request to the API authenticated as the service account.
@@ -382,12 +405,12 @@ func (c *Client) Unlink(ctx context.Context, profileID string) error {
 	return c.call(req, "unlink", 0, true, &out)
 }
 
-// ForwardMessages sends a model call at path billed to profileID. Only the
+// ForwardMessages sends a Messages API call billed to profileID. Only the
 // caller's anthropic-version and anthropic-beta headers are kept; the caller
 // reads and closes the answer. The caller's context bounds the call.
 func (c *Client) ForwardMessages(
 	ctx context.Context,
-	path, profileID string,
+	profileID string,
 	header http.Header,
 	body []byte,
 ) (*http.Response, error) {
@@ -398,7 +421,7 @@ func (c *Client) ForwardMessages(
 	req, err := http.NewRequestWithContext(
 		ctx,
 		http.MethodPost,
-		c.cfg.APIURL+path,
+		c.cfg.APIURL+"/v1/messages",
 		bytes.NewReader(body),
 	)
 	if err != nil {
@@ -518,8 +541,10 @@ func (c *Client) profileUsageChunk(
 		req.Header.Set("Anthropic-Beta", analyticsBeta)
 		var out struct {
 			Data []struct {
-				UserProfileID string `json:"user_profile_id"`
-				Usage         struct {
+				Group struct {
+					UserProfileID string `json:"user_profile_id"`
+				} `json:"group"`
+				Usage struct {
 					TotalTokens int64 `json:"total_tokens"`
 				} `json:"usage"`
 			} `json:"data"`
@@ -530,8 +555,8 @@ func (c *Client) profileUsageChunk(
 			return err
 		}
 		for _, row := range out.Data {
-			if row.UserProfileID != "" {
-				totals[row.UserProfileID] += row.Usage.TotalTokens
+			if row.Group.UserProfileID != "" {
+				totals[row.Group.UserProfileID] += row.Usage.TotalTokens
 			}
 		}
 		if !out.HasMore || out.NextPage == "" {
