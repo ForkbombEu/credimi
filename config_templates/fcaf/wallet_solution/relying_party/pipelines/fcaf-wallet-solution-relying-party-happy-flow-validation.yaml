@@ -105,6 +105,13 @@ steps:
                 deeplink: ${{ dcql-baseline-ab869899-create-capture-session.outputs.body.deeplink }}
         version_id: installed_from_external_source
     - continue_on_error: true
+      id: dcql-baseline-ab869899-exercise-wallet-issue-pid-fetch
+      use: http-request
+      with:
+        expected_status: 200
+        method: GET
+        url: https://capture-wallet.credimi.io/sessions/${{ dcql-baseline-ab869899-exercise-wallet-issue-pid-session.outputs.body.session_id }}
+    - continue_on_error: true
       id: dcql-baseline-ab869899-fetch-capture-session
       use: http-request
       with:
@@ -156,6 +163,13 @@ steps:
         parameters:
             deeplink: ${{ dcql-credential-formats-3cfeac03-credential-formats-035-create-pid-person-b-issuance.outputs.body.deeplink }}
         version_id: installed_from_external_source
+    - continue_on_error: true
+      id: dcql-credential-formats-3cfeac03-credential-formats-035-create-pid-person-b-issuance-fetch
+      use: http-request
+      with:
+        expected_status: 200
+        method: GET
+        url: https://capture-wallet.credimi.io/sessions/${{ dcql-credential-formats-3cfeac03-credential-formats-035-create-pid-person-b-issuance.outputs.body.session_id }}
     - continue_on_error: true
       id: dcql-credential-formats-3cfeac03-credential-formats-035-create-capture-session
       use: http-request
@@ -355,6 +369,13 @@ steps:
                 deeplink: ${{ dcql-credential-formats-3cfeac03-credential-formats-040-create-capture-session.outputs.body.deeplink }}
         version_id: installed_from_external_source
     - continue_on_error: true
+      id: dcql-credential-formats-3cfeac03-credential-formats-040-exercise-wallet-issue-pid-fetch
+      use: http-request
+      with:
+        expected_status: 200
+        method: GET
+        url: https://capture-wallet.credimi.io/sessions/${{ dcql-credential-formats-3cfeac03-credential-formats-040-exercise-wallet-issue-pid-session.outputs.body.session_id }}
+    - continue_on_error: true
       id: dcql-credential-formats-3cfeac03-credential-formats-040-fetch-capture-session
       use: http-request
       with:
@@ -494,6 +515,13 @@ steps:
                 deeplink: ${{ dcql-interaction-metadata-f9737358-create-aud-mismatch-session.outputs.body.deeplink }}
         version_id: installed_from_external_source
     - continue_on_error: true
+      id: dcql-interaction-metadata-f9737358-reject-aud-mismatch-issue-pid-fetch
+      use: http-request
+      with:
+        expected_status: 200
+        method: GET
+        url: https://capture-wallet.credimi.io/sessions/${{ dcql-interaction-metadata-f9737358-reject-aud-mismatch-issue-pid-session.outputs.body.session_id }}
+    - continue_on_error: true
       id: dcql-interaction-metadata-f9737358-fetch-aud-mismatch-session
       use: http-request
       with:
@@ -561,6 +589,13 @@ steps:
                 deeplink: ${{ dcql-main-interaction-eeb8ef1f-main-interaction-019-create-presentation.outputs.body.deeplink }}
         version_id: installed_from_external_source
     - continue_on_error: true
+      id: dcql-main-interaction-eeb8ef1f-main-interaction-019-present-with-reference-implementation-issue-pid-fetch
+      use: http-request
+      with:
+        expected_status: 200
+        method: GET
+        url: https://capture-wallet.credimi.io/sessions/${{ dcql-main-interaction-eeb8ef1f-main-interaction-019-present-with-reference-implementation-issue-pid-session.outputs.body.session_id }}
+    - continue_on_error: true
       id: dcql-main-interaction-eeb8ef1f-main-interaction-019-fetch-capture-session
       use: http-request
       with:
@@ -627,6 +662,13 @@ steps:
                 deeplink: ${{ dcql-main-interaction-eeb8ef1f-main-interaction-020-create-presentation.outputs.body.deeplink }}
         version_id: installed_from_external_source
     - continue_on_error: true
+      id: dcql-main-interaction-eeb8ef1f-main-interaction-020-present-second-preferred-option-issue-pid-fetch
+      use: http-request
+      with:
+        expected_status: 200
+        method: GET
+        url: https://capture-wallet.credimi.io/sessions/${{ dcql-main-interaction-eeb8ef1f-main-interaction-020-present-second-preferred-option-issue-pid-session.outputs.body.session_id }}
+    - continue_on_error: true
       id: dcql-main-interaction-eeb8ef1f-main-interaction-020-fetch-result
       use: http-request
       with:
@@ -680,6 +722,13 @@ steps:
               parameters:
                 deeplink: ${{ dcql-main-interaction-eeb8ef1f-main-interaction-022-create-presentation.outputs.body.deeplink }}
         version_id: installed_from_external_source
+    - continue_on_error: true
+      id: dcql-main-interaction-eeb8ef1f-main-interaction-022-reject-claim-sets-without-claims-issue-pid-fetch
+      use: http-request
+      with:
+        expected_status: 200
+        method: GET
+        url: https://capture-wallet.credimi.io/sessions/${{ dcql-main-interaction-eeb8ef1f-main-interaction-022-reject-claim-sets-without-claims-issue-pid-session.outputs.body.session_id }}
     - continue_on_error: true
       id: dcql-main-interaction-eeb8ef1f-main-interaction-022-fetch-result
       use: http-request
@@ -748,6 +797,13 @@ steps:
                 deeplink: ${{ dcql-main-interaction-eeb8ef1f-main-interaction-025-create-presentation.outputs.body.deeplink }}
         version_id: installed_from_external_source
     - continue_on_error: true
+      id: dcql-main-interaction-eeb8ef1f-main-interaction-025-present-partial-fallback-issue-pid-fetch
+      use: http-request
+      with:
+        expected_status: 200
+        method: GET
+        url: https://capture-wallet.credimi.io/sessions/${{ dcql-main-interaction-eeb8ef1f-main-interaction-025-present-partial-fallback-issue-pid-session.outputs.body.session_id }}
+    - continue_on_error: true
       id: dcql-main-interaction-eeb8ef1f-main-interaction-025-fetch-result
       use: http-request
       with:
@@ -805,6 +861,13 @@ steps:
                 deeplink: ${{ dcql-main-interaction-eeb8ef1f-main-interaction-026-create-presentation.outputs.body.deeplink }}
         version_id: installed_from_external_source
     - continue_on_error: true
+      id: dcql-main-interaction-eeb8ef1f-main-interaction-026-exercise-no-match-issue-pid-fetch
+      use: http-request
+      with:
+        expected_status: 200
+        method: GET
+        url: https://capture-wallet.credimi.io/sessions/${{ dcql-main-interaction-eeb8ef1f-main-interaction-026-exercise-no-match-issue-pid-session.outputs.body.session_id }}
+    - continue_on_error: true
       id: dcql-main-interaction-eeb8ef1f-main-interaction-026-fetch-result
       use: http-request
       with:
@@ -861,6 +924,13 @@ steps:
               parameters:
                 deeplink: ${{ dcql-main-interaction-eeb8ef1f-main-interaction-027-create-possession-presentation.outputs.body.deeplink }}
         version_id: installed_from_external_source
+    - continue_on_error: true
+      id: dcql-main-interaction-eeb8ef1f-main-interaction-027-present-possession-issue-pid-fetch
+      use: http-request
+      with:
+        expected_status: 200
+        method: GET
+        url: https://capture-wallet.credimi.io/sessions/${{ dcql-main-interaction-eeb8ef1f-main-interaction-027-present-possession-issue-pid-session.outputs.body.session_id }}
     - continue_on_error: true
       id: dcql-main-interaction-eeb8ef1f-main-interaction-027-fetch-possession
       use: http-request
@@ -922,6 +992,13 @@ steps:
               parameters:
                 deeplink: ${{ dcql-main-interaction-eeb8ef1f-main-interaction-027-create-presentation.outputs.body.deeplink }}
         version_id: installed_from_external_source
+    - continue_on_error: true
+      id: dcql-main-interaction-eeb8ef1f-main-interaction-027-exercise-no-match-issue-pid-fetch
+      use: http-request
+      with:
+        expected_status: 200
+        method: GET
+        url: https://capture-wallet.credimi.io/sessions/${{ dcql-main-interaction-eeb8ef1f-main-interaction-027-exercise-no-match-issue-pid-session.outputs.body.session_id }}
     - continue_on_error: true
       id: dcql-main-interaction-eeb8ef1f-main-interaction-027-fetch-result
       use: http-request
@@ -1093,6 +1170,13 @@ steps:
               parameters:
                 deeplink: ${{ dcql-main-interaction-eeb8ef1f-main-interaction-043-create-optional-no-match-presentation.outputs.body.deeplink }}
         version_id: installed_from_external_source
+    - continue_on_error: true
+      id: dcql-main-interaction-eeb8ef1f-main-interaction-043-present-optional-no-match-issue-pid-fetch
+      use: http-request
+      with:
+        expected_status: 200
+        method: GET
+        url: https://capture-wallet.credimi.io/sessions/${{ dcql-main-interaction-eeb8ef1f-main-interaction-043-present-optional-no-match-issue-pid-session.outputs.body.session_id }}
     - continue_on_error: true
       id: dcql-main-interaction-eeb8ef1f-main-interaction-043-fetch-optional-no-match-result
       use: http-request
@@ -1270,6 +1354,13 @@ steps:
                 deeplink: ${{ dcql-main-interaction-eeb8ef1f-main-interaction-031-create-presentation.outputs.body.deeplink }}
         version_id: installed_from_external_source
     - continue_on_error: true
+      id: dcql-main-interaction-eeb8ef1f-main-interaction-031-present-combined-option-issue-pid-fetch
+      use: http-request
+      with:
+        expected_status: 200
+        method: GET
+        url: https://capture-wallet.credimi.io/sessions/${{ dcql-main-interaction-eeb8ef1f-main-interaction-031-present-combined-option-issue-pid-session.outputs.body.session_id }}
+    - continue_on_error: true
       id: dcql-main-interaction-eeb8ef1f-main-interaction-031-fetch-result
       use: http-request
       with:
@@ -1354,6 +1445,20 @@ steps:
                 deeplink: ${{ dcql-main-interaction-eeb8ef1f-main-interaction-039-create-two-credentials-presentation.outputs.body.deeplink }}
         version_id: installed_from_external_source
     - continue_on_error: true
+      id: dcql-main-interaction-eeb8ef1f-main-interaction-039-present-two-credentials-issue-pid-fetch
+      use: http-request
+      with:
+        expected_status: 200
+        method: GET
+        url: https://capture-wallet.credimi.io/sessions/${{ dcql-main-interaction-eeb8ef1f-main-interaction-039-present-two-credentials-issue-pid-session.outputs.body.session_id }}
+    - continue_on_error: true
+      id: dcql-main-interaction-eeb8ef1f-main-interaction-039-present-two-credentials-issue-pid-2-fetch
+      use: http-request
+      with:
+        expected_status: 200
+        method: GET
+        url: https://capture-wallet.credimi.io/sessions/${{ dcql-main-interaction-eeb8ef1f-main-interaction-039-present-two-credentials-issue-pid-2-session.outputs.body.session_id }}
+    - continue_on_error: true
       id: dcql-main-interaction-eeb8ef1f-main-interaction-039-fetch-two-credentials-result
       use: http-request
       with:
@@ -1420,6 +1525,13 @@ steps:
                 deeplink: ${{ dcql-protocol-messages-a25772b2-create-transaction-data-session.outputs.body.deeplink }}
         version_id: installed_from_external_source
     - continue_on_error: true
+      id: dcql-protocol-messages-a25772b2-reject-transaction-data-issue-pid-fetch
+      use: http-request
+      with:
+        expected_status: 200
+        method: GET
+        url: https://capture-wallet.credimi.io/sessions/${{ dcql-protocol-messages-a25772b2-reject-transaction-data-issue-pid-session.outputs.body.session_id }}
+    - continue_on_error: true
       id: dcql-protocol-messages-a25772b2-fetch-transaction-data-session
       use: http-request
       with:
@@ -1481,6 +1593,13 @@ steps:
               parameters:
                 deeplink: ${{ dcql-rp-integrity-3576cc79-create-did-session.outputs.body.deeplink }}
         version_id: installed_from_external_source
+    - continue_on_error: true
+      id: dcql-rp-integrity-3576cc79-reject-did-session-issue-pid-fetch
+      use: http-request
+      with:
+        expected_status: 200
+        method: GET
+        url: https://capture-wallet.credimi.io/sessions/${{ dcql-rp-integrity-3576cc79-reject-did-session-issue-pid-session.outputs.body.session_id }}
     - continue_on_error: true
       id: dcql-rp-integrity-3576cc79-fetch-did-session
       use: http-request
@@ -1550,6 +1669,13 @@ steps:
                 deeplink: ${{ dcql-session-encryption-210827bd-create-capture-session.outputs.body.deeplink }}
         version_id: installed_from_external_source
     - continue_on_error: true
+      id: dcql-session-encryption-210827bd-exercise-wallet-issue-pid-fetch
+      use: http-request
+      with:
+        expected_status: 200
+        method: GET
+        url: https://capture-wallet.credimi.io/sessions/${{ dcql-session-encryption-210827bd-exercise-wallet-issue-pid-session.outputs.body.session_id }}
+    - continue_on_error: true
       id: dcql-session-encryption-210827bd-fetch-capture-session
       use: http-request
       with:
@@ -1615,6 +1741,13 @@ steps:
                 deeplink: ${{ dcql-trust-mechanisms-157d0f39-create-capture-session.outputs.body.deeplink }}
         version_id: installed_from_external_source
     - continue_on_error: true
+      id: dcql-trust-mechanisms-157d0f39-exercise-wallet-issue-pid-fetch
+      use: http-request
+      with:
+        expected_status: 200
+        method: GET
+        url: https://capture-wallet.credimi.io/sessions/${{ dcql-trust-mechanisms-157d0f39-exercise-wallet-issue-pid-session.outputs.body.session_id }}
+    - continue_on_error: true
       id: dcql-trust-mechanisms-157d0f39-fetch-capture-session
       use: http-request
       with:
@@ -1679,6 +1812,13 @@ steps:
                 deeplink: ${{ dcql-trust-mechanisms-157d0f39-create-no-match-session.outputs.body.deeplink }}
         version_id: installed_from_external_source
     - continue_on_error: true
+      id: dcql-trust-mechanisms-157d0f39-expect-no-matching-credential-issue-pid-fetch
+      use: http-request
+      with:
+        expected_status: 200
+        method: GET
+        url: https://capture-wallet.credimi.io/sessions/${{ dcql-trust-mechanisms-157d0f39-expect-no-matching-credential-issue-pid-session.outputs.body.session_id }}
+    - continue_on_error: true
       id: dcql-trust-mechanisms-157d0f39-fetch-no-match-session
       use: http-request
       with:
@@ -1741,6 +1881,13 @@ steps:
               parameters:
                 deeplink: ${{ direct-post-jwt-response-transport-57ec17f1-create-capture-session.outputs.body.deeplink }}
         version_id: installed_from_external_source
+    - continue_on_error: true
+      id: direct-post-jwt-response-transport-57ec17f1-exercise-wallet-issue-pid-fetch
+      use: http-request
+      with:
+        expected_status: 200
+        method: GET
+        url: https://capture-wallet.credimi.io/sessions/${{ direct-post-jwt-response-transport-57ec17f1-exercise-wallet-issue-pid-session.outputs.body.session_id }}
     - continue_on_error: true
       id: direct-post-jwt-response-transport-57ec17f1-fetch-capture-session
       use: http-request
@@ -2234,6 +2381,13 @@ steps:
               parameters:
                 deeplink: ${{ request-object-by-value-f1c94061-create-presentation.outputs.body.deeplink }}
         version_id: installed_from_external_source
+    - continue_on_error: true
+      id: request-object-by-value-f1c94061-submit-request-object-by-value-issue-pid-fetch
+      use: http-request
+      with:
+        expected_status: 200
+        method: GET
+        url: ${fixture.verifier_url}/sessions/${{ request-object-by-value-f1c94061-submit-request-object-by-value-issue-pid-session.outputs.body.session_id }}
     - continue_on_error: true
       id: request-object-by-value-f1c94061-get-presentation-result
       use: http-request

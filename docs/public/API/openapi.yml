@@ -1165,6 +1165,10 @@ components:
           type: integer
         failed_command:
           type: string
+        false_pass_steps:
+          type: integer
+        finding_steps:
+          type: integer
         note:
           type: string
         notes:
@@ -1279,6 +1283,8 @@ components:
             type: string
           nullable: true
           type: array
+        false_pass_steps:
+          type: integer
         finding_fixtures:
           items:
             type: string

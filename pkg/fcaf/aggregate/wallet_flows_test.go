@@ -142,7 +142,7 @@ func TestMultipleTruePresentationSpendsEveryHeldInstance(t *testing.T) {
 	} {
 		t.Run(testCase.name, func(t *testing.T) {
 			available := map[credentialFormat]int{formatSDJWT: 3}
-			sessions, issuances, err := pidIssuancesBefore(
+			sessions, _, issuances, err := pidIssuancesBefore(
 				present,
 				session(testCase.multiple),
 				1,
@@ -155,7 +155,7 @@ func TestMultipleTruePresentationSpendsEveryHeldInstance(t *testing.T) {
 			require.Empty(t, issuances)
 			require.Equal(t, testCase.wantRemaining, available[formatSDJWT])
 
-			_, next, err := pidIssuancesBefore(present, session(false), 1, available, nil, roles)
+			_, _, next, err := pidIssuancesBefore(present, session(false), 1, available, nil, roles)
 			require.NoError(t, err)
 			if testCase.wantRemaining == 0 {
 				require.NotEmpty(t, next, "a later Share must get a freshly issued PID")
@@ -190,13 +190,14 @@ func TestRefusedOfferAnswersItsOwnProbe(t *testing.T) {
 	probe := map[string]any{"id": "probe-malformed-credential", "use": mobileAutomationTask}
 
 	available := map[credentialFormat]int{}
-	_, _, err := pidIssuancesBefore(offer, offerSession, 0, available, nil, roles)
+	sessions, _, _, err := pidIssuancesBefore(offer, offerSession, 0, available, nil, roles)
 	require.NoError(t, err)
-	sessions, _, err := pidIssuancesBefore(probe, probeSession, 1, available, nil, roles)
+	require.Empty(t, sessions, "the refused offer needs no injected PID")
+	sessions, _, _, err = pidIssuancesBefore(probe, probeSession, 1, available, nil, roles)
 	require.NoError(t, err)
 	require.Empty(t, sessions, "the refused offer is the credential the probe targets")
 
-	sessions, _, err = pidIssuancesBefore(
+	sessions, fetches, _, err := pidIssuancesBefore(
 		probe,
 		probeSession,
 		1,
@@ -206,6 +207,7 @@ func TestRefusedOfferAnswersItsOwnProbe(t *testing.T) {
 	)
 	require.NoError(t, err)
 	require.Len(t, sessions, 1, "a probe with no earlier offer gets an injected PID")
+	require.Len(t, fetches, 1, "the injected issuer session is read back")
 }
 
 // TestPresentationsSpendTheirOwnCredentialType pins that a Share of a
@@ -240,17 +242,26 @@ func TestPresentationsSpendTheirOwnCredentialType(t *testing.T) {
 	present := map[string]any{"id": "present", "use": mobileAutomationTask}
 
 	available := map[credentialFormat]int{}
-	_, _, err := pidIssuancesBefore(issueDegree, degreeOffer, 0, available, nil, roles)
+	sessions, fetches, _, err := pidIssuancesBefore(
+		issueDegree,
+		degreeOffer,
+		0,
+		available,
+		nil,
+		roles,
+	)
 	require.NoError(t, err)
+	require.Len(t, fetches, len(sessions), "every issuer session is read back")
 
-	sessions, _, err := pidIssuancesBefore(present, request(degree), 1, available, nil, roles)
+	sessions, _, _, err = pidIssuancesBefore(present, request(degree), 1, available, nil, roles)
 	require.NoError(t, err)
 	require.Empty(t, sessions, "the issued degree answers the first degree presentation")
 
-	_, _, err = pidIssuancesBefore(present, request(degree), 1, available, nil, roles)
+	sessions, _, _, err = pidIssuancesBefore(present, request(degree), 1, available, nil, roles)
+	require.Empty(t, sessions)
 	require.ErrorContains(t, err, degree, "a spent degree must not be replaced by a PID")
 
-	sessions, _, err = pidIssuancesBefore(
+	sessions, _, _, err = pidIssuancesBefore(
 		present,
 		request("urn:credimi:unissued:1"),
 		1,

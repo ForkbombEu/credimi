@@ -162,8 +162,10 @@ export function runDateTime(value: string): string {
 
 /**
  * The reason line of a role's readiness. A broken role's line names the Maestro command it stopped
- * at (readiness_detail.failed_command, shown in monospace); brokenScenarios lists where. A role
- * that can't be judged names the scenarios whose request the wallet never received.
+ * at (readiness_detail.failed_command, shown in monospace), or the requests it reported as passed
+ * that the wallet never received; brokenScenarios lists where. A role that can't be judged names
+ * the scenarios where the run couldn't show whether the wallet received the request; a ready role
+ * counts the requests the wallet failed.
  */
 export function readinessReason(role: FcafRoleCoverage): string {
 	const detail = role.readiness_detail;
@@ -178,8 +180,14 @@ export function readinessReason(role: FcafRoleCoverage): string {
 			return detail.note || m.Fcaf_reason_not_possible();
 		case 'broken': {
 			const counts = { count: detail.broken_steps, total: detail.steps_run };
-			return detail.failed_command
-				? m.Fcaf_reason_broken({ command: detail.failed_command, ...counts })
+			if (detail.failed_command) {
+				return m.Fcaf_reason_broken({ command: detail.failed_command, ...counts });
+			}
+			return detail.false_pass_steps > 0
+				? m.Fcaf_reason_broken_false_pass({
+						count: detail.false_pass_steps,
+						total: detail.steps_run
+					})
 				: m.Fcaf_reason_broken_no_command(counts);
 		}
 		case 'cannot_judge':
@@ -191,10 +199,16 @@ export function readinessReason(role: FcafRoleCoverage): string {
 				done: detail.checked_kinds,
 				total: detail.total_kinds
 			});
-		case 'ready':
-			return m.Fcaf_reason_ready({
-				date: formatExecutionDate(detail.run_date) ?? ''
-			});
+		case 'ready': {
+			const date = formatExecutionDate(detail.run_date) ?? '';
+			return detail.finding_steps > 0
+				? m.Fcaf_reason_ready_findings({
+						date,
+						count: detail.finding_steps,
+						total: detail.steps_run
+					})
+				: m.Fcaf_reason_ready({ date });
+		}
 		case 'not_run':
 			return role.fcaf_replays.length > 0 || role.result !== ''
 				? m.Fcaf_reason_not_run_checked()

@@ -118,3 +118,131 @@ func TestWalletAnswerOf(t *testing.T) {
 		})
 	}
 }
+
+// issuedWithNotification is an issued credential whose Wallet notified
+// event (none when empty), as Capture records it.
+func issuedWithNotification(event string) map[string]any {
+	record := issuanceRecord("credential_issued", issuanceRequest("/credential", 200))
+	events := []any{map[string]any{"type": "notification_issued", "detail": map[string]any{}}}
+	if event != "" {
+		events = append(events, map[string]any{
+			"type":   "notification_received",
+			"detail": map[string]any{"notification_id": "n1", "event": event},
+		})
+	}
+	record["events"] = events
+	return record
+}
+
+func TestDescribeCaptureSession(t *testing.T) {
+	validated := retrievedSessionWithPresentation(nil, "pid", "ey.e30.sig~")
+	validated["status"] = "presentation_validated"
+	byValue := capturePresentationRecord("created")
+	byValue["request_delivery"] = "by_value"
+	ref := CaptureDeliveryByReference
+	tests := []struct {
+		name   string
+		record any
+		want   CaptureFacts
+	}{
+		{"validated", validated, CaptureFacts{CaptureWalletCompleted, ref}},
+		{
+			"invalid presentation",
+			retrievedSessionWithPresentation(nil, "pid"),
+			CaptureFacts{CaptureWalletDeclined, ref},
+		},
+		{
+			"dc api without vp_token",
+			dcAPICaptureRecord(map[string]any{"outcome": dcAPIOutcomeNoVPToken}),
+			CaptureFacts{CaptureWalletDeclined, CaptureDeliveryDCAPI},
+		},
+		{
+			"dc api rejected",
+			dcAPICaptureRecord(map[string]any{"outcome": dcAPIOutcomeRejected}),
+			CaptureFacts{CaptureWalletUnknown, CaptureDeliveryDCAPI},
+		},
+		{
+			"dc api failed",
+			dcAPICaptureRecord(map[string]any{"outcome": dcAPIOutcomeFailed}),
+			CaptureFacts{CaptureWalletUnknown, CaptureDeliveryDCAPI},
+		},
+		{
+			"dc api unavailable",
+			dcAPICaptureRecord(map[string]any{"outcome": dcAPIOutcomeAPIUnavailable}),
+			CaptureFacts{CaptureWalletNotReceived, CaptureDeliveryDCAPI},
+		},
+		{
+			"dc api never invoked",
+			dcAPICaptureRecord(nil),
+			CaptureFacts{CaptureWalletNotReceived, CaptureDeliveryDCAPI},
+		},
+		{
+			"retrieved without response",
+			retrievedSessionWithoutResponse(nil),
+			CaptureFacts{CaptureWalletSilent, ref},
+		},
+		{
+			"never retrieved",
+			neverRetrievedSession(nil),
+			CaptureFacts{CaptureWalletNotReceived, ref},
+		},
+		{"by value, created", byValue, CaptureFacts{CaptureWalletNotReceived, "by_value"}},
+		{"verifier without status", capturePresentationRecord(""), CaptureFacts{Delivery: ref}},
+		{
+			"issued, accepted",
+			issuedWithNotification(notificationCredentialAccepted),
+			CaptureFacts{Wallet: CaptureWalletCompleted},
+		},
+		{
+			"issued, failure",
+			issuedWithNotification(notificationCredentialFailure),
+			CaptureFacts{Wallet: CaptureWalletDeclined},
+		},
+		{
+			"issued, deleted",
+			issuedWithNotification(notificationCredentialDeleted),
+			CaptureFacts{Wallet: CaptureWalletDeclined},
+		},
+		{
+			"issued without notification",
+			issuedWithNotification(""),
+			CaptureFacts{Wallet: CaptureWalletIssued},
+		},
+		{
+			"issued without events",
+			issuanceRecord("credential_issued"),
+			CaptureFacts{Wallet: CaptureWalletIssued},
+		},
+		{
+			"issuer refused a wallet request",
+			issuanceRecord("created", issuanceRequest("/token", 400)),
+			CaptureFacts{Wallet: CaptureWalletDeclined},
+		},
+		{
+			"wallet stopped after the token",
+			issuanceRecord("created", issuanceRequest("/token", 200)),
+			CaptureFacts{Wallet: CaptureWalletSilent},
+		},
+		{
+			"only Capture's own authorization server",
+			issuanceRecord(
+				"created",
+				issuanceRequest(chainedAuthorizationServerPrefix+"x/token", 200),
+			),
+			CaptureFacts{Wallet: CaptureWalletNotReceived},
+		},
+		{
+			"offer never taken",
+			issuanceRecord("created"),
+			CaptureFacts{Wallet: CaptureWalletNotReceived},
+		},
+		{"issuer, other status", issuanceRecord("expired"), CaptureFacts{}},
+		{"not a session", map[string]any{"status": "created"}, CaptureFacts{}},
+		{"no value", nil, CaptureFacts{}},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			require.Equal(t, tt.want, DescribeCaptureSession(tt.record))
+		})
+	}
+}

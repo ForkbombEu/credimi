@@ -33,7 +33,7 @@ func capturePresentationRecord(status string, events ...string) map[string]any {
 	return map[string]any{
 		"session_id":       captureSessionID,
 		"status":           status,
-		"request_delivery": captureRequestDeliveryRef,
+		"request_delivery": CaptureDeliveryByReference,
 		"response_mode":    "direct_post.jwt",
 		"request_uri":      "https://capture-wallet.example/openid4vp/sessions/" + captureSessionID + "/request",
 		"deeplink":         "haip-vp://?client_id=x509_hash%3Aabc&request_uri=https%3A%2F%2Fcapture",

@@ -104,7 +104,7 @@ func TestFCAFRoleOutcomesOf(t *testing.T) {
 		}
 		return ""
 	}
-	outcomes := FCAFRoleOutcomesOf(definition, results, scenarios, roleOf, nil)
+	outcomes := FCAFRoleOutcomesOf(definition, results, scenarios, roleOf, nil, nil)
 	require.NotNil(t, outcomes)
 	assert.Equal(t, fcafRunPrefix, outcomes.WalletPrefix)
 	assert.Equal(t, []FCAFStepOutcome{
@@ -122,7 +122,7 @@ func TestFCAFRoleOutcomesOf(t *testing.T) {
 		{
 			StepID: "haip-vp-12345678-present", Action: fcafRunPrefix + "fcaf-issue-pid",
 			Role: "fcaf-issue-pid", FixtureID: "fcaf-haip-vp.yaml#present",
-			Status: FCAFRunFailing, FailedCommand: `Tap on "Accept"`,
+			Status: FCAFRunFailing, FailedCommand: `Tap on "Accept"`, Stop: FCAFStopInteraction,
 		},
 		{
 			StepID: "haip-vp-12345678-present", Action: fcafRunPrefix + "fcaf-engagement-haip-vp",
@@ -181,6 +181,7 @@ func TestFCAFRoleOutcomesOfASingleActionAndAnUnlabeledFlow(t *testing.T) {
 		nil,
 		nil,
 		nil,
+		nil,
 	)
 	require.Len(t, outcomes.Steps, 3)
 	// A single action owns its flow's failure.
@@ -189,7 +190,7 @@ func TestFCAFRoleOutcomesOfASingleActionAndAnUnlabeledFlow(t *testing.T) {
 	// Without a label nothing says which action failed.
 	assert.Equal(t, FCAFRunNotRun, outcomes.Steps[1].Status)
 	assert.Equal(t, FCAFRunNotRun, outcomes.Steps[2].Status)
-	assert.Nil(t, FCAFRoleOutcomesOf(&pipeline.WorkflowDefinition{}, nil, nil, nil, nil))
+	assert.Nil(t, FCAFRoleOutcomesOf(&pipeline.WorkflowDefinition{}, nil, nil, nil, nil, nil))
 }
 
 // TestFCAFRoleOutcomesOfARunnerFlowFailure pins the shape the runner reports
@@ -217,6 +218,7 @@ func TestFCAFRoleOutcomesOfARunnerFlowFailure(t *testing.T) {
 		nil,
 		nil,
 		nil,
+		nil,
 	)
 	require.Len(t, outcomes.Steps, 3)
 	assert.Equal(t, FCAFRunOK, outcomes.Steps[0].Status)
@@ -238,6 +240,7 @@ func TestFCAFRoleOutcomesOfAStepFailureWithoutAFailedCommand(t *testing.T) {
 			Failed: true,
 			Code:   errorcodes.MobileAutomationStepError,
 		}},
+		nil,
 		nil,
 		nil,
 		nil,
@@ -263,7 +266,7 @@ func TestFCAFRoleOutcomesOfARepeatedAction(t *testing.T) {
 		Failed: true,
 		Code:   errorcodes.MobileAutomationStepError,
 		Stdout: stdout,
-	}}, nil, nil, nil)
+	}}, nil, nil, nil, nil)
 	require.NotNil(t, outcomes)
 	statuses := make([]string, 0, len(outcomes.Steps))
 	for _, step := range outcomes.Steps {
@@ -314,7 +317,7 @@ func TestFCAFRoleOutcomesOfInjectedSteps(t *testing.T) {
 	outcomes := FCAFRoleOutcomesOf(definition, results, map[string]string{
 		"dc-api-abcdef01":  "fcaf-dc-api.yaml",
 		"browser-12345678": "fcaf-browser.yaml",
-	}, nil, nil)
+	}, nil, nil, nil)
 	require.NotNil(t, outcomes)
 	fixtures := map[string][]string{}
 	for _, step := range outcomes.Steps {
@@ -976,6 +979,9 @@ func TestFCAFCoverageReadsTrippedWalletChecksAsFindings(t *testing.T) {
 		code                    string
 		requests                []request
 		causes                  []string // the stored cause of each request, if any
+		verdicts                []string // the stored verdict of each request, if any
+		passed                  []bool   // whether each request's step passed
+		falsePass               int
 		noSteps                 bool
 		status, verdict         string
 		failedFixtures, finding []string
@@ -1107,6 +1113,26 @@ func TestFCAFCoverageReadsTrippedWalletChecksAsFindings(t *testing.T) {
 			failedFixtures: []string{}, finding: []string{"s#two"},
 			unjudged: []string{"s#one"},
 		},
+		{
+			name:     "stored verdicts win over causes and wallet checks",
+			code:     unlabelled,
+			requests: []request{{"s.yaml#one", tap}, {"s.yaml#two", WalletCheckFailureMaestroText}},
+			causes:   []string{FCAFCauseAction, ""},
+			verdicts: []string{FCAFStepWalletFinding, FCAFStepUnjudged},
+			status:   FCAFRunFinding, verdict: FCAFVerdictFinding,
+			failedFixtures: []string{}, finding: []string{"s#one"},
+			unjudged: []string{"s#two"},
+		},
+		{
+			name:     "a step that passed with verdict broken is a false pass",
+			code:     unlabelled,
+			requests: []request{{"s.yaml#one", ""}, {"s.yaml#two", WalletCheckFailureMaestroText}},
+			verdicts: []string{FCAFStepBroken, FCAFStepWalletFinding},
+			passed:   []bool{true, false},
+			status:   FCAFRunFailing, verdict: FCAFRunFailing,
+			failedFixtures: []string{"s#one"}, finding: []string{"s#two"},
+			falsePass: 1,
+		},
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
@@ -1138,6 +1164,12 @@ func TestFCAFCoverageReadsTrippedWalletChecksAsFindings(t *testing.T) {
 					if i < len(tc.causes) {
 						step.Cause = tc.causes[i]
 					}
+					if i < len(tc.verdicts) {
+						step.Verdict = tc.verdicts[i]
+					}
+					if i < len(tc.passed) && tc.passed[i] {
+						step.Status = FCAFRunOK
+					}
 					steps = append(steps, step)
 				}
 			}
@@ -1167,6 +1199,7 @@ func TestFCAFCoverageReadsTrippedWalletChecksAsFindings(t *testing.T) {
 			assert.Equal(t, unjudged, run.UnjudgedFixtures)
 			assert.Equal(t, len(tc.unjudged), run.UnjudgedSteps)
 			assert.Equal(t, tc.failedCommand, run.FailedCommand)
+			assert.Equal(t, tc.falsePass, run.FalsePassSteps)
 			assert.Equal(t, len(tc.requests), run.StepsRun)
 			// The first broken request, else the first finding, else the
 			// first unjudged one.
@@ -1464,9 +1497,10 @@ func TestFCAFCoverageReadiness(t *testing.T) {
 		RunURL:        lastRun.RunURL,
 		RunDate:       runDate,
 	}, byRole[broken].ReadinessDetail)
-	for _, name := range []string{"fcaf-reset-and-onboard", "fcaf-issue-pid"} {
+	for name, stepsRun := range map[string]int{"fcaf-reset-and-onboard": 1, "fcaf-issue-pid": 0} {
 		assert.Equal(t, FCAFReadinessReady, byRole[name].Readiness, name)
 		assert.Equal(t, FCAFReadinessDetail{
+			StepsRun:  stepsRun,
 			Scenarios: []string{}, RunURL: lastRun.RunURL, RunDate: runDate,
 		}, byRole[name].ReadinessDetail, name)
 	}

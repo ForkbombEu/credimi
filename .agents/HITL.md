@@ -1044,3 +1044,14 @@ Do not treat an entry here as approved policy until a human maintainer resolves 
 - decision: accepted with the inline JWKS (`credimi claude-billing jwks`), one key at a time (rotation in the Console), and the daily reconciliation alert `claude billing usage without matching sessions` when Anthropic reports usage for a profile with no matching ledger rows.
 - default risk: a leaked key bills linked organizations until it is removed from the Console; reconciliation detects it up to two days later and only when an analytics key is configured.
 - follow-up: none.
+
+### 2026-12-09 - Device screen lock PIN and the reserved ${CREDIMI_DEVICE_PIN}
+
+- status: resolved
+- owner: human maintainer (decided by the user)
+- context: some wallets (`nl.vidua.wallet`) refuse to run without a secure lock screen; others (`com.compellio.wallet`, "Log in with biometrics") open Android's own "Authentication required" prompt, which asks for the phone's PIN in the middle of a flow.
+- question: how do runner devices with a screen lock PIN get unlocked, and how do wallet actions type that PIN?
+- options considered: set and clear a PIN at runtime with `locksettings`; keep the PIN in the device images and give it to the runner per device.
+- decision: devices may carry a 4–16 digit screen lock PIN in the runner config (`screen_lock_pin`, read by activities as `SCREEN_LOCK_PIN`). credimi-extra unlocks Android devices with it before installs and every Maestro run, and passes it as `-e CREDIMI_DEVICE_PIN`, which `ValidateCode` and the agent's validation accept as the one reserved substitution and `ActionParameters` leaves out. Golden and redroid images carry their PIN; nothing sets or clears a lock at runtime.
+- default risk: the PIN is in Temporal history inside the Maestro failure `args` and Maestro's output, like every `-e` value; it is masked on the run page, in live progress and in telemetry. Any flow that runs on the device can read it (pipeline Maestro code is not validated, so it can type the variable and screenshot it), and the action author's model can see it in replay output. Runner owners must use a test-only PIN, never a personal one.
+- follow-up: none.

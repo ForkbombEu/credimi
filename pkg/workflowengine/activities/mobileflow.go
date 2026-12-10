@@ -128,43 +128,6 @@ func (a *ApkPostInstallChecksActivity) Execute(
 	return workflowengine.ActivityResult{Output: res}, nil
 }
 
-type UnlockEmulatorActivity struct {
-	workflowengine.BaseActivity
-}
-
-func NewUnlockEmulatorActivity() *UnlockEmulatorActivity {
-	return &UnlockEmulatorActivity{
-		BaseActivity: workflowengine.BaseActivity{
-			Name: "Unlock emulator",
-		},
-	}
-}
-
-func (a *UnlockEmulatorActivity) Name() string {
-	return a.BaseActivity.Name
-}
-
-func (a *UnlockEmulatorActivity) Execute(
-	ctx context.Context,
-	input workflowengine.ActivityInput,
-) (workflowengine.ActivityResult, error) {
-	ctx = mobile.WithTelemetryContext(ctx, input.Config)
-	runInput := buildMobileInput(
-		ctx,
-		input.Payload,
-		a.NewActivityError,
-		nil,
-		true,
-	)
-
-	res, err := mobile.UnlockEmulator(ctx, runInput)
-	if err != nil {
-		return workflowengine.ActivityResult{}, err
-	}
-
-	return workflowengine.ActivityResult{Output: res}, nil
-}
-
 type StartIOSSimulatorActivity struct {
 	workflowengine.BaseActivity
 }
@@ -666,10 +629,15 @@ func (a *RunMobileFlowActivity) Execute(
 	input workflowengine.ActivityInput,
 ) (workflowengine.ActivityResult, error) {
 	ctx = mobile.WithTelemetryContext(ctx, input.Config)
+	// An undecodable payload is reported by RunMobileFlow itself.
+	payload, _ := mobile.DecodePayload[mobile.RunMobileFlowPayload](input.Payload)
 	runInput := buildMobileInput(
 		ctx,
 		input.Payload,
-		a.NewActivityError,
+		func(failure workflowengine.ActivityError) error {
+			withOpenedLinks(failure.Details, payload.Parameters)
+			return a.NewActivityError(failure)
+		},
 		map[string]mobile.ErrorCode{
 			"TempFileCreationFailed": {
 				Code:        errorcodes.Codes[errorcodes.TempFileCreationFailed].Code,
@@ -687,6 +655,7 @@ func (a *RunMobileFlowActivity) Execute(
 	if err != nil {
 		return workflowengine.ActivityResult{}, err
 	}
+	withOpenedLinks(res, payload.Parameters)
 
 	return workflowengine.ActivityResult{
 		Output: res,

@@ -297,10 +297,18 @@ func TestFCAFReadiness(t *testing.T) {
 	}
 	empty := FCAFReadinessDetail{Scenarios: []string{}}
 	ready := FCAFReadinessDetail{
+		StepsRun:  3,
 		Scenarios: []string{},
 		RunURL:    url,
 		RunDate:   "2026-11-30T09:15:00Z",
 	}
+	findings := ready
+	findings.FindingSteps = 2
+	falsePass := run(FCAFRunFailing, 2, 5)
+	falsePass.run.FailedCommand = ""
+	falsePass.run.FalsePassSteps = 2
+	finding := run(FCAFRunFinding, 0, 3)
+	finding.run.FindingSteps = 2
 	cases := []struct {
 		name     string
 		entry    FCAFRoleCoverage
@@ -335,6 +343,15 @@ func TestFCAFReadiness(t *testing.T) {
 				RunURL:        url,
 				RunDate:       "2026-11-30T09:15:00Z",
 			}},
+		{"broken by false passes", entry(FCAFCurrent, ""), falsePass,
+			FCAFReadinessBroken, FCAFReadinessDetail{
+				BrokenSteps:    2,
+				FalsePassSteps: 2,
+				StepsRun:       5,
+				Scenarios:      []string{"Beta", "Alpha"},
+				RunURL:         url,
+				RunDate:        "2026-11-30T09:15:00Z",
+			}},
 		{"incomplete", entry(FCAFIncomplete, FCAFResultPassed, "x#1"), nil,
 			FCAFReadinessPartlyChecked, FCAFReadinessDetail{
 				Scenarios: []string{}, CheckedKinds: 2, TotalKinds: 3,
@@ -346,7 +363,7 @@ func TestFCAFReadiness(t *testing.T) {
 		{"ok in a run", entry(FCAFCurrent, FCAFResultPassed), run(FCAFRunOK, 0, 3),
 			FCAFReadinessReady, ready},
 		{"wallet finding in a run", entry(FCAFCurrent, FCAFResultFinding),
-			run(FCAFRunFinding, 0, 3), FCAFReadinessReady, ready},
+			finding, FCAFReadinessReady, findings},
 		{"not run in the run, after an authoring pass", entry(FCAFCurrent, FCAFResultPassed),
 			run(FCAFRunNotRun, 0, 0), FCAFReadinessNotRun, empty},
 		{"lost device: failing steps not counted", entry(FCAFCurrent, ""),

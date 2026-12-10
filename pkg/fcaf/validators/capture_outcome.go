@@ -172,3 +172,154 @@ func WalletAnswerOf(value any) string {
 		return ""
 	}
 }
+
+// CaptureWallet is what one Capture session record proves the Wallet did
+// (DescribeCaptureSession).
+type CaptureWallet string
+
+const (
+	// CaptureWalletUnknown: no record, or Capture cannot tell.
+	CaptureWalletUnknown CaptureWallet = ""
+	// CaptureWalletCompleted: the verifier validated the presentation, or
+	// the issuer issued the credential and the Wallet notified its
+	// acceptance.
+	CaptureWalletCompleted CaptureWallet = "completed"
+	// CaptureWalletDeclined: the Wallet explicitly did not complete: an
+	// invalid presentation, an error or other response, a Digital
+	// Credentials API invocation without vp_token, an issuer that refused a
+	// Wallet request, or a credential_failure or credential_deleted
+	// notification.
+	CaptureWalletDeclined CaptureWallet = "declined"
+	// CaptureWalletSilent: the Wallet received the request and then sent
+	// nothing: a request retrieved without response, or issuer requests
+	// without issuance.
+	CaptureWalletSilent CaptureWallet = "silent"
+	// CaptureWalletNotReceived: the record shows no Wallet request at all.
+	CaptureWalletNotReceived CaptureWallet = "not_received"
+	// CaptureWalletIssued: the issuer issued the credential and the Wallet
+	// sent no notification either way.
+	CaptureWalletIssued CaptureWallet = "issued"
+)
+
+// Request deliveries of a verifier session (CaptureFacts.Delivery).
+const (
+	CaptureDeliveryByReference = "by_reference"
+	CaptureDeliveryDCAPI       = "dc_api"
+)
+
+// Notification events an issuer session records (Capture's
+// notification_received event, OpenID4VCI notification endpoint).
+const (
+	captureEventNotificationReceived = "notification_received"
+	notificationCredentialAccepted   = "credential_accepted"
+	notificationCredentialFailure    = "credential_failure"
+	notificationCredentialDeleted    = "credential_deleted"
+)
+
+// CaptureFacts is what a Capture session record proves the Wallet did, and
+// the request delivery of a verifier session ("by_reference", "by_value",
+// "plain", "multisigned", "dc_api"; "" for an issuer session).
+type CaptureFacts struct {
+	Wallet   CaptureWallet
+	Delivery string
+}
+
+// DescribeCaptureSession reads what a Capture session record, the body of
+// GET /openid4vp/sessions/{id} (verifier) or GET /sessions/{id} (issuer),
+// proves the Wallet did. Anything else proves nothing.
+func DescribeCaptureSession(record any) CaptureFacts {
+	session, ok := normalizeJSONObject(record)
+	if !ok {
+		return CaptureFacts{}
+	}
+	if isCaptureVerifierSession(session) {
+		return describeVerifierSession(session)
+	}
+	if isCaptureIssuerSession(session) {
+		return CaptureFacts{Wallet: describeIssuerSession(session)}
+	}
+	return CaptureFacts{}
+}
+
+func describeVerifierSession(session map[string]any) CaptureFacts {
+	facts := CaptureFacts{Delivery: normalizeString(session["request_delivery"])}
+	dcAPI, isDCAPI := normalizeJSONObject(session["dc_api"])
+	if isDCAPI {
+		facts.Delivery = CaptureDeliveryDCAPI
+	}
+	status := normalizeString(session["status"])
+	switch {
+	case status == captureStatusPresentationValidated:
+		facts.Wallet = CaptureWalletCompleted
+		return facts
+	case status == captureStatusPresentationInvalid || sessionWalletResponseCaptured(session):
+		facts.Wallet = CaptureWalletDeclined
+		return facts
+	}
+	if isDCAPI {
+		invocation, reported := normalizeJSONObject(dcAPI["invocation"])
+		switch outcome := normalizeString(invocation["outcome"]); {
+		case !reported || outcome == dcAPIOutcomeAPIUnavailable:
+			facts.Wallet = CaptureWalletNotReceived
+		case outcome == dcAPIOutcomeNoVPToken:
+			facts.Wallet = CaptureWalletDeclined
+		default:
+			// A cancel by the user or the system (rejected, failed) cannot
+			// be told from a Wallet refusal.
+			facts.Wallet = CaptureWalletUnknown
+		}
+		return facts
+	}
+	switch {
+	case status == captureStatusRequestRetrieved || sessionRetrievedRequest(session):
+		facts.Wallet = CaptureWalletSilent
+	case status == captureSessionStatusCreated:
+		facts.Wallet = CaptureWalletNotReceived
+	}
+	return facts
+}
+
+func describeIssuerSession(session map[string]any) CaptureWallet {
+	status := normalizeString(session["status"])
+	if status == issuanceCompletedStatus {
+		switch lastNotification(session) {
+		case notificationCredentialAccepted:
+			return CaptureWalletCompleted
+		case notificationCredentialFailure, notificationCredentialDeleted:
+			return CaptureWalletDeclined
+		default:
+			return CaptureWalletIssued
+		}
+	}
+	exchange := oid4vciExchange{session: session}
+	raw, _ := normalizeJSONObject(session["raw"])
+	exchange.requests = decodeCapturedRequests(raw["oid4vci_requests"])
+	if _, rejected := exchange.issuerRejection(); rejected {
+		return CaptureWalletDeclined
+	}
+	for _, request := range exchange.requests {
+		if !strings.HasPrefix(request.path, chainedAuthorizationServerPrefix) {
+			return CaptureWalletSilent
+		}
+	}
+	if status == captureSessionStatusCreated {
+		return CaptureWalletNotReceived
+	}
+	return CaptureWalletUnknown
+}
+
+// lastNotification is the event of the last notification_received event of
+// an issuer session; "" without one.
+func lastNotification(session map[string]any) string {
+	events, _ := session["events"].([]any)
+	notification := ""
+	for _, entry := range events {
+		event, ok := normalizeJSONObject(entry)
+		if !ok || normalizeString(event["type"]) != captureEventNotificationReceived {
+			continue
+		}
+		detail, _ := normalizeJSONObject(event["detail"])
+		notification = normalizeString(detail["event"])
+	}
+	return notification
+}

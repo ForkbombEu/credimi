@@ -50,6 +50,8 @@ function detail(fields: Partial<FcafReadinessDetail> = {}): FcafReadinessDetail 
 	return {
 		failed_command: '',
 		broken_steps: 0,
+		false_pass_steps: 0,
+		finding_steps: 0,
 		unjudged_steps: 0,
 		steps_run: 0,
 		scenarios: [],
@@ -115,6 +117,7 @@ function roleRun(
 		status,
 		verdict,
 		failed_steps: 0,
+		false_pass_steps: 0,
 		failed_command: '',
 		fixture_id: '',
 		failed_fixtures: [],
@@ -196,6 +199,12 @@ describe('readiness', () => {
 				'Stopped on 1 of 1 requests'
 			],
 			[
+				inState('a', 'broken', { broken_steps: 2, false_pass_steps: 2, steps_run: 6 }),
+				'Broken',
+				'destructive',
+				'Reported success on 2 of 6 requests the wallet never received'
+			],
+			[
 				inState('a', 'cannot_judge', {
 					unjudged_steps: 2,
 					steps_run: 5,
@@ -204,13 +213,13 @@ describe('readiness', () => {
 				}),
 				"Can't be judged",
 				'outline',
-				'In the last pipeline the wallet never received the request in: Alpha · Beta'
+				"The last pipeline couldn't show whether the wallet received the request, in: Alpha · Beta"
 			],
 			[
 				inState('a', 'cannot_judge', { unjudged_steps: 1, steps_run: 1 }),
 				"Can't be judged",
 				'outline',
-				'In the last pipeline the wallet never received the request'
+				"The last pipeline couldn't show whether the wallet received the request"
 			],
 			[inState('a', 'to_write', {}, 'missing'), 'To write', 'outline', 'No action yet.'],
 			[
@@ -259,7 +268,18 @@ describe('readiness', () => {
 				inState('a', 'ready', { run_url: url, run_date: '2026-11-30T09:15:00Z' }),
 				'Ready',
 				'outline',
-				'Works: ran in the pipeline of 30/11/2026 without stopping.'
+				'Works: ran in the pipeline of 30/11/2026.'
+			],
+			[
+				inState('a', 'ready', {
+					finding_steps: 3,
+					steps_run: 8,
+					run_url: url,
+					run_date: '2026-11-30T09:15:00Z'
+				}),
+				'Ready',
+				'outline',
+				'Works: ran in the pipeline of 30/11/2026; the wallet failed 3 of 8 requests (see the report).'
 			]
 		];
 		for (const [role, label, variant, reason] of cases) {

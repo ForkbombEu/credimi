@@ -95,25 +95,7 @@ func Load(
 	workflowID, runID string,
 	outputKind OutputKindFunc,
 ) (*Run, error) {
-	dc := temporalcrypto.DataConverter()
-	l := &loader{
-		dc: dc,
-		fc: temporal.NewDefaultFailureConverter(
-			temporal.DefaultFailureConverterOptions{DataConverter: dc},
-		),
-		outputKind: outputKind,
-		run: &Run{
-			Outputs:  map[string]any{},
-			EventIDs: map[string]int64{},
-			Failures: map[string]workflowengine.WorkflowError{},
-		},
-		steps:      map[string]mainStep{},
-		scheduled:  map[int64]string{},
-		nexusSteps: map[int64]string{},
-		initiated:  map[int64]string{},
-		blocks:     map[int64]struct{}{},
-	}
-
+	l := newLoader(outputKind)
 	iter := c.GetWorkflowHistory(
 		ctx,
 		workflowID,
@@ -135,6 +117,44 @@ func Load(
 			return nil, fmt.Errorf("read pipeline history: %w", err)
 		}
 	}
+	return l.result()
+}
+
+// LoadEvents rebuilds a pipeline run from its history events, as Load does
+// from the history Temporal serves (an exported history, for one).
+func LoadEvents(events []*historypb.HistoryEvent, outputKind OutputKindFunc) (*Run, error) {
+	l := newLoader(outputKind)
+	for _, event := range events {
+		if err := l.apply(event); err != nil {
+			return nil, fmt.Errorf("read pipeline history: %w", err)
+		}
+	}
+	return l.result()
+}
+
+func newLoader(outputKind OutputKindFunc) *loader {
+	dc := temporalcrypto.DataConverter()
+	return &loader{
+		dc: dc,
+		fc: temporal.NewDefaultFailureConverter(
+			temporal.DefaultFailureConverterOptions{DataConverter: dc},
+		),
+		outputKind: outputKind,
+		run: &Run{
+			Outputs:  map[string]any{},
+			EventIDs: map[string]int64{},
+			Failures: map[string]workflowengine.WorkflowError{},
+		},
+		steps:      map[string]mainStep{},
+		scheduled:  map[int64]string{},
+		nexusSteps: map[int64]string{},
+		initiated:  map[int64]string{},
+		blocks:     map[int64]struct{}{},
+	}
+}
+
+// result is the run the applied events rebuilt.
+func (l *loader) result() (*Run, error) {
 	if l.run.Definition == nil {
 		return nil, errNoDefinition
 	}
