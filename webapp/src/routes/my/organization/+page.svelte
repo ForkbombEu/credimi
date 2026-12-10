@@ -65,7 +65,11 @@ SPDX-License-Identifier: AGPL-3.0-or-later
 			[...params].filter(([key]) => key !== 'claude_link' && key !== 'reason')
 		).toString();
 		const search = rest ? `?${rest}` : '';
-		replaceState(resolve(`${page.url.pathname}${search}` as '/'), page.state);
+		// Before the router has started, replaceState throws; a macrotask runs after it.
+		setTimeout(
+			() => replaceState(resolve(`${page.url.pathname}${search}` as '/'), page.state),
+			0
+		);
 	});
 
 	function claudeLinkErrorText(reason: string): string {

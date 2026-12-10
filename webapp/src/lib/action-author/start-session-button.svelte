@@ -437,9 +437,7 @@ SPDX-License-Identifier: AGPL-3.0-or-later
 										!selectedBuild ||
 										starting ||
 										(billing === 'linked' &&
-											(!opts.claudeLinked ||
-												opts.claudeError !== '' ||
-												billingTokenBudget === null))}
+											(!opts.claudeLinked || billingTokenBudget === null))}
 								>
 									{#if starting}
 										<Spinner size={14} />

@@ -13,7 +13,6 @@ export type ClaudeLinkStatus = 'linked' | 'unlinked' | 'error';
 
 /** The caller's organization link to a Claude organization (GET /api/claude-billing). */
 export type ClaudeBilling = {
-	enabled: boolean;
 	status: ClaudeLinkStatus;
 	linked_by_name: string;
 	linked_at: string;

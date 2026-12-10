@@ -64,6 +64,7 @@ SPDX-License-Identifier: AGPL-3.0-or-later
 		const res = await getClaudeBilling();
 		if (res.isErr) {
 			if (res.error.status === 404 && res.error.reason === 'not_enabled') billing = null;
+			else if (billing) actionError = res.error.message;
 			else loadError = res.error.message;
 			return;
 		}
@@ -173,6 +174,15 @@ SPDX-License-Identifier: AGPL-3.0-or-later
 	}
 </script>
 
+<svelte:window
+	onpageshow={(e) => {
+		if (e.persisted) {
+			busy = false;
+			linking = false;
+		}
+	}}
+/>
+
 {#if billing === undefined && loadError}
 	<p class="text-sm text-destructive" role="alert">{loadError}</p>
 {:else if billing}
@@ -211,9 +221,9 @@ SPDX-License-Identifier: AGPL-3.0-or-later
 
 		<p class="text-sm">
 			{m.Claude_billing_used_today()}:
-			<span class="font-mono">{tokens.format(billing.used_today)}</span>
+			{tokens.format(billing.used_today)}
 			{#if billing.daily_tokens > 0}
-				/ <span class="font-mono">{tokens.format(billing.daily_tokens)}</span>
+				/ {tokens.format(billing.daily_tokens)}
 			{/if}
 		</p>
 
@@ -293,7 +303,7 @@ SPDX-License-Identifier: AGPL-3.0-or-later
 													<Table.Cell class="font-mono"
 														>{day(d.day)}</Table.Cell
 													>
-													<Table.Cell class="text-right font-mono"
+													<Table.Cell class="text-right"
 														>{tokens.format(d.tokens)}</Table.Cell
 													>
 													<Table.Cell class="text-right font-mono"
@@ -360,7 +370,7 @@ SPDX-License-Identifier: AGPL-3.0-or-later
 																s.last_at
 															)}</Table.Cell
 														>
-														<Table.Cell class="text-right font-mono"
+														<Table.Cell class="text-right"
 															>{tokens.format(s.tokens)}</Table.Cell
 														>
 														<Table.Cell class="text-right font-mono"
