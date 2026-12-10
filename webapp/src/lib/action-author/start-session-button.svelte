@@ -7,7 +7,7 @@ SPDX-License-Identifier: AGPL-3.0-or-later
 <script lang="ts">
 	import type { DeviceRecord } from '$lib/pipeline/device/types';
 
-	import { BotIcon } from '@lucide/svelte';
+	import { BotIcon, ChevronDownIcon } from '@lucide/svelte';
 	import { resolve } from '$app/paths';
 	import { Pipeline } from '$lib';
 	import { getClaudeBilling } from '$lib/claude-billing/api';
@@ -19,11 +19,11 @@ SPDX-License-Identifier: AGPL-3.0-or-later
 	import Spinner from '@/components/ui-custom/spinner.svelte';
 	import T from '@/components/ui-custom/t.svelte';
 	import { Checkbox } from '@/components/ui/checkbox';
-	import { Input } from '@/components/ui/input';
+	import * as Collapsible from '@/components/ui/collapsible';
 	import { Label } from '@/components/ui/label';
 	import * as RadioGroup from '@/components/ui/radio-group/index.js';
 	import { Textarea } from '@/components/ui/textarea';
-	import { goto, localizeHref, m } from '@/i18n';
+	import { getLocale, goto, localizeHref, m } from '@/i18n';
 
 	import {
 		getFcafCoverage,
@@ -70,7 +70,10 @@ SPDX-License-Identifier: AGPL-3.0-or-later
 		claudeError: string;
 	};
 
-	const defaultBillingTokenBudget = 600000;
+	const defaultBillingTokenBudget = 600_000;
+	/** The session budgets of a linked session a member picks from. */
+	const billingTokenBudgets = [100_000, 300_000, defaultBillingTokenBudget, 1_000_000, 2_000_000];
+	const tokens = new Intl.NumberFormat(getLocale());
 
 	let open = $state(false);
 	let options = $state<Promise<Options>>();
@@ -87,8 +90,8 @@ SPDX-License-Identifier: AGPL-3.0-or-later
 	let fixableCount = $state(0);
 	/** Who pays the session: one of the selected device's billing options. */
 	let billing = $state<Billing>('runner');
-	/** Linked billing only: the session's token budget; null while the input is empty. */
-	let billingTokenBudget = $state<number | null>(defaultBillingTokenBudget);
+	/** Linked billing only: the session's token budget. */
+	let billingTokenBudget = $state(defaultBillingTokenBudget);
 
 	// A slower earlier coverage load must not show the option in another mode or dialog.
 	let coverageId = 0;
@@ -186,7 +189,7 @@ SPDX-License-Identifier: AGPL-3.0-or-later
 			fcafFix && fixableCount > 0,
 			fcafAutoSave,
 			billing,
-			billing === 'linked' ? billingTokenBudget! : undefined
+			billing === 'linked' ? billingTokenBudget : undefined
 		);
 		starting = false;
 		if (res.isErr) {
@@ -409,20 +412,39 @@ SPDX-License-Identifier: AGPL-3.0-or-later
 										>
 									</p>
 								{:else if billing === 'linked'}
-									<div class="space-y-1">
-										<Label for="{wallet.id}-billing-budget"
-											>{m.Billing_session_token_budget()}</Label
+									<Collapsible.Root>
+										<Collapsible.Trigger
+											class="group flex items-center gap-1 text-sm font-medium text-muted-foreground hover:text-foreground"
 										>
-										<Input
-											id="{wallet.id}-billing-budget"
-											type="number"
-											min={10000}
-											max={10000000}
-											step={1000}
-											class="w-48 font-mono"
-											bind:value={billingTokenBudget}
-										/>
-									</div>
+											<ChevronDownIcon
+												class="size-4 transition-transform group-data-[state=open]:rotate-180"
+											/>
+											{m.Billing_advanced()}
+										</Collapsible.Trigger>
+										<Collapsible.Content class="pt-3">
+											<label class="block space-y-1 text-sm">
+												<span class="font-medium"
+													>{m.Billing_session_token_budget()}</span
+												>
+												<select
+													bind:value={billingTokenBudget}
+													class="h-9 w-full rounded-md border border-input bg-background px-3 text-sm"
+												>
+													{#each billingTokenBudgets as budget (budget)}
+														<option value={budget}>
+															{budget === defaultBillingTokenBudget
+																? m.Billing_token_budget_default({
+																		count: tokens.format(budget)
+																	})
+																: m.Claude_billing_token_amount({
+																		count: tokens.format(budget)
+																	})}
+														</option>
+													{/each}
+												</select>
+											</label>
+										</Collapsible.Content>
+									</Collapsible.Root>
 								{/if}
 							{/if}
 
@@ -436,8 +458,7 @@ SPDX-License-Identifier: AGPL-3.0-or-later
 									disabled={!selectedDevice ||
 										!selectedBuild ||
 										starting ||
-										(billing === 'linked' &&
-											(!opts.claudeLinked || billingTokenBudget === null))}
+										(billing === 'linked' && !opts.claudeLinked)}
 								>
 									{#if starting}
 										<Spinner size={14} />

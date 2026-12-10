@@ -1252,7 +1252,7 @@
 	"Claude_billing_unlink": "Afbryd forbindelsen",
 	"Claude_billing_unlink_title": "Afbryd forbindelsen til din Claude-organisation",
 	"Claude_billing_unlink_warning": "Sessioner, der faktureres til din Claude-organisation, holder op med at virke, indtil en owner forbinder den igen.",
-	"Claude_billing_daily_budget": "Dagligt token-budget (0 = ingen grænse)",
+	"Claude_billing_daily_budget": "Dagligt budget",
 	"Claude_billing_used_today": "Tokens brugt i dag",
 	"Claude_billing_usage": "Forbrug:",
 	"Claude_billing_days": "Dage:",
@@ -1284,5 +1284,13 @@
 	"Billing_runner_only": "Denne runner betaler for sessionen.",
 	"Billing_linked_only": "Din Claude-organisation betaler for sessionen, via Anthropic.",
 	"Billing_link_first": "Forbind din Claude-organisation først",
-	"Billing_session_token_budget": "Sessionens token-budget"
+	"Billing_session_token_budget": "Sessionens token-budget",
+	"Claude_billing_no_limit": "Ingen grænse",
+	"Claude_billing_token_amount": "{count} tokens",
+	"Claude_billing_used_of": "{used} af {limit}",
+	"Claude_billing_see_usage": "Se forbrug",
+	"Billing_advanced": "Avanceret",
+	"Billing_token_budget_default": "{count} tokens (standard)",
+	"Claude_billing_custom_budget": "Andet beløb…",
+	"Claude_billing_custom_budget_placeholder": "Tokens pr. dag"
 }

@@ -1252,7 +1252,7 @@
 	"Claude_billing_unlink": "Desvincular",
 	"Claude_billing_unlink_title": "Desvincular sua organização do Claude",
 	"Claude_billing_unlink_warning": "As sessões faturadas para a sua organização do Claude param de funcionar até que um owner a vincule novamente.",
-	"Claude_billing_daily_budget": "Orçamento diário de tokens (0 = sem limite)",
+	"Claude_billing_daily_budget": "Orçamento diário",
 	"Claude_billing_used_today": "Tokens usados hoje",
 	"Claude_billing_usage": "Uso:",
 	"Claude_billing_days": "Dias:",
@@ -1284,5 +1284,13 @@
 	"Billing_runner_only": "Este runner paga a sessão.",
 	"Billing_linked_only": "Sua organização do Claude paga a sessão, por meio da Anthropic.",
 	"Billing_link_first": "Vincule primeiro sua organização do Claude",
-	"Billing_session_token_budget": "Orçamento de tokens da sessão"
+	"Billing_session_token_budget": "Orçamento de tokens da sessão",
+	"Claude_billing_no_limit": "Sem limite",
+	"Claude_billing_token_amount": "{count} tokens",
+	"Claude_billing_used_of": "{used} de {limit}",
+	"Claude_billing_see_usage": "Ver uso",
+	"Billing_advanced": "Avançado",
+	"Billing_token_budget_default": "{count} tokens (padrão)",
+	"Claude_billing_custom_budget": "Valor personalizado…",
+	"Claude_billing_custom_budget_placeholder": "Tokens por dia"
 }

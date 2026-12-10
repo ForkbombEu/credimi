@@ -16,7 +16,7 @@ SPDX-License-Identifier: AGPL-3.0-or-later
 	import { replaceState } from '$app/navigation';
 	import { resolve } from '$app/paths';
 	import { page } from '$app/state';
-	import ClaudeBillingCard from '$lib/claude-billing/claude-billing-card.svelte';
+	import ClaudeBillingSection from '$lib/claude-billing/claude-billing-section.svelte';
 	import PublishedStatus from '$lib/layout/published-status.svelte';
 	import { onMount } from 'svelte';
 
@@ -191,7 +191,7 @@ SPDX-License-Identifier: AGPL-3.0-or-later
 	</CollectionForm>
 {/key}
 
-<ClaudeBillingCard {organization} onChange={() => (claudeLinkResult = null)} />
+<ClaudeBillingSection {organization} onChange={() => (claudeLinkResult = null)} />
 
 <!-- 
 {#if !showOrganizationForm}
