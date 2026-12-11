@@ -6,6 +6,7 @@ package actionauthor
 
 import (
 	"slices"
+	"strings"
 	"testing"
 
 	"github.com/forkbombeu/credimi/pkg/fcaf/validators"
@@ -716,6 +717,115 @@ func TestFCAFRoleOutcomesOfAComposedFlow(t *testing.T) {
 		}, nil, nil, fcafTestScope(t).Contract, nil)
 		assert.Equal(t, stop, outcomes.Steps[2].Stop, key)
 	}
+}
+
+// unhandledOpenStdout is what Maestro 2.13 prints when the openLink of
+// parameter name finds no app that handles the link (production run of
+// 11/12/2026, eu-eaap:// on the EUDI wallet): no FAILED line.
+func unhandledOpenStdout(labels []string, name string) string {
+	var out strings.Builder
+	for _, label := range labels {
+		out.WriteString("action " + fcafRunPrefix + label + "... COMPLETED\n")
+	}
+	out.WriteString("  Launch app \"eu.europa.ec.euidi\"... COMPLETED\n")
+	out.WriteString("  Open ${" + name + "}...maestro.android.AndroidOperationFailedException: " +
+		"shell command failed (exit 1): Starting: Intent { act=android.intent.action.VIEW " +
+		"dat=eu-eaap:///... }\n")
+	out.WriteString("Error: Activity not started, unable to resolve Intent " +
+		"{ act=android.intent.action.VIEW dat=eu-eaap:///... flg=0x10000000 xflg=0x4 }\n\n")
+	out.WriteString("\tat maestro.drivers.AndroidDriver.openLink(AndroidDriver.kt:562)\n")
+	return out.String()
+}
+
+// TestFCAFRoleOutcomesOfAnUnhandledLink pins that an action whose openLink
+// of its own link found no app handling it (Maestro ends without a FAILED
+// line) fails there as a wallet finding, in a composed flow after the
+// actions that completed and in a single-action step, so its tests are not
+// read as unreached; the same crash on another parameter leaves that action
+// not run, and without Android's "unable to resolve Intent" every action.
+func TestFCAFRoleOutcomesOfAnUnhandledLink(t *testing.T) {
+	contract := fcafTestScope(t).Contract
+	definition := &pipeline.WorkflowDefinition{Steps: []pipeline.StepDefinition{
+		sessionCreate("create"),
+		sessionCreate("create-2"),
+		fcafRunStep("invoke", "", map[string]any{"actions": []any{
+			map[string]any{"id": fcafRunPrefix + "fcaf-reset-and-onboard"},
+			map[string]any{
+				"id":         fcafRunPrefix + "fcaf-issue-pid",
+				"parameters": map[string]any{"deeplink": "${{ create.outputs.body.deeplink }}"},
+			},
+			map[string]any{
+				"id":         fcafRunPrefix + "fcaf-engagement-eu-eaap",
+				"parameters": map[string]any{"deeplink": "${{ create-2.outputs.body.deeplink }}"},
+			},
+		}}),
+		sessionFetch("fetch", "create"),
+		sessionFetch("fetch-2", "create-2"),
+	}}
+	labels := []string{"fcaf-reset-and-onboard", "fcaf-issue-pid"}
+	results := func(stdout string) map[string]FCAFStepResult {
+		return map[string]FCAFStepResult{
+			"invoke": {
+				Failed:      true,
+				Code:        errorcodes.CommandExecutionFailed,
+				Stdout:      stdout,
+				OpenedLinks: map[string]FCAFOpenedLink{"action_1_deeplink": {}},
+			},
+			"fetch":   fetched(issuerRecord("credential_issued")),
+			"fetch-2": fetched(verifierRecord("created")),
+		}
+	}
+
+	outcomes := FCAFRoleOutcomesOf(definition, results(unhandledOpenStdout(labels, "deeplink")),
+		nil, nil, contract, nil)
+	require.Len(t, outcomes.Steps, 3)
+	assert.Equal(t, FCAFRunOK, outcomes.Steps[0].Status)
+	assert.Equal(t, FCAFRunOK, outcomes.Steps[1].Status)
+	eaap := outcomes.Steps[2]
+	assert.Equal(t, FCAFRunFailing, eaap.Status)
+	assert.Equal(t, "Open ${deeplink}", eaap.FailedCommand)
+	assert.Equal(t, FCAFStopUnhandledLink, eaap.Stop)
+	assert.Equal(t, FCAFStepWalletFinding, eaap.Verdict)
+	assert.Empty(t, FCAFUnreachedSteps(definition, outcomes))
+
+	// The same crash on another parameter: the actions before it ran, the
+	// action itself stays not run.
+	outcomes = FCAFRoleOutcomesOf(definition, results(unhandledOpenStdout(labels, "other")),
+		nil, nil, contract, nil)
+	require.Len(t, outcomes.Steps, 3)
+	assert.Equal(t, []string{FCAFRunOK, FCAFRunOK, FCAFRunNotRun}, []string{
+		outcomes.Steps[0].Status, outcomes.Steps[1].Status, outcomes.Steps[2].Status,
+	})
+	assert.Empty(t, outcomes.Steps[2].Verdict)
+
+	// Without Android's "unable to resolve Intent" the crash is unexplained.
+	outcomes = FCAFRoleOutcomesOf(definition, results(strings.Replace(
+		unhandledOpenStdout(
+			labels,
+			"deeplink",
+		),
+		"unable to resolve Intent",
+		"permission denied",
+		1,
+	)),
+		nil, nil, contract, nil)
+	require.Len(t, outcomes.Steps, 3)
+	for _, step := range outcomes.Steps {
+		assert.Equal(t, FCAFRunNotRun, step.Status)
+	}
+
+	single := verdictRun("fcaf-engagement-eu-eaap")
+	outcomes = FCAFRoleOutcomesOf(single, map[string]FCAFStepResult{
+		"wallet": {
+			Failed: true,
+			Code:   errorcodes.MobileAutomationStepError,
+			Stdout: unhandledOpenStdout(nil, "deeplink"),
+		},
+		"fetch": fetched(verifierRecord("created")),
+	}, nil, nil, contract, nil)
+	require.Len(t, outcomes.Steps, 1)
+	assert.Equal(t, FCAFStopUnhandledLink, outcomes.Steps[0].Stop)
+	assert.Equal(t, FCAFStepWalletFinding, outcomes.Steps[0].Verdict)
 }
 
 // TestFCAFUnreachedStepsOfActionsThatDidNotRun pins that an action that did
