@@ -103,10 +103,12 @@ jobs:
           echo "Full govulncheck report:"
           cat govulncheck.txt
 
+          # A clean report says "No vulnerabilities found." and has no count
+          # line, so the greps match nothing: that is 0, not an error.
           AFFECTED_COUNT="$(
             grep -Eo 'Your code is affected by [0-9]+ vulnerabilities?' govulncheck.txt \
               | grep -Eo '[0-9]+' \
-              | head -n1
+              | head -n1 || true
           )"
           AFFECTED_COUNT="${AFFECTED_COUNT:-0}"
 
