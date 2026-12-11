@@ -48,6 +48,7 @@ WEBENV			= $(WEBAPP)/.env
 BIN				= $(ROOT_DIR)/.bin
 DEPS 			= mise git temporal wget
 TEST_DEPS		= mise
+TEST_PKGS		?=
 
 # Generic tool checker
 define require_tools
@@ -146,7 +147,7 @@ worktree-destroy: ## 🗑️ remove a disposable worktree, its runtime data, and
 
 test: testdata.refresh ## 🧪 run tests
 	$(call require_tools,$(TEST_DEPS))
-	bash ./scripts/test-summary.sh
+	bash ./scripts/test-summary.sh $(TEST_PKGS)
 
 test.all: testdata.refresh ## 🧪 run all tests, including long tests skipped by test
 	$(call require_tools,$(TEST_DEPS))

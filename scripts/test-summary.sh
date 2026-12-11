@@ -23,8 +23,12 @@ esac
 
 printf '\033[36mRunning unit tests (%s)...\033[0m\n' "$TEST_MODE"
 
+# -race also turns on checkptr, which checks every unsafe.Pointer operation.
+# The pure-Go SQLite (modernc.org) is C translated to Go and full of them:
+# checking it costs about 28% of the handlers tests. Our own code and every
+# other dependency keep checkptr; race detection is unchanged.
 set +e
-go test -json -tags=unit -race -timeout 30m "${SHORT_FLAGS[@]}" -buildvcs=false "${TEST_TARGETS[@]}" 2>&1 | while IFS= read -r line; do
+go test -json -tags=unit -race -gcflags=modernc.org/...=-d=checkptr=0 -timeout 30m "${SHORT_FLAGS[@]}" -buildvcs=false "${TEST_TARGETS[@]}" 2>&1 | while IFS= read -r line; do
 	printf '%s\n' "$line" >>"$TMP_JSON"
 
 	if [[ "$line" == *'"Action":"'* ]] && [[ "$line" == *'"Test":"'* ]]; then
