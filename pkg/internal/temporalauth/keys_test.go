@@ -131,6 +131,32 @@ func TestSignVerifiesAgainstJWKS(t *testing.T) {
 	assert.InDelta(t, float64(t0.Add(15*time.Minute).Unix()), claims["exp"], 0)
 }
 
+func TestParseKeysNamedUsesEnvName(t *testing.T) {
+	_, err := ParseKeysNamed("OTHER_KEY", "%%%")
+	require.Error(t, err)
+	assert.Contains(t, err.Error(), "OTHER_KEY entry 1")
+	_, err = ParseKeysNamed("OTHER_KEY", "")
+	require.Error(t, err)
+	assert.Contains(t, err.Error(), "OTHER_KEY: signing key is not set")
+}
+
+func TestSignClaimsVerifiesAgainstJWKS(t *testing.T) {
+	signer, err := ParseKeys(encodedKey(t, elliptic.P256()))
+	require.NoError(t, err)
+	data, err := signer.JWKS()
+	require.NoError(t, err)
+	keys := publicKeysFromJWKS(t, data)
+
+	token, err := signer.SignClaims(jwt.MapClaims{"aud": "x", "jti": "1"})
+	require.NoError(t, err)
+	parsed, err := jwt.Parse(token, func(tok *jwt.Token) (any, error) {
+		assert.Equal(t, signer.keys[0].kid, tok.Header["kid"])
+		return keys[tok.Header["kid"].(string)], nil
+	}, jwt.WithValidMethods([]string{"ES256"}))
+	require.NoError(t, err)
+	assert.Equal(t, "x", parsed.Claims.(jwt.MapClaims)["aud"])
+}
+
 func TestWriteJWKSReplacesFileAtomically(t *testing.T) {
 	dir := filepath.Join(t.TempDir(), "jwks")
 	first, err := ParseKeys(encodedKey(t, elliptic.P256()))

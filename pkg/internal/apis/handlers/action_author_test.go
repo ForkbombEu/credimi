@@ -1088,6 +1088,7 @@ func authoringDevice(name, deviceType, platform string, online bool) ActionAutho
 		IsOnline:       online,
 		AgentAvailable: true,
 		RunsAhead:      runsAhead,
+		BillingOptions: []string{actionauthor.BillingRunner},
 	}
 }
 

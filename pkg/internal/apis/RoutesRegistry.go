@@ -41,6 +41,8 @@ var RouteGroupsNotExported []routing.RouteGroup = []routing.RouteGroup{
 	handlers.MobileRunnerLifecycleRoutes,
 	handlers.MobileRunnerDashboardSignInRoutes,
 	handlers.WebPushRoutes,
+	handlers.ClaudeBillingRoutes,
+	handlers.ClaudeBillingPublicRoutes,
 	handlers.ConformanceCatalogRoutes,
 	handlers.ConformanceChecksRecordsRoutes,
 	handlers.ConformanceSuitesRecordsRoutes,

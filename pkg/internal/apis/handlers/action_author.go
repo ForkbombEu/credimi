@@ -229,6 +229,10 @@ type ActionAuthorDevice struct {
 	// waiting: the runs a new ticket waits for. Reported only for online
 	// devices whose semaphore could be read.
 	RunsAhead *int `json:"runs_ahead,omitempty"`
+	// BillingOptions lists who may pay a session on the device: "linked"
+	// (the organization's linked Claude organization) or "runner" (the
+	// runner's key), the default first.
+	BillingOptions []string `json:"billing_options"`
 }
 
 // runnerAgentModel describes the model a runner reports for its agent.
@@ -278,10 +282,16 @@ func HandleActionAuthorDevices() func(*core.RequestEvent) error {
 		if err != nil {
 			return authoringAPIError(e, fmt.Errorf("list authoring runners: %w", err))
 		}
+		orgLinked, apiErr := actionAuthorOrgLinked(e, org.Id)
+		if apiErr != nil {
+			return apiErr
+		}
 		runners := make([]*core.Record, 0, len(listed))
+		options := map[string][]string{}
 		for _, runner := range enabledMobileRunnerRecords(listed) {
-			if actionAuthorRunnerOffered(runner, org.Id) {
+			if opts := actionAuthorBillingOptions(runner, org.Id, orgLinked); len(opts) > 0 {
 				runners = append(runners, runner)
+				options[runner.Id] = opts
 			}
 		}
 		agents := runnersActionAuthorAvailable(e, runners)
@@ -321,6 +331,7 @@ func HandleActionAuthorDevices() func(*core.RequestEvent) error {
 					Platform:       platform,
 					IsOnline:       runnerOnline && device.GetBool("online"),
 					AgentAvailable: agentAvailable,
+					BillingOptions: options[runner.Id],
 				}
 				if entry.IsOnline {
 					// One unreadable queue never fails the list.
@@ -359,6 +370,10 @@ type ActionAuthorStartRequest struct {
 	// FCAFAutoSave, only with mode fcaf, starts a session that saves its
 	// actions without a review, marked not reviewed, and closes after saving.
 	FCAFAutoSave bool `json:"fcaf_auto_save"`
+	// Billing is "linked" for a session paid by the organization's linked
+	// Claude organization, "runner" for the runner's key; empty takes the
+	// device's first billing option.
+	Billing string `json:"billing" validate:"omitempty,oneof=runner linked"`
 }
 
 // ActionAuthorStartResponse identifies the queued session ticket.
@@ -395,10 +410,78 @@ func requireAuthoringUser(auth *core.Record) *apierror.APIError {
 	return nil
 }
 
-// actionAuthorRunnerOffered reports whether a runner offers the agent to the
-// organization: always to its own, to others when it has an allowance for them.
-func actionAuthorRunnerOffered(runner *core.Record, orgID string) bool {
-	return actionauthor.AllowanceFor(runner, orgID).Offered()
+// actionAuthorBillingOptions lists who may pay a session of orgID on runner,
+// the default first; empty when the runner is not offered to orgID.
+func actionAuthorBillingOptions(runner *core.Record, orgID string, orgLinked bool) []string {
+	return actionauthor.BillingOptions(runner, orgID, orgLinked, claudeBilling() != nil)
+}
+
+// actionAuthorOrgLinked reports whether orgID is linked to a Claude
+// organization on a Credimi with Claude linked billing.
+func actionAuthorOrgLinked(e *core.RequestEvent, orgID string) (bool, *apierror.APIError) {
+	b := claudeBilling()
+	if b == nil {
+		return false, nil
+	}
+	linked, err := b.Linked(e.App, orgID)
+	if err != nil {
+		return false, authoringAPIError(e, err)
+	}
+	return linked, nil
+}
+
+// actionAuthorSessionBilling picks who pays a session of orgID on runner,
+// requested or, when empty, the runner's first billing option, and returns it
+// as the session input carries it: actionauthor.BillingLinked, or empty for
+// the runner's key. A runner not offered to orgID answers as an unknown
+// device.
+func actionAuthorSessionBilling(
+	e *core.RequestEvent,
+	runner *core.Record,
+	orgID, deviceID, requested string,
+) (string, *apierror.APIError) {
+	orgLinked, apiErr := actionAuthorOrgLinked(e, orgID)
+	if apiErr != nil {
+		return "", apiErr
+	}
+	options := actionAuthorBillingOptions(runner, orgID, orgLinked)
+	if len(options) == 0 {
+		return "", actionAuthorDeviceNotFound(deviceID)
+	}
+	if requested == "" {
+		requested = options[0]
+	}
+	if !slices.Contains(options, requested) {
+		return "", apierror.New(
+			http.StatusConflict,
+			"action_author",
+			"billing_not_available",
+			"this runner does not accept that payment for your organization's sessions",
+		)
+	}
+	if requested == actionauthor.BillingLinked {
+		return actionauthor.BillingLinked, nil
+	}
+	return "", nil
+}
+
+// actionAuthorRunnerQuota refuses a session paid by the runner's key whose
+// pool the runner reported used up today; the runner meters its model's
+// usage and reports it in heartbeats. A linked session spends no pool.
+func actionAuthorRunnerQuota(runner *core.Record, orgID, billing string) *apierror.APIError {
+	if billing == actionauthor.BillingLinked {
+		return nil
+	}
+	if allowance := actionauthor.AllowanceFor(
+		runner,
+		orgID,
+	); allowance.Exhausted(
+		runner,
+		time.Now(),
+	) {
+		return actionAuthorQuotaExceeded(allowance)
+	}
+	return nil
 }
 
 // actionAuthorPlatform maps a device type to its authoring platform; it is
@@ -517,8 +600,9 @@ func HandleActionAuthorStart() func(*core.RequestEvent) error {
 		case err != nil:
 			return authoringAPIError(e, err)
 		}
-		if !actionAuthorRunnerOffered(runner, org.Id) {
-			return actionAuthorDeviceNotFound(deviceID)
+		billing, apiErr := actionAuthorSessionBilling(e, runner, org.Id, deviceID, input.Billing)
+		if apiErr != nil {
+			return apiErr
 		}
 		platform := actionAuthorPlatform(device.GetString("type"))
 		if platform == "" {
@@ -597,6 +681,7 @@ func HandleActionAuthorStart() func(*core.RequestEvent) error {
 			sessionInput.FCAFFix = input.FCAFFix
 			sessionInput.FCAFAutoSave = input.FCAFAutoSave
 		}
+		sessionInput.Billing = billing
 		sessionInput.TicketGrant, err = actionauthor.SignTicket(e.App, actionauthor.SessionGrant{
 			SessionWorkflowID:       actionauthor.SessionWorkflowID(runner.Id, ticketID),
 			Namespace:               sessionInput.Namespace,
@@ -609,6 +694,7 @@ func HandleActionAuthorStart() func(*core.RequestEvent) error {
 			FCAFSuite:               sessionInput.FCAFSuite,
 			FCAFFix:                 sessionInput.FCAFFix,
 			FCAFAutoSave:            sessionInput.FCAFAutoSave,
+			Billing:                 sessionInput.Billing,
 		})
 		if err != nil {
 			return authoringAPIError(e, err)
@@ -621,13 +707,8 @@ func HandleActionAuthorStart() func(*core.RequestEvent) error {
 		if err != nil {
 			return temporalUnavailableError()
 		}
-		// The runner meters its model's usage and reports it in heartbeats;
-		// a pool it reports used up today refuses new sessions.
-		if allowance := actionauthor.AllowanceFor(runner, org.Id); allowance.Exhausted(
-			runner,
-			time.Now(),
-		) {
-			return actionAuthorQuotaExceeded(allowance)
+		if apiErr := actionAuthorRunnerQuota(runner, org.Id, sessionInput.Billing); apiErr != nil {
+			return apiErr
 		}
 		resp, err := enqueueActionAuthorTicket(
 			e.Request.Context(),
@@ -1505,7 +1586,7 @@ func HandleActionAuthorSessions() func(*core.RequestEvent) error {
 		var executions []*workflowpb.WorkflowExecutionInfo
 		namespaces, failed := 0, 0
 		for _, runner := range enabledMobileRunnerRecords(listed) {
-			if !actionAuthorRunnerOffered(runner, org.Id) ||
+			if !actionauthor.MayHoldSessions(runner, org.Id) ||
 				!mobilerunner.AgentEnabled(runner) ||
 				!mobilerunner.RunnerNamespaceReady(runner) {
 				continue

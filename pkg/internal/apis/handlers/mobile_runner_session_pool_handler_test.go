@@ -48,7 +48,19 @@ func (f registrationFixture) startPoolSession(
 	status enumspb.WorkflowExecutionStatus,
 ) string {
 	t.Helper()
-	c, sessionID := f.poolSessionRun(t, runnerID, orgID)
+	return f.startBilledPoolSession(t, runnerID, orgID, status, "")
+}
+
+// startBilledPoolSession is startPoolSession for a session paid as billing
+// says (empty: the runner's key).
+func (f registrationFixture) startBilledPoolSession(
+	t *testing.T,
+	runnerID, orgID string,
+	status enumspb.WorkflowExecutionStatus,
+	billing string,
+) string {
+	t.Helper()
+	c, sessionID := f.poolSessionRun(t, runnerID, orgID, billing)
 	c.On("DescribeWorkflow", mock.Anything, sessionID, authoringSessionRun).
 		Return(temporalclient.Description(authoringExecution(activities.ActionAuthorSessionWorkflowName, status, 1)), nil).
 		Maybe()
@@ -62,6 +74,7 @@ func (f registrationFixture) startPoolSession(
 func (f registrationFixture) poolSessionRun(
 	t *testing.T,
 	runnerID, orgID string,
+	billing string,
 ) (*temporalmocks.Client, string) {
 	t.Helper()
 	sessionID := actionauthor.SessionWorkflowID(runnerID, poolTestTicket)
@@ -80,6 +93,7 @@ func (f registrationFixture) poolSessionRun(
 		device:       tokenTestRunnerID + "/phone",
 		version:      orgNamespace(t, f, orgID) + "/wallet/v1",
 		actorID:      f.user.Id,
+		billing:      billing,
 	}.history(t, f.app, authoringSessionRun, true)).Maybe()
 	return c, sessionID
 }
@@ -193,7 +207,7 @@ func TestHandleMobileRunnerSessionPool(t *testing.T) {
 	t.Run("a session whose run Temporal no longer finds is not found", func(t *testing.T) {
 		f := setupRegistrationFixture(t)
 		runner := f.poolTestRunner(t)
-		c, sessionID := f.poolSessionRun(t, runner.Id, f.orgID)
+		c, sessionID := f.poolSessionRun(t, runner.Id, f.orgID, "")
 		c.On("DescribeWorkflow", mock.Anything, sessionID, authoringSessionRun).
 			Return(nil, serviceerror.NewNotFound("workflow not found"))
 		stubAuthoringSessionTemporal(t, c)

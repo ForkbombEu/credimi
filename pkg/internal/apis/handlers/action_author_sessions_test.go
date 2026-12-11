@@ -71,6 +71,7 @@ type authoringSessionGrant struct {
 	sessionID, organization, device, version, actorID string
 	namespace                                         string
 	mode                                              string
+	billing                                           string
 }
 
 // history returns the history of the session's run: its start input, and
@@ -111,6 +112,10 @@ func (g authoringSessionGrant) history(
 		payload["fcaf_suite"] = actionauthor.FCAFRelyingPartySuite
 		grant.Mode = g.mode
 		grant.FCAFSuite = actionauthor.FCAFRelyingPartySuite
+	}
+	if g.billing != "" {
+		payload["billing"] = g.billing
+		grant.Billing = g.billing
 	}
 	if signed {
 		token, err := actionauthor.SignSession(app, grant)
