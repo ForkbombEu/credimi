@@ -151,14 +151,18 @@ var maestroLabelCompleted = regexp.MustCompile(
 	`^\s*` + regexp.QuoteMeta(pipeline.ActionFlowLabelPrefix) + `(.+?)\.\.\. COMPLETED\s*$`,
 )
 
-// maestroUnhandledOpen is the line Maestro prints when its openLink of a
-// parameter ("Open ${<name>}", with its optional " with auto verification"
-// and " in browser") ends in the Android driver's exception instead of
-// COMPLETED or FAILED (cli-2.13.0 AndroidDriver.openLink): the command and
-// the parameter's name.
-var maestroUnhandledOpen = regexp.MustCompile(
-	`^\s*(Open \$\{([A-Za-z0-9_]+)\}(?: with auto verification)?(?: in browser)?)` +
-		`\.\.\.maestro\.android\.AndroidOperationFailedException\b`,
+// maestroOpenCrash is the line Maestro prints when an openLink ends in the
+// Android driver's exception instead of COMPLETED or FAILED (cli-2.13.0
+// AndroidDriver.openLink): the command and what it opened.
+var maestroOpenCrash = regexp.MustCompile(
+	`^\s*(Open (.+?))\.\.\.maestro\.android\.AndroidOperationFailedException\b`,
+)
+
+// maestroOpenParameter is what an openLink of a parameter opens, as Maestro
+// prints it: "${<name>}", with its optional " with auto verification" and
+// " in browser".
+var maestroOpenParameter = regexp.MustCompile(
+	`^\$\{([A-Za-z0-9_]+)\}(?: with auto verification)?(?: in browser)?$`,
 )
 
 // androidNoHandler is the error of Android's `am start` when no installed
@@ -409,29 +413,39 @@ func actionStatuses(ids []string, result FCAFStepResult) ([]string, string, stri
 }
 
 // unhandledOpenLink finds, in the output of a Maestro flow that printed no
-// FAILED command, an openLink of a parameter that ended in the Android
-// driver's exception (maestroUnhandledOpen) followed by Android's "unable to
-// resolve Intent" (androidNoHandler): no app on the device handles the
-// link. It returns the command, the parameter's name and the number of
-// action labels Maestro reported COMPLETED before it.
+// FAILED command, the openLink of a parameter that ended the flow in the
+// Android driver's exception (maestroOpenCrash) with Android's "unable
+// to resolve Intent" (androidNoHandler) on the very next line: no app on the
+// device handles the link. Only the last openLink that crashed counts, since
+// Maestro stops at it, so text a flow printed earlier (an input, a label) cannot
+// stand in for it. It returns the command, the parameter's name and the
+// number of action labels Maestro reported COMPLETED before it.
 func unhandledOpenLink(stdout string) (command, parameter string, completed int, ok bool) {
-	for _, line := range strings.Split(stdout, "\n") {
+	lines := strings.Split(stdout, "\n")
+	labels := 0
+	for i, line := range lines {
 		line = strings.TrimRight(line, "\r")
-		if command == "" {
-			if maestroLabelCompleted.MatchString(line) {
-				completed++
-				continue
-			}
-			if match := maestroUnhandledOpen.FindStringSubmatch(line); match != nil {
-				command, parameter = match[1], match[2]
-			}
+		if maestroLabelCompleted.MatchString(line) {
+			labels++
 			continue
 		}
-		if androidNoHandler.MatchString(line) {
-			return command, parameter, completed, true
+		match := maestroOpenCrash.FindStringSubmatch(line)
+		if match == nil {
+			continue
+		}
+		// A later crash replaces an earlier one; only a parameter's open
+		// followed by Android's error counts.
+		command, parameter, completed, ok = "", "", 0, false
+		name := maestroOpenParameter.FindStringSubmatch(match[2])
+		next := ""
+		if i+1 < len(lines) {
+			next = strings.TrimRight(lines[i+1], "\r")
+		}
+		if name != nil && androidNoHandler.MatchString(next) {
+			command, parameter, completed, ok = match[1], name[1], labels, true
 		}
 	}
-	return "", "", 0, false
+	return command, parameter, completed, ok
 }
 
 // maestroStepError reports whether a failed mobile step's code can carry a

@@ -814,6 +814,19 @@ func TestFCAFRoleOutcomesOfAnUnhandledLink(t *testing.T) {
 		assert.Equal(t, FCAFRunNotRun, step.Status)
 	}
 
+	// Text the flow printed earlier (an input with line breaks) cannot stand
+	// in for the crash Maestro ended on, here an open of a literal link.
+	forged := unhandledOpenStdout(labels, "deeplink")
+	forged = strings.Replace(forged, "\tat maestro", "  Open nope://x...maestro.android."+
+		"AndroidOperationFailedException: shell command failed (exit 1)\n"+
+		"Error: Activity not started, unable to resolve Intent { act=android.intent.action.VIEW }\n"+
+		"\tat maestro", 1)
+	outcomes = FCAFRoleOutcomesOf(definition, results(forged), nil, nil, contract, nil)
+	require.Len(t, outcomes.Steps, 3)
+	for _, step := range outcomes.Steps {
+		assert.Equal(t, FCAFRunNotRun, step.Status)
+	}
+
 	single := verdictRun("fcaf-engagement-eu-eaap")
 	outcomes = FCAFRoleOutcomesOf(single, map[string]FCAFStepResult{
 		"wallet": {
