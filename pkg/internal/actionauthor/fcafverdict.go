@@ -357,9 +357,11 @@ func (j *fcafStepJudge) record(parameters map[string]any) any {
 	return fcafSessionRecord(j.fetches[createID], j.results)
 }
 
-// linkScheme is the scheme of the link an action's parameters open: the
-// deeplink its session-creating step returned; "" when that step did not
-// complete or returned none.
+// linkScheme is the scheme of the link an action's parameters open, when
+// that link is the deeplink its session-creating step returned (the link of
+// every FCAF scenario's session); "" when that step did not complete or
+// returned none, so an action whose link is another value never qualifies
+// for unhandled_link.
 func (j *fcafStepJudge) linkScheme(parameters map[string]any) string {
 	createID := walletroles.SessionCreateStep(parameters)
 	if createID == "" || !j.results[createID].Completed {

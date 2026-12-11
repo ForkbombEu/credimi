@@ -865,6 +865,15 @@ func TestFCAFRoleOutcomesOfAnUnhandledLink(t *testing.T) {
 			eaap,
 			[]string{FCAFRunNotRun, FCAFRunNotRun, FCAFRunNotRun},
 		},
+		// A label ending in a line break prints its real crash with an empty
+		// command; it is still the last crash.
+		"empty crash command": {
+			forgedPair + "...maestro.android.AndroidOperationFailedException: z dat=bogus:///... }\n" +
+				"Error: Activity not started, unable to resolve Intent " +
+				"{ act=android.intent.action.VIEW dat=bogus:///... }\n",
+			eaap,
+			[]string{FCAFRunNotRun, FCAFRunNotRun, FCAFRunNotRun},
+		},
 		"later result": {
 			forgedPair + "  Tap on \"Share\"... COMPLETED\n", eaap,
 			[]string{FCAFRunNotRun, FCAFRunNotRun, FCAFRunNotRun},

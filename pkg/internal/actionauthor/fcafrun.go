@@ -154,9 +154,10 @@ var maestroLabelCompleted = regexp.MustCompile(
 // maestroCommandCrash is the line Maestro prints when a command ends in an
 // exception instead of a result (cli-2.13.0: the command, "...", then the
 // exception), such as AndroidDriver.openLink's
-// maestro.android.AndroidOperationFailedException: the command.
+// maestro.android.AndroidOperationFailedException: the command, possibly
+// empty (a label that ends in a line break).
 var maestroCommandCrash = regexp.MustCompile(
-	`^\s*(.+?)\.\.\.(?:[a-z][a-z0-9_]*\.)+[A-Z][A-Za-z0-9_]*(?:Exception|Error)\b`,
+	`^\s*(.*?)\.\.\.(?:[a-z][a-z0-9_]*\.)+[A-Z][A-Za-z0-9_]*(?:Exception|Error)\b`,
 )
 
 // maestroOpenParameter is how Maestro describes a direct openLink of a
