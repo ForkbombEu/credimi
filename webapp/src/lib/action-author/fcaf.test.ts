@@ -148,6 +148,7 @@ function device(
 		platform,
 		is_online: true,
 		agent_available: true,
+		billing_options: ['runner'],
 		...opts
 	};
 }
