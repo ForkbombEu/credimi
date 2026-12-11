@@ -41,6 +41,11 @@ const (
 	// FCAFStopBeforeDelivery: the action opens a link and failed before its
 	// link was delivered (FCAFLinkDelivered).
 	FCAFStopBeforeDelivery = "before_delivery"
+	// FCAFStopUnhandledLink: the action's openLink of its own link parameter
+	// ended because no app on the device handles the link (Android: "unable
+	// to resolve Intent"): the wallet under test does not register the
+	// link's scheme.
+	FCAFStopUnhandledLink = "unhandled_link"
 	// FCAFStopCheck: the failed command is an assertion ("Assert that ").
 	FCAFStopCheck = "check"
 	// FCAFStopInteraction: any other failed command (tap, input, swipe,
@@ -101,7 +106,7 @@ func JudgeFCAFStep(
 		return FCAFStepWorks
 	}
 	switch stop {
-	case FCAFStopWalletCheck:
+	case FCAFStopWalletCheck, FCAFStopUnhandledLink:
 		return FCAFStepWalletFinding
 	case FCAFStopBeforeDelivery:
 		return FCAFStepBroken
@@ -244,9 +249,9 @@ func FCAFLinkOpened(
 }
 
 // fcafOpenedLinkKey is the step parameter that carries the link of the
-// action at index of a step: the action's link parameter (its role's first
-// parameter, else linkParameter), as `action_<index>_<name>` in a composed
-// step (composeMobileFlow); "" when the action has none.
+// action at index of a step: the action's link parameter (fcafLinkName), as
+// `action_<index>_<name>` in a composed step (composeMobileFlow); "" when the
+// action has none.
 func fcafOpenedLinkKey(
 	contract *walletroles.Contract,
 	roleName string,
@@ -254,16 +259,27 @@ func fcafOpenedLinkKey(
 	composed bool,
 	index int,
 ) string {
-	name := linkParameter(parameters)
-	if contract != nil {
-		if role, ok := contract.Role(roleName); ok && len(role.Parameters) > 0 {
-			name = role.Parameters[0]
-		}
-	}
+	name := fcafLinkName(contract, roleName, parameters)
 	if name == "" || !composed {
 		return name
 	}
 	return fmt.Sprintf("action_%d_%s", index, name)
+}
+
+// fcafLinkName is the name of the parameter that carries an action's link,
+// as the action's code names it: its role's first parameter, else
+// linkParameter; "" when the action has none.
+func fcafLinkName(
+	contract *walletroles.Contract,
+	roleName string,
+	parameters map[string]any,
+) string {
+	if contract != nil {
+		if role, ok := contract.Role(roleName); ok && len(role.Parameters) > 0 {
+			return role.Parameters[0]
+		}
+	}
+	return linkParameter(parameters)
 }
 
 // linkParameter is the parameter that carries an action's link: the session
@@ -341,15 +357,37 @@ func (j *fcafStepJudge) record(parameters map[string]any) any {
 	return fcafSessionRecord(j.fetches[createID], j.results)
 }
 
+// linkScheme is the scheme of the link an action's parameters open, when
+// that link is the deeplink its session-creating step returned (the link of
+// every FCAF scenario's session); "" when that step did not complete or
+// returned none, so an action whose link is another value never qualifies
+// for unhandled_link.
+func (j *fcafStepJudge) linkScheme(parameters map[string]any) string {
+	createID := walletroles.SessionCreateStep(parameters)
+	if createID == "" || !j.results[createID].Completed {
+		return ""
+	}
+	output, _ := j.results[createID].Output.(map[string]any)
+	body, _ := output["body"].(map[string]any)
+	deeplink, _ := body["deeplink"].(string)
+	scheme, _, found := strings.Cut(deeplink, ":")
+	if !found {
+		return ""
+	}
+	return scheme
+}
+
 // judge sets the facts and the verdict of an ok or failing outcome of an
 // action with parameters, whose link is the step parameter key, given the
 // links its step opened (nil: unknown, which never alone stops an action
-// before delivery).
+// before delivery); unhandled says the failing action stopped at the
+// openLink of its own link because no app on the device handles it.
 func (j *fcafStepJudge) judge(
 	outcome *FCAFStepOutcome,
 	parameters map[string]any,
 	key string,
 	links map[string]FCAFOpenedLink,
+	unhandled bool,
 ) {
 	if outcome.Status != FCAFRunOK && outcome.Status != FCAFRunFailing {
 		return
@@ -383,6 +421,9 @@ func (j *fcafStepJudge) judge(
 			checks = j.walletChecks(outcome.Action)
 		}
 		outcome.Stop = FCAFStopOf(outcome.FailedCommand, checks, link, delivered)
+		if unhandled && link {
+			outcome.Stop = FCAFStopUnhandledLink
+		}
 	}
 	outcome.Wallet = string(wallet)
 	if !known {
