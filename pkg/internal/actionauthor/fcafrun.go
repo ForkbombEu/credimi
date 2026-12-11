@@ -151,25 +151,41 @@ var maestroLabelCompleted = regexp.MustCompile(
 	`^\s*` + regexp.QuoteMeta(pipeline.ActionFlowLabelPrefix) + `(.+?)\.\.\. COMPLETED\s*$`,
 )
 
-// maestroOpenCrash is the line Maestro prints when an openLink ends in the
-// Android driver's exception instead of COMPLETED or FAILED (cli-2.13.0
-// AndroidDriver.openLink): the command and what it opened.
-var maestroOpenCrash = regexp.MustCompile(
-	`^\s*(Open (.+?))\.\.\.maestro\.android\.AndroidOperationFailedException\b`,
+// maestroCommandCrash is the line Maestro prints when a command ends in an
+// exception instead of a result (cli-2.13.0: the command, "...", then the
+// exception), such as AndroidDriver.openLink's
+// maestro.android.AndroidOperationFailedException: the command.
+var maestroCommandCrash = regexp.MustCompile(
+	`^\s*(.+?)\.\.\.(?:[a-z][a-z0-9_]*\.)+[A-Z][A-Za-z0-9_]*(?:Exception|Error)\b`,
 )
 
-// maestroOpenParameter is what an openLink of a parameter opens, as Maestro
-// prints it: "${<name>}", with its optional " with auto verification" and
-// " in browser".
+// maestroOpenParameter is how Maestro describes a direct openLink of a
+// parameter: "Open ${<name>}", with its optional " with auto verification".
+// An open in the browser is not the wallet's: the browser failing to start
+// says nothing about the wallet's schemes.
 var maestroOpenParameter = regexp.MustCompile(
-	`^\$\{([A-Za-z0-9_]+)\}(?: with auto verification)?(?: in browser)?$`,
+	`^Open \$\{([A-Za-z0-9_]+)\}(?: with auto verification)?$`,
 )
 
 // androidNoHandler is the error of Android's `am start` when no installed
-// app handles a VIEW intent: nothing on the device opens the link.
+// app handles a VIEW intent, with the scheme of the link it could not open.
 var androidNoHandler = regexp.MustCompile(
-	`^Error: Activity not started, unable to resolve Intent \{ act=android\.intent\.action\.VIEW\b`,
+	`^Error: Activity not started, unable to resolve Intent \{ act=android\.intent\.action\.VIEW` +
+		` dat=([A-Za-z][A-Za-z0-9+.-]*):`,
 )
+
+// maestroResultLine is any command result Maestro prints; none follows the
+// crash that ends a flow.
+var maestroResultLine = regexp.MustCompile(`\.\.\. (?:COMPLETED|FAILED|SKIPPED|WARNED)\s*$`)
+
+// fcafUnhandledOpen is an openLink of a parameter that ended a flow because
+// no app on the device handles the link (unhandledOpenLink): the command,
+// the parameter's name and the scheme Android could not resolve.
+type fcafUnhandledOpen struct {
+	Command   string
+	Parameter string
+	Scheme    string
+}
 
 // injectedIssuance is the step ID, after its scenario prefix, of a PID
 // issuance the generator injects for a scenario step (aggregate's
@@ -267,10 +283,13 @@ func FCAFRoleOutcomesOf(
 				parameters = stepActionParameters(step)
 			}
 			unhandledLink := false
-			if outcome.Status == FCAFRunFailing && unhandled != "" {
-				// Only the action's own link proves the wallet lacks a
-				// handler; any other unhandled open stays unexplained.
-				unhandledLink = unhandled == fcafLinkName(contract, outcome.Role, parameters[i])
+			if outcome.Status == FCAFRunFailing && unhandled != nil {
+				// Only the action's own link, whose scheme Android could not
+				// resolve, proves the wallet lacks a handler; any other
+				// unhandled open stays unexplained.
+				unhandledLink = unhandled.Parameter ==
+					fcafLinkName(contract, outcome.Role, parameters[i]) &&
+					strings.EqualFold(unhandled.Scheme, judge.linkScheme(parameters[i]))
 				if !unhandledLink {
 					outcome.Status = FCAFRunNotRun
 				}
@@ -345,16 +364,17 @@ func stepActionIDs(step pipeline.StepDefinition) []string {
 
 // actionStatuses returns the status of each of a step's actions, the
 // Maestro command the failing one stopped at and, when that command is an
-// openLink no installed app handles (unhandledOpenLink), the name of the
-// parameter it opened. A completed step ran every action; a Maestro flow
-// failure (maestroFlowFailed) of a single action is that action's, and in a
-// composed flow it is the one whose label Maestro reports as FAILED, at the
-// index of the labels reported COMPLETED before it (so an action the flow
-// runs twice is told apart; the first entry of the failed action when that
-// index names another): the actions before it ran, those after it did not.
-// An unhandled openLink is the action's at the index of the labels completed
-// before it. Any other end leaves every action not run.
-func actionStatuses(ids []string, result FCAFStepResult) ([]string, string, string) {
+// openLink no installed app handles (unhandledOpenLink), that open. A
+// completed step ran every action; a Maestro flow failure
+// (maestroFlowFailed) of a single action is that action's, and in a composed
+// flow it is the one whose label Maestro reports as FAILED, at the index of
+// the labels reported COMPLETED before it (so an action the flow runs twice
+// is told apart; the first entry of the failed action when that index names
+// another): the actions before it ran, those after it did not. An unhandled
+// openLink is the action's at the index of the labels completed before it,
+// when those labels name the actions before it in order. Any other end
+// leaves every action not run.
+func actionStatuses(ids []string, result FCAFStepResult) ([]string, string, *fcafUnhandledOpen) {
 	statuses := make([]string, len(ids))
 	fill := func(status string) {
 		for i := range statuses {
@@ -364,27 +384,32 @@ func actionStatuses(ids []string, result FCAFStepResult) ([]string, string, stri
 	switch {
 	case result.Completed:
 		fill(FCAFRunOK)
-		return statuses, "", ""
+		return statuses, "", nil
 	case !result.Failed || !maestroStepError(result.Code):
 		fill(FCAFRunNotRun)
-		return statuses, "", ""
+		return statuses, "", nil
 	}
 	fill(FCAFRunNotRun)
 	if !maestroFlowFailed(result.Code, result.Stdout) {
-		command, parameter, completed, ok := unhandledOpenLink(result.Stdout)
-		if !ok || completed >= len(ids) {
-			return statuses, "", ""
+		open, completed := unhandledOpenLink(result.Stdout)
+		if open == nil || len(completed) >= len(ids) {
+			return statuses, "", nil
+		}
+		for i, label := range completed {
+			if ids[i] != "" && label != ids[i] {
+				return statuses, "", nil
+			}
 		}
 		for i := range completed {
 			statuses[i] = FCAFRunOK
 		}
-		statuses[completed] = FCAFRunFailing
-		return statuses, command, parameter
+		statuses[len(completed)] = FCAFRunFailing
+		return statuses, open.Command, open
 	}
 	command := FailedMaestroCommand(result.Stdout)
 	if len(ids) == 1 {
 		statuses[0] = FCAFRunFailing
-		return statuses, command, ""
+		return statuses, command, nil
 	}
 	failed, completed := "", 0
 	for _, line := range strings.Split(result.Stdout, "\n") {
@@ -403,49 +428,56 @@ func actionStatuses(ids []string, result FCAFStepResult) ([]string, string, stri
 		index = slices.Index(ids, failed)
 	}
 	if index < 0 {
-		return statuses, "", ""
+		return statuses, "", nil
 	}
 	for i := range index {
 		statuses[i] = FCAFRunOK
 	}
 	statuses[index] = FCAFRunFailing
-	return statuses, command, ""
+	return statuses, command, nil
 }
 
 // unhandledOpenLink finds, in the output of a Maestro flow that printed no
-// FAILED command, the openLink of a parameter that ended the flow in the
-// Android driver's exception (maestroOpenCrash) with Android's "unable
-// to resolve Intent" (androidNoHandler) on the very next line: no app on the
-// device handles the link. Only the last openLink that crashed counts, since
-// Maestro stops at it, so text a flow printed earlier (an input, a label) cannot
-// stand in for it. It returns the command, the parameter's name and the
-// number of action labels Maestro reported COMPLETED before it.
-func unhandledOpenLink(stdout string) (command, parameter string, completed int, ok bool) {
+// FAILED command, the direct openLink of a parameter that ended the flow
+// because no app on the device handles the link: the last command that
+// crashed (maestroCommandCrash) is that open, Android's "unable to resolve
+// Intent" (androidNoHandler) is on the very next line, and no command result
+// follows, since Maestro stops at the crash (so text a flow printed earlier,
+// an input or a label, cannot stand in for it). It returns the open and the
+// action labels Maestro reported COMPLETED before it, in order; nil when
+// there is none.
+func unhandledOpenLink(stdout string) (*fcafUnhandledOpen, []string) {
 	lines := strings.Split(stdout, "\n")
-	labels := 0
+	for i := range lines {
+		lines[i] = strings.TrimRight(lines[i], "\r")
+	}
+	crash := -1
 	for i, line := range lines {
-		line = strings.TrimRight(line, "\r")
-		if maestroLabelCompleted.MatchString(line) {
-			labels++
-			continue
-		}
-		match := maestroOpenCrash.FindStringSubmatch(line)
-		if match == nil {
-			continue
-		}
-		// A later crash replaces an earlier one; only a parameter's open
-		// followed by Android's error counts.
-		command, parameter, completed, ok = "", "", 0, false
-		name := maestroOpenParameter.FindStringSubmatch(match[2])
-		next := ""
-		if i+1 < len(lines) {
-			next = strings.TrimRight(lines[i+1], "\r")
-		}
-		if name != nil && androidNoHandler.MatchString(next) {
-			command, parameter, completed, ok = match[1], name[1], labels, true
+		if maestroCommandCrash.MatchString(line) {
+			crash = i
 		}
 	}
-	return command, parameter, completed, ok
+	if crash < 0 || crash+1 >= len(lines) {
+		return nil, nil
+	}
+	command := strings.TrimSpace(maestroCommandCrash.FindStringSubmatch(lines[crash])[1])
+	name := maestroOpenParameter.FindStringSubmatch(command)
+	scheme := androidNoHandler.FindStringSubmatch(lines[crash+1])
+	if name == nil || scheme == nil {
+		return nil, nil
+	}
+	for _, line := range lines[crash+1:] {
+		if maestroResultLine.MatchString(line) {
+			return nil, nil
+		}
+	}
+	var completed []string
+	for _, line := range lines[:crash] {
+		if match := maestroLabelCompleted.FindStringSubmatch(line); match != nil {
+			completed = append(completed, strings.TrimSpace(match[1]))
+		}
+	}
+	return &fcafUnhandledOpen{Command: command, Parameter: name[1], Scheme: scheme[1]}, completed
 }
 
 // maestroStepError reports whether a failed mobile step's code can carry a

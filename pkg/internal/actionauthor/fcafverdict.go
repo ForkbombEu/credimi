@@ -357,6 +357,24 @@ func (j *fcafStepJudge) record(parameters map[string]any) any {
 	return fcafSessionRecord(j.fetches[createID], j.results)
 }
 
+// linkScheme is the scheme of the link an action's parameters open: the
+// deeplink its session-creating step returned; "" when that step did not
+// complete or returned none.
+func (j *fcafStepJudge) linkScheme(parameters map[string]any) string {
+	createID := walletroles.SessionCreateStep(parameters)
+	if createID == "" || !j.results[createID].Completed {
+		return ""
+	}
+	output, _ := j.results[createID].Output.(map[string]any)
+	body, _ := output["body"].(map[string]any)
+	deeplink, _ := body["deeplink"].(string)
+	scheme, _, found := strings.Cut(deeplink, ":")
+	if !found {
+		return ""
+	}
+	return scheme
+}
+
 // judge sets the facts and the verdict of an ok or failing outcome of an
 // action with parameters, whose link is the step parameter key, given the
 // links its step opened (nil: unknown, which never alone stops an action
