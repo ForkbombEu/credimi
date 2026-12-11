@@ -9,6 +9,7 @@ SPDX-License-Identifier: AGPL-3.0-or-later
 
 	import { ListChecksIcon } from '@lucide/svelte';
 	import { confirm } from '$lib/utils';
+	import { type ApiFailure } from '$lib/utils/api-failure';
 
 	import type { OrganizationsResponse, WalletsResponse } from '@/pocketbase/types';
 
@@ -23,7 +24,6 @@ SPDX-License-Identifier: AGPL-3.0-or-later
 		discardFcafAction,
 		getFcafCoverage,
 		keepFcafAction,
-		type ApiFailure,
 		type FcafActionReviewResult,
 		type FcafCoverage,
 		type FcafRoleCoverage

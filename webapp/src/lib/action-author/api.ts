@@ -4,13 +4,16 @@
 
 import type { WorkflowStatus } from '$lib/workflows/types';
 
-import { ClientResponseError } from 'pocketbase';
+import { toFailure, type ApiFailure } from '$lib/utils/api-failure';
 import { err, ok, Result } from 'true-myth/result';
 
 import { pb } from '@/pocketbase';
 import { getExceptionMessage } from '@/utils/errors';
 
 //
+
+/** Who pays the model calls of an authoring session: the organization's linked Claude organization, or the runner's API key. */
+export type Billing = 'runner' | 'linked';
 
 /** A runner device that can host an authoring session (GET /api/action-author/devices). */
 export type AuthorDevice = {
@@ -24,6 +27,8 @@ export type AuthorDevice = {
 	is_online: boolean;
 	agent_available: boolean;
 	runs_ahead?: number;
+	/** Who may pay the session's model calls on this runner, the default first. */
+	billing_options: Billing[];
 };
 
 /** A build the agent can install (GET /api/action-author/wallet-versions). */
@@ -344,8 +349,6 @@ export type TranscriptEntry = {
 
 export type StartedSession = { session_id: string; ticket_id: string; device_id: string };
 
-export type ApiFailure = { status: number; reason: string; message: string };
-
 /** The agent's verdict on an FCAF action, as the review showed it. */
 export type FcafResult = { status: 'passed' | 'unsupported' | 'finding'; note: string };
 
@@ -391,20 +394,6 @@ export type ReviewResponse = {
 
 const BASE = '/api/action-author';
 
-function toFailure(e: unknown): ApiFailure {
-	if (e instanceof ClientResponseError) {
-		const response = e.response as
-			| { message?: string; error?: { reason?: string } }
-			| undefined;
-		return {
-			status: e.status,
-			reason: response?.error?.reason ?? '',
-			message: response?.message || e.message
-		};
-	}
-	return { status: 0, reason: '', message: getExceptionMessage(e) };
-}
-
 async function call<T>(
 	path: string,
 	options: { method?: string; body?: unknown; keepalive?: boolean } = {}
@@ -435,14 +424,16 @@ export async function listBuilds(): Promise<Result<BuildOption[], ApiFailure>> {
 /**
  * Starts an authoring session. fcafFix (FCAF mode only) makes the session work only on the roles
  * whose actions failed in the wallet's last FCAF run; fcafAutoSave (FCAF mode only) saves its
- * actions without a review, marked not reviewed.
+ * actions without a review, marked not reviewed. billing picks who pays the model calls; when
+ * unset, Credimi uses the device's default.
  */
 export function startSession(
 	deviceId: string,
 	walletVersionIdentifier: string,
 	mode: AuthoringMode,
 	fcafFix = false,
-	fcafAutoSave = false
+	fcafAutoSave = false,
+	billing?: Billing
 ): Promise<Result<StartedSession, ApiFailure>> {
 	return call<StartedSession>('/sessions', {
 		method: 'POST',
@@ -451,7 +442,8 @@ export function startSession(
 			wallet_version_identifier: walletVersionIdentifier,
 			mode,
 			...(mode === 'fcaf' && fcafFix ? { fcaf_fix: true } : {}),
-			...(mode === 'fcaf' && fcafAutoSave ? { fcaf_auto_save: true } : {})
+			...(mode === 'fcaf' && fcafAutoSave ? { fcaf_auto_save: true } : {}),
+			...(billing ? { billing } : {})
 		}
 	});
 }
