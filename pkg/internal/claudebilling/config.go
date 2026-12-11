@@ -23,7 +23,7 @@ const JWTKeyEnvVar = "CREDIMI_CLAUDE_JWT_KEY"
 // The defaults below are the values the identity provider was configured
 // with in the Claude Console.
 const (
-	defaultIssuer  = "https://credimi.io/claude-billing"
+	defaultIssuer  = "https://credimi.io/api/claude-billing"
 	defaultSubject = "credimi:linked-billing"
 	defaultAPIURL  = "https://api.anthropic.com"
 	defaultAuthURL = "https://auth.claude.com"
