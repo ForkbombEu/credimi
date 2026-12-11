@@ -72,7 +72,6 @@ func LoadConfig() (Config, bool, error) {
 	cfg.FederationRuleID = required("CREDIMI_CLAUDE_FEDERATION_RULE_ID")
 	cfg.WorkspaceID = required("CREDIMI_CLAUDE_WORKSPACE_ID")
 	cfg.AssertionAudience = required("CREDIMI_CLAUDE_ASSERTION_AUDIENCE")
-	cfg.FederationAudience = required("CREDIMI_CLAUDE_FEDERATION_AUDIENCE")
 	required(JWTKeyEnvVar)
 	if len(missing) > 0 {
 		return Config{}, false, fmt.Errorf(
@@ -81,6 +80,9 @@ func LoadConfig() (Config, bool, error) {
 		)
 	}
 
+	// A federation rule checks an audience only when the Console sets one;
+	// without its own, the rule takes the app's audience.
+	cfg.FederationAudience = envOr("CREDIMI_CLAUDE_FEDERATION_AUDIENCE", cfg.AssertionAudience)
 	cfg.Issuer = envOr("CREDIMI_CLAUDE_ISSUER", defaultIssuer)
 	cfg.Subject = envOr("CREDIMI_CLAUDE_SUBJECT", defaultSubject)
 	cfg.APIURL = strings.TrimRight(envOr("CREDIMI_CLAUDE_API_URL", defaultAPIURL), "/")

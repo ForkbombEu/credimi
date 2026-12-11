@@ -36,11 +36,11 @@ func setRequiredEnv(t *testing.T) {
 	t.Setenv("CREDIMI_CLAUDE_FEDERATION_RULE_ID", "rule")
 	t.Setenv("CREDIMI_CLAUDE_WORKSPACE_ID", "ws")
 	t.Setenv("CREDIMI_CLAUDE_ASSERTION_AUDIENCE", "assertion-aud")
-	t.Setenv("CREDIMI_CLAUDE_FEDERATION_AUDIENCE", "federation-aud")
 	t.Setenv(JWTKeyEnvVar, encodedTestKey(t))
 	for _, name := range []string{
 		"CREDIMI_CLAUDE_ISSUER", "CREDIMI_CLAUDE_SUBJECT", "CREDIMI_CLAUDE_API_URL",
 		"CREDIMI_CLAUDE_AUTH_URL", "CREDIMI_CLAUDE_ANALYTICS_API_KEY", "CREDIMI_CLAUDE_LINK_IDLE_DAYS",
+		"CREDIMI_CLAUDE_FEDERATION_AUDIENCE",
 	} {
 		t.Setenv(name, "")
 	}
@@ -64,10 +64,21 @@ func TestLoadConfigDefaults(t *testing.T) {
 	assert.Equal(t, defaultAPIURL, cfg.APIURL)
 	assert.Equal(t, defaultAuthURL, cfg.AuthURL)
 	assert.Equal(t, 30, cfg.IdleDays)
+	assert.Equal(t, "assertion-aud", cfg.FederationAudience)
 	assert.Empty(t, cfg.AnalyticsAPIKey)
 	jwks, err := cfg.signer.JWKS()
 	require.NoError(t, err)
 	assert.Contains(t, string(jwks), `"alg":"ES256"`)
+}
+
+func TestLoadConfigKeepsARulesOwnFederationAudience(t *testing.T) {
+	setRequiredEnv(t)
+	t.Setenv("CREDIMI_CLAUDE_FEDERATION_AUDIENCE", "federation-aud")
+	cfg, enabled, err := LoadConfig()
+	require.NoError(t, err)
+	require.True(t, enabled)
+	assert.Equal(t, "assertion-aud", cfg.AssertionAudience)
+	assert.Equal(t, "federation-aud", cfg.FederationAudience)
 }
 
 func TestLoadConfigErrors(t *testing.T) {
