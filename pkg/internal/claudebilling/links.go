@@ -188,6 +188,18 @@ func (b *Billing) CompleteLink(
 	row.Set("linked_by", userID)
 	row.Set("linked_at", time.Now().UTC())
 	if err := app.Save(row); err != nil {
+		// The connection exists at Anthropic but its tokens are lost: end it,
+		// so that the owner can link again.
+		if revokeErr := b.client.Revoke(
+			context.WithoutCancel(ctx),
+			toks.ConnectionID,
+		); revokeErr != nil {
+			slog.Error(
+				"claude connection left without tokens; unlink it in the Claude Console",
+				"organization", orgID,
+				"error", revokeErr,
+			)
+		}
 		return fmt.Errorf("save claude link: %w", err)
 	}
 	b.cache(orgID, AccessToken{Token: toks.AccessToken, Expires: toks.Expires})
@@ -207,9 +219,9 @@ func (b *Billing) clearLink(app core.App, orgID string, row *core.Record) error 
 	return nil
 }
 
-// Unlink revokes the connection of orgID and removes it. A network error or
-// an unexpected answer keeps the link; an OAuth error means Anthropic no
-// longer knows the connection, which is removed.
+// Unlink revokes the connection of orgID and removes it. Any revoke error
+// keeps the link: Anthropic answers success for a connection that already
+// ended, so an error means the connection may still be alive.
 func (b *Billing) Unlink(ctx context.Context, app core.App, orgID string) error {
 	lock := b.orgLock(orgID)
 	lock.Lock()
@@ -222,28 +234,25 @@ func (b *Billing) Unlink(ctx context.Context, app core.App, orgID string) error 
 		return ErrNotLinked
 	}
 	if err := b.client.Revoke(ctx, row.GetString("connection_id")); err != nil {
-		var oauthErr *OAuthError
-		if !errors.As(err, &oauthErr) {
-			return err
-		}
-		slog.Warn("claude connection not revoked", "organization", orgID, "error", err)
+		return err
 	}
 	return b.clearLink(app, orgID, row)
 }
 
 // AccessToken returns a customer access token of orgID, refreshing it when
-// it expires within refreshBefore. Refreshes of one organization run one at
-// a time: the refresh token is single use, and reusing it ends the
-// connection.
+// it expires within refreshBefore or when it is refused, the token Anthropic
+// refused to a runner. Refreshes of one organization run one at a time: the
+// refresh token is single use, and reusing it ends the connection.
 func (b *Billing) AccessToken(
 	ctx context.Context,
 	app core.App,
-	orgID string,
+	orgID, refused string,
 ) (AccessToken, error) {
 	lock := b.orgLock(orgID)
 	lock.Lock()
 	defer lock.Unlock()
-	if tok, ok := b.cached(orgID); ok && time.Until(tok.Expires) > refreshBefore {
+	if tok, ok := b.cached(orgID); ok && tok.Token != refused &&
+		time.Until(tok.Expires) > refreshBefore {
 		return tok, nil
 	}
 	row, err := findLink(app, orgID)

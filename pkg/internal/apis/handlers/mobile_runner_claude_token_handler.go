@@ -17,10 +17,12 @@ import (
 )
 
 // MobileRunnerClaudeTokenRequest names a running action author session of
-// the runner paid by its organization's linked Claude organization.
+// the runner paid by its organization's linked Claude organization. Refused
+// is the token Anthropic last refused to the runner, which Credimi replaces.
 type MobileRunnerClaudeTokenRequest struct {
 	RunnerID  string `json:"runner_id"  validate:"required"`
 	SessionID string `json:"session_id" validate:"required"`
+	Refused   string `json:"refused"`
 }
 
 // MobileRunnerClaudeTokenResponse is a customer access token of the
@@ -59,7 +61,11 @@ func HandleMobileRunnerClaudeToken() func(*core.RequestEvent) error {
 		if apiErr != nil {
 			return apiErr
 		}
-		if ref.Billing != actionauthor.BillingLinked {
+		// The runner must still be one that may run the organization's
+		// linked sessions: a runner that is no longer admin-managed, or no
+		// longer calls Anthropic, gets no token.
+		if ref.Billing != actionauthor.BillingLinked ||
+			!actionauthor.LinkedBillingRunner(record, org.Id) {
 			return apierror.New(
 				http.StatusForbidden,
 				"action_author",
@@ -67,7 +73,7 @@ func HandleMobileRunnerClaudeToken() func(*core.RequestEvent) error {
 				"this session is not paid by a linked Claude organization",
 			)
 		}
-		tok, err := b.AccessToken(e.Request.Context(), e.App, org.Id)
+		tok, err := b.AccessToken(e.Request.Context(), e.App, org.Id, input.Refused)
 		if errors.Is(err, claudebilling.ErrNotLinked) {
 			return apierror.New(
 				http.StatusConflict,

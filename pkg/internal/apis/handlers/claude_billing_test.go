@@ -244,9 +244,23 @@ func TestHandleMobileRunnerClaudeToken(t *testing.T) {
 			"session_not_linked")
 	})
 
+	t.Run("a runner that no longer calls Anthropic gets no token", func(t *testing.T) {
+		stubClaudeBilling(t)
+		f := setupRegistrationFixture(t)
+		runner := f.poolTestRunner(t)
+		linkClaudeOrg(t, f.app, f.orgID)
+		sessionID := f.startBilledPoolSession(t, runner.Id, f.orgID,
+			enumspb.WORKFLOW_EXECUTION_STATUS_RUNNING, actionauthor.BillingLinked)
+
+		_, err := f.requestClaudeToken(t, sessionID)
+		requireRegistrationAPIError(t, err, http.StatusForbidden, "action_author",
+			"session_not_linked")
+	})
+
 	t.Run("a linked session gets its organization's token", func(t *testing.T) {
 		stubClaudeBilling(t)
 		f := setupRegistrationFixture(t)
+		f.setRunnerField(t, "agent_linked_billing", true)
 		runner := f.poolTestRunner(t)
 		linkClaudeOrg(t, f.app, f.orgID)
 		sessionID := f.startBilledPoolSession(t, runner.Id, f.orgID,
@@ -266,6 +280,7 @@ func TestHandleMobileRunnerClaudeToken(t *testing.T) {
 	t.Run("a session whose organization unlinked must link again", func(t *testing.T) {
 		stubClaudeBilling(t)
 		f := setupRegistrationFixture(t)
+		f.setRunnerField(t, "agent_linked_billing", true)
 		runner := f.poolTestRunner(t)
 		sessionID := f.startBilledPoolSession(t, runner.Id, f.orgID,
 			enumspb.WORKFLOW_EXECUTION_STATUS_RUNNING, actionauthor.BillingLinked)

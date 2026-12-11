@@ -289,7 +289,7 @@ func HandleActionAuthorDevices() func(*core.RequestEvent) error {
 		runners := make([]*core.Record, 0, len(listed))
 		options := map[string][]string{}
 		for _, runner := range enabledMobileRunnerRecords(listed) {
-			if opts := actionAuthorBillingOptions(runner, org.Id, orgLinked); len(opts) > 0 {
+			if opts := actionauthor.BillingOptions(runner, org.Id, orgLinked); len(opts) > 0 {
 				runners = append(runners, runner)
 				options[runner.Id] = opts
 			}
@@ -410,12 +410,6 @@ func requireAuthoringUser(auth *core.Record) *apierror.APIError {
 	return nil
 }
 
-// actionAuthorBillingOptions lists who may pay a session of orgID on runner,
-// the default first; empty when the runner is not offered to orgID.
-func actionAuthorBillingOptions(runner *core.Record, orgID string, orgLinked bool) []string {
-	return actionauthor.BillingOptions(runner, orgID, orgLinked, claudeBilling() != nil)
-}
-
 // actionAuthorOrgLinked reports whether orgID is linked to a Claude
 // organization on a Credimi with Claude linked billing.
 func actionAuthorOrgLinked(e *core.RequestEvent, orgID string) (bool, *apierror.APIError) {
@@ -430,11 +424,9 @@ func actionAuthorOrgLinked(e *core.RequestEvent, orgID string) (bool, *apierror.
 	return linked, nil
 }
 
-// actionAuthorSessionBilling picks who pays a session of orgID on runner,
-// requested or, when empty, the runner's first billing option, and returns it
-// as the session input carries it: actionauthor.BillingLinked, or empty for
-// the runner's key. A runner not offered to orgID answers as an unknown
-// device.
+// actionAuthorSessionBilling picks who pays a session of orgID on runner:
+// requested or, when empty, the runner's first billing option. A runner not
+// offered to orgID answers as an unknown device.
 func actionAuthorSessionBilling(
 	e *core.RequestEvent,
 	runner *core.Record,
@@ -444,7 +436,7 @@ func actionAuthorSessionBilling(
 	if apiErr != nil {
 		return "", apiErr
 	}
-	options := actionAuthorBillingOptions(runner, orgID, orgLinked)
+	options := actionauthor.BillingOptions(runner, orgID, orgLinked)
 	if len(options) == 0 {
 		return "", actionAuthorDeviceNotFound(deviceID)
 	}
@@ -459,10 +451,7 @@ func actionAuthorSessionBilling(
 			"this runner does not accept that payment for your organization's sessions",
 		)
 	}
-	if requested == actionauthor.BillingLinked {
-		return actionauthor.BillingLinked, nil
-	}
-	return "", nil
+	return requested, nil
 }
 
 // actionAuthorRunnerQuota refuses a session paid by the runner's key whose
@@ -472,13 +461,8 @@ func actionAuthorRunnerQuota(runner *core.Record, orgID, billing string) *apierr
 	if billing == actionauthor.BillingLinked {
 		return nil
 	}
-	if allowance := actionauthor.AllowanceFor(
-		runner,
-		orgID,
-	); allowance.Exhausted(
-		runner,
-		time.Now(),
-	) {
+	allowance := actionauthor.AllowanceFor(runner, orgID)
+	if allowance.Exhausted(runner, time.Now()) {
 		return actionAuthorQuotaExceeded(allowance)
 	}
 	return nil
@@ -681,7 +665,7 @@ func HandleActionAuthorStart() func(*core.RequestEvent) error {
 			sessionInput.FCAFFix = input.FCAFFix
 			sessionInput.FCAFAutoSave = input.FCAFAutoSave
 		}
-		sessionInput.Billing = billing
+		sessionInput.Billing = actionauthor.GrantBilling(billing)
 		sessionInput.TicketGrant, err = actionauthor.SignTicket(e.App, actionauthor.SessionGrant{
 			SessionWorkflowID:       actionauthor.SessionWorkflowID(runner.Id, ticketID),
 			Namespace:               sessionInput.Namespace,
@@ -707,7 +691,7 @@ func HandleActionAuthorStart() func(*core.RequestEvent) error {
 		if err != nil {
 			return temporalUnavailableError()
 		}
-		if apiErr := actionAuthorRunnerQuota(runner, org.Id, sessionInput.Billing); apiErr != nil {
+		if apiErr := actionAuthorRunnerQuota(runner, org.Id, billing); apiErr != nil {
 			return apiErr
 		}
 		resp, err := enqueueActionAuthorTicket(

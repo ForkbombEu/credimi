@@ -36,6 +36,8 @@ type fakeAnthropic struct {
 	refreshes atomic.Int32
 	// refresh answers a refresh_token grant; nil rotates the token.
 	refresh func(w http.ResponseWriter, token string)
+	// revoke answers a revoke request; nil succeeds.
+	revoke func(w http.ResponseWriter)
 }
 
 func newFakeAnthropic(t *testing.T) (*fakeAnthropic, *httptest.Server) {
@@ -75,7 +77,11 @@ func newFakeAnthropic(t *testing.T) (*fakeAnthropic, *httptest.Server) {
 				`{"connection_id":"conn_1","access_token":"access-0","refresh_token":"refresh-0","expires_in":3600}`,
 			))
 		case "/v1/oauth/revoke":
-			_, _ = w.Write([]byte(`{}`))
+			if f.revoke != nil {
+				f.revoke(w)
+				return
+			}
+			_, _ = w.Write([]byte(`{"revoked_connection_ids":[]}`))
 		default:
 			http.NotFound(w, r)
 		}
@@ -194,9 +200,9 @@ func TestCreateUserProfileUsesAPIKey(t *testing.T) {
 	assert.Equal(t, AnthropicVersion, h.Get("Anthropic-Version"))
 }
 
-// linkedOrg returns an organization of the test data whose link holds
-// refreshToken.
-func linkedOrg(t *testing.T, app core.App, refreshToken string) string {
+// linkedOrg returns an organization of the test data whose link holds the
+// refresh token "refresh-0".
+func linkedOrg(t *testing.T, app core.App) string {
 	t.Helper()
 	orgs, err := app.FindAllRecords("organizations")
 	require.NoError(t, err)
@@ -207,7 +213,7 @@ func linkedOrg(t *testing.T, app core.App, refreshToken string) string {
 	row.Set("organization", orgs[0].Id)
 	row.Set("profile_id", "uprof_1")
 	row.Set("connection_id", "conn_1")
-	row.Set("refresh_token", refreshToken)
+	row.Set("refresh_token", "refresh-0")
 	require.NoError(t, app.Save(row))
 	return orgs[0].Id
 }
@@ -218,14 +224,14 @@ func TestAccessTokenRefreshesOnceAndStoresRotatedToken(t *testing.T) {
 	app, err := tests.NewTestApp("../../../test_pb_data")
 	require.NoError(t, err)
 	defer app.Cleanup()
-	orgID := linkedOrg(t, app, "refresh-0")
+	orgID := linkedOrg(t, app)
 
 	var wg sync.WaitGroup
 	got := make([]AccessToken, 10)
 	errs := make([]error, 10)
 	for i := range 10 {
 		wg.Go(func() {
-			got[i], errs[i] = b.AccessToken(context.Background(), app, orgID)
+			got[i], errs[i] = b.AccessToken(context.Background(), app, orgID, "")
 		})
 	}
 	wg.Wait()
@@ -247,19 +253,40 @@ func TestAccessTokenUsesCachedToken(t *testing.T) {
 	app, err := tests.NewTestApp("../../../test_pb_data")
 	require.NoError(t, err)
 	defer app.Cleanup()
-	orgID := linkedOrg(t, app, "refresh-0")
+	orgID := linkedOrg(t, app)
 	b.cache(orgID, AccessToken{Token: "cached", Expires: time.Now().Add(6 * time.Minute)})
 
-	tok, err := b.AccessToken(context.Background(), app, orgID)
+	tok, err := b.AccessToken(context.Background(), app, orgID, "")
 	require.NoError(t, err)
 	assert.Equal(t, "cached", tok.Token)
 	assert.Empty(t, fake.requests("/v1/oauth/token"))
 
 	// Within refreshBefore of its expiry, the token is refreshed.
 	b.cache(orgID, AccessToken{Token: "cached", Expires: time.Now().Add(4 * time.Minute)})
-	tok, err = b.AccessToken(context.Background(), app, orgID)
+	tok, err = b.AccessToken(context.Background(), app, orgID, "")
 	require.NoError(t, err)
 	assert.Equal(t, "access-1", tok.Token)
+}
+
+func TestAccessTokenRefreshesARefusedToken(t *testing.T) {
+	fake, srv := newFakeAnthropic(t)
+	b, _ := testBilling(t, srv.URL)
+	app, err := tests.NewTestApp("../../../test_pb_data")
+	require.NoError(t, err)
+	defer app.Cleanup()
+	orgID := linkedOrg(t, app)
+	b.cache(orgID, AccessToken{Token: "dead", Expires: time.Now().Add(time.Hour)})
+
+	// A refusal of an older token keeps the cached one.
+	tok, err := b.AccessToken(context.Background(), app, orgID, "older")
+	require.NoError(t, err)
+	assert.Equal(t, "dead", tok.Token)
+	assert.Equal(t, int32(0), fake.refreshes.Load())
+
+	tok, err = b.AccessToken(context.Background(), app, orgID, "dead")
+	require.NoError(t, err)
+	assert.Equal(t, "access-1", tok.Token)
+	assert.Equal(t, int32(1), fake.refreshes.Load())
 }
 
 func TestAccessTokenInvalidGrantEndsLink(t *testing.T) {
@@ -272,9 +299,9 @@ func TestAccessTokenInvalidGrantEndsLink(t *testing.T) {
 	app, err := tests.NewTestApp("../../../test_pb_data")
 	require.NoError(t, err)
 	defer app.Cleanup()
-	orgID := linkedOrg(t, app, "refresh-0")
+	orgID := linkedOrg(t, app)
 
-	_, err = b.AccessToken(context.Background(), app, orgID)
+	_, err = b.AccessToken(context.Background(), app, orgID, "")
 	require.ErrorIs(t, err, ErrNotLinked)
 
 	row, err := findLink(app, orgID)
@@ -286,7 +313,7 @@ func TestAccessTokenInvalidGrantEndsLink(t *testing.T) {
 	require.NoError(t, err)
 	assert.False(t, linked)
 
-	_, err = b.AccessToken(context.Background(), app, orgID)
+	_, err = b.AccessToken(context.Background(), app, orgID, "")
 	require.ErrorIs(t, err, ErrNotLinked)
 	assert.Equal(t, int32(1), fake.refreshes.Load())
 }
@@ -316,14 +343,33 @@ func TestLinkAndUnlink(t *testing.T) {
 	require.NoError(t, err)
 	assert.True(t, status.Linked)
 	assert.Equal(t, users[0].Id, status.LinkedBy)
-	tok, err := b.AccessToken(ctx, app, org.Id)
+	tok, err := b.AccessToken(ctx, app, org.Id, "")
 	require.NoError(t, err)
 	assert.Equal(t, "access-0", tok.Token)
 	assert.Equal(t, int32(0), fake.refreshes.Load())
 
 	require.NoError(t, b.Unlink(ctx, app, org.Id))
 	assert.Equal(t, "conn_1", fake.requests("/v1/oauth/revoke")[0]["connection_id"])
-	_, err = b.AccessToken(ctx, app, org.Id)
+	_, err = b.AccessToken(ctx, app, org.Id, "")
 	require.ErrorIs(t, err, ErrNotLinked)
 	require.ErrorIs(t, b.Unlink(ctx, app, org.Id), ErrNotLinked)
+}
+
+func TestUnlinkKeepsTheLinkWhenRevokeFails(t *testing.T) {
+	fake, srv := newFakeAnthropic(t)
+	fake.revoke = func(w http.ResponseWriter) {
+		w.WriteHeader(http.StatusUnauthorized)
+		_, _ = w.Write([]byte(`{"error":"invalid_client"}`))
+	}
+	b, _ := testBilling(t, srv.URL)
+	app, err := tests.NewTestApp("../../../test_pb_data")
+	require.NoError(t, err)
+	defer app.Cleanup()
+	orgID := linkedOrg(t, app)
+
+	var oauthErr *OAuthError
+	require.ErrorAs(t, b.Unlink(context.Background(), app, orgID), &oauthErr)
+	linked, err := b.Linked(app, orgID)
+	require.NoError(t, err)
+	assert.True(t, linked)
 }
