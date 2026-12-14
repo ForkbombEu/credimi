@@ -550,9 +550,6 @@
               },
               "with": {
                 "properties": {
-                  "catalog_root": {
-                    "type": "string"
-                  },
                   "config": {
                     "additionalProperties": true,
                     "type": "object"
@@ -564,9 +561,6 @@
                     "type": "object"
                   },
                   "suite": {
-                    "type": "string"
-                  },
-                  "test_id": {
                     "type": "string"
                   },
                   "test_ids": {

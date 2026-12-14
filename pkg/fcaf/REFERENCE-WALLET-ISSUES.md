@@ -952,9 +952,7 @@ zero disclosures; `__017` the same for an mdoc.
 
 - Tests: `WS_RP_IA_MainInteraction__016`, `WS_RP_IA_MainInteraction__017`,
   `WS_RP_MS_ProtocolMessages__082`.
-- Documented in `pkg/fcaf/MEMORY.md` ("Claimless DCQL queries the sources do not
-  require") before this entry existed; the maintainers kept the four claimless
-  tests because the sources require them.
+- The maintainers kept the four claimless tests because the sources require them.
 
 ## RI-WALLET-021: A present-but-empty `client_metadata`/`meta` is refused
 
@@ -1011,7 +1009,7 @@ query carries `trusted_authorities: [{type: aki, values:
   trusted authority values to be 'AAAAAAAAAAAAAAAAAAAAAAAAAAA' but received
   'QlBQvhC4EPCdRFyNv6sQCO4n3Ek'`.
 - Consistent with the earlier observation that the wallet answers malformed
-  `trusted_authorities` members (MEMORY.md, reference wallet 2026.09.42 table).
+  `trusted_authorities` members (reference wallet 2026.09.42).
 
 ### Expected
 

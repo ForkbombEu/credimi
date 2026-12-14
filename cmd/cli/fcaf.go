@@ -83,7 +83,6 @@ type fcafReport struct {
 	Runs        []fcafRun
 	Passed      int
 	Failed      int
-	Blocked     int
 	Errors      int
 }
 
@@ -938,12 +937,10 @@ func runWalletFCAFReport(ctx context.Context, token string) error {
 // <name>.json with --output and prints its status.
 func recordFCAFRun(report *fcafReport, run fcafRun, name string) error {
 	switch run.Status {
-	case "completed", "success", "passed":
+	case "completed":
 		report.Passed++
-	case "failed", "canceled":
+	case "failed", "canceled", "terminated", "timed_out":
 		report.Failed++
-	case "queued", "starting", "running":
-		report.Blocked++
 	default:
 		report.Errors++
 	}
@@ -1118,7 +1115,9 @@ func runOneFCAF(ctx context.Context, token, orgID, org, path string) (fcafRun, e
 }
 
 // waitFCAFTicket follows a queued pipeline ticket until its run ends, then
-// records its status and, with --output, its screenshots and details.
+// records its status and, with --output, its screenshots and details. A
+// ticket that leaves the queue after its run started is followed by its
+// run's Temporal status (waitFCAFRun).
 func waitFCAFTicket(
 	ctx context.Context,
 	token string,
@@ -1128,10 +1127,13 @@ func waitFCAFTicket(
 	deadline := time.NewTimer(fcafTimeout)
 	defer deadline.Stop()
 	lastQueueStatusWarning := ""
+	runID := ""
 	for {
-		if queued.Status == "completed" || queued.Status == "failed" ||
-			queued.Status == "canceled" ||
-			queued.Status == "not_found" {
+		if queued.WorkflowID != "" && queued.RunID != "" {
+			run.WorkflowID, runID = queued.WorkflowID, queued.RunID
+		}
+		switch queued.Status {
+		case "failed", "canceled":
 			run.Status = queued.Status
 			run.Error = queued.ErrorMessage
 			run.FinishedAt = time.Now()
@@ -1145,6 +1147,14 @@ func waitFCAFTicket(
 				)
 			}
 			return nil
+		case "not_found":
+			if runID == "" {
+				return fmt.Errorf(
+					"ticket %s left the queue before its run started",
+					queued.TicketID,
+				)
+			}
+			return waitFCAFRun(ctx, token, run, runID, queued.RunURL, deadline.C)
 		}
 		select {
 		case <-ctx.Done():
@@ -1183,6 +1193,66 @@ func waitFCAFTicket(
 		}
 		if queued.RunURL != "" {
 			run.DetailsURL = queued.RunURL
+		}
+	}
+}
+
+// waitFCAFRun polls GET /api/my/workflows/{workflow_id}/runs/{run_id} until
+// the run closes, then records its lowercase Temporal status (completed,
+// failed, canceled, terminated, timed_out, continued_as_new), its
+// failure_reason as Error and, with --output, its screenshots.
+func waitFCAFRun(
+	ctx context.Context,
+	token string,
+	run *fcafRun,
+	runID, runURL string,
+	deadline <-chan time.Time,
+) error {
+	target := utils.JoinURL("api", "my", "workflows", run.WorkflowID, "runs", runID)
+	for {
+		code, response, err := getAbsolute(ctx, token, target)
+		switch {
+		case err != nil:
+			if ctx.Err() != nil {
+				return ctx.Err()
+			}
+		case code == http.StatusOK:
+			var described struct {
+				Info struct {
+					Status string `json:"status"`
+				} `json:"workflowExecutionInfo"`
+				FailureReason string `json:"failure_reason"`
+			}
+			if err := json.Unmarshal(response, &described); err != nil {
+				return err
+			}
+			status := strings.ToLower(
+				strings.TrimPrefix(described.Info.Status, "WORKFLOW_EXECUTION_STATUS_"),
+			)
+			if status != "" && status != "running" {
+				run.Status = status
+				run.Error = described.FailureReason
+				run.FinishedAt = time.Now()
+				if runURL != "" && localFCAFOutputEnabled() {
+					run.Screenshots, run.DetailsFile = collectFCAFImages(
+						ctx,
+						token,
+						runURL,
+						fcafOutput,
+						run.Name,
+					)
+				}
+				return nil
+			}
+		case !retryableFCAFQueueStatus(code):
+			return fmt.Errorf("run status returned HTTP %d: %s", code, response)
+		}
+		select {
+		case <-ctx.Done():
+			return ctx.Err()
+		case <-deadline:
+			return fmt.Errorf("timed out waiting for run %s/%s", run.WorkflowID, runID)
+		case <-time.After(fcafInterval):
 		}
 	}
 }
@@ -1351,18 +1421,16 @@ func writeFCAFReport(report fcafReport) error {
 		return err
 	}
 	defer f.Close()
-	const page = `<!doctype html><html><head><meta charset="utf-8"><title>FCAF run report</title><style>body{font:14px sans-serif;line-height:1.4;margin:2rem;color:#202124}h1{margin-bottom:.25rem}.summary{display:flex;gap:1rem;margin:1rem 0}.summary span{border:1px solid #ccc;border-radius:4px;padding:.5rem .75rem}.passed{color:#137333}.failed,.error{color:#b3261e}.blocked{color:#8a4b00}table{border-collapse:collapse;width:100%;table-layout:fixed}td,th{border:1px solid #d8d8d8;padding:.6rem;text-align:left;vertical-align:top}th:nth-child(1){width:24%}th:nth-child(2){width:9%}th:nth-child(3){width:13%}th:nth-child(4){width:26%}th:nth-child(5){width:28%}img{max-width:180px;max-height:140px;object-fit:contain;border:1px solid #ddd;margin:.25rem}code{word-break:break-all}</style></head><body><h1>FCAF pipeline run report</h1><p>Generated {{.GeneratedAt}}</p><div class="summary"><span class="passed">Passed: {{.Passed}}</span><span class="failed">Failed: {{.Failed}}</span><span class="blocked">Blocked: {{.Blocked}}</span><span class="error">Errors: {{.Errors}}</span></div><table><tr><th>Pipeline</th><th>Status</th><th>Duration</th><th>Run details</th><th>Evidence</th></tr>{{range .Runs}}<tr><td><strong>{{.Name}}</strong><br><code>{{.Path}}</code></td><td class="{{statusClass .Status}}">{{.Status}}</td><td>{{duration .StartedAt .FinishedAt}}</td><td>{{if .Error}}<div class="error">{{.Error}}</div>{{end}}{{if .WorkflowID}}<div>Workflow ID: <code>{{.WorkflowID}}</code></div>{{end}}{{if .DetailsFile}}<a href="{{.DetailsFile}}">details JSON</a><br>{{end}}{{if .DetailsURL}}<a href="{{.DetailsURL}}">Open Credimi workflow</a>{{else}}No workflow link yet{{end}}</td><td>{{if .Screenshots}}{{range .Screenshots}}<a href="{{.}}"><img src="{{.}}" alt="evidence screenshot"></a>{{end}}{{else}}No downloaded screenshots{{end}}</td></tr>{{end}}</table></body></html>`
+	const page = `<!doctype html><html><head><meta charset="utf-8"><title>FCAF run report</title><style>body{font:14px sans-serif;line-height:1.4;margin:2rem;color:#202124}h1{margin-bottom:.25rem}.summary{display:flex;gap:1rem;margin:1rem 0}.summary span{border:1px solid #ccc;border-radius:4px;padding:.5rem .75rem}.passed{color:#137333}.failed,.error{color:#b3261e}table{border-collapse:collapse;width:100%;table-layout:fixed}td,th{border:1px solid #d8d8d8;padding:.6rem;text-align:left;vertical-align:top}th:nth-child(1){width:24%}th:nth-child(2){width:9%}th:nth-child(3){width:13%}th:nth-child(4){width:26%}th:nth-child(5){width:28%}img{max-width:180px;max-height:140px;object-fit:contain;border:1px solid #ddd;margin:.25rem}code{word-break:break-all}</style></head><body><h1>FCAF pipeline run report</h1><p>Generated {{.GeneratedAt}}</p><div class="summary"><span class="passed">Passed: {{.Passed}}</span><span class="failed">Failed: {{.Failed}}</span><span class="error">Errors: {{.Errors}}</span></div><table><tr><th>Pipeline</th><th>Status</th><th>Duration</th><th>Run details</th><th>Evidence</th></tr>{{range .Runs}}<tr><td><strong>{{.Name}}</strong><br><code>{{.Path}}</code></td><td class="{{statusClass .Status}}">{{.Status}}</td><td>{{duration .StartedAt .FinishedAt}}</td><td>{{if .Error}}<div class="error">{{.Error}}</div>{{end}}{{if .WorkflowID}}<div>Workflow ID: <code>{{.WorkflowID}}</code></div>{{end}}{{if .DetailsFile}}<a href="{{.DetailsFile}}">details JSON</a><br>{{end}}{{if .DetailsURL}}<a href="{{.DetailsURL}}">Open Credimi workflow</a>{{else}}No workflow link yet{{end}}</td><td>{{if .Screenshots}}{{range .Screenshots}}<a href="{{.}}"><img src="{{.}}" alt="evidence screenshot"></a>{{end}}{{else}}No downloaded screenshots{{end}}</td></tr>{{end}}</table></body></html>`
 	funcs := template.FuncMap{"statusClass": func(status string) string {
-		if status == "completed" || status == "success" || status == "passed" {
+		switch status {
+		case "completed":
 			return "passed"
-		}
-		if status == "failed" || status == "canceled" {
+		case "failed", "canceled", "terminated", "timed_out":
 			return "failed"
-		}
-		if status == "error" {
+		default:
 			return "error"
 		}
-		return "blocked"
 	}, "duration": func(start, finish time.Time) string {
 		if finish.IsZero() {
 			return "-"

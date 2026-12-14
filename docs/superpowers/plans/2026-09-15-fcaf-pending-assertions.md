@@ -230,7 +230,6 @@
 **Files:**
 - Modify: `config_templates/fcaf/wallet_solution/relying_party/ASSERTION_REVIEW_BACKLOG.md`
 - Modify: `config_templates/fcaf/wallet_solution/relying_party/pipelines/fcaf-wallet-solution-relying-party-complete-validation.yaml` through the generator.
-- Modify: `pkg/fcaf/MEMORY.md`
 
 **Consumes:** Completed direct evidence or precise prerequisite failures from Tasks 1-4.
 
@@ -254,9 +253,3 @@
 
   Expected: every test has one source-scenario owner, generated pipeline
   references resolve, and no whitespace errors remain.
-
-- [ ] **Step 3: Record durable progress.**
-
-  Update `pkg/fcaf/MEMORY.md` with the evidence sources, device-run result,
-  remaining blocked reason if any, and the next candidate. Commit only after
-  explicit maintainer authorization.

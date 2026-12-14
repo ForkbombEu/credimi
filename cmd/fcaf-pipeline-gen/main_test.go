@@ -70,7 +70,7 @@ func TestGenerateCompleteFCAFPipeline(t *testing.T) {
 			"each response-encryption case needs its own verifier metadata scenario",
 		)
 	}
-	require.Len(t, with["pipeline_outputs"], 216)
+	require.Len(t, with["pipeline_outputs"], 214)
 
 	stepsByID := make(map[string]map[string]any, len(definition.Steps))
 	for _, step := range definition.Steps {
@@ -275,7 +275,7 @@ func TestGenerateDemoFCAFPipeline(t *testing.T) {
 	selectedTestIDs := walletroles.StringList(with["test_ids"])
 	require.Len(t, selectedTestIDs, 46)
 	require.ElementsMatch(t, demoTestIDs, selectedTestIDs)
-	require.Len(t, with["pipeline_outputs"], 3)
+	require.Len(t, with["pipeline_outputs"], 2)
 
 	committed, err := os.ReadFile(filepath.Join(
 		root,
@@ -356,7 +356,7 @@ func TestGenerateHappyFlowFCAFPipeline(t *testing.T) {
 		"WS_RP_SM_RpIntegrity__020",
 		"happy flow must omit tests without exact feasible evidence",
 	)
-	require.Len(t, with["pipeline_outputs"], 32)
+	require.Len(t, with["pipeline_outputs"], 30)
 
 	committed, err := os.ReadFile(filepath.Join(
 		root,

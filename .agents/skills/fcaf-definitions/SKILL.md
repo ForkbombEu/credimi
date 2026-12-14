@@ -10,7 +10,7 @@ Implement one FCAF test number end to end. Treat protocol evidence and visual ev
 ## Establish context
 
 1. Read repository `AGENTS.md`.
-2. Read `pkg/fcaf/MEMORY.md` for current progress, known failures, and the next candidate.
+2. Read `config_templates/fcaf/wallet_solution/relying_party/ASSERTION_REVIEW_BACKLOG.md` for open work and `pkg/fcaf/implementation-inventory.csv` for implemented tests.
 3. When the test uses capture-wallet as issuer or verifier, read
    `pkg/fcaf/CAPTURE_WALLET_API.md` and classify the required session input,
    Wallet delivery, and evidence capture before writing a scenario.
@@ -37,7 +37,7 @@ upstream under `docs/fcaf/suts/<sut>/<role>/` of the FCAF repository.
 - Skip TSL/MTSL, Digital Credentials API, W3C Digital Credentials API, and CAW tests unless the user changes scope.
 - Detect duplicate inventory rows before implementing. An older `adapt manual` row may coexist with a newer ready row.
 - Announce the test ID before editing. For parallel work, reserve one test number per agent.
-- Serialize edits to shared integration files: `all-preconditions.yaml`, `README.md`, `loader_test.go`, and `implementation-inventory.csv`.
+- Serialize edits to shared integration files: `README.md`, `loader_test.go`, and `implementation-inventory.csv`.
 
 ## Build the artifact set
 
@@ -54,7 +54,7 @@ The usual set is:
 
 Scenario pipeline must end in `fcaf-validation`, own each selected test exactly once, and expose every test evidence binding under its exact `pipeline.<source>.outputs.<name>` key. Validators consume these aggregate outputs directly. Do not add catalog precondition YAML, assessment workflows, or unrelated-output fallback behavior.
 
-After changing scenarios or tests, run `make fcaf-generate`. This regenerates each suite's sole deployable pipeline:
+After changing scenarios or tests, run `make fcaf-generate`. This regenerates each suite's complete pipeline (and the relying-party demo and happy-flow pipelines):
 
 `pipelines/fcaf-<sut>-<role>-complete-validation.yaml`
 
@@ -92,6 +92,7 @@ session.
 - A UI screenshot alone does not prove a protocol response. A parsed request alone does not prove wallet behavior.
 - For multiplicity, verify both query IDs in the verifier response and both credential entries in the UI.
 - For typed properties, cover valid boundaries and representative invalid JSON types. Use duplicated cases when they produce independently useful evidence.
+- Encode the source, not what the reference wallet can pass: a test implements its FCAF source as written. When the reference wallet cannot do what the source asks (a response mode, an error response, a request shape), the test fails for that wallet and the gap is recorded in `pkg/fcaf/REFERENCE-WALLET-ISSUES.md`. Never change a request, response mode or assertion so the reference wallet passes.
 - Match the inventory's required evidence column. If visual evidence is required, add and validate it.
 
 ## Run on the reference wallet
@@ -128,10 +129,6 @@ Before claiming emulator success, require a green Maestro run or explicitly repo
 
 ## Publish only on request
 
-Do not commit or push without explicit user authorization. Follow the exact commit body contract in `AGENTS.md`. This worktree may be detached; the established push target is:
+Do not commit or push without explicit user authorization. Follow the exact commit body contract in `AGENTS.md`.
 
-```sh
-git push origin HEAD:feat/fcaf-test
-```
-
-After completion, update `pkg/fcaf/MEMORY.md` with the commit, evidence, residual risk, and next candidate.
+After completion, remove the entries it resolves from `ASSERTION_REVIEW_BACKLOG.md`.

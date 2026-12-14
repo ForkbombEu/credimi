@@ -494,7 +494,7 @@ Do not treat an entry here as approved policy until a human maintainer resolves 
 - options considered: (a) `fcaf.skipped` for both; (b) `not_applicable` for both; (c) `not_applicable` when the SUT's own capabilities refute the source's precondition, `fcaf.skipped` when the harness cannot build the precondition.
 - default risk: `skipped` for situation (1) parks a runnable test as "not run" although its premise is provably false for this SUT; `not_applicable` for situation (2) publishes as "not applicable" a test nobody has executed, and misreports a missing fixture/permission as a profile exclusion.
 - decision: (c). `WS_RP_MS_ProtocolMessages__151`'s `oid4vp.error_response_required` assertion carries `not_applicable_when_wallet_supports_format: mso_mdoc`, so it returns `not_applicable` once the wallet advertises the format the source assumed absent. Preconditions the harness cannot construct use `fcaf.skipped` with the missing fixture or permission as the reason.
-- follow-up: A `fcaf.skipped` reason must name the unbuilt precondition, never the wallet's behaviour (see "Rule: encode the source, not what the reference wallet can pass" in `pkg/fcaf/MEMORY.md`).
+- follow-up: A `fcaf.skipped` reason must name the unbuilt precondition, never the wallet's behaviour (see "Preserve assertion integrity" in `.agents/skills/fcaf-definitions/SKILL.md`).
 
 ### 2026-10-14 - FCAF: embedding the Debian iso-codes ISO 3166-2 list (LGPL-2.1-or-later) in an AGPL repository
 

@@ -51,12 +51,10 @@ const (
 var fcafValidationSuitePattern = regexp.MustCompile(`^[a-z0-9_]+/[a-z0-9_]+$`)
 
 type FCAFValidationActivityInput struct {
-	TestID      string         `json:"test_id,omitempty"          yaml:"test_id,omitempty"`
-	TestIDs     []string       `json:"test_ids,omitempty"         yaml:"test_ids,omitempty"`
-	Suite       string         `json:"suite,omitempty"            yaml:"suite,omitempty"`
-	CatalogRoot string         `json:"catalog_root,omitempty"     yaml:"catalog_root,omitempty"`
-	Pipeline    map[string]any `json:"pipeline_outputs,omitempty" yaml:"pipeline_outputs,omitempty"`
-	Runtime     map[string]any `json:"runtime,omitempty"          yaml:"runtime,omitempty"`
+	TestIDs  []string       `json:"test_ids,omitempty"         yaml:"test_ids,omitempty"`
+	Suite    string         `json:"suite,omitempty"            yaml:"suite,omitempty"`
+	Pipeline map[string]any `json:"pipeline_outputs,omitempty" yaml:"pipeline_outputs,omitempty"`
+	Runtime  map[string]any `json:"runtime,omitempty"          yaml:"runtime,omitempty"`
 }
 
 // FCAFValidationActivityOutput is the compact report Temporal records. The full report,
@@ -128,7 +126,7 @@ func (a *FCAFValidationActivity) Execute(
 	testIDs := normalizeValidationTestIDs(payload)
 	if len(testIDs) == 0 {
 		return workflowengine.ActivityResult{}, a.NewMissingOrInvalidPayloadError(
-			fmt.Errorf("test_id or test_ids is required"),
+			fmt.Errorf("test_ids is required"),
 		)
 	}
 	if len(payload.Pipeline) == 0 {
@@ -174,10 +172,7 @@ func (a *FCAFValidationActivity) Execute(
 			fmt.Errorf("suite %q is not a <sut>/<role> FCAF suite", suite),
 		)
 	}
-	catalogRoot := payload.CatalogRoot
-	if catalogRoot == "" {
-		catalogRoot = resolveDefaultFCAFValidationCatalogRoot(suite)
-	}
+	catalogRoot := resolveDefaultFCAFValidationCatalogRoot(suite)
 	loader := a.catalogLoader
 	if loader == nil {
 		loader = catalog.Load
@@ -198,7 +193,14 @@ func (a *FCAFValidationActivity) Execute(
 			Message: fmt.Sprintf("create fcaf engine: %v", err),
 		})
 	}
-	roleOutcomes := fcafRoleOutcomes(a.app, run, suite)
+	roleOutcomes, err := fcafRoleOutcomes(a.app, run, suite)
+	if err != nil {
+		return workflowengine.ActivityResult{}, a.NewCodedError(
+			errorcodes.MissingOrInvalidConfig,
+			false,
+			err,
+		)
+	}
 	bundle := evidence.Bundle{PipelineOutputs: resolved, Runtime: payload.Runtime}
 	report, err := fcafEngine.ExecuteCatalogWithOptions(
 		ctx,
@@ -261,42 +263,41 @@ type storedFCAFReport struct {
 
 // fcafRoleOutcomes reads how each wallet action of the run did from its
 // definition and its steps' ends, naming each action's role from its saved
-// fcaf_role and judging each step with the role contract (LoadFCAFContract;
-// none when it does not load) and the wallet checks of the action's code;
-// nil without a run.
+// fcaf_role and judging each step with the role contract (LoadFCAFContract)
+// and the wallet checks of the action's code; nil without a run. It fails
+// when the suite's scenarios or the role contract do not load.
 func fcafRoleOutcomes(
 	app core.App,
 	run *pipelinehistory.Run,
 	suite string,
-) *actionauthor.FCAFRoleOutcomes {
+) (*actionauthor.FCAFRoleOutcomes, error) {
 	if run == nil {
-		return nil
+		return nil, nil
 	}
-	scenarioFiles := map[string]string{}
-	if paths, err := aggregate.ScenarioPaths(fcafTemplatesRoot(), suite); err == nil {
-		for _, path := range paths {
-			scenarioFiles[aggregate.ScenarioPrefix(suite, path)] = filepath.Base(path)
-		}
+	paths, err := aggregate.ScenarioPaths(fcafTemplatesRoot(), suite)
+	if err != nil {
+		return nil, fmt.Errorf("read FCAF scenarios of %s: %w", suite, err)
+	}
+	scenarioFiles := make(map[string]string, len(paths))
+	for _, path := range paths {
+		scenarioFiles[aggregate.ScenarioPrefix(suite, path)] = filepath.Base(path)
 	}
 	contract, err := LoadFCAFContract()
 	if err != nil {
-		contract = nil
+		return nil, fmt.Errorf("load FCAF role contract: %w", err)
 	}
-	return fcafRoleOutcomesWith(app, run, scenarioFiles, contract)
+	return fcafRoleOutcomesWith(app, run, scenarioFiles, contract), nil
 }
 
 // fcafRoleOutcomesWith is fcafRoleOutcomes with the scenario files of the
-// suite and the role contract (nil: no verdicts and no wallet checks).
+// suite and the role contract.
 func fcafRoleOutcomesWith(
 	app core.App,
 	run *pipelinehistory.Run,
 	scenarioFiles map[string]string,
 	contract *walletroles.Contract,
 ) *actionauthor.FCAFRoleOutcomes {
-	var walletChecks func(action string) []string
-	if contract != nil {
-		walletChecks = actionauthor.WalletCheckFailures(app, contract)
-	}
+	walletChecks := actionauthor.WalletCheckFailures(app, contract)
 	return actionauthor.FCAFRoleOutcomesOf(
 		run.Definition,
 		fcafStepResults(run),
@@ -549,7 +550,6 @@ func normalizeValidationTestIDs(payload FCAFValidationActivityInput) []string {
 	for _, id := range payload.TestIDs {
 		add(id)
 	}
-	add(payload.TestID)
 	return ids
 }
 

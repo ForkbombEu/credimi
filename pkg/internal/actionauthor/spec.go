@@ -304,7 +304,9 @@ func ResolvePrerequisites(
 // matched by record (savedStart.matches), so renaming the wallet or a
 // starting action keeps the chain. It returns the prerequisite records in
 // order, nil for an unsaved candidate. Only direct chains are checked: each
-// prerequisite's own chain was checked when it was saved.
+// prerequisite's own chain was checked when it was saved. A prerequisite
+// whose provenance has no ID for each starting action has unknown starts and
+// is refused.
 func resolvePrerequisiteRecords(
 	app core.App,
 	selection Selection,
@@ -327,7 +329,14 @@ func resolvePrerequisiteRecords(
 		if record == nil {
 			continue
 		}
-		starts, err := liveStarts(app, savedStarts(savedProvenance(record)))
+		provenance := savedProvenance(record)
+		if len(provenance.PrerequisiteIDs) != len(provenance.Prerequisites) {
+			return nil, invalidf(
+				"prerequisite %s was saved without the IDs of its starting actions: write it again",
+				spec.Prerequisites[i].Action,
+			)
+		}
+		starts, err := liveStarts(app, savedStarts(provenance))
 		if err != nil {
 			return nil, err
 		}

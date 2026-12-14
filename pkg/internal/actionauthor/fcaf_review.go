@@ -6,6 +6,7 @@ package actionauthor
 
 import (
 	"database/sql"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"strings"
@@ -104,10 +105,18 @@ func DiscardFCAFAction(app core.App, organizationID, path string) (string, error
 		record.Set("code", previous.Code)
 		record.Set("category", previous.Category)
 		record.Set("tags", strings.Join(previous.Tags, ", "))
+		// Runs made since the automatic save ran the discarded code.
+		var restored json.RawMessage
 		if len(previous.Provenance) > 0 {
-			record.Set("authoring_provenance", types.JSONRaw(previous.Provenance))
-		} else {
+			restored, err = withSavedAt(previous.Provenance, time.Now())
+			if err != nil {
+				return fmt.Errorf("restore wallet action: %w", err)
+			}
+		}
+		if restored == nil {
 			record.Set("authoring_provenance", nil)
+		} else {
+			record.Set("authoring_provenance", types.JSONRaw(restored))
 		}
 		if err := tx.Save(record); err != nil {
 			return fmt.Errorf("restore wallet action: %w", err)
@@ -116,6 +125,24 @@ func DiscardFCAFAction(app core.App, organizationID, path string) (string, error
 		return nil
 	})
 	return result, err
+}
+
+// withSavedAt is the raw provenance with saved_at set to at, every other
+// key as stored; nil for a raw `null`.
+func withSavedAt(raw json.RawMessage, at time.Time) (json.RawMessage, error) {
+	var fields map[string]json.RawMessage
+	if err := json.Unmarshal(raw, &fields); err != nil {
+		return nil, err
+	}
+	if fields == nil {
+		return nil, nil
+	}
+	saved, err := json.Marshal(at.UTC().Format(time.RFC3339Nano))
+	if err != nil {
+		return nil, err
+	}
+	fields["saved_at"] = saved
+	return json.Marshal(fields)
 }
 
 // unreviewedAction returns the wallet action at path of the organization and

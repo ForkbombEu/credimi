@@ -1035,6 +1035,13 @@ func TestValidateCodeFCAFTapAnchors(t *testing.T) {
 			refused: true,
 		},
 		{
+			name: "assertVisible Share with a checked key then tap Share",
+			role: "fcaf-expect-request-rejected",
+			code: rejected + "- assertVisible:\n    text: \"Share\"\n    checked: false\n" +
+				"- tapOn: \"Share\"\n" + rejectedEnd,
+			refused: true,
+		},
+		{
 			name: "strict wait listing Share then tap Share",
 			role: "fcaf-engagement-haip-vp",
 			code: "appId: eu.europa.ec.euidi\n---\n- openLink: ${deeplink}\n" +

@@ -52,8 +52,8 @@ func savedProvenance(record *core.Record) Provenance {
 }
 
 // savedStart is one action a wallet action was saved to start from: its
-// record ID, empty for provenance saved without prerequisite_ids, and its
-// path at that save.
+// record ID, empty when the provenance has no ID for each path (shown by
+// path only) or its record is gone (liveStarts), and its path at that save.
 type savedStart struct {
 	ID   string
 	Path string
@@ -96,9 +96,9 @@ func liveStarts(app core.App, starts []savedStart) ([]savedStart, error) {
 
 // matches reports whether the start is record, an action of the selected
 // wallet; nil (an unsaved candidate) never matches. A start with an ID
-// matches only that record. One without (provenance saved before
-// prerequisite_ids, or whose record is gone) matches by the action segment
-// of its stored path, so a renamed wallet or organization keeps it.
+// matches only that record. One without (its record is gone) matches by the
+// action segment of its stored path, so a renamed wallet or organization
+// keeps it.
 func (s savedStart) matches(record *core.Record) bool {
 	if record == nil {
 		return false

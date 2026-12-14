@@ -526,7 +526,6 @@ type SaveRequest struct {
 	InstallerSHA256  string            `json:"installer_sha256"`
 	PackageID        string            `json:"package_id"`
 	InstalledVersion string            `json:"installed_version,omitempty"`
-	ReplayCount      int               `json:"replay_count"`
 	Approval         string            `json:"approval"`
 	Spec             Spec              `json:"plan"`
 	BatchKey         string            `json:"batch_key"`
@@ -572,7 +571,6 @@ type Provenance struct {
 	YAMLSHA256              string   `json:"yaml_sha256"`
 	WorkflowID              string   `json:"workflow_id"`
 	RunID                   string   `json:"run_id"`
-	ReplayCount             int      `json:"replay_count"`
 	Slot                    string   `json:"slot"`
 	Outcome                 string   `json:"outcome"`
 	WaitSeconds             int      `json:"wait_seconds,omitempty"`
@@ -583,6 +581,10 @@ type Provenance struct {
 	Parameters      []ProvenanceParameter `json:"parameters"`
 	ApproverID      string                `json:"approver_id"`
 	ApprovedAt      string                `json:"approved_at"`
+	// SavedAt is when Save, or DiscardFCAFAction restoring this version,
+	// last wrote the action's code and provenance (RFC 3339 with
+	// nanoseconds, UTC). Keep and other record edits leave it.
+	SavedAt string `json:"saved_at,omitempty"`
 	// ReplacedCodeSHA256 is the hash of the code a replacing save overwrote.
 	ReplacedCodeSHA256 string `json:"replaced_code_sha256,omitempty"`
 	// BatchKey is the candidate key the session gave the action.
@@ -603,6 +605,13 @@ type Provenance struct {
 	// Previous is the version an automatic save replaced, which discarding
 	// the action restores.
 	Previous *PreviousVersion `json:"previous,omitempty"`
+}
+
+// savedTime is SavedAt as a time: the zero time when it is empty or
+// unparsable, so every run counts as run after the save.
+func (p Provenance) savedTime() time.Time {
+	t, _ := time.Parse(time.RFC3339Nano, p.SavedAt)
+	return t
 }
 
 // PreviousVersion is the version of an action an automatic save replaced:
@@ -648,8 +657,7 @@ const (
 // CheckFCAFProfile refuses a profile for an action without an FCAF role, a
 // profile whose JSON encoding exceeds 8 KiB, and one off the profile schema:
 // an optional pin of 4-8 digits, optional notes, at most 20 strings of
-// 1-300 characters, an optional credential_issuer (or its former name
-// pid_issuer, both only with the same value), one of
+// 1-300 characters, an optional credential_issuer, one of
 // walletroles.CredentialIssuers, an optional request_scheme, only walletroles.OpenID4VPRequestScheme, and
 // nothing else.
 func CheckFCAFProfile(profile map[string]any, fcafRole string) error {
@@ -671,11 +679,6 @@ func CheckFCAFProfile(profile map[string]any, fcafRole string) error {
 }
 
 func validFCAFProfile(profile map[string]any) bool {
-	if issuer, ok := profile["credential_issuer"]; ok {
-		if former, ok := profile["pid_issuer"]; ok && former != issuer {
-			return false
-		}
-	}
 	for key, value := range profile {
 		switch key {
 		case "pin":
@@ -687,7 +690,7 @@ func validFCAFProfile(profile map[string]any) bool {
 			if !validFCAFProfileNotes(value) {
 				return false
 			}
-		case "credential_issuer", "pid_issuer":
+		case "credential_issuer":
 			issuer, ok := value.(string)
 			if !ok || !slices.Contains(walletroles.CredentialIssuers, issuer) {
 				return false
@@ -766,7 +769,7 @@ func CheckFCAFResult(result *FCAFResult, fcafRole string) error {
 // returns, nil otherwise.
 func validateAcceptedAction(in *SaveRequest, selection Selection) (*walletroles.Role, error) {
 	if _, ok := Slots[in.Spec.Slot]; !ok || strings.TrimSpace(in.Name) == "" ||
-		in.ReplayCount != 1 || in.CandidateSHA256 != CodeSHA256(in.Code) || in.PackageID == "" {
+		in.CandidateSHA256 != CodeSHA256(in.Code) || in.PackageID == "" {
 		return nil, fmt.Errorf("%w: missing accepted candidate", ErrInvalid)
 	}
 	if !candidateKey.MatchString(in.BatchKey) {
@@ -1017,7 +1020,6 @@ func Save(
 		YAMLSHA256:              in.CandidateSHA256,
 		WorkflowID:              workflowID,
 		RunID:                   runID,
-		ReplayCount:             in.ReplayCount,
 		ApproverID:              approval.ApproverID,
 		ApprovedAt:              time.Unix(approval.ApprovedAt, 0).UTC().Format(time.RFC3339),
 		BatchKey:                in.BatchKey,
@@ -1067,6 +1069,7 @@ func Save(
 			current.Installer() != selection.Installer() {
 			return fmt.Errorf("%w: selected version changed", ErrConflict)
 		}
+		provenance.SavedAt = time.Now().UTC().Format(time.RFC3339Nano)
 		if in.Spec.Replaces != nil {
 			receipt, err = replaceAction(tx, current, workflowID, runID, &in, provenance, role)
 			return err

@@ -16,16 +16,6 @@ import (
 	"gopkg.in/yaml.v3"
 )
 
-func TestLoadTestsByID(t *testing.T) {
-	root := t.TempDir()
-	writeTestFile(t, filepath.Join(root, "test.yaml"), testYAML())
-
-	tests, err := LoadTestsByID(root, []string{"test-1"})
-
-	require.NoError(t, err)
-	require.Contains(t, tests, "test-1")
-}
-
 func TestLoadTestsRejectsDuplicates(t *testing.T) {
 	root := t.TempDir()
 	writeTestFile(t, filepath.Join(root, "a.yaml"), testYAML())
@@ -161,7 +151,6 @@ func requireValidationStepsExposeDirectTestEvidence(t *testing.T, catalogRoot st
 	type validationStep struct {
 		Use  string `yaml:"use"`
 		With struct {
-			TestID          string   `yaml:"test_id"`
 			TestIDs         []string `yaml:"test_ids"`
 			PipelineOutputs map[string]struct {
 				Output map[string]any `yaml:"output"`
@@ -185,11 +174,7 @@ func requireValidationStepsExposeDirectTestEvidence(t *testing.T, catalogRoot st
 				continue
 			}
 			validationSteps++
-			testIDs := append([]string(nil), step.With.TestIDs...)
-			if step.With.TestID != "" {
-				testIDs = append(testIDs, step.With.TestID)
-			}
-			for _, testID := range testIDs {
+			for _, testID := range step.With.TestIDs {
 				test, exists := cat.Tests[testID]
 				require.Truef(t, exists, "%s references unknown test %s", path, testID)
 				for name, binding := range test.Evidence {

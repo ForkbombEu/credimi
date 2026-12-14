@@ -7,7 +7,7 @@ SPDX-License-Identifier: AGPL-3.0-or-later
 # FCAF assertion review backlog
 
 Open work only. A completed item is removed from this file; its reasoning stays
-in git history and in `pkg/fcaf/MEMORY.md`. Everything below waits on a
+in git history. Everything below waits on a
 maintainer decision, on the test environment, or on a missing Capture feature,
 and each entry names what is missing.
 

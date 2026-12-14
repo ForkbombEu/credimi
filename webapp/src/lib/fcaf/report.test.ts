@@ -5,7 +5,6 @@
 import { describe, expect, it } from 'vitest';
 
 import {
-	checksForTest,
 	groupExecutedTests,
 	prepareReportDisplay,
 	rebaseResultFileURLs,
@@ -31,36 +30,6 @@ describe('status helpers', () => {
 	});
 });
 
-describe('checksForTest', () => {
-	it('prefers non-empty assertions over validators', () => {
-		expect(
-			checksForTest({
-				assertions: [{ id: 'a', validator: 'assert' }],
-				validators: [{ id: 'v', validator: 'legacy' }]
-			})
-		).toEqual([{ id: 'a', validator: 'assert' }]);
-	});
-
-	it('falls back to validators when assertions is empty', () => {
-		expect(
-			checksForTest({
-				assertions: [],
-				validators: [{ id: 'v', validator: 'legacy' }]
-			})
-		).toEqual([{ id: 'v', validator: 'legacy' }]);
-	});
-
-	it('falls back to validators when assertions is missing', () => {
-		expect(checksForTest({ validators: [{ id: 'v', validator: 'legacy' }] })).toEqual([
-			{ id: 'v', validator: 'legacy' }
-		]);
-	});
-
-	it('returns an empty list when neither is present', () => {
-		expect(checksForTest({})).toEqual([]);
-	});
-});
-
 describe('screenshot helpers', () => {
 	it('selects presentation screenshots assigned to the test', () => {
 		const screenshots = [
@@ -78,11 +47,6 @@ describe('rebaseResultFileURLs', () => {
 
 	it('rebases stored result file URLs onto the report origin and keeps other URLs', () => {
 		const report: Report = {
-			evidence: {
-				shots: {
-					value: ['http://localhost:8090/api/files/pipeline_results/rec1/legacy.png']
-				}
-			},
 			presentation: {
 				screenshots: [
 					{
@@ -96,9 +60,6 @@ describe('rebaseResultFileURLs', () => {
 		};
 
 		expect(rebaseResultFileURLs(report, reportUrl)).toEqual({
-			evidence: {
-				shots: { value: ['https://credimi.io/api/files/pipeline_results/rec1/legacy.png'] }
-			},
 			presentation: {
 				screenshots: [
 					{
@@ -149,9 +110,6 @@ describe('prepareReportDisplay', () => {
 		status: 'failed',
 		suite: 'ws_rp',
 		summary: { passed: 99, failed: 99 },
-		evidence: {
-			deeplink: 'legacy://ignored'
-		},
 		presentation: {
 			deeplink: 'openid4vp://request',
 			screenshots: [
@@ -288,105 +246,13 @@ describe('prepareReportDisplay', () => {
 		]);
 	});
 
-	it('renders historical reports when presentation is missing', () => {
-		const display = prepareReportDisplay(
-			{
-				evidence: {
-					session: {
-						deeplink: 'legacy://request',
-						artifacts: ['https://example.com/legacy-only.png']
-					}
-				},
-				executed_tests: [
-					{
-						test_id: 'WS_RP_DM_AddressData_001',
-						status: 'passed',
-						assertions: [{ evidence_keys: ['session'] }]
-					}
-				]
-			},
-			{ filter: 'all', searchQuery: '' }
-		);
-		expect(display.allScreenshots).toEqual([
-			{ url: 'https://example.com/legacy-only.png', label: 'legacy only' }
-		]);
-		expect(display.unassignedScreenshots).toEqual([]);
-		expect(display.checkedDeeplink).toBe('legacy://request');
-		expect(display.summaryFilters).toEqual([{ key: 'passed', label: 'Passed', count: 1 }]);
-		expect(display.executedTests).toHaveLength(1);
-	});
-
-	it('fills missing presentation fields from historical report data', () => {
-		const display = prepareReportDisplay(
-			{
-				evidence: {
-					visual_evidence: {
-						artifacts: ['https://example.com/fallback.png?token=temporary']
-					}
-				},
-				presentation: {
-					deeplink: 'openid4vp://request'
-				},
-				executed_tests: [
-					{
-						test_id: 'WS_RP_DM_AddressData_001',
-						status: 'passed',
-						assertions: [{ evidence_keys: ['visual_evidence'] }]
-					}
-				]
-			},
-			{ filter: 'all', searchQuery: '' }
-		);
-		expect(display.checkedDeeplink).toBe('openid4vp://request');
-		expect(display.summaryFilters).toEqual([{ key: 'passed', label: 'Passed', count: 1 }]);
-		expect(display.allScreenshots).toEqual([
-			{ url: 'https://example.com/fallback.png', label: 'fallback' }
-		]);
-		expect(display.unassignedScreenshots).toEqual([]);
-	});
-
-	it('assigns evidence records keyed by source to the test that resolved them', () => {
-		const key = 'pipeline.scenario.outputs.visual_evidence';
-		const display = prepareReportDisplay(
-			{
-				evidence: {
-					[key]: { from: key, value: ['https://example.com/scenario.png'] }
-				},
-				executed_tests: [
-					{
-						test_id: 'WS_RP_DM_AddressData_001',
-						status: 'passed',
-						assertions: [{ evidence_keys: ['visual_evidence'] }],
-						evidence: [{ name: 'visual_evidence', key }]
-					}
-				]
-			},
-			{ filter: 'all', searchQuery: '' }
-		);
-		expect(display.allScreenshots).toEqual([
-			{ url: 'https://example.com/scenario.png', label: 'scenario' }
-		]);
-		expect(display.unassignedScreenshots).toEqual([]);
-	});
-
 	it('keeps stored presentation summary filters when they are present', () => {
 		const display = prepareReportDisplay(
 			{
-				evidence: {
-					visual_evidence: {
-						artifacts: ['https://example.com/fallback.png']
-					}
-				},
 				presentation: {
 					summary_filters: [{ key: 'failed', label: 'Failed', count: 7 }]
 				},
-				executed_tests: [
-					{
-						test_id: 'WS_RP_DM_AddressData_001',
-						status: 'passed',
-						assertions: [{ evidence_keys: ['visual_evidence'] }]
-					}
-				]
+				executed_tests: [{ test_id: 'WS_RP_DM_AddressData_001', status: 'passed' }]
 			},
 			{ filter: 'all', searchQuery: '' }
 		);
