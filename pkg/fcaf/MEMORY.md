@@ -4846,3 +4846,40 @@ and quoting the first step of the source case.
   Metadata and JWT VC Issuer Metadata for a credential (set `vct`, `vct#integrity`, `iss`
   and the document), a way to issue credentials with chosen claims, an attestation-only
   credential configuration, and a request signing algorithm option.
+
+## Phase 6: regenerated aggregates and validation (15/12/2026)
+
+Validated without a device. No Android device, runner or Credimi stack was available, so
+nothing below ran a wallet: **the reference wallet (`fcaf-1/eudiw-beta-wallet`) has not been
+run against the 801 definitions of the submitted baseline.** Before the next release run
+`fcaf sync` on `fcaf-1`, then `fcaf run --wallet fcaf-1/eudiw-beta-wallet/<version>
+--device-id <device>`, and review the report for the cases added in phases 3 to 5.
+
+Checked offline:
+
+- `make fcaf-generate` leaves the three committed pipelines unchanged. The complete pipelines
+  select each of the 615 RP and 186 AP tests once, and every test belongs to one scenario
+  (a few RP tests are shared on purpose).
+- `TestCommittedPipelinesReferenceOnlyReferenceOrganizationRecords` parses every committed
+  pipeline with the server's parser and fails when an action or credential it names is not in
+  `imports/fcaf-1` (the set `fcaf sync` uploads). A pipeline that names an unsynced record
+  would otherwise fail only at run time.
+- Every self-contained session creation of every scenario (401 POSTs, all expecting 201)
+  was replayed against the live Capture, `test-issuer-verifier.credimi.io`: 400 accepted.
+  That covers the request mutations, DC API controls and issuer options added in phases 3 to 5.
+  Capture sits behind Cloudflare, which refuses Python's default User-Agent with error 1010;
+  a probe needs its own.
+- `GET /fcaf` answers 200 with both issuer families (`eu-pid-device-bound`,
+  `eu-pid-jwt-proof-only`), which `fcaf sync` and the jwt-proof builds read.
+
+Found:
+
+- `rp-integrity-certificate-chain / create-trust-anchor-in-chain` is refused by the live Capture
+  with `400 verifier_ca_certificate_not_configured`: `certificate_chain: with_trust_anchor` needs
+  the CA certificate at `verifier/verifier-ca-certificate.pem` in the deployment's data
+  directory. The former `capture-wallet.credimi.io` served it, so this is a configuration gap
+  of the new host, not a definition fault. Until the operator provisions it, `WS_RP_SM_RpIntegrity__025`
+  cannot run (its step fails and its dependents report a failed dependency).
+
+Not checked: that no test can pass without the wallet's behaviour, which needs the pipeline
+engine over recorded sessions, and every verdict that depends on what the wallet does.
