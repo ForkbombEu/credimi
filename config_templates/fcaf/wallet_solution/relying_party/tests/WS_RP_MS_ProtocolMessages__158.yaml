@@ -1,7 +1,8 @@
 id: WS_RP_MS_ProtocolMessages__158
 title: Return invalid_transaction_data for transaction_data credential_ids that do not match the DCQL query.
 source:
-  path: MessageStructure/ProtocolMessages/WS_RP_MS_ProtocolMessages__158.md
+  path: MessageStructure/ProtocolMessages/WS_RP_MS_ProtocolMessages_158.md
+  previous_path: MessageStructure/ProtocolMessages/WS_RP_MS_ProtocolMessages__158.md
 suite:
   sut: wallet_solution
   role: relying_party

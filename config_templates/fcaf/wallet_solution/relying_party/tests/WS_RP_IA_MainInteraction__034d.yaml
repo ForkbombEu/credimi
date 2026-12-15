@@ -1,7 +1,8 @@
 id: WS_RP_IA_MainInteraction__034d
 title: Disclose one requested property of a selectively disclosable object claim only.
 source:
-  path: Interaction/MainInteraction/WS_RP_IA_MainInteraction__034d.md
+  path: Interaction/MainInteraction/WS_RP_IA_MainInteraction_034d.md
+  previous_path: Interaction/MainInteraction/WS_RP_IA_MainInteraction__034d.md
 suite:
   sut: wallet_solution
   role: relying_party

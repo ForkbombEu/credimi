@@ -2,6 +2,7 @@ id: WS_RP_SM_RpIntegrity_CryptographicSignature_002
 title: FCAF WS_RP_SM_RpIntegrity_CryptographicSignature_002
 source:
   path: SecurityMechanisms/RpIntegrity/WS_RP_SM_RpIntegrity_CryptographicSignature_002.md
+  archived: true
 suite:
   sut: wallet_solution
   role: relying_party

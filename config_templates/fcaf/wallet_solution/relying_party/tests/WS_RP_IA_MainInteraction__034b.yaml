@@ -1,7 +1,8 @@
 id: WS_RP_IA_MainInteraction__034b
 title: Disclose two requested mdoc elements only.
 source:
-  path: Interaction/MainInteraction/WS_RP_IA_MainInteraction__034b.md
+  path: Interaction/MainInteraction/WS_RP_IA_MainInteraction_034b.md
+  previous_path: Interaction/MainInteraction/WS_RP_IA_MainInteraction__034b.md
 suite:
   sut: wallet_solution
   role: relying_party

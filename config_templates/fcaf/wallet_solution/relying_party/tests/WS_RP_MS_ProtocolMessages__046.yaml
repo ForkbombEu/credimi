@@ -1,7 +1,8 @@
 id: WS_RP_MS_ProtocolMessages__046
 title: Reject a Request Object with a mismatched wallet_nonce
 source:
-  path: MessageStructure/ProtocolMessages/WS_RP_MS_ProtocolMessages__046.md
+  path: MessageStructure/ProtocolMessages/WS_RP_MS_ProtocolMessages_046.md
+  previous_path: MessageStructure/ProtocolMessages/WS_RP_MS_ProtocolMessages__046.md
 suite:
   sut: wallet_solution
   role: relying_party

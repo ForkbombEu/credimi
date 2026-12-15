@@ -2,6 +2,7 @@ id: WS_AP_IA_MainInteraction_031b_UF
 title: Abort issuance and store nothing after a credential_request_denied error.
 source:
   path: Interaction/MainInteraction/WS_AP_IA_MainInteraction_031b_UF.md
+  previous_path: Interaction/MainInteraction/WS_AP_IA_MainInteraction_031b_UF.md
 suite:
   sut: wallet_solution
   role: attestation_provider

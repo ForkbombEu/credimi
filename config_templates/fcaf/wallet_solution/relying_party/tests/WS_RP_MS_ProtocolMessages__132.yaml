@@ -2,6 +2,7 @@ id: WS_RP_MS_ProtocolMessages__132
 title: Carry the Authorization Response parameters at the top level of the encrypted JWT.
 source:
   path: MessageStructure/ProtocolMessages/WS_RP_MS_ProtocolMessages__132.md
+  archived: true
 suite:
   sut: wallet_solution
   role: relying_party

@@ -64,7 +64,11 @@ func TestLoadMaterialsFindsCatalogAndSource(t *testing.T) {
 	}
 	for _, tt := range tests {
 		t.Run(tt.testID, func(t *testing.T) {
-			definitions, sources, warnings := LoadMaterials(tt.suite, []string{tt.testID})
+			definitions, sources, warnings := LoadMaterials(
+				tt.suite,
+				engine.SourceRevision,
+				[]string{tt.testID},
+			)
 			require.Empty(t, warnings)
 			require.Equal(t, tt.testID, definitions[tt.testID].ID)
 			require.NotEmpty(t, sources[tt.testID].Objective)
@@ -74,8 +78,45 @@ func TestLoadMaterialsFindsCatalogAndSource(t *testing.T) {
 	}
 }
 
+func TestLoadMaterialsPreservesRequirementsAcrossRefresh(t *testing.T) {
+	const (
+		renamed = "WS_RP_SM_RpIntegrity__013b_UF"
+		retired = "WS_RP_SM_RpIntegrity__028"
+		changed = "WS_AP_IA_MainInteraction_030b"
+	)
+	for _, revision := range []string{"", engine.SourceRevision} {
+		_, rp, warnings := LoadMaterials("", revision, []string{renamed, retired})
+		require.Empty(t, warnings)
+		_, ap, warnings := LoadMaterials(
+			"wallet_solution/attestation_provider",
+			revision,
+			[]string{changed},
+		)
+		require.Empty(t, warnings)
+		require.Contains(t, rp[retired].URL, "/"+previousRevision+"/")
+		require.Contains(t, rp[retired].Objective, "unsigned")
+		if revision == "" {
+			require.NotContains(t, rp[renamed].ExpectedResults, "also no error response")
+			require.Contains(t, rp[renamed].URL, "/RpIntegrity/"+renamed+".md")
+			require.NotContains(t, ap[changed].Preconditions, "credential_request_encryption")
+		} else {
+			require.Contains(t, rp[renamed].ExpectedResults, "also no error response")
+			require.Contains(t, rp[renamed].URL, "#ws_rp_sm_rpintegrity_013b_uf")
+			require.Contains(t, ap[changed].Preconditions, "credential_request_encryption")
+		}
+	}
+}
+
+func TestLoadMaterialsDoesNotSubstituteCurrentSourcesForUnknownRevisions(t *testing.T) {
+	const id = "WS_RP_SM_RpIntegrity__013b_UF"
+	definitions, sources, warnings := LoadMaterials("", "unknown", []string{id})
+	require.Contains(t, definitions, id)
+	require.Empty(t, sources)
+	require.Contains(t, warnings, "unknown FCAF source revision: unknown")
+}
+
 func TestLoadMaterialsRejectsSuitePaths(t *testing.T) {
-	definitions, sources, warnings := LoadMaterials("../relying_party", []string{"x"})
+	definitions, sources, warnings := LoadMaterials("../relying_party", "", []string{"x"})
 	require.Empty(t, definitions)
 	require.Empty(t, sources)
 	require.Equal(

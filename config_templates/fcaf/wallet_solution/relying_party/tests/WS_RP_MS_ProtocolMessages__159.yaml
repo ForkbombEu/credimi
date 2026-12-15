@@ -1,7 +1,8 @@
 id: WS_RP_MS_ProtocolMessages__159
 title: Return invalid_transaction_data for transaction_data credential_ids the Wallet does not hold.
 source:
-  path: MessageStructure/ProtocolMessages/WS_RP_MS_ProtocolMessages__159.md
+  path: MessageStructure/ProtocolMessages/WS_RP_MS_ProtocolMessages_159.md
+  previous_path: MessageStructure/ProtocolMessages/WS_RP_MS_ProtocolMessages__159.md
 suite:
   sut: wallet_solution
   role: relying_party

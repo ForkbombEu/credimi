@@ -1,7 +1,8 @@
 id: WS_RP_MS_ProtocolMessages__147
 title: Return access_denied when no requested credential is available.
 source:
-  path: MessageStructure/ProtocolMessages/WS_RP_MS_ProtocolMessages__147.md
+  path: MessageStructure/ProtocolMessages/WS_RP_MS_ProtocolMessages_147.md
+  previous_path: MessageStructure/ProtocolMessages/WS_RP_MS_ProtocolMessages__147.md
 suite:
   sut: wallet_solution
   role: relying_party

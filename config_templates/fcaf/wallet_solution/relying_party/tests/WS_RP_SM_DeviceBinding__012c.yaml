@@ -1,7 +1,8 @@
 id: WS_RP_SM_DeviceBinding__012c
 title: Bind the key-binding JWT sd_hash to the presented SD-JWT.
 source:
-  path: SecurityMechanisms/DeviceBinding/WS_RP_SM_DeviceBinding__012c.md
+  path: SecurityMechanisms/DeviceBinding/WS_RP_SM_DeviceBinding_012c.md
+  previous_path: SecurityMechanisms/DeviceBinding/WS_RP_SM_DeviceBinding__012c.md
 suite:
   sut: wallet_solution
   role: relying_party

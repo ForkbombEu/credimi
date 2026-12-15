@@ -1,7 +1,8 @@
 id: WS_RP_IA_MainInteraction__034c
 title: Disclose a selected middle SD-JWT VC array element only.
 source:
-  path: Interaction/MainInteraction/WS_RP_IA_MainInteraction__034c.md
+  path: Interaction/MainInteraction/WS_RP_IA_MainInteraction_034c.md
+  previous_path: Interaction/MainInteraction/WS_RP_IA_MainInteraction__034c.md
 suite:
   sut: wallet_solution
   role: relying_party

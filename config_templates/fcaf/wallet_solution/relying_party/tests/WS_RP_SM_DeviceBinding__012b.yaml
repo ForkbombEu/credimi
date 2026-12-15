@@ -1,7 +1,8 @@
 id: WS_RP_SM_DeviceBinding__012b
 title: Verify the key-binding JWT signature against the credential holder key.
 source:
-  path: SecurityMechanisms/DeviceBinding/WS_RP_SM_DeviceBinding__012b.md
+  path: SecurityMechanisms/DeviceBinding/WS_RP_SM_DeviceBinding_012b.md
+  previous_path: SecurityMechanisms/DeviceBinding/WS_RP_SM_DeviceBinding__012b.md
 suite:
   sut: wallet_solution
   role: relying_party

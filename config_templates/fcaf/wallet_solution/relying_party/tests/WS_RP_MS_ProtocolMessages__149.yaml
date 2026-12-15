@@ -1,7 +1,8 @@
 id: WS_RP_MS_ProtocolMessages__149
 title: FCAF WS_RP_MS_ProtocolMessages__149
 source:
-  path: MessageStructure/ProtocolMessages/WS_RP_MS_ProtocolMessages__149.md
+  path: MessageStructure/ProtocolMessages/WS_RP_MS_ProtocolMessages_149.md
+  previous_path: MessageStructure/ProtocolMessages/WS_RP_MS_ProtocolMessages__149.md
 suite:
   sut: wallet_solution
   role: relying_party

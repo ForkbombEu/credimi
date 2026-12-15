@@ -1,7 +1,8 @@
 id: WS_RP_MS_ProtocolMessages__127a
 title: Return a syntactically correct vp_token.
 source:
-  path: MessageStructure/ProtocolMessages/WS_RP_MS_ProtocolMessages__127a.md
+  path: MessageStructure/ProtocolMessages/WS_RP_MS_ProtocolMessages_127a.md
+  previous_path: MessageStructure/ProtocolMessages/WS_RP_MS_ProtocolMessages__127a.md
 suite:
   sut: wallet_solution
   role: relying_party

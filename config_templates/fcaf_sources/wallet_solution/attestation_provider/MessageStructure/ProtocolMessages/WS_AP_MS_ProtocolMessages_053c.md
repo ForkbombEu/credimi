@@ -2,12 +2,15 @@
 
 ## Objective
 
-Verify that the Wallet sends a correctly formatted `aud` claim in the proof with Key Attestation in the Credential Request, when the `jwt` Proof Type is used.
+Verify that the Wallet sends a correct `aud` claim in the proof with Key Attestation in the Credential Request, when the `jwt` Proof Type is used.
 
 ## References
 
-- [CIR 2024/2979 amended] annex Ib
-- [ETSI TS 119 472-3] section 4.6.1.2
+- [CIR 2024/2982 amended] Article 4(1), 4(3)(b)
+- [CIR 2024/2979 amended] Article 6(2)
+- [CIR 2024/2979 amended] annex Ib TR_KA-3
+- [CIR 2024/2982 amended] Annex I GEN-REQ-4.1-01
+- [ETSI TS 119 472-3] section 4.1 GEN-REQ-4.1-01
 - [HAIP] section 4.5.1
 - [OpenID4VCI] section F.1
 - [RFC7519] section 4

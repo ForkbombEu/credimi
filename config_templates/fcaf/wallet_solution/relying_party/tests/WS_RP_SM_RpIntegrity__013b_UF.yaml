@@ -4,7 +4,8 @@
 id: WS_RP_SM_RpIntegrity__013b_UF
 title: Abort a Request Object whose signature value is invalid
 source:
-  path: SecurityMechanisms/RpIntegrity/WS_RP_SM_RpIntegrity__013b_UF.md
+  path: SecurityMechanisms/RpIntegrity/WS_RP_SM_RpIntegrity_013b_UF.md
+  previous_path: SecurityMechanisms/RpIntegrity/WS_RP_SM_RpIntegrity__013b_UF.md
 suite:
   sut: wallet_solution
   role: relying_party

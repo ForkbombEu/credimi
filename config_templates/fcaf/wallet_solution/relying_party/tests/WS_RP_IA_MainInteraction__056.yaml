@@ -2,6 +2,7 @@ id: WS_RP_IA_MainInteraction__056
 title: Reject a response_uri that fails the strict Client Identifier matching rule.
 source:
   path: Interaction/MainInteraction/WS_RP_IA_MainInteraction__056.md
+  archived: true
 suite:
   sut: wallet_solution
   role: relying_party

@@ -1,7 +1,8 @@
 id: WS_RP_SM_SessionEncryption__008
 title: Encrypt the response content with A256GCM.
 source:
-  path: SecurityMechanisms/SessionEncryption/WS_RP_SM_SessionEncryption__008.md
+  path: SecurityMechanisms/SessionEncryption/WS_RP_SM_SessionEncryption_008.md
+  previous_path: SecurityMechanisms/SessionEncryption/WS_RP_SM_SessionEncryption__008.md
 suite:
   sut: wallet_solution
   role: relying_party

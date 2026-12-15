@@ -2,6 +2,7 @@ id: WS_AP_SM_DeviceBinding_012a
 title: Use a Nonce Endpoint c_nonce as nonce of the jwt proof.
 source:
   path: SecurityMechanisms/DeviceBinding/WS_AP_SM_DeviceBinding_012a.md
+  previous_path: SecurityMechanisms/DeviceBinding/WS_AP_SM_DeviceBinding_012a.md
 suite:
   sut: wallet_solution
   role: attestation_provider

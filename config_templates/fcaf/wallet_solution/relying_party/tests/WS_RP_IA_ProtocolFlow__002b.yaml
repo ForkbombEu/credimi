@@ -1,6 +1,6 @@
 id: WS_RP_IA_ProtocolFlow__002b
 title: Retrieve a signed Request Object by request_uri using POST.
-source: { path: Interaction/ProtocolFlow/WS_RP_IA_ProtocolFlow__002b.md }
+source: { path: Interaction/ProtocolFlow/WS_RP_IA_ProtocolFlow_002b.md, previous_path: Interaction/ProtocolFlow/WS_RP_IA_ProtocolFlow__002b.md }
 suite: { sut: wallet_solution, role: relying_party, section: interaction.protocol_flow }
 applicability: { profile: EUDI_generic, presentation_flow: redirects, request_uri_method_post: supported }
 normative_references:

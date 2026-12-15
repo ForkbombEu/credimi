@@ -1,7 +1,8 @@
 id: WS_RP_MS_ProtocolMessages__144
 title: Return invalid_request for an unsigned request with an https Client Identifier
 source:
-  path: MessageStructure/ProtocolMessages/WS_RP_MS_ProtocolMessages__144.md
+  path: MessageStructure/ProtocolMessages/WS_RP_MS_ProtocolMessages_144.md
+  previous_path: MessageStructure/ProtocolMessages/WS_RP_MS_ProtocolMessages__144.md
 suite:
   sut: wallet_solution
   role: relying_party

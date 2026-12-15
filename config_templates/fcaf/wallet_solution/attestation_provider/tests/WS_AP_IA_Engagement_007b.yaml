@@ -2,6 +2,7 @@ id: WS_AP_IA_Engagement_007b
 title: Be invoked through a Credential Offer link with the eu-eaa-offer:// custom URL scheme.
 source:
   path: Interaction/Engagement/WS_AP_IA_Engagement_007b.md
+  previous_path: Interaction/Engagement/WS_AP_IA_Engagement_007b.md
 suite:
   sut: wallet_solution
   role: attestation_provider

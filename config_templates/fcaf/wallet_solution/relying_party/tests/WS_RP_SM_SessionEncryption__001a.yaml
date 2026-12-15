@@ -1,6 +1,6 @@
 id: WS_RP_SM_SessionEncryption__001a
 title: Serialize an encrypted Authorization Response as compact JWE.
-source: { path: SecurityMechanisms/SessionEncryption/WS_RP_SM_SessionEncryption__001a.md }
+source: { path: SecurityMechanisms/SessionEncryption/WS_RP_SM_SessionEncryption_001a.md, previous_path: SecurityMechanisms/SessionEncryption/WS_RP_SM_SessionEncryption__001a.md }
 suite: { sut: wallet_solution, role: relying_party, section: security_mechanisms.session_encryption }
 applicability: { profile: EUDI_generic, presentation_flow: redirects }
 normative_references:

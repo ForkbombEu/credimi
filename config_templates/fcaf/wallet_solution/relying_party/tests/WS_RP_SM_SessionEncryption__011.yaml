@@ -1,7 +1,8 @@
 id: WS_RP_SM_SessionEncryption__011
 title: Use each request's own ephemeral verifier key.
 source:
-  path: SecurityMechanisms/SessionEncryption/WS_RP_SM_SessionEncryption__011.md
+  path: SecurityMechanisms/SessionEncryption/WS_RP_SM_SessionEncryption_011.md
+  previous_path: SecurityMechanisms/SessionEncryption/WS_RP_SM_SessionEncryption__011.md
 suite:
   sut: wallet_solution
   role: relying_party

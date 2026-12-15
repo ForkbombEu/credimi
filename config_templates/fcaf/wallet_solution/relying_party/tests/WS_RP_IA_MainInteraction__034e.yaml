@@ -1,7 +1,8 @@
 id: WS_RP_IA_MainInteraction__034e
 title: Disclose all selected SD-JWT VC array elements only.
 source:
-  path: Interaction/MainInteraction/WS_RP_IA_MainInteraction__034e.md
+  path: Interaction/MainInteraction/WS_RP_IA_MainInteraction_034e.md
+  previous_path: Interaction/MainInteraction/WS_RP_IA_MainInteraction__034e.md
 suite:
   sut: wallet_solution
   role: relying_party

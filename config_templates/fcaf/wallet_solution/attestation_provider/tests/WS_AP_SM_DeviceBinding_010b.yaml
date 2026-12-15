@@ -2,6 +2,7 @@ id: WS_AP_SM_DeviceBinding_010b
 title: Sign the jwt proof with ES256, ES384 or ES512.
 source:
   path: SecurityMechanisms/DeviceBinding/WS_AP_SM_DeviceBinding_010b.md
+  previous_path: SecurityMechanisms/DeviceBinding/WS_AP_SM_DeviceBinding_010b.md
 suite:
   sut: wallet_solution
   role: attestation_provider

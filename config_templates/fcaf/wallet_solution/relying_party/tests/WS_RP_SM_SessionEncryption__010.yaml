@@ -1,7 +1,8 @@
 id: WS_RP_SM_SessionEncryption__010
 title: Reject a verifier encryption JWK reused across authorization requests.
 source:
-  path: SecurityMechanisms/SessionEncryption/WS_RP_SM_SessionEncryption__010.md
+  path: SecurityMechanisms/SessionEncryption/WS_RP_SM_SessionEncryption_010.md
+  previous_path: SecurityMechanisms/SessionEncryption/WS_RP_SM_SessionEncryption__010.md
 suite:
   sut: wallet_solution
   role: relying_party

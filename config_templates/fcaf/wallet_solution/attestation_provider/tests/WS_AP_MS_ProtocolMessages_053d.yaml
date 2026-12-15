@@ -2,6 +2,7 @@ id: WS_AP_MS_ProtocolMessages_053d
 title: Send the nonce claim of the jwt proof as a string.
 source:
   path: MessageStructure/ProtocolMessages/WS_AP_MS_ProtocolMessages_053d.md
+  previous_path: MessageStructure/ProtocolMessages/WS_AP_MS_ProtocolMessages_053d.md
 suite:
   sut: wallet_solution
   role: attestation_provider

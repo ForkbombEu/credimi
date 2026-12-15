@@ -2,6 +2,7 @@ id: WS_AP_IA_MainInteraction_010c
 title: Send the request_uri the PAR endpoint returned in the Authorization Request.
 source:
   path: Interaction/MainInteraction/WS_AP_IA_MainInteraction_010c.md
+  previous_path: Interaction/MainInteraction/WS_AP_IA_MainInteraction_010c.md
 suite:
   sut: wallet_solution
   role: attestation_provider

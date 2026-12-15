@@ -1,7 +1,8 @@
 id: WS_RP_MS_ProtocolMessages__138
 title: Reject a malformed scope value with invalid_scope.
 source:
-  path: MessageStructure/ProtocolMessages/WS_RP_MS_ProtocolMessages__138.md
+  path: MessageStructure/ProtocolMessages/WS_RP_MS_ProtocolMessages_138.md
+  previous_path: MessageStructure/ProtocolMessages/WS_RP_MS_ProtocolMessages__138.md
 suite:
   sut: wallet_solution
   role: relying_party

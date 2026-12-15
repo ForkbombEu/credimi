@@ -1,7 +1,8 @@
 id: WS_RP_IA_MainInteraction__053
 title: Reject a direct_post.jwt request whose response_uri is missing.
 source:
-  path: Interaction/MainInteraction/WS_RP_IA_MainInteraction__053.md
+  path: Interaction/MainInteraction/WS_RP_IA_MainInteraction_053.md
+  previous_path: Interaction/MainInteraction/WS_RP_IA_MainInteraction__053.md
 suite:
   sut: wallet_solution
   role: relying_party

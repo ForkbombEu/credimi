@@ -2,6 +2,7 @@ id: WS_AP_IA_MainInteraction_030b
 title: Send the Credential Request as application/json that passes every Shared_JSON case.
 source:
   path: Interaction/MainInteraction/WS_AP_IA_MainInteraction_030b.md
+  previous_path: Interaction/MainInteraction/WS_AP_IA_MainInteraction_030b.md
 suite:
   sut: wallet_solution
   role: attestation_provider

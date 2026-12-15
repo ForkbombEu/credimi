@@ -1,6 +1,6 @@
 # Attestation Provider baseline tests
 
-The following 58 Attestation Provider test cases form the baseline test set.
+The following 66 Attestation Provider test cases form the baseline test set.
 
 - [WS_AP_IA_Engagement_007a](Interaction/Engagement/WS_AP_IA_Engagement_007a.md)
 - [WS_AP_IA_Engagement_007b](Interaction/Engagement/WS_AP_IA_Engagement_007b.md)
@@ -9,9 +9,6 @@ The following 58 Attestation Provider test cases form the baseline test set.
 - [WS_AP_MS_ProtocolMessages_033c_UF](MessageStructure/ProtocolMessages/WS_AP_MS_ProtocolMessages_033c_UF.md)
 - [WS_AP_IA_Supportive_010a](Interaction/Supportive/WS_AP_IA_Supportive_010a.md)
 - [WS_AP_MS_ProtocolMessages_034a](MessageStructure/ProtocolMessages/WS_AP_MS_ProtocolMessages_034a.md)
-- [WS_AP_MS_ProtocolMessages_034b](MessageStructure/ProtocolMessages/WS_AP_MS_ProtocolMessages_034b.md)
-- [WS_AP_MS_ProtocolMessages_034c](MessageStructure/ProtocolMessages/WS_AP_MS_ProtocolMessages_034c.md)
-- [WS_AP_MS_ProtocolMessages_034d](MessageStructure/ProtocolMessages/WS_AP_MS_ProtocolMessages_034d.md)
 - [WS_AP_MS_ProtocolMessages_035a](MessageStructure/ProtocolMessages/WS_AP_MS_ProtocolMessages_035a.md)
 - [WS_AP_MS_ProtocolMessages_035b](MessageStructure/ProtocolMessages/WS_AP_MS_ProtocolMessages_035b.md)
 - [WS_AP_MS_ProtocolMessages_036a](MessageStructure/ProtocolMessages/WS_AP_MS_ProtocolMessages_036a.md)
@@ -37,6 +34,8 @@ The following 58 Attestation Provider test cases form the baseline test set.
 - [WS_AP_MS_ProtocolMessages_040b](MessageStructure/ProtocolMessages/WS_AP_MS_ProtocolMessages_040b.md)
 - [WS_AP_IA_MainInteraction_030a](Interaction/MainInteraction/WS_AP_IA_MainInteraction_030a.md)
 - [WS_AP_IA_MainInteraction_030b](Interaction/MainInteraction/WS_AP_IA_MainInteraction_030b.md)
+- [WS_AP_IA_MainInteraction_030c](Interaction/MainInteraction/WS_AP_IA_MainInteraction_030c.md)
+- [WS_AP_IA_MainInteraction_030d](Interaction/MainInteraction/WS_AP_IA_MainInteraction_030d.md)
 - [WS_AP_MS_ProtocolMessages_050a](MessageStructure/ProtocolMessages/WS_AP_MS_ProtocolMessages_050a.md)
 - [WS_AP_MS_ProtocolMessages_050b](MessageStructure/ProtocolMessages/WS_AP_MS_ProtocolMessages_050b.md)
 - [WS_AP_MS_ProtocolMessages_050c](MessageStructure/ProtocolMessages/WS_AP_MS_ProtocolMessages_050c.md)
@@ -45,6 +44,7 @@ The following 58 Attestation Provider test cases form the baseline test set.
 - [WS_AP_SM_DeviceBinding_010a](SecurityMechanisms/DeviceBinding/WS_AP_SM_DeviceBinding_010a.md)
 - [WS_AP_SM_DeviceBinding_010b](SecurityMechanisms/DeviceBinding/WS_AP_SM_DeviceBinding_010b.md)
 - [WS_AP_SM_DeviceBinding_010c](SecurityMechanisms/DeviceBinding/WS_AP_SM_DeviceBinding_010c.md)
+- [WS_AP_SM_DeviceBinding_010d](SecurityMechanisms/DeviceBinding/WS_AP_SM_DeviceBinding_010d.md)
 - [WS_AP_MS_ProtocolMessages_051a](MessageStructure/ProtocolMessages/WS_AP_MS_ProtocolMessages_051a.md)
 - [WS_AP_MS_ProtocolMessages_051b](MessageStructure/ProtocolMessages/WS_AP_MS_ProtocolMessages_051b.md)
 - [WS_AP_MS_ProtocolMessages_051c](MessageStructure/ProtocolMessages/WS_AP_MS_ProtocolMessages_051c.md)
@@ -56,8 +56,16 @@ The following 58 Attestation Provider test cases form the baseline test set.
 - [WS_AP_MS_ProtocolMessages_053c](MessageStructure/ProtocolMessages/WS_AP_MS_ProtocolMessages_053c.md)
 - [WS_AP_MS_ProtocolMessages_053d](MessageStructure/ProtocolMessages/WS_AP_MS_ProtocolMessages_053d.md)
 - [WS_AP_SM_DeviceBinding_011a](SecurityMechanisms/DeviceBinding/WS_AP_SM_DeviceBinding_011a.md)
+- [WS_AP_SM_DeviceBinding_011b](SecurityMechanisms/DeviceBinding/WS_AP_SM_DeviceBinding_011b.md)
 - [WS_AP_SM_DeviceBinding_012a](SecurityMechanisms/DeviceBinding/WS_AP_SM_DeviceBinding_012a.md)
 - [WS_AP_SM_DeviceBinding_013a](SecurityMechanisms/DeviceBinding/WS_AP_SM_DeviceBinding_013a.md)
+- [WS_AP_IA_ProtocolFlow_010a](Interaction/ProtocolFlow/WS_AP_IA_ProtocolFlow_010a.md)
+- [WS_AP_IA_ProtocolFlow_010b](Interaction/ProtocolFlow/WS_AP_IA_ProtocolFlow_010b.md)
+- [WS_AP_IA_ProtocolFlow_010c](Interaction/ProtocolFlow/WS_AP_IA_ProtocolFlow_010c.md)
+- [WS_AP_IA_ProtocolFlow_010d](Interaction/ProtocolFlow/WS_AP_IA_ProtocolFlow_010d.md)
+- [WS_AP_IA_ProtocolFlow_010e_UF](Interaction/ProtocolFlow/WS_AP_IA_ProtocolFlow_010e_UF.md)
+- [WS_AP_IA_ProtocolFlow_010f_UF](Interaction/ProtocolFlow/WS_AP_IA_ProtocolFlow_010f_UF.md)
+- [WS_AP_IA_ProtocolFlow_010g_UF](Interaction/ProtocolFlow/WS_AP_IA_ProtocolFlow_010g_UF.md)
 - [WS_AP_IA_MainInteraction_031a](Interaction/MainInteraction/WS_AP_IA_MainInteraction_031a.md)
 - [WS_AP_IA_MainInteraction_031b_UF](Interaction/MainInteraction/WS_AP_IA_MainInteraction_031b_UF.md)
 

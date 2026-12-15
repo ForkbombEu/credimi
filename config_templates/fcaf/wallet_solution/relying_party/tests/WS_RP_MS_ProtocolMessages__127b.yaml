@@ -1,7 +1,8 @@
 id: WS_RP_MS_ProtocolMessages__127b
 title: Return syntactically correct presentations in vp_token entries.
 source:
-  path: MessageStructure/ProtocolMessages/WS_RP_MS_ProtocolMessages__127b.md
+  path: MessageStructure/ProtocolMessages/WS_RP_MS_ProtocolMessages_127b.md
+  previous_path: MessageStructure/ProtocolMessages/WS_RP_MS_ProtocolMessages__127b.md
 suite:
   sut: wallet_solution
   role: relying_party

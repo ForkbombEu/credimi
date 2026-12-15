@@ -1,7 +1,8 @@
 id: WS_RP_MS_ProtocolMessages__124
 title: Ignore an unrecognized Authorization Request parameter under direct_post.jwt.
 source:
-  path: MessageStructure/ProtocolMessages/WS_RP_MS_ProtocolMessages__124.md
+  path: MessageStructure/ProtocolMessages/WS_RP_MS_ProtocolMessages_124.md
+  previous_path: MessageStructure/ProtocolMessages/WS_RP_MS_ProtocolMessages__124.md
 suite:
   sut: wallet_solution
   role: relying_party

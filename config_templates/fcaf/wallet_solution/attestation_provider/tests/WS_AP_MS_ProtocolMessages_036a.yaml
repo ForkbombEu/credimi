@@ -2,6 +2,7 @@ id: WS_AP_MS_ProtocolMessages_036a
 title: Send exactly one OAuth-Client-Attestation-PoP header with the Pushed Authorization Request.
 source:
   path: MessageStructure/ProtocolMessages/WS_AP_MS_ProtocolMessages_036a.md
+  previous_path: MessageStructure/ProtocolMessages/WS_AP_MS_ProtocolMessages_036a.md
 suite:
   sut: wallet_solution
   role: attestation_provider

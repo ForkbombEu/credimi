@@ -1,7 +1,8 @@
 id: WS_RP_MS_ProtocolMessages__151
 title: Return vp_formats_not_supported when the requested format is unsupported.
 source:
-  path: MessageStructure/ProtocolMessages/WS_RP_MS_ProtocolMessages__151.md
+  path: MessageStructure/ProtocolMessages/WS_RP_MS_ProtocolMessages_151.md
+  previous_path: MessageStructure/ProtocolMessages/WS_RP_MS_ProtocolMessages__151.md
 suite:
   sut: wallet_solution
   role: relying_party

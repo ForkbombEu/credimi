@@ -1,7 +1,8 @@
 id: WS_RP_MS_ProtocolMessages__139
 title: Reject an empty scope value with invalid_scope.
 source:
-  path: MessageStructure/ProtocolMessages/WS_RP_MS_ProtocolMessages__139.md
+  path: MessageStructure/ProtocolMessages/WS_RP_MS_ProtocolMessages_139.md
+  previous_path: MessageStructure/ProtocolMessages/WS_RP_MS_ProtocolMessages__139.md
 suite:
   sut: wallet_solution
   role: relying_party

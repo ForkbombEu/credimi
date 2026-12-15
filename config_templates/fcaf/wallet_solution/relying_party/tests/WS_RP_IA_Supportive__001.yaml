@@ -2,6 +2,7 @@ id: WS_RP_IA_Supportive__001
 title: Verify the wallet follows the redirect URI returned after direct_post.
 source:
   path: Interaction/Supportive/WS_RP_IA_Supportive__001.md
+  archived: true
 suite:
   sut: wallet_solution
   role: relying_party

@@ -2,6 +2,7 @@ id: WS_RP_MS_ProtocolMessages__133
 title: Return the direct-post JWT Authorization Response by HTTP POST.
 source:
   path: MessageStructure/ProtocolMessages/WS_RP_MS_ProtocolMessages__133.md
+  archived: true
 suite:
   sut: wallet_solution
   role: relying_party

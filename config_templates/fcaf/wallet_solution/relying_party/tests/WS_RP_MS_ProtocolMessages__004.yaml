@@ -1,7 +1,8 @@
 id: WS_RP_MS_ProtocolMessages__004
 title: Verify a Request Object embedded by value with the required typ header.
 source:
-  path: MessageStructure/ProtocolMessages/WS_RP_MS_ProtocolMessages__004.md
+  path: MessageStructure/ProtocolMessages/WS_RP_MS_ProtocolMessages_004.md
+  previous_path: MessageStructure/ProtocolMessages/WS_RP_MS_ProtocolMessages__004.md
 suite:
   sut: wallet_solution
   role: relying_party

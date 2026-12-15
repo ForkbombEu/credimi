@@ -1,7 +1,8 @@
 id: WS_RP_MS_ProtocolMessages__135
 title: Include a transaction_data reference in the credential presentation.
 source:
-  path: MessageStructure/ProtocolMessages/WS_RP_MS_ProtocolMessages__135.md
+  path: MessageStructure/ProtocolMessages/WS_RP_MS_ProtocolMessages_135.md
+  previous_path: MessageStructure/ProtocolMessages/WS_RP_MS_ProtocolMessages__135.md
 suite:
   sut: wallet_solution
   role: relying_party

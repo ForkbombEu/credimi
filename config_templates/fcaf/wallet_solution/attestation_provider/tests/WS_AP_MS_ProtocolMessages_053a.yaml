@@ -2,6 +2,7 @@ id: WS_AP_MS_ProtocolMessages_053a
 title: Carry aud, iat and nonce in the jwt proof.
 source:
   path: MessageStructure/ProtocolMessages/WS_AP_MS_ProtocolMessages_053a.md
+  previous_path: MessageStructure/ProtocolMessages/WS_AP_MS_ProtocolMessages_053a.md
 suite:
   sut: wallet_solution
   role: attestation_provider

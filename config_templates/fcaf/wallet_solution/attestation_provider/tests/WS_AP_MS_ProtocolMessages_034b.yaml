@@ -2,6 +2,7 @@ id: WS_AP_MS_ProtocolMessages_034b
 title: Send a request parameter in the Pushed Authorization Request when using JAR.
 source:
   path: MessageStructure/ProtocolMessages/WS_AP_MS_ProtocolMessages_034b.md
+  archived: true
 suite:
   sut: wallet_solution
   role: attestation_provider

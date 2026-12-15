@@ -1,7 +1,8 @@
 id: WS_RP_IA_MainInteraction__064
 title: Open the redirect URI returned in an HTTP 400 Response Endpoint reply.
 source:
-  path: Interaction/MainInteraction/WS_RP_IA_MainInteraction__064.md
+  path: Interaction/MainInteraction/WS_RP_IA_MainInteraction_064.md
+  previous_path: Interaction/MainInteraction/WS_RP_IA_MainInteraction__064.md
 suite:
   sut: wallet_solution
   role: relying_party

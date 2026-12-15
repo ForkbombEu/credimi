@@ -1,7 +1,8 @@
 id: WS_RP_SM_SessionEncryption__005
 title: Encrypt the response with ECDH-ES key agreement on P-256.
 source:
-  path: SecurityMechanisms/SessionEncryption/WS_RP_SM_SessionEncryption__005.md
+  path: SecurityMechanisms/SessionEncryption/WS_RP_SM_SessionEncryption_005.md
+  previous_path: SecurityMechanisms/SessionEncryption/WS_RP_SM_SessionEncryption__005.md
 suite:
   sut: wallet_solution
   role: relying_party

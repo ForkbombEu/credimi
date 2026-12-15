@@ -1,7 +1,8 @@
 id: WS_RP_MS_ProtocolMessages__003_UF
 title: Reject a signed Request Object with an invalid typ header
 source:
-  path: MessageStructure/ProtocolMessages/WS_RP_MS_ProtocolMessages__003_UF.md
+  path: MessageStructure/ProtocolMessages/WS_RP_MS_ProtocolMessages_003_UF.md
+  previous_path: MessageStructure/ProtocolMessages/WS_RP_MS_ProtocolMessages__003_UF.md
 suite:
   sut: wallet_solution
   role: relying_party

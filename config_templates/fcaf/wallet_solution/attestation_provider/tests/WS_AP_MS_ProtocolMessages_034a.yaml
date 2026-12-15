@@ -2,6 +2,7 @@ id: WS_AP_MS_ProtocolMessages_034a
 title: Send the Pushed Authorization Request form-encoded.
 source:
   path: MessageStructure/ProtocolMessages/WS_AP_MS_ProtocolMessages_034a.md
+  previous_path: MessageStructure/ProtocolMessages/WS_AP_MS_ProtocolMessages_034a.md
 suite:
   sut: wallet_solution
   role: attestation_provider

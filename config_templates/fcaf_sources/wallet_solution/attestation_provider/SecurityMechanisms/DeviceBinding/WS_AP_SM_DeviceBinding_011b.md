@@ -6,8 +6,11 @@ Verify that the Wallet Provider signs the Key Attestation with a valid signature
 
 ## References
 
-- [CIR 2024/2979 amended] annex Ib
-- [ETSI TS 119 472-3] section 4.6.1.2
+- [CIR 2024/2982 amended] Article 4(1), 4(3)(b)
+- [CIR 2024/2979 amended] Article 6(1), 6(2)
+- [CIR 2024/2979 amended] annex Ib TR_KA-2.1, TR_KA-5
+- [CIR 2024/2982 amended] Annex I CRED-REQ-4.6.1.2-04
+- [ETSI TS 119 472-3] section 4.6.1.2 CRED-REQ-4.6.1.2-04
 - [HAIP] section 4.5.1
 - [OpenID4VCI] section F.1
 

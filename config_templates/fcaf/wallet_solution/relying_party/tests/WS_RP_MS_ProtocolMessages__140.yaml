@@ -2,6 +2,7 @@ id: WS_RP_MS_ProtocolMessages__140
 title: Terminate an invalid scope session after the error response.
 source:
   path: MessageStructure/ProtocolMessages/WS_RP_MS_ProtocolMessages__140.md
+  archived: true
 suite:
   sut: wallet_solution
   role: relying_party

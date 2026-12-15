@@ -2,6 +2,7 @@ id: WS_AP_IA_Supportive_011a
 title: Use the exact request_uri of a valid PAR response in the Authorization Request.
 source:
   path: Interaction/Supportive/WS_AP_IA_Supportive_011a.md
+  previous_path: Interaction/Supportive/WS_AP_IA_Supportive_011a.md
 suite:
   sut: wallet_solution
   role: attestation_provider

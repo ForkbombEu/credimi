@@ -92,6 +92,19 @@ func TestEnrichReportJSONLinksExecutedTestsToTheirFCAFSourceHeading(t *testing.T
 	require.NotContains(t, stored.ExecutedTests[1], "source_url")
 }
 
+func TestEnrichReportJSONUsesTheReportedSourceRevision(t *testing.T) {
+	const test = `"executed_tests":[{"test_id":"WS_RP_SM_RpIntegrity__013b_UF","status":"passed"}]`
+	for _, tt := range []struct{ input, link string }{
+		{`{` + test + `}`, "/RpIntegrity/WS_RP_SM_RpIntegrity__013b_UF.md"},
+		{`{"source_revision":"` + engine.SourceRevision + `",` + test + `}`, "#ws_rp_sm_rpintegrity_013b_uf"},
+	} {
+		enriched, report, err := EnrichReportJSON(nil, nil, []byte(tt.input))
+		require.NoError(t, err)
+		require.Contains(t, report.ExecutedTests[0].SourceURL, tt.link)
+		require.Contains(t, string(enriched), tt.link)
+	}
+}
+
 func TestEnrichReportJSONRejectsMistypedReportFields(t *testing.T) {
 	t.Parallel()
 

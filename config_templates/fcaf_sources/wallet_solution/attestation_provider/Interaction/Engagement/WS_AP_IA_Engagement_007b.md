@@ -6,7 +6,9 @@ Verify that, for issuance via Redirects, the Wallet can be invoked through the `
 
 ## References
 
-- [ETSI TS 119 472-3] section 4.1
+- [CIR 2024/2982 amended] Article 4(1)
+- [CIR 2024/2982 amended] Annex I GEN-REQ-4.1-06
+- [ETSI TS 119 472-3] section 4.1 GEN-REQ-4.1-06
 - [HAIP] section 4.2
 
 ## Profile applicability

@@ -1,7 +1,8 @@
 id: WS_RP_SM_RpIntegrity__026
 title: Reject or discontinue when the request certificate is self-signed.
 source:
-  path: SecurityMechanisms/RpIntegrity/WS_RP_SM_RpIntegrity__026.md
+  path: SecurityMechanisms/RpIntegrity/WS_RP_SM_RpIntegrity_026.md
+  previous_path: SecurityMechanisms/RpIntegrity/WS_RP_SM_RpIntegrity__026.md
 suite:
   sut: wallet_solution
   role: relying_party

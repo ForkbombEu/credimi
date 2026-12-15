@@ -1,7 +1,8 @@
 id: WS_RP_IA_ProtocolFlow__002d
 title: Continue with JAR over HTTP GET when the Wallet does not support POST retrieval.
 source:
-  path: Interaction/ProtocolFlow/WS_RP_IA_ProtocolFlow__002d.md
+  path: Interaction/ProtocolFlow/WS_RP_IA_ProtocolFlow_002d.md
+  previous_path: Interaction/ProtocolFlow/WS_RP_IA_ProtocolFlow__002d.md
 suite:
   sut: wallet_solution
   role: relying_party

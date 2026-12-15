@@ -1,7 +1,8 @@
 id: WS_RP_SM_RpIntegrity__025
 title: Reject a signed request whose x5c includes the trust anchor.
 source:
-  path: SecurityMechanisms/RpIntegrity/WS_RP_SM_RpIntegrity__025.md
+  path: SecurityMechanisms/RpIntegrity/WS_RP_SM_RpIntegrity_025.md
+  previous_path: SecurityMechanisms/RpIntegrity/WS_RP_SM_RpIntegrity__025.md
 suite:
   sut: wallet_solution
   role: relying_party

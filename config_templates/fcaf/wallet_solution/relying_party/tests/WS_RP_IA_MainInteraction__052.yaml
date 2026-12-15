@@ -2,6 +2,7 @@ id: WS_RP_IA_MainInteraction__052
 title: Encode every direct-post JWT response body parameter as UTF-8.
 source:
   path: Interaction/MainInteraction/WS_RP_IA_MainInteraction__052.md
+  archived: true
 suite:
   sut: wallet_solution
   role: relying_party

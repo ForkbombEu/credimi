@@ -2,6 +2,7 @@ id: WS_RP_MS_ProtocolMessages__129
 title: Return a direct-post JWE using the client metadata JWK kid.
 source:
   path: MessageStructure/ProtocolMessages/WS_RP_MS_ProtocolMessages__129.md
+  archived: true
 suite:
   sut: wallet_solution
   role: relying_party

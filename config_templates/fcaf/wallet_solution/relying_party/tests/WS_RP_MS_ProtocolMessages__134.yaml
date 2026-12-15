@@ -2,6 +2,7 @@ id: WS_RP_MS_ProtocolMessages__134
 title: Submit the encrypted direct-post JWT response as a form-encoded POST.
 source:
   path: MessageStructure/ProtocolMessages/WS_RP_MS_ProtocolMessages__134.md
+  archived: true
 suite:
   sut: wallet_solution
   role: relying_party
