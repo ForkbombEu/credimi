@@ -504,7 +504,7 @@ Do not treat an entry here as approved policy until a human maintainer resolves 
 - options considered: (a) `fcaf.skipped` for both; (b) `not_applicable` for both; (c) `not_applicable` when the SUT's own capabilities refute the source's precondition, `fcaf.skipped` when the harness cannot build the precondition.
 - default risk: `skipped` for situation (1) parks a runnable test as "not run" although its premise is provably false for this SUT; `not_applicable` for situation (2) publishes as "not applicable" a test nobody has executed, and misreports a missing fixture/permission as a profile exclusion.
 - decision: (c). `WS_RP_MS_ProtocolMessages__151`'s `oid4vp.error_response_required` assertion carries `not_applicable_when_wallet_supports_format: mso_mdoc`, so it returns `not_applicable` once the wallet advertises the format the source assumed absent. Preconditions the harness cannot construct use `fcaf.skipped` with the missing fixture or permission as the reason.
-- follow-up: A `fcaf.skipped` reason must name the unbuilt precondition, never the wallet's behaviour (see "Rule: encode the source, not what the reference wallet can pass" in `pkg/fcaf/MEMORY.md`).
+- follow-up: A `fcaf.skipped` reason must name the unbuilt precondition, never the wallet's behaviour (see "Preserve assertion integrity" in `.agents/skills/fcaf-definitions/SKILL.md`).
 
 ### 2026-10-14 - FCAF: embedding the Debian iso-codes ISO 3166-2 list (LGPL-2.1-or-later) in an AGPL repository
 
@@ -1032,3 +1032,58 @@ Do not treat an entry here as approved policy until a human maintainer resolves 
 - decision: devices may carry a 4–16 digit screen lock PIN in the runner config (`screen_lock_pin`, read by activities as `SCREEN_LOCK_PIN`). credimi-extra unlocks Android devices with it before installs and every Maestro run, and passes it as `-e CREDIMI_DEVICE_PIN`, which `ValidateCode` and the agent's validation accept as the one reserved substitution and `ActionParameters` leaves out. Golden and redroid images carry their PIN; nothing sets or clears a lock at runtime.
 - default risk: the PIN is in Temporal history inside the Maestro failure `args` and Maestro's output, like every `-e` value; it is masked on the run page, in live progress and in telemetry. Any flow that runs on the device can read it (pipeline Maestro code is not validated, so it can type the variable and screenshot it), and the action author's model can see it in replay output. Runner owners must use a test-only PIN, never a personal one.
 - follow-up: none.
+
+### 2026-08-31 - FCAF relying-party happy-flow pipeline scope
+
+- status: resolved (maintainer decision 31/08/2026)
+- owner: human maintainer
+- context: `cmd/fcaf-pipeline-gen` generates a happy-flow pipeline besides the complete validation: the shared-evidence positive batch of the catalog, deliberately not the full assessment (`happyFlowScenarioNames`).
+- question: Which tests does the happy flow cover?
+- options considered: (a) the scenarios that own the positive test batches (at least five positive tests each; 14 scenarios and 423 test IDs on 31/08/2026); (b) a positives-only aggregate of all 75 positive scenarios (500 tests, about 86 wallet actions, "the full assessment minus the negatives"); (c) a strict single-presentation flow (72 tests, below the expected 200+ checks).
+- default risk: (a) leaves positive tests that only fragmented one-test DCQL scenarios own to the complete validation.
+- decision: (a); the maintainer rejected (b) and (c).
+- follow-up: none.
+
+### 2026-10-14 - FCAF report-level `Status` is `failed` when only `not_applicable` or skipped tests do not pass
+
+- status: open
+- owner: human maintainer
+- context: `reportStatus` (`pkg/fcaf/engine/report.go`) returns `failed` whenever a test's status is not `pass` (`HasNonPassingTests`), so a report whose only non-passing tests are `not_applicable` or `skipped` is `failed`, although the derived views (`ExecutedTest.Status`, `TestOutcome.Status`, `Presentation.SummaryFilters`) carry `not_applicable` apart.
+- question: Should `not_applicable` and `skipped` tests make the report `failed`?
+- options considered: keep it; ignore `not_applicable` only; ignore both.
+- default risk: a Wallet that fails nothing reads as failed; ignoring `skipped` reads tests nobody ran as passed.
+- decision:
+- follow-up:
+
+### 2026-10-14 - Webapp sites that stringify pipeline YAML with the default schema
+
+- status: open
+- owner: human maintainer
+- context: `serializeYaml` (`webapp/src/lib/pipeline/utils.ts`) writes YAML 1.1 with a custom `!!int` tag so date-like and octal-looking scalars survive the Go parser. Three other sites still call `stringify` from `yaml` with the default schema: `pipeline-form/runtime-options-form/runtime-options-form.svelte.ts`, `pipeline-form/steps/fcaf-validation/fcaf-validation-step-form.svelte.ts` and `pipeline-form/steps/fcaf-validation/index.ts`.
+- question: Should every site that writes pipeline YAML use `serializeYaml`?
+- options considered: migrate the three sites; leave them, since their values have not hit the problem.
+- default risk: a date-like or octal-looking value written by those forms changes type when the pipeline is parsed.
+- decision:
+- follow-up:
+
+### 2026-10-26 - Stored FCAF attestation-provider report keeps full-mode evidence in clear
+
+- status: open
+- owner: human maintainer
+- context: The attestation-provider scenarios create Capture issuance sessions with `evidence_mode: "full"`, and the stored FCAF report keeps that evidence: Client Attestations, PoPs, proofs and key attestations in clear (tokens, codes and credentials stay redacted), plus other callers' unattributed requests read from `GET /sessions/{id}/requests` by the scenarios that need them.
+- question: May the stored report hold that material, including requests of callers other than the Wallet under test?
+- options considered: keep it (the verdicts need it, and reviewers can check them); redact or drop it after validation; keep only what an assertion read.
+- default risk: anyone who can read the report sees the Wallet's attestations and proofs and other clients' requests to the same Capture deployment.
+- decision:
+- follow-up:
+
+### 2026-10-27 - FCAF report `presentation.deeplink` is the first deeplink found
+
+- status: open
+- owner: human maintainer
+- context: `evidenceMapDeeplink` (`pkg/fcaf/engine/presentation.go`) returns the first deeplink found in the report evidence, in sorted evidence-key order. On the first credimi.io attestation-provider run (27/10/2026) it was the `eu-eaa-offer://` offer of the failed engagement, not the main issuance.
+- question: Which deeplink should the report present?
+- options considered: keep the first one found; prefer the main issuance or presentation deeplink; list every deeplink.
+- default risk: the report shows a deeplink that is not the main interaction.
+- decision:
+- follow-up:

@@ -44,6 +44,8 @@ assertions:
     paths:
     - - eu.europa.ec.eudi.pid.1
       - unavailable_element
+# Not redundant with request_rejected below: mdoc_claim_path_no_match inspects
+# the delivered query only, request_rejected the Wallet's answer.
 - id: unavailable_mdoc_element_is_requested
   validator: dcql.response_satisfies_constraints
   input: evidence.dcql_exchange

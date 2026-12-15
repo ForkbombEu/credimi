@@ -180,7 +180,7 @@ func TestListActionAuthorFCAFRoles(t *testing.T) {
 		walletroles.CredentialIssuerJWTProof:       {actionauthor.FCAFKeyAttestationFinding},
 		walletroles.CredentialIssuerKeyAttestation: {},
 	} {
-		profile := map[string]any{"pin": "123456", "pid_issuer": issuer}
+		profile := map[string]any{"pin": "123456", "credential_issuer": issuer}
 		recordProvenance(t, app, action, actionauthor.Provenance{
 			FCAFRole:    reset,
 			FCAFProfile: profile,
@@ -191,6 +191,17 @@ func TestListActionAuthorFCAFRoles(t *testing.T) {
 		require.Equal(t, profile, output.Profile, issuer)
 		require.Equal(t, warnings, output.Warnings, issuer)
 	}
+
+	// A profile stored under the former pid_issuer key is not the wallet's profile.
+	recordProvenance(t, app, action, actionauthor.Provenance{
+		FCAFRole:    reset,
+		FCAFProfile: map[string]any{"pid_issuer": walletroles.CredentialIssuerJWTProof},
+	})
+	a.authorSessionLookup = fcafSessionLookup(t, app, session).lookup()
+	output, err = a.list(t.Context(), authorTestCaller())
+	require.NoError(t, err)
+	require.Nil(t, output.Profile)
+	require.Equal(t, []string{}, output.Warnings)
 }
 
 func TestDescribeActionAuthorFCAFRole(t *testing.T) {
@@ -685,7 +696,6 @@ func TestSaveAuthoredWalletActionBindsTheFCAFProfileAndResult(t *testing.T) {
 		CandidateSHA256: actionauthor.CodeSHA256(code),
 		InstallerSHA256: build.InstallerSHA256,
 		PackageID:       "eu.wallet",
-		ReplayCount:     1,
 		Spec:            plan,
 		BatchKey:        "a1",
 		FCAFProfile:     profile,

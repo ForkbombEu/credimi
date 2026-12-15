@@ -23,6 +23,9 @@ evidence:
   visual_evidence:
     from: pipeline.callback.redirect.outputs.visual_evidence
 assertions:
+# require_no_store is deliberately left unset: Capture always sends
+# Cache-Control: no-store, so the check could not fail, and the suite certifies
+# the Wallet, not the verifier's caching.
 - id: response_endpoint_returns_json_redirect_response
   validator: oid4vp.response_endpoint_callback
   input: evidence.callback_evidence

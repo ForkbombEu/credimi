@@ -42,7 +42,7 @@ func TestReadActionAuthorCaptureSession(t *testing.T) {
 		case strings.HasSuffix(r.URL.Path, "/missing"):
 			w.WriteHeader(http.StatusNotFound)
 		case strings.HasSuffix(r.URL.Path, "/answered"):
-			events = append(events, map[string]any{"type": captureAnsweredEvent})
+			events = append(events, map[string]any{"type": "vp_presentation_response_received"})
 		case strings.HasSuffix(r.URL.Path, "/created"):
 			events, status = []map[string]any{{"type": "vp_session_created"}}, "created"
 		case strings.HasSuffix(r.URL.Path, "/dcapi"):
@@ -77,14 +77,10 @@ func TestReadActionAuthorCaptureSession(t *testing.T) {
 	require.NoError(t, err)
 	require.Contains(t, fetched.Load(), "GET /openid4vp/sessions/s1")
 	require.Equal(t, ReadActionAuthorCaptureSessionOutput{
-		Fetched:   true,
-		Status:    "request_retrieved",
-		Answered:  false,
-		Retrieved: true,
-		Events:    []string{"vp_request_retrieved"},
-		Wallet:    "silent",
-		Stop:      actionauthor.FCAFStopCheck,
-		Verdict:   actionauthor.FCAFStepBroken,
+		Status:  "request_retrieved",
+		Wallet:  "silent",
+		Stop:    actionauthor.FCAFStopCheck,
+		Verdict: actionauthor.FCAFStepBroken,
 	}, silent)
 
 	// A request the wallet never retrieved: it may never have received it.
@@ -92,9 +88,7 @@ func TestReadActionAuthorCaptureSession(t *testing.T) {
 	createdInput.Captures = map[string]string{"session_id": "created"}
 	created, err := read(createdInput)
 	require.NoError(t, err)
-	require.True(t, created.Fetched)
-	require.False(t, created.Retrieved)
-	require.False(t, created.Answered)
+	require.Equal(t, "created", created.Status)
 	require.Equal(t, "not_received", created.Wallet)
 	require.Equal(t, actionauthor.FCAFStepUnjudged, created.Verdict)
 
@@ -129,21 +123,19 @@ func TestReadActionAuthorCaptureSession(t *testing.T) {
 	require.Equal(t, "not_received", dcAPIRead.Wallet)
 	require.Equal(t, actionauthor.FCAFStepUnjudged, dcAPIRead.Verdict)
 
-	// Unknown opened links (a runner that predates them, or no command
-	// report) still read a verifier session, and never stop the action
-	// before delivery on their own.
+	// Unknown opened links (no command report) still read a verifier
+	// session, and never stop the action before delivery on their own.
 	old := valid
 	old.OpenedLinks = nil
 	oldRead, err := read(old)
 	require.NoError(t, err)
-	require.True(t, oldRead.Fetched)
-	require.True(t, oldRead.Retrieved)
+	require.Equal(t, "request_retrieved", oldRead.Status)
 	unknown := createdInput
 	unknown.OpenedLinks = nil
 	unknown.FailedCommand = `Assert that "Review the request" is visible`
 	unknownRead, err := read(unknown)
 	require.NoError(t, err)
-	require.True(t, unknownRead.Fetched)
+	require.Equal(t, "created", unknownRead.Status)
 	require.Equal(t, actionauthor.FCAFStopCheck, unknownRead.Stop)
 	require.Equal(t, actionauthor.FCAFStepUnjudged, unknownRead.Verdict)
 
@@ -159,10 +151,6 @@ func TestReadActionAuthorCaptureSession(t *testing.T) {
 	answeredInput.Captures = map[string]string{"session_id": "answered"}
 	answered, err := read(answeredInput)
 	require.NoError(t, err)
-	require.True(t, answered.Fetched)
-	require.True(t, answered.Answered)
-	require.True(t, answered.Retrieved)
-	require.Equal(t, []string{"vp_request_retrieved", captureAnsweredEvent}, answered.Events)
 	require.Equal(t, "declined", answered.Wallet)
 
 	// A fixture that fetches nothing has no session to read.
@@ -174,10 +162,7 @@ func TestReadActionAuthorCaptureSession(t *testing.T) {
 		Fixture: pid.Fixtures[0].ID,
 	})
 	require.NoError(t, err)
-	require.Equal(t, ReadActionAuthorCaptureSessionOutput{Events: []string{}}, unfetched)
-	encoded, err := json.Marshal(unfetched)
-	require.NoError(t, err)
-	require.Contains(t, string(encoded), `"events":[]`)
+	require.Equal(t, ReadActionAuthorCaptureSessionOutput{}, unfetched)
 
 	for name, tc := range map[string]struct {
 		mutate func(*ReadActionAuthorCaptureSessionInput)
@@ -282,8 +267,7 @@ func TestReadActionAuthorCaptureSessionReadsIssuerSessions(t *testing.T) {
 		OpenedLinks: map[string]actionauthor.FCAFOpenedLink{"deeplink": {}},
 	})
 	require.Equal(t, "GET /sessions/s1", fetched.Load())
-	require.True(t, output.Fetched)
-	require.True(t, output.Retrieved)
+	require.Equal(t, "credential_issued", output.Status)
 	require.Equal(t, "completed", output.Wallet)
 	require.Equal(t, actionauthor.FCAFStepWorks, output.Verdict)
 
@@ -297,11 +281,13 @@ func TestReadActionAuthorCaptureSessionReadsIssuerSessions(t *testing.T) {
 	require.Equal(t, "issued", issued.Wallet)
 	require.Equal(t, actionauthor.FCAFStepUnjudged, issued.Verdict)
 
-	// Without opened_links no issuer session is read: a runner that
-	// predates them would take a retrieved session without a presentation
-	// answer as a wallet that never answered.
-	require.Equal(t, ReadActionAuthorCaptureSessionOutput{Events: []string{}},
-		read(ReadActionAuthorCaptureSessionInput{Passed: true}))
+	// Unknown opened links still read the issuer session: a credential the
+	// wallet accepted works.
+	require.Equal(t, ReadActionAuthorCaptureSessionOutput{
+		Status:  "credential_issued",
+		Wallet:  "completed",
+		Verdict: actionauthor.FCAFStepWorks,
+	}, read(ReadActionAuthorCaptureSessionInput{Passed: true}))
 }
 
 func TestCaptureSessionFetch(t *testing.T) {

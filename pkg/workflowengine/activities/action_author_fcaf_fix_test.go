@@ -101,26 +101,20 @@ func seedFCAFFixRun(
 		"summary": map[string]any{"pass": 1, "fail": 1},
 		"role_outcomes": actionauthor.FCAFRoleOutcomes{
 			WalletPrefix: walletPath + "/",
-			Roles: []actionauthor.FCAFRoleOutcome{{
-				Action:        action,
-				Role:          fcafFixRole,
-				Status:        actionauthor.FCAFRunFailing,
-				Failing:       1,
-				FailedCommand: `Assert that "Request rejected" is visible`,
-				FixtureID:     reported,
-			}, {
-				Action: reset,
-				Role:   fcafFixReset,
-				Status: actionauthor.FCAFRunOK,
-				OK:     1,
-			}},
 			Steps: []actionauthor.FCAFStepOutcome{{
+				StepID:  "s0",
+				Action:  reset,
+				Role:    fcafFixReset,
+				Status:  actionauthor.FCAFRunOK,
+				Verdict: actionauthor.FCAFStepWorks,
+			}, {
 				StepID:        "s1",
 				Action:        action,
 				Role:          fcafFixRole,
 				FixtureID:     reported,
 				Status:        actionauthor.FCAFRunFailing,
 				FailedCommand: `Assert that "Request rejected" is visible`,
+				Verdict:       actionauthor.FCAFStepBroken,
 			}},
 		},
 	})
@@ -269,7 +263,6 @@ func TestFCAFFixSessionSavesOnlyItsTargets(t *testing.T) {
 			CandidateSHA256: actionauthor.CodeSHA256(code),
 			InstallerSHA256: build.InstallerSHA256,
 			PackageID:       "eu.wallet",
-			ReplayCount:     1,
 			Spec: actionauthor.Spec{
 				Slot:     "onboarding",
 				Outcome:  actionauthor.OutcomeSuccess,

@@ -18,6 +18,8 @@ evidence:
   dcql_exchange:
     from: pipeline.mdoc.claim-path-absent-element.outputs.dcql_exchange
 assertions:
+# The path uses the real Capture PID namespace eu.europa.ec.eudi.pid.1, so the
+# test isolates a missing data element (Bob) instead of a missing namespace.
 - id: ws_rp_sh_encoding_textualencoding_020_rejects_an_absent_mdoc_data_element
   validator: dcql.response_satisfies_constraints
   input: evidence.dcql_exchange

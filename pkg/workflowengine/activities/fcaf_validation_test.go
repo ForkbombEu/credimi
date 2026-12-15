@@ -322,15 +322,6 @@ func TestFCAFValidationActivityFailsWhenReportStorageFails(t *testing.T) {
 	requireActivityError(t, err, errorcodes.RecordNotFound, true)
 }
 
-func TestNormalizeValidationTestIDsSupportsBatchAndLegacyInputs(t *testing.T) {
-	ids := normalizeValidationTestIDs(FCAFValidationActivityInput{
-		TestID:  " test-legacy ",
-		TestIDs: []string{"test-one", "test-one", " ", "test-two"},
-	})
-
-	require.Equal(t, []string{"test-one", "test-two", "test-legacy"}, ids)
-}
-
 func TestNormalizeValidationTestIDsRejectsEmptyInputs(t *testing.T) {
 	require.Empty(t, normalizeValidationTestIDs(FCAFValidationActivityInput{}))
 }
@@ -339,7 +330,7 @@ func TestFCAFValidationActivityRequiresAggregateOutput(t *testing.T) {
 	act := NewFCAFValidationActivity(nil, fcafTestOutputKind)
 
 	_, err := act.Execute(context.Background(), workflowengine.ActivityInput{
-		Payload: FCAFValidationActivityInput{TestID: "test-one"},
+		Payload: FCAFValidationActivityInput{TestIDs: []string{"test-one"}},
 	})
 
 	require.Error(t, err)
@@ -347,7 +338,7 @@ func TestFCAFValidationActivityRequiresAggregateOutput(t *testing.T) {
 
 func TestResolveDefaultFCAFValidationCatalogRootFollowsSuite(t *testing.T) {
 	for _, suite := range []string{"wallet_solution/relying_party", "wallet_solution/attestation_provider"} {
-		root := resolveDefaultFCAFValidationCatalogRoot(suite)
+		root := fcafValidationCatalogRoot(suite)
 		require.True(
 			t,
 			strings.HasSuffix(filepath.ToSlash(root), "config_templates/fcaf/"+suite),
@@ -362,7 +353,7 @@ func TestFCAFValidationActivityRejectsSuitePaths(t *testing.T) {
 
 	_, err := act.Execute(context.Background(), workflowengine.ActivityInput{
 		Payload: FCAFValidationActivityInput{
-			TestID:   "test-one",
+			TestIDs:  []string{"test-one"},
 			Suite:    "wallet_solution/../../../tmp",
 			Pipeline: map[string]any{fcafTestSource: map[string]any{"output": map[string]any{}}},
 		},
@@ -435,7 +426,7 @@ func TestFCAFValidationActivityHeartbeatsUntilItReturns(t *testing.T) {
 
 	_, err := env.ExecuteActivity(act.Name(), workflowengine.ActivityInput{
 		Payload: FCAFValidationActivityInput{
-			TestID:   "test-one",
+			TestIDs:  []string{"test-one"},
 			Pipeline: map[string]any{fcafTestSource: map[string]any{"output": map[string]any{}}},
 		},
 	})

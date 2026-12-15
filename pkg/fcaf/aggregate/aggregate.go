@@ -955,9 +955,8 @@ func deeplinkSourceStep(step map[string]any, earlier map[string]map[string]any) 
 
 // deeplinkProducers are the step kinds whose output is a single-use deeplink.
 var deeplinkProducers = map[string]struct{}{
-	"credential-offer":               {},
-	"use-case-verification-deeplink": {},
-	"http-request":                   {},
+	"credential-offer": {},
+	"http-request":     {},
 }
 
 // linkScenarioBlocks links every wallet step of one scenario to the deeplink
@@ -1320,22 +1319,14 @@ func mergeValidationStep(
 	if !ok {
 		return fmt.Errorf("FCAF validation step in %s has no with object", path)
 	}
-	addTestID := func(id string) {
+	for _, id := range walletroles.StringList(with["test_ids"]) {
 		if id == "" {
-			return
+			continue
 		}
-		if allowedTestIDs != nil {
-			if _, allowed := allowedTestIDs[id]; !allowed {
-				return
-			}
+		if _, allowed := allowedTestIDs[id]; allowedTestIDs != nil && !allowed {
+			continue
 		}
 		testIDs[id] = struct{}{}
-	}
-	for _, id := range walletroles.StringList(with["test_ids"]) {
-		addTestID(id)
-	}
-	if id, _ := with["test_id"].(string); id != "" {
-		addTestID(id)
 	}
 	rawOutputs, ok := with["pipeline_outputs"].(map[string]any)
 	if !ok || len(rawOutputs) == 0 {

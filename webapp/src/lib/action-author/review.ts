@@ -2,13 +2,7 @@
 //
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
-import type {
-	Decision,
-	FcafReplay,
-	PendingReview,
-	ReviewAction,
-	ReviewDecisionItem
-} from './api';
+import type { Decision, FcafReplay, PendingReview, ReviewAction, ReviewDecisionItem } from './api';
 
 //
 

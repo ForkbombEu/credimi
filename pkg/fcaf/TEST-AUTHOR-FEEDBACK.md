@@ -1102,3 +1102,32 @@ Proposed change: add the precondition used by `__028`, "Wallet supports the
 transaction_data type", so that the unavailable Credential is the request's
 only defect.
 ```
+
+## Upstream FCAF issues: relying-party claims path pointers
+
+Verified against the sources vendored under
+`config_templates/fcaf_sources/wallet_solution/relying_party/`.
+
+### Issue 37: Use a non-negative integer in the TextualEncoding 010 example
+
+Suggested title:
+
+```text
+fix(wallet-rp): make the TextualEncoding 010 example apply an integer component
+```
+
+Suggested issue body:
+
+```markdown
+`WS_RP_SH_Encoding_TextualEncoding_010` tests step 2.3 of claims path
+processing (OpenID4VP Section 7): a non-negative integer component applied to an
+element that is not an array must abort processing with an error. Its objective,
+Test Scenario step 2 and expected result 5 all name an integer component, but
+the example in step 2 is `["address", "house_no", null]`: the last component is
+`null`, which selects all elements of an array and is a different rule. The
+example also does not match the precondition credential, where `house_no` sits
+under `address.street_address`.
+
+Proposed change: use an integer component on a non-array element of the
+precondition credential, for example `["address", "street_address", 0]`.
+```

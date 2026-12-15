@@ -186,9 +186,9 @@ type DescribeActionAuthorFCAFRoleInput struct {
 }
 
 // DescribeActionAuthorFCAFRoleOutput is a role of the session suite with its
-// reference code, the roles its action starts from, the contract's
-// authoring rules and Credimi-built plans: Plan for a role without
-// parameters, one per fixture of the role's authoring set
+// reference code, the roles its action starts from and Credimi-built plans
+// (the authoring rules are in ListActionAuthorFCAFRolesOutput): Plan for a
+// role without parameters, one per fixture of the role's authoring set
 // (walletroles.Contract.AuthoringSet) otherwise, followed in a fix session by
 // the role's other fixtures its action failed on in the wallet's last FCAF
 // run (actionauthor.FCAFFixFixtures). PIDIssuance holds the
@@ -200,7 +200,6 @@ type DescribeActionAuthorFCAFRoleOutput struct {
 	Role        walletroles.Role                              `json:"role"`
 	RoleSHA256  string                                        `json:"role_sha256"`
 	StartsFrom  []string                                      `json:"starts_from"`
-	Rules       []string                                      `json:"rules"`
 	Plan        *actionauthor.Spec                            `json:"plan"`
 	Fixtures    []FCAFFixtureOption                           `json:"fixtures"`
 	PIDIssuance map[string]map[string]actionauthor.SourceSpec `json:"pid_issuance"`
@@ -385,7 +384,6 @@ func describeFCAFRole(
 		Role:        role,
 		RoleSHA256:  role.SHA256(),
 		StartsFrom:  nonNil(scope.Contract.StartsFrom(role)),
-		Rules:       nonNil(scope.Contract.Rules),
 		Fixtures:    []FCAFFixtureOption{},
 		PIDIssuance: map[string]map[string]actionauthor.SourceSpec{},
 		// The browser package Save allows for roles that use the browser.

@@ -61,7 +61,6 @@ func fcafResetSave(
 		CandidateSHA256: actionauthor.CodeSHA256(code),
 		InstallerSHA256: build.InstallerSHA256,
 		PackageID:       "eu.wallet",
-		ReplayCount:     1,
 		Spec: actionauthor.Spec{
 			Slot:     "onboarding",
 			Outcome:  actionauthor.OutcomeSuccess,
