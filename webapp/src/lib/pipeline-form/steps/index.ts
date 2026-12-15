@@ -12,6 +12,7 @@ import { conformanceCheckStepConfig } from './conformance-check';
 import { customCheckStepConfig } from './custom-integration';
 import { fcafValidationStepConfig } from './fcaf-validation';
 import * as hubSteps from './hub-item';
+import { medusaWalletStepConfig } from './medusa-wallet';
 import * as utilsSteps from './utils-steps';
 import { walletActionStepConfig } from './wallet-action';
 
@@ -25,6 +26,7 @@ export const utilsConfigs: AnyConfig[] = [
 
 export const coreConfigs: AnyConfig[] = [
 	walletActionStepConfig,
+	medusaWalletStepConfig,
 	hubSteps.credentialsStepConfig,
 	hubSteps.useCaseVerificationStepConfig,
 	conformanceCheckStepConfig,

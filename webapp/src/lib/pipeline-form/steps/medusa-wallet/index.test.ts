@@ -1,0 +1,113 @@
+// SPDX-FileCopyrightText: 2026 Forkbomb BV
+//
+// SPDX-License-Identifier: AGPL-3.0-or-later
+
+import type { PipelineStep } from '$lib/pipeline/types';
+
+import { describe, expect, it } from 'vitest';
+
+// Import through the steps index: this step's module and the index import each other.
+import { getConfigByTypeOrThrow } from '..';
+
+const MEDUSA_WALLET_DEEPLINK_PLACEHOLDER = '<deeplink-placeholder>';
+const medusaWalletStepConfig = getConfigByTypeOrThrow('medusa-wallet');
+
+const step = (id: string, use: string) => ({ id, use, with: {} }) as unknown as PipelineStep;
+
+const previousSteps = [
+	step('offer-1', 'credential-offer'),
+	step('request-1', 'use-case-verification-deeplink'),
+	step('offer-2', 'credential-offer'),
+	step('request-2', 'use-case-verification-deeplink'),
+	step('call', 'http-request')
+];
+
+describe('medusa-wallet step config', () => {
+	it.each([
+		{
+			operation: 'receive',
+			deeplink: 'openid-credential-offer://?x=1',
+			tx_code: '1234',
+			proof_type: 'attestation',
+			encrypt: true,
+			authorization_details: true,
+			federation: false,
+			credential_configurations: ['a', 'b']
+		},
+		{
+			operation: 'present',
+			deeplink: '${{ create-request.outputs.body.deeplink }}',
+			notify_verifier: true,
+			credentials: { pid: 'cred-1' },
+			disclose: { pid: ['given_name', 'family_name'] }
+		},
+		{
+			operation: 'decline',
+			deeplink: 'openid4vp://?request_uri=x',
+			error: 'invalid_request',
+			error_description: 'no'
+		}
+	])('round-trips a $operation step', async (data) => {
+		const formData = await medusaWalletStepConfig.deserialize(data);
+		expect(medusaWalletStepConfig.serialize(formData)).toEqual(data);
+	});
+
+	it('serializes an empty deeplink to the placeholder', async () => {
+		const formData = await medusaWalletStepConfig.deserialize({
+			operation: 'receive',
+			deeplink: '${{ offer-1.outputs }}'
+		});
+		expect(formData.deeplink).toBe('');
+		expect(medusaWalletStepConfig.serialize(formData)).toEqual({
+			operation: 'receive',
+			deeplink: MEDUSA_WALLET_DEEPLINK_PLACEHOLDER
+		});
+	});
+
+	it('drops fields of other operations', async () => {
+		const formData = await medusaWalletStepConfig.deserialize({
+			operation: 'receive',
+			deeplink: 'x',
+			tx_code: '1'
+		});
+		formData.operation = 'present';
+		expect(medusaWalletStepConfig.serialize(formData)).toEqual({
+			operation: 'present',
+			deeplink: 'x'
+		});
+	});
+
+	it.each([
+		['receive', '${{offer-2.outputs}}'],
+		['present', '${{request-2.outputs}}'],
+		['decline', '${{request-2.outputs}}']
+	])('links %s to the closest source step', (operation, expected) => {
+		const serialized = { operation, deeplink: MEDUSA_WALLET_DEEPLINK_PLACEHOLDER };
+		medusaWalletStepConfig.linkProcedure!(serialized, previousSteps);
+		expect(serialized.deeplink).toBe(expected);
+	});
+
+	it('keeps the placeholder without a source step', () => {
+		const serialized = { operation: 'receive', deeplink: MEDUSA_WALLET_DEEPLINK_PLACEHOLDER };
+		medusaWalletStepConfig.linkProcedure!(serialized, [step('call', 'http-request')]);
+		expect(serialized.deeplink).toBe(MEDUSA_WALLET_DEEPLINK_PLACEHOLDER);
+	});
+
+	it('never replaces a literal deeplink', () => {
+		const serialized = { operation: 'receive', deeplink: 'openid-credential-offer://?x=1' };
+		medusaWalletStepConfig.linkProcedure!(serialized, previousSteps);
+		expect(serialized.deeplink).toBe('openid-credential-offer://?x=1');
+	});
+
+	it('shows the operation on the card', async () => {
+		const formData = await medusaWalletStepConfig.deserialize({
+			operation: 'decline',
+			deeplink: MEDUSA_WALLET_DEEPLINK_PLACEHOLDER
+		});
+		expect(medusaWalletStepConfig.cardData(formData)).toEqual({
+			title: 'Medusa wallet',
+			beforeTitle: 'Decline a presentation request',
+			copyText: undefined
+		});
+	});
+});

@@ -1289,5 +1289,21 @@
 	"Signed_in_as": "Signed in as",
 	"Runner_dashboard_sign_in": "Sign in to a runner dashboard",
 	"Runner_dashboard_sign_in_description": "A runner dashboard asks Credimi to sign you in. Continue only if you opened it yourself.",
-	"Runner_dashboard_sign_in_invalid": "This sign-in link is incomplete. Choose Sign in with Credimi on the runner dashboard again."
+	"Runner_dashboard_sign_in_invalid": "This sign-in link is incomplete. Choose Sign in with Credimi on the runner dashboard again.",
+	"Medusa_wallet": "Medusa wallet",
+	"Medusa_wallet_operation": "Operation",
+	"Medusa_wallet_receive": "Receive a credential",
+	"Medusa_wallet_present": "Present credentials",
+	"Medusa_wallet_decline": "Decline a presentation request",
+	"Medusa_wallet_deeplink": "Deeplink",
+	"Medusa_wallet_deeplink_hint": "Leave empty to use the closest credential offer before this step (receive) or the closest use case verification (present, decline).",
+	"Medusa_wallet_tx_code": "Transaction code",
+	"Medusa_wallet_proof_type": "Proof type",
+	"Medusa_wallet_proof_type_default": "Default",
+	"Medusa_wallet_encrypt": "Encrypt the credential request and response",
+	"Medusa_wallet_authorization_details": "Request by credential identifier (authorization_details)",
+	"Medusa_wallet_federation": "Check issuer trust (OpenID Federation)",
+	"Medusa_wallet_notify_verifier": "Tell the verifier when something fails",
+	"Medusa_wallet_error": "Error code",
+	"Medusa_wallet_error_description": "Error description"
 }

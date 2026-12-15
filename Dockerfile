@@ -44,6 +44,8 @@ RUN --mount=type=cache,target=/mise/cache mise i
 RUN mkdir -p .bin && \
     ln -sf "$(mise which stepci-captured-runner)" .bin/stepci-captured-runner && \
     test -x .bin/stepci-captured-runner
+COPY scripts/build-medusa-wallet.sh scripts/build-medusa-wallet.sh
+RUN scripts/build-medusa-wallet.sh /app/.bin
 
 # install bun deps and cache
 COPY ./webapp/package.json webapp/

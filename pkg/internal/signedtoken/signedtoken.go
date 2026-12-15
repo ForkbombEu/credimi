@@ -44,6 +44,12 @@ func signingKey(app core.App, label string) ([]byte, error) {
 	return mac.Sum(nil), nil
 }
 
+// Key returns the key of label, derived from the users collection's auth
+// token secret.
+func Key(app core.App, label string) ([]byte, error) {
+	return signingKey(app, label)
+}
+
 func tokenMAC(key []byte, payload string) []byte {
 	mac := hmac.New(sha256.New, key)
 	mac.Write([]byte(payload))

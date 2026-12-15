@@ -1022,3 +1022,14 @@ Do not treat an entry here as approved policy until a human maintainer resolves 
 - decision: devices may carry a 4–16 digit screen lock PIN in the runner config (`screen_lock_pin`, read by activities as `SCREEN_LOCK_PIN`). credimi-extra unlocks Android devices with it before installs and every Maestro run, and passes it as `-e CREDIMI_DEVICE_PIN`, which `ValidateCode` and the agent's validation accept as the one reserved substitution and `ActionParameters` leaves out. Golden and redroid images carry their PIN; nothing sets or clears a lock at runtime.
 - default risk: the PIN is in Temporal history inside the Maestro failure `args` and Maestro's output, like every `-e` value; it is masked on the run page, in live progress and in telemetry. Any flow that runs on the device can read it (pipeline Maestro code is not validated, so it can type the variable and screenshot it), and the action author's model can see it in replay output. Runner owners must use a test-only PIN, never a personal one.
 - follow-up: none.
+
+### 2026-12-15 - medusa-wallet pipeline step
+
+- status: resolved
+- owner: human maintainer (decided by the user)
+- context: pipelines run the medusa headless wallet CLI (https://github.com/ForkbombEu/medusa-wallet) as an external binary from the `credimi serve` worker, through the pipeline step `use: medusa-wallet` (`receive`, `present`, `decline`).
+- question: how is the medusa CLI shipped, where does a run's wallet live, and how strict is it?
+- options considered: build medusa from source vs. wait for release binaries; one wallet per step vs. one per run; strict mode on all areas vs. configurable.
+- decision: Credimi builds medusa from a pinned commit with `bun build --compile` (`scripts/build-medusa-wallet.sh`, run by `make tools` and the Dockerfile) until medusa publishes release binaries, and patches the `createRequire` JSON loads in the built JS until upstream switches them to static imports. Each pipeline run gets one wallet directory (`MEDUSA_WALLET_RUNS_DIR`, default `<tmp>/credimi-medusa-wallet/<sha256 of run_identifier>`), deleted by a pipeline cleanup hook. Strict mode is on in all four areas (status, trust, issuance, presentation). The full CLI output goes into Temporal history.
+- default risk: a terminated run leaves its wallet directory behind, as temporary wallet versions do today. medusa reaches any URL from the Credimi host, as StepCI custom checks already do; medusa is to gain a default-on block of private-network destinations. Wallets live on the worker's local disk, which works only while workers run in a single host process.
+- follow-up: switch to medusa's release binary once it is published; drop the patch once upstream uses static imports.

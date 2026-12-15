@@ -60,6 +60,8 @@ var allCodes = []string{
 	ActionAuthorAgentNotStarted,
 	MobileAutomationStepError,
 	MobileDeviceDisconnected,
+	MedusaWalletOperationFailed,
+	MedusaWalletUsageError,
 	ReadFromReaderFailed,
 	CopyFromReaderFailed,
 	MkdirFailed,

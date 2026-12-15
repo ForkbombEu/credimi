@@ -9,4 +9,5 @@ min_version = '2025.1.8'
 [tools]
 bun = "latest"
 node = "24.13.0"
+pnpm = "11.1.2"
 "github:forkbombeu/stepci-captured-runner" = { version = "latest", bin = "stepci-captured-runner" }

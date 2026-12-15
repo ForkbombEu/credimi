@@ -97,6 +97,12 @@ var Registry = map[string]TaskFactory{
 		NewFunc:     func(core.App) any { return workflows.NewGetCredentialOfferWorkflow() },
 		PayloadType: reflect.TypeOf(workflows.GetCredentialOfferWorkflowPayload{}),
 	},
+	"medusa-wallet": {
+		Kind:        TaskActivity,
+		NewFunc:     func(app core.App) any { return activities.NewMedusaWalletActivity(app) },
+		PayloadType: reflect.TypeOf(activities.MedusaWalletActivityPayload{}),
+		OutputKind:  workflowengine.OutputMap,
+	},
 	"conformance-check": {
 		Kind:                TaskWorkflow,
 		NewFunc:             func(core.App) any { return workflows.NewStartCheckWorkflow() },
@@ -144,6 +150,12 @@ func StepActivityOutputKind(use string) (workflowengine.OutputKind, bool) {
 }
 
 var PipelineInternalRegistry = map[string]TaskFactory{
+	"medusa-wallet-cleanup": {
+		Kind:        TaskActivity,
+		NewFunc:     func(core.App) any { return activities.NewDeleteMedusaWalletActivity() },
+		PayloadType: reflect.TypeOf(activities.DeleteMedusaWalletInput{}),
+		OutputKind:  workflowengine.OutputMap,
+	},
 	"openidnet-logs": {
 		Kind:    TaskWorkflow,
 		NewFunc: func(core.App) any { return workflows.NewOpenID4VPWalletLogsWorkflow() },

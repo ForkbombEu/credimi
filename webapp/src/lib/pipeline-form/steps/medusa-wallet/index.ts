@@ -1,0 +1,123 @@
+// SPDX-FileCopyrightText: 2026 Forkbomb BV
+//
+// SPDX-License-Identifier: AGPL-3.0-or-later
+
+import type { PipelineStepByType, PipelineStepData } from '$lib/pipeline/types';
+import type { TypedConfig } from '$pipeline-form/steps/types';
+
+import { WalletCards } from '@lucide/svelte';
+import { entities } from '$lib/global/entities';
+import { formatLinkedId } from '$pipeline-form/steps/utils.js';
+
+import { m } from '@/i18n';
+
+import {
+	defaultMedusaWalletFormData,
+	MEDUSA_WALLET_DEEPLINK_PLACEHOLDER,
+	MEDUSA_WALLET_OPERATIONS,
+	medusaWalletOperationLabel,
+	type MedusaWalletFormData,
+	type MedusaWalletOperation,
+	MedusaWalletStepForm
+} from './medusa-wallet-step-form.svelte.js';
+
+export {
+	MEDUSA_WALLET_DEEPLINK_PLACEHOLDER,
+	type MedusaWalletFormData,
+	MedusaWalletStepForm
+} from './medusa-wallet-step-form.svelte.js';
+
+//
+
+type MedusaWalletStepData = PipelineStepData<PipelineStepByType<'medusa-wallet'>>;
+
+const autoLinkedDeeplink = /^\$\{\{\s*[\w-]+\.outputs\s*\}\}$/;
+
+function serializeMedusaWallet(d: MedusaWalletFormData): MedusaWalletStepData {
+	const w: MedusaWalletStepData = {
+		operation: d.operation,
+		deeplink: d.deeplink.trim() || MEDUSA_WALLET_DEEPLINK_PLACEHOLDER
+	};
+	if (d.operation === 'receive') {
+		if (d.tx_code) w.tx_code = d.tx_code;
+		if (d.proof_type) w.proof_type = d.proof_type;
+		if (d.encrypt) w.encrypt = true;
+		if (d.authorization_details) w.authorization_details = true;
+		if (!d.federation) w.federation = false;
+		if (d.advanced.credential_configurations) {
+			w.credential_configurations = d.advanced.credential_configurations;
+		}
+	} else if (d.operation === 'present') {
+		if (d.notify_verifier) w.notify_verifier = true;
+		if (d.advanced.credentials) w.credentials = d.advanced.credentials;
+		if (d.advanced.disclose) w.disclose = d.advanced.disclose;
+	} else {
+		if (d.error) w.error = d.error;
+		if (d.error_description) w.error_description = d.error_description;
+	}
+	return w;
+}
+
+function deserializeMedusaWallet(w: MedusaWalletStepData): MedusaWalletFormData {
+	const d = defaultMedusaWalletFormData();
+	if (MEDUSA_WALLET_OPERATIONS.includes(w.operation as MedusaWalletOperation)) {
+		d.operation = w.operation as MedusaWalletOperation;
+	}
+	const deeplink = w.deeplink ?? '';
+	d.deeplink =
+		deeplink === MEDUSA_WALLET_DEEPLINK_PLACEHOLDER || autoLinkedDeeplink.test(deeplink)
+			? ''
+			: deeplink;
+	d.tx_code = w.tx_code ?? '';
+	if (w.proof_type === 'jwt' || w.proof_type === 'attestation') d.proof_type = w.proof_type;
+	d.encrypt = w.encrypt === true;
+	d.authorization_details = w.authorization_details === true;
+	d.federation = w.federation !== false;
+	d.notify_verifier = w.notify_verifier === true;
+	d.error = w.error ?? '';
+	d.error_description = w.error_description ?? '';
+	if (w.credential_configurations) {
+		d.advanced.credential_configurations = w.credential_configurations;
+	}
+	if (w.credentials) d.advanced.credentials = w.credentials;
+	if (w.disclose) d.advanced.disclose = w.disclose;
+	return d;
+}
+
+export const medusaWalletStepConfig: TypedConfig<'medusa-wallet', MedusaWalletFormData> = {
+	use: 'medusa-wallet',
+
+	display: {
+		slug: 'medusa-wallet',
+		icon: WalletCards,
+		labels: {
+			singular: m.Medusa_wallet(),
+			plural: m.Medusa_wallet()
+		},
+		classes: entities.wallets.classes
+	},
+
+	initForm: (opts) => new MedusaWalletStepForm(opts),
+
+	serialize: serializeMedusaWallet,
+
+	deserialize: async (w) => deserializeMedusaWallet(w),
+
+	cardData: (d) => ({
+		title: m.Medusa_wallet(),
+		beforeTitle: medusaWalletOperationLabel(d.operation),
+		copyText: d.deeplink || undefined
+	}),
+
+	makeId: (w) => `medusa-wallet-${w.operation}`,
+
+	linkProcedure: (serialized, previousSteps) => {
+		if (serialized.deeplink !== MEDUSA_WALLET_DEEPLINK_PLACEHOLDER) return;
+		const source =
+			serialized.operation === 'receive'
+				? 'credential-offer'
+				: 'use-case-verification-deeplink';
+		const step = previousSteps.toReversed().find((s) => s.use === source);
+		if (step) serialized.deeplink = formatLinkedId(step);
+	}
+};
