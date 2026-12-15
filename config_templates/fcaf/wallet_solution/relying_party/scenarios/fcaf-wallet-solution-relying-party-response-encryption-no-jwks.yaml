@@ -2,7 +2,7 @@
 #
 # SPDX-License-Identifier: AGPL-3.0-or-later
 
-name: FCAF verifier encryption JWK without bare ECDH-ES
+name: FCAF verifier encryption metadata omits jwks
 runtime:
   fixture:
     issuer_url: https://test-issuer-verifier.credimi.io
@@ -31,18 +31,9 @@ steps:
       response_mode: direct_post.jwt
       allow_undecryptable_response: true
       client_metadata:
-        # Static key: see the on-curve note in response-encryption-jwk-without-alg.
-        jwks:
-          keys:
-          - kty: EC
-            crv: P-256
-            x: 2HBwD9dMk-T3nLobOnvKGrXW0OJmXhyDZ92Yh_quEdA
-            y: SWCeVREJqSFRRXLrjTUIkMDtqn_88DbktyVKJc0ECEk
-            use: enc
-            kid: fcaf-static-verifier-enc-key
-            alg: ECDH-ES+A256KW
+        jwks: null
       presentation_request:
-        nonce: response-encryption-no-ecdh-es-jwk
+        nonce: response-encryption-no-jwks
         dcql_query:
           credentials:
           - id: pid
@@ -70,10 +61,10 @@ steps:
   use: fcaf-validation
   with:
     test_ids:
-    - WS_RP_SM_SessionEncryption__006
+    - WS_RP_SM_SessionEncryption__010
     suite: wallet_solution/relying_party
     pipeline_outputs:
-      pipeline.response-encryption.no-ecdh-es-jwk:
+      pipeline.response-encryption.no-jwks:
         output:
           capture_session: ${{ fetch-capture-session.outputs.body }}
           request_object: ${{ fetch-capture-session.outputs.body.raw.authorization_request_jwt }}

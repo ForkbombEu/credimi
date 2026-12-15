@@ -1,5 +1,5 @@
 id: WS_AP_IA_MainInteraction_030b
-title: Send the Credential Request as application/json that passes every Shared_JSON case.
+title: Send the Credential Request as application/json that passes every Shared_JSON case when the issuer does not advertise credential request encryption.
 source:
   path: Interaction/MainInteraction/WS_AP_IA_MainInteraction_030b.md
   previous_path: Interaction/MainInteraction/WS_AP_IA_MainInteraction_030b.md
@@ -23,9 +23,13 @@ evidence:
   issuance_exchange:
     from: pipeline.ap.authorization-code-issuance.outputs.issuance_exchange
 assertions:
-# Shared_JSON runs on the received body bytes (raw_body). The source leaves open whether an
-# encrypted Credential Request (application/jwt to an issuer advertising
-# credential_request_encryption) is in scope; such a request is reported not applicable.
+# The source applies only when the Credential Issuer Metadata contains no
+# credential_request_encryption parameter. Capture currently advertises it on every
+# issuer configuration, so the missing precondition blocks instead of passing on a
+# request the source does not cover. Shared_JSON runs on the received body bytes.
+- id: issuer_metadata_has_no_credential_request_encryption
+  validator: oid4vci.credential_request_encryption_absent
+  input: evidence.issuance_exchange
 - id: credential_request_is_well_formed_json
   validator: oid4vci.credential_request_body
   input: evidence.issuance_exchange

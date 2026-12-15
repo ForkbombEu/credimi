@@ -361,7 +361,7 @@ roles:
     header_app: wallet
     launch_apps: [wallet]
     presents: 0
-    diagnostic_name_budget: 53
+    diagnostic_name_budget: 39
     screenshots: []
 
   - name: fcaf-select-and-share-candidate
@@ -401,7 +401,7 @@ roles:
     header_app: wallet
     launch_apps: [wallet]
     presents: 1
-    diagnostic_name_budget: 16
+    diagnostic_name_budget: 28
     screenshots: []
 
   - name: fcaf-exercise-wallet-error
@@ -422,15 +422,3 @@ roles:
       - name: wallet-error
         when: while-screen
         screen: the wallet's error screen after sharing
-
-  - name: fcaf-exercise-http-error-redirect-response
-    summary: Shares a presentation, dismisses the wallet's error screen after the Verifier's HTTP error reply and follows the error redirect to the browser.
-    suites: [wallet_solution/relying_party]
-    outcome: tolerant
-    fails_when: never on the outcome; the Verifier's capture of the error redirect decides
-    parameters: [deeplink]
-    header_app: wallet
-    launch_apps: [wallet]
-    presents: 1
-    diagnostic_name_budget: 26
-    screenshots: []

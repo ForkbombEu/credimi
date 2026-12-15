@@ -38,10 +38,11 @@ assertions:
   validator: oid4vp.request_uri_retrieval
   input: evidence.session
   params: { method: GET }
-- id: wallet_returns_an_error_without_a_presentation
-  validator: dcql.response_satisfies_constraints
+- id: wallet_posts_invalid_request_to_the_response_uri
+  validator: oid4vp.error_response_required
   input: evidence.session
-  params: { mode: wallet_error_required }
+  params: { code: invalid_request }
+
 - id: visual_evidence_is_stored
   validator: evidence.screenshot_named
   input: evidence.visual_evidence

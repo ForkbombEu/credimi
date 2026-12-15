@@ -31,9 +31,9 @@ func (OID4VPRequestURIRetrievalValidator) Validate(_ context.Context, input Inpu
 		MediaType string `json:"media_type"`
 		Accept    string `json:"accept"`
 		FormUTF8  bool   `json:"form_utf8"`
-		// RequirePathTarget asserts the Wallet requested exactly the path of
-		// the delivered request_uri, without a query or fragment (FCAF
-		// WS_RP_IA_ProtocolFlow__002b/002d ER3.3).
+		// RequirePathTarget asserts the Wallet requested exactly the path and,
+		// if the delivered request_uri has one, the query of it, without a
+		// fragment (FCAF WS_RP_IA_ProtocolFlow__002b/002d ER3.3).
 		RequirePathTarget bool `json:"require_path_target"`
 	}](input.Params)
 	if err != nil {
@@ -163,10 +163,10 @@ func requireUTF8Form(retrieval map[string]any) *Result {
 }
 
 // requirePathTarget compares the request target Capture recorded with the path
-// of the delivered request_uri. Capture records the target as received behind
-// its reverse proxy, path plus query, so any query the Wallet appended shows
-// up here; a fragment never reaches the server, so a "#" can only be a
-// literal character the Wallet sent.
+// and query of the delivered request_uri. Capture records the target as
+// received behind its reverse proxy, path plus query, so a query the Wallet
+// appended or dropped shows up here; a fragment never reaches the server, so a
+// "#" can only be a literal character the Wallet sent.
 func requirePathTarget(retrieval map[string]any, requestURI *url.URL) *Result {
 	target, ok := retrieval["target"].(string)
 	if !ok || target == "" {
@@ -175,22 +175,22 @@ func requirePathTarget(retrieval map[string]any, requestURI *url.URL) *Result {
 			Message: "request_uri retrieval target is not recorded",
 		}
 	}
-	if strings.ContainsAny(target, "?#") {
+	if strings.Contains(target, "#") {
 		return &Result{
 			Status: StatusFail,
 			Message: fmt.Sprintf(
-				"request_uri retrieval target %q carries a query or fragment part",
+				"request_uri retrieval target %q carries a fragment part",
 				target,
 			),
 		}
 	}
-	if path := requestURI.EscapedPath(); target != path {
+	if want := requestURI.RequestURI(); target != want {
 		return &Result{
 			Status: StatusFail,
 			Message: fmt.Sprintf(
-				"request_uri retrieval target is %q, expected the request_uri path %q",
+				"request_uri retrieval target is %q, expected the request_uri path and query %q",
 				target,
-				path,
+				want,
 			),
 		}
 	}

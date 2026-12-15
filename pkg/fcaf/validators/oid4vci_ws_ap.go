@@ -434,8 +434,27 @@ func (OID4VCINonceFromNonceEndpointValidator) Validate(_ context.Context, input 
 	if err != nil {
 		return Result{Status: StatusFail, Message: "the Credential Request proofs record no time"}
 	}
+	metadata, ok := exchange.metadata["issuer_metadata"]
+	if !ok {
+		return Result{
+			Status:  StatusBlocked,
+			Message: "the exchange has no issuer_metadata, so the nonce_endpoint the Nonce Response must come from is not evidenced",
+		}
+	}
+	rawEndpoint, _ := metadata["nonce_endpoint"].(string)
+	nonceEndpoint, err := url.Parse(rawEndpoint)
+	if rawEndpoint == "" || err != nil || nonceEndpoint.Host == "" {
+		return Result{
+			Status: StatusBlocked,
+			Message: "the Credential Issuer Metadata publishes no usable nonce_endpoint, " +
+				"so a Nonce Endpoint response is not evidenced",
+		}
+	}
 	var nonces []string
-	for _, request := range exchange.sessionRequestsEndingIn("/nonce") {
+	for _, request := range exchange.requests {
+		if checkRequestEndpoint(request, nonceEndpoint, "") != "" {
+			continue
+		}
 		body, _ := request.response["body"].(map[string]any)
 		if value, ok := body["c_nonce"].(string); ok && !request.at.After(requestAt) {
 			nonces = append(nonces, value)

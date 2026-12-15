@@ -27,8 +27,9 @@ evidence:
   issuance_exchange:
     from: pipeline.ap.jwt-key-attestation-issuance.outputs.issuance_exchange
 assertions:
-# The issuer advertises ES256 only (proof_signing_alg_values_supported); the source asks for
-# the ECCG and ES256/ES384/ES512 lists and leaves the advertised list as a TODO.
+# The source requires an algorithm on the ECCG agreed mechanisms list that is also one
+# of ES256, ES384 or ES512. The issuer metadata's proof_signing_alg_values_supported
+# is not part of this case.
 - id: jwt_proof_alg_is_acceptable
   validator: jose.signature_algorithm
   input: evidence.issuance_exchange

@@ -11,14 +11,15 @@ applicability:
   profile: EUDI_generic
   credential_format: ietf_sd_jwt_vc
 normative_references:
-  - title: SD-JWT-based Verifiable Credentials
-    section: '3.2.2.2'
+  - title: Selective Disclosure for JSON Web Tokens (RFC 9901)
+    section: '4.3.1, 7.3'
+    url: https://www.rfc-editor.org/rfc/rfc9901.html
 evidence:
   pid_sdjwt_presentations:
     from: pipeline.pid.presentation.sdjwt.all-claims.outputs.pid_sdjwt_presentations
 assertions:
   - id: key_binding_jwt_sd_hash_binds_presented_sd_jwt
-    validator: sdjwt.key_binding_matches_cnf
+    validator: sdjwt.key_binding_sd_hash
     input: evidence.pid_sdjwt_presentations
 verdict:
   pass_when: all_assertions_pass

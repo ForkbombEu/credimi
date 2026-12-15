@@ -30,7 +30,7 @@ steps:
       response_type: vp_token
       response_mode: direct_post.jwt
       client_metadata:
-        encrypted_response_enc_values_supported: [A128GCM]
+        encrypted_response_enc_values_supported: [A128GCM, A256GCM]
       presentation_request:
         nonce: response-encryption-a128gcm
         dcql_query:

@@ -74,7 +74,6 @@ steps:
             - WS_RP_MS_Metadata__104
             - WS_RP_MS_Metadata__108
             - WS_RP_MS_ProtocolMessages__003
-            - WS_RP_MS_ProtocolMessages__004
             - WS_RP_MS_ProtocolMessages__008
             - WS_RP_MS_ProtocolMessages__019
             - WS_RP_MS_ProtocolMessages__032

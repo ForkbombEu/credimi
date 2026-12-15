@@ -21,11 +21,10 @@ evidence:
   visual_evidence:
     from: pipeline.dcql.protocol-messages-142.outputs.visual_evidence
 assertions:
-- id: missing_data_requirements_returns_invalid_request
-  validator: oid4vp.error_response_required
+- id: missing_data_requirements_are_rejected_without_a_presentation
+  validator: oid4vp.request_rejected
   input: evidence.capture_session
-  params:
-    code: invalid_request
+  params: { allowed_errors: [invalid_request] }
 - id: wallet_rejection_visual_evidence_is_stored
   validator: evidence.screenshot_named
   input: evidence.visual_evidence

@@ -549,12 +549,11 @@ var pinnedRoleHashes = map[string]string{
 	"fcaf-present-same-credential-multiple-queries": "ff901d3a6852c4e3874a8a8abb234617e6ae23d2f7c2453c93b9674f651cdf13",
 	"fcaf-present-unchecked-claim":                  "0a76370bed46186975eac26d6ccbd91f916c5461169b47efc7154748965712bc",
 	"fcaf-user-authentication-failed":               "0868868eb7c4bdf131e7382817fcf55627d3e7fa8eaad794fe9492780e64a443",
-	"fcaf-user-denied-consent":                      "51c55b03cf69b772073b254f0c13cba95a543a0cd5d67fa2a5a8c74ca8f41a35",
+	"fcaf-user-denied-consent":                      "131576adb54ea5fe0eebdd548e8633523bbe85dbac289350de0854ea5436bd63",
 	"fcaf-select-and-share-candidate":               "9c6baf3d905199ed20085f06c27ccc624117b28508181c83516d62f2632c9bb9",
 	"fcaf-wait-past-status-list-expiry":             "c568540ff5eefb64de1ccf2ef90613b48def02e024b83c9784741af4abef3819",
-	"fcaf-exercise-wallet-redirect":                 "99660242b1a02725ca1fd03757dad5c0caad989baf11a7a3e01beee5c7ff17fe",
+	"fcaf-exercise-wallet-redirect":                 "145277f8fc666d16438cc7081186c4b95e6a2483184b1d796e48dad42b15d50b",
 	"fcaf-exercise-wallet-error":                    "8e90ff93e0ae83c499f780b363c8d40388102a763ef01ca696994ef4169a6421",
-	"fcaf-exercise-http-error-redirect-response":    "61240346e174f46dada51f148b494be76d1e8dfc3e7fe18aa9d924a8a637af6c",
 }
 
 func TestReferenceFlowsKeepTheirRoleHashes(t *testing.T) {

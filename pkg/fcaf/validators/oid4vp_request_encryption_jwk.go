@@ -22,12 +22,39 @@ func (OID4VPRequestEncryptionJWKValidator) ID() string {
 
 func (OID4VPRequestEncryptionJWKValidator) Validate(_ context.Context, input Input) Result {
 	params, err := DecodeParams[struct {
-		Field   string `json:"field"`
-		Value   any    `json:"value"`
-		Present *bool  `json:"present"`
+		Field      string `json:"field"`
+		Value      any    `json:"value"`
+		Present    *bool  `json:"present"`
+		JWKSAbsent bool   `json:"jwks_absent"`
 	}](input.Params)
 	if err != nil {
 		return Result{Status: StatusError, Message: err.Error()}
+	}
+	if params.JWKSAbsent {
+		if params.Field != "" || params.Present != nil || params.Value != nil {
+			return Result{
+				Status:  StatusError,
+				Message: "jwks_absent cannot be combined with field, value, or present",
+			}
+		}
+		requestObject, ok := input.Value.(string)
+		if !ok || requestObject == "" {
+			return Result{Status: StatusFail, Message: "signed request object is missing"}
+		}
+		metadata, err := requestClientMetadata(requestObject)
+		if err != nil {
+			return Result{Status: StatusFail, Message: err.Error()}
+		}
+		if _, published := metadata["jwks"]; published {
+			return Result{
+				Status:  StatusFail,
+				Message: "client metadata publishes jwks, expected no encryption JWK",
+			}
+		}
+		return Result{
+			Status:  StatusPass,
+			Message: "client metadata omits encryption JWKs",
+		}
 	}
 	if params.Field == "" {
 		return Result{Status: StatusError, Message: fieldParamRequired}

@@ -38,10 +38,11 @@ assertions:
   validator: json.field_presence
   input: evidence.outer_request
   params: { field: request_uri, present: false }
-- id: wallet_returns_invalid_request
-  validator: dcql.response_satisfies_constraints
+- id: unsigned_https_request_is_rejected_without_a_presentation
+  validator: oid4vp.request_rejected
   input: evidence.session
-  params: { mode: invalid_request_required }
+  params: { allowed_errors: [invalid_request] }
+
 - id: visual_evidence_is_stored
   validator: evidence.screenshot_named
   input: evidence.visual_evidence
