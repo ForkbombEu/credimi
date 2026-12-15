@@ -122,6 +122,8 @@ steps:
               - document_number
               values:
               - CREDIMI-DEMO-U18
+# Reference Wallet 2026.09.42 renders one consent card per mdoc query and
+# shares all three with a single Share, so the generic engagement action fits.
 - id: present-three-mdocs
   use: mobile-automation
   with:

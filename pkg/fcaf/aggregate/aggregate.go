@@ -1319,19 +1319,14 @@ func mergeValidationStep(
 	if !ok {
 		return fmt.Errorf("FCAF validation step in %s has no with object", path)
 	}
-	addTestID := func(id string) {
+	for _, id := range walletroles.StringList(with["test_ids"]) {
 		if id == "" {
-			return
+			continue
 		}
-		if allowedTestIDs != nil {
-			if _, allowed := allowedTestIDs[id]; !allowed {
-				return
-			}
+		if _, allowed := allowedTestIDs[id]; allowedTestIDs != nil && !allowed {
+			continue
 		}
 		testIDs[id] = struct{}{}
-	}
-	for _, id := range walletroles.StringList(with["test_ids"]) {
-		addTestID(id)
 	}
 	rawOutputs, ok := with["pipeline_outputs"].(map[string]any)
 	if !ok || len(rawOutputs) == 0 {

@@ -336,7 +336,7 @@ func TestFCAFValidationActivityRequiresAggregateOutput(t *testing.T) {
 
 func TestResolveDefaultFCAFValidationCatalogRootFollowsSuite(t *testing.T) {
 	for _, suite := range []string{"wallet_solution/relying_party", "wallet_solution/attestation_provider"} {
-		root := resolveDefaultFCAFValidationCatalogRoot(suite)
+		root := fcafValidationCatalogRoot(suite)
 		require.True(
 			t,
 			strings.HasSuffix(filepath.ToSlash(root), "config_templates/fcaf/"+suite),

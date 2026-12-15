@@ -831,7 +831,7 @@ func FCAFFixFixtures(scope *FCAFScope, role string) ([]walletroles.Fixture, erro
 }
 
 // FCAFKeyAttestationFinding is the FCAF finding about a wallet whose profile
-// says credential_issuer jwt-proof (the agent's fcaf.FCAF_KEY_ATTESTATION_FINDING).
+// says credential_issuer jwt-proof.
 const FCAFKeyAttestationFinding = "FCAF requirement not met: the wallet does not support key " +
 	"attestation. Its FCAF pipelines issue every credential with JWT proof instead (Capture's " +
 	"jwt-proof twins), so the tests that require key attestation fail or are blocked."

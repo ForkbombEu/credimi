@@ -1200,7 +1200,8 @@ func waitFCAFTicket(
 // waitFCAFRun polls GET /api/my/workflows/{workflow_id}/runs/{run_id} until
 // the run closes, then records its lowercase Temporal status (completed,
 // failed, canceled, terminated, timed_out, continued_as_new), its
-// failure_reason as Error and, with --output, its screenshots.
+// failure_reason as Error and, with --output, its screenshots. A timeout
+// names the last polling error, as waitFCAFTicket does.
 func waitFCAFRun(
 	ctx context.Context,
 	token string,
@@ -1209,6 +1210,7 @@ func waitFCAFRun(
 	deadline <-chan time.Time,
 ) error {
 	target := utils.JoinURL("api", "my", "workflows", run.WorkflowID, "runs", runID)
+	var lastRunStatusWarning string
 	for {
 		code, response, err := getAbsolute(ctx, token, target)
 		switch {
@@ -1216,7 +1218,9 @@ func waitFCAFRun(
 			if ctx.Err() != nil {
 				return ctx.Err()
 			}
+			lastRunStatusWarning = err.Error()
 		case code == http.StatusOK:
+			lastRunStatusWarning = ""
 			var described struct {
 				Info struct {
 					Status string `json:"status"`
@@ -1246,11 +1250,21 @@ func waitFCAFRun(
 			}
 		case !retryableFCAFQueueStatus(code):
 			return fmt.Errorf("run status returned HTTP %d: %s", code, response)
+		default:
+			lastRunStatusWarning = fmt.Sprintf("HTTP %d: %s", code, response)
 		}
 		select {
 		case <-ctx.Done():
 			return ctx.Err()
 		case <-deadline:
+			if lastRunStatusWarning != "" {
+				return fmt.Errorf(
+					"timed out waiting for run %s/%s; last polling error: %s",
+					run.WorkflowID,
+					runID,
+					lastRunStatusWarning,
+				)
+			}
 			return fmt.Errorf("timed out waiting for run %s/%s", run.WorkflowID, runID)
 		case <-time.After(fcafInterval):
 		}

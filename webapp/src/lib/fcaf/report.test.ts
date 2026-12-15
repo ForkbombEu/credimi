@@ -246,16 +246,14 @@ describe('prepareReportDisplay', () => {
 		]);
 	});
 
-	it('keeps stored presentation summary filters when they are present', () => {
+	it('shows no screenshots, deeplink or summary filters for a report without presentation', () => {
 		const display = prepareReportDisplay(
-			{
-				presentation: {
-					summary_filters: [{ key: 'failed', label: 'Failed', count: 7 }]
-				},
-				executed_tests: [{ test_id: 'WS_RP_DM_AddressData_001', status: 'passed' }]
-			},
+			{ executed_tests: [{ test_id: 'WS_RP_DM_AddressData_001', status: 'passed' }] },
 			{ filter: 'all', searchQuery: '' }
 		);
-		expect(display.summaryFilters).toEqual([{ key: 'failed', label: 'Failed', count: 7 }]);
+		expect(display.allScreenshots).toEqual([]);
+		expect(display.unassignedScreenshots).toEqual([]);
+		expect(display.checkedDeeplink).toBeUndefined();
+		expect(display.summaryFilters).toEqual([]);
 	});
 });

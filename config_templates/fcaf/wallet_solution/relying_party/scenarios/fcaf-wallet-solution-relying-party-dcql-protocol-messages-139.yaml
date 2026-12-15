@@ -19,6 +19,7 @@ steps:
       response_mode: direct_post.jwt
       presentation_request:
         nonce: fcaf-139
+        # dcql_query: null for the reason given in dcql-protocol-messages-137.
         dcql_query: null
         scope: ''
 - id: exercise-wallet

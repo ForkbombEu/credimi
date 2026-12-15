@@ -45,6 +45,7 @@ assertions:
       - given_name
     - - eu.europa.ec.eudi.pid.1
       - unavailable_element
+# Not redundant with request_rejected below; see WS_RP_IA_MainInteraction__012d_UF.
 - id: unavailable_mdoc_element_is_requested_with_available_element
   validator: dcql.response_satisfies_constraints
   input: evidence.dcql_exchange

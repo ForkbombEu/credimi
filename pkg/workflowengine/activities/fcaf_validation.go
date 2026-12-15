@@ -172,7 +172,7 @@ func (a *FCAFValidationActivity) Execute(
 			fmt.Errorf("suite %q is not a <sut>/<role> FCAF suite", suite),
 		)
 	}
-	catalogRoot := resolveDefaultFCAFValidationCatalogRoot(suite)
+	catalogRoot := fcafValidationCatalogRoot(suite)
 	loader := a.catalogLoader
 	if loader == nil {
 		loader = catalog.Load
@@ -536,25 +536,22 @@ func refStepID(ref string) string {
 func normalizeValidationTestIDs(payload FCAFValidationActivityInput) []string {
 	ids := make([]string, 0, len(payload.TestIDs))
 	seen := make(map[string]struct{}, len(payload.TestIDs))
-	add := func(id string) {
+	for _, id := range payload.TestIDs {
 		id = strings.TrimSpace(id)
 		if id == "" {
-			return
+			continue
 		}
 		if _, exists := seen[id]; exists {
-			return
+			continue
 		}
 		seen[id] = struct{}{}
 		ids = append(ids, id)
 	}
-	for _, id := range payload.TestIDs {
-		add(id)
-	}
 	return ids
 }
 
-// resolveDefaultFCAFValidationCatalogRoot returns the suite's catalog directory.
-func resolveDefaultFCAFValidationCatalogRoot(suite string) string {
+// fcafValidationCatalogRoot returns the suite's catalog directory.
+func fcafValidationCatalogRoot(suite string) string {
 	return findTemplatesPath(filepath.Join(fcafValidationTemplatesRoot, filepath.FromSlash(suite)))
 }
 

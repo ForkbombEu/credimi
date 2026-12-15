@@ -22,6 +22,8 @@ evidence:
   visual_evidence:
     from: pipeline.pid.presentation.mdoc.all-claims-elements.outputs.visual_evidence
 assertions:
+# Uses the PID namespace and given_name for the reason given in
+# WS_RP_SH_Encoding_TextualEncoding_017.
 - id: ws_rp_sh_encoding_textualencoding_021_query_selects_one_namespace_and_element
   validator: dcql.response_satisfies_constraints
   input: evidence.dcql_exchange

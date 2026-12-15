@@ -52,26 +52,28 @@ func savedProvenance(record *core.Record) Provenance {
 }
 
 // savedStart is one action a wallet action was saved to start from: its
-// record ID, empty when the provenance has no ID for each path (shown by
-// path only) or its record is gone (liveStarts), and its path at that save.
+// record ID, empty when the provenance has no ID for each path (savedStarts)
+// or its record is gone (liveStarts), and its path at that save.
 type savedStart struct {
 	ID   string
 	Path string
 }
 
 // savedStarts returns the actions a wallet action was saved to start from,
-// in order, with their stored paths normalized. The IDs are used only when
-// the provenance has one for each path. It is empty, never nil.
-func savedStarts(provenance Provenance) []savedStart {
-	withIDs := len(provenance.PrerequisiteIDs) == len(provenance.Prerequisites)
-	starts := make([]savedStart, len(provenance.Prerequisites))
+// in order, with their stored paths normalized, and whether they are known:
+// the provenance has an ID for each path. Unknown starts carry their stored
+// paths only (resolvePrerequisiteRecords refuses them; ListWalletActions
+// shows the paths). It is empty, never nil.
+func savedStarts(provenance Provenance) (starts []savedStart, known bool) {
+	known = len(provenance.PrerequisiteIDs) == len(provenance.Prerequisites)
+	starts = make([]savedStart, len(provenance.Prerequisites))
 	for i, path := range provenance.Prerequisites {
 		starts[i].Path = canonify.NormalizePath(path)
-		if withIDs {
+		if known {
 			starts[i].ID = provenance.PrerequisiteIDs[i]
 		}
 	}
-	return starts
+	return starts, known
 }
 
 // liveStarts clears the ID of each start whose record is gone, so a starting
@@ -164,7 +166,7 @@ func currentStartsFrom(
 	orgID, holderOwner string,
 	provenance Provenance,
 ) ([]string, error) {
-	starts := savedStarts(provenance)
+	starts, _ := savedStarts(provenance)
 	paths := make([]string, 0, len(starts))
 	for _, start := range starts {
 		path, err := savedStartPath(app, orgID, holderOwner, start)

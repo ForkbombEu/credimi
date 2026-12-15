@@ -1106,8 +1106,8 @@ func fixtureScenarios(fixtures []string) []string {
 // WalletCheckFailures gives the failed commands of the wallet checks
 // (WalletCheckFailureCommands) of a wallet action path, for the outcome of
 // the role the action was saved for (its fcaf_role in contract, as
-// FCAFActionRoles reads it; no outcome with a nil contract); nil when the
-// path resolves to no wallet action. Each action is read once.
+// FCAFActionRoles reads it); nil when the path resolves to no wallet action.
+// Each action is read once.
 func WalletCheckFailures(
 	app core.App,
 	contract *walletroles.Contract,
@@ -1121,10 +1121,8 @@ func WalletCheckFailures(
 		record, err := canonify.Resolve(app, action)
 		if err == nil && record != nil && record.Collection().Name == "wallet_actions" {
 			var outcome walletroles.Outcome
-			if contract != nil {
-				if role, ok := contract.Role(savedProvenance(record).FCAFRole); ok {
-					outcome = role.Outcome
-				}
+			if role, ok := contract.Role(savedProvenance(record).FCAFRole); ok {
+				outcome = role.Outcome
 			}
 			checks = WalletCheckFailureCommands(record.GetString("code"), outcome)
 		}

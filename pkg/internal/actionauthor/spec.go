@@ -329,14 +329,14 @@ func resolvePrerequisiteRecords(
 		if record == nil {
 			continue
 		}
-		provenance := savedProvenance(record)
-		if len(provenance.PrerequisiteIDs) != len(provenance.Prerequisites) {
+		starts, known := savedStarts(savedProvenance(record))
+		if !known {
 			return nil, invalidf(
 				"prerequisite %s was saved without the IDs of its starting actions: write it again",
 				spec.Prerequisites[i].Action,
 			)
 		}
-		starts, err := liveStarts(app, savedStarts(provenance))
+		starts, err := liveStarts(app, starts)
 		if err != nil {
 			return nil, err
 		}

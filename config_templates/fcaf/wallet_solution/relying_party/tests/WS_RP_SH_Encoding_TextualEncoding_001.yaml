@@ -20,6 +20,9 @@ evidence:
   visual_evidence:
     from: pipeline.dcql.baseline.outputs.visual_evidence
 assertions:
+# The source's "Arthur Dent" fixture is not available: the Capture PID's
+# given_name stands in, and its unrequested sibling family_name must stay
+# undisclosed.
 - id: ws_rp_sh_encoding_textualencoding_001_string_path_selects_the_targeted_claim
   validator: dcql.response_satisfies_constraints
   input: evidence.dcql_exchange

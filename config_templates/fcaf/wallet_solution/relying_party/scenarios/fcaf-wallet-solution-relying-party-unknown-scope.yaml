@@ -59,5 +59,7 @@ steps:
       pipeline.protocol.unknown-scope:
         output:
           session: ${{ fetch-unknown-scope.outputs.body }}
+          # The delivered JWT, not authorization_request (which keeps the
+          # generated query): it is what the Wallet received and verified.
           request_object: ${{ fetch-unknown-scope.outputs.body.raw.authorization_request_jwt }}
           visual_evidence: ${{ reject-unknown-scope.outputs.flow_output.maestro_screenshot_urls }}

@@ -996,22 +996,26 @@ func TestSavedProvenanceIgnoresUndecodableProvenance(t *testing.T) {
 	actions := core.NewBaseCollection("wallet_actions")
 	actions.Fields.Add(&core.JSONField{Name: "authoring_provenance"})
 	record := core.NewRecord(actions)
-	assert.Equal(t, []savedStart{}, savedStarts(savedProvenance(record)))
+	assertStarts := func(want []savedStart, wantKnown bool) {
+		t.Helper()
+		starts, known := savedStarts(savedProvenance(record))
+		assert.Equal(t, want, starts)
+		assert.Equal(t, wantKnown, known)
+	}
+	assertStarts([]savedStart{}, true)
 	sources, err := parameterSources(nil, "", savedProvenance(record))
 	require.NoError(t, err)
 	assert.Equal(t, []ParameterSource{}, sources)
 	record.Set("authoring_provenance", `{"prerequisites": "not a list", "parameters": `+
 		`[{"name": "deeplink", "kind": "credential_offer", "source": "org/creds/x"}]}`)
-	assert.Equal(t, []savedStart{}, savedStarts(savedProvenance(record)))
+	assertStarts([]savedStart{}, true)
 	sources, err = parameterSources(nil, "", savedProvenance(record))
 	require.NoError(t, err)
 	assert.Equal(t, []ParameterSource{}, sources)
 	record.Set("authoring_provenance", `{"prerequisites": ["/org/wallet/onboarding"], `+
 		`"prerequisite_ids": ["a", "b"]}`)
-	assert.Equal(t, []savedStart{{Path: "org/wallet/onboarding"}},
-		savedStarts(savedProvenance(record)))
+	assertStarts([]savedStart{{Path: "org/wallet/onboarding"}}, false)
 	record.Set("authoring_provenance", `{"prerequisites": ["/org/wallet/onboarding"], `+
 		`"prerequisite_ids": ["a"]}`)
-	assert.Equal(t, []savedStart{{ID: "a", Path: "org/wallet/onboarding"}},
-		savedStarts(savedProvenance(record)))
+	assertStarts([]savedStart{{ID: "a", Path: "org/wallet/onboarding"}}, true)
 }

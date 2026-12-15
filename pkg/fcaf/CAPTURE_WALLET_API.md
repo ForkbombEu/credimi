@@ -82,7 +82,7 @@ with `proof_types_supported` limited to `jwt` and
 whose profile applies when the Wallet conveys its Key Attestation in a JWT
 proof.
 
-`fixture_id` names a predefined PID claim set; an unknown value is rejected with `unsupported_fixture_id` and the supported list. Every fixture is a fully valid, normally signed PID and differs from the baseline along one value axis, which is what the DCQL value-matching tests need: `pid_default`, `pid_person_b` (a second complete identity), `pid_under_18` (`age_over_18: false`), `pid_family_name_uppercase`, `pid_family_name_trailing_space`, `pid_locality_diacritics`, `pid_locality_no_diacritics`, `pid_multiple_nationalities`, and `pid_expiry_2032`. Each carries a distinct `document_number`. `document_number` is the only caller-supplied PID claim override: provide it without `fixture_id` to issue the baseline PID with the supplied number. The selected fixture and supplied number are recorded in the issuance capture.
+`fixture_id` names a predefined PID claim set; an unknown value is rejected with `unsupported_fixture_id` and the supported list. Every fixture is a fully valid, normally signed PID and differs from the baseline along one value axis, which is what the DCQL value-matching tests need: `pid_default`, `pid_person_b` (a second complete identity), `pid_under_18` (`age_over_18: false`), `pid_family_name_uppercase`, `pid_family_name_trailing_space`, `pid_locality_diacritics`, `pid_locality_no_diacritics`, `pid_multiple_nationalities`, and `pid_expiry_2032`. Each carries a distinct `document_number`, the same in both formats: `pid_default` `CREDIMI-DEMO-001`, `pid_person_b` `CREDIMI-DEMO-002`, `pid_under_18` `CREDIMI-DEMO-U18`, `pid_family_name_uppercase` `CREDIMI-DEMO-CASE`, `pid_family_name_trailing_space` `CREDIMI-DEMO-SPACE`, `pid_locality_diacritics` `CREDIMI-DEMO-UMLAUT`, `pid_locality_no_diacritics` `CREDIMI-DEMO-NOUMLAUT`, `pid_multiple_nationalities` `CREDIMI-DEMO-ARRAY`, and `pid_expiry_2032` `CREDIMI-DEMO-EXPIRY` (upstream `pid-fixtures.ts`; the 001, 002, U18, EXPIRY, and CASE values were re-checked by issuance on production on 22/10/2026). `document_number` is the only caller-supplied PID claim override: provide it without `fixture_id` to issue the baseline PID with the supplied number. The selected fixture and supplied number are recorded in the issuance capture.
 
 `status_reference` shapes the `status` structure of an issued SD-JWT VC or mdoc. `valid` embeds
 the allocated Token Status List reference and is the default. The other values are the deliberately
@@ -380,13 +380,13 @@ stays in the ledger with `session_id: null`.
 | `transaction_data` | Array of transaction data entries, or any other JSON value | — |
 | `verifier_info` | JSON value | — |
 | `client_metadata` | Object whose members override generated verifier metadata, or `null` to omit the parameter; top-level only | Generated verifier metadata |
-| `redirect_uri` | Absolute URI returned to the Wallet after a successful presentation; omitted from `direct_post` and `direct_post.jwt` Authorization Requests; use `{{base_url}}/openid4vp/redirect` for a capture redirect page | — |
+| `redirect_uri` | Absolute URI returned to the Wallet after a successful presentation; omitted from `direct_post` and `direct_post.jwt` Authorization Requests; the concrete `/openid4vp/redirect` URI of this service creates a capture redirect page (see [Safe scenario use](#safe-scenario-use)) | — |
 | `allow_undecryptable_response` | `true` to publish a `client_metadata` object that omits the verifier encryption key | `false` |
 | `request_mutation` | Deliberate JSON Pointer edits to the wallet-facing request; test-only | — |
 | `request_behavior` | Request-delivery behaviour that is not a payload value; test-only | — |
 | `response_scenario` | HTTP response the verifier returns after a presentation; test-only | — |
 
-`request_uri_method` is valid only with `request_delivery: "by_reference"`. The service preserves any supplied string in the deeplink, including values other than the OpenID4VP-defined, case-sensitive `get` and `post`, exclusively to create malformed requests for wallet negative tests. `by_value` supplies a signed Request Object in `request`; `plain` supplies the Authorization Request's URL-encoded parameters directly in the deeplink and omits `request`, `request_uri`, and `request_uri_method`; `multisigned` applies only to the DC API response modes. `response_type`, top-level DCQL, scopes, transaction data, and verifier information are used to construct the wallet-facing request. Inspect the returned `authorization_request` to confirm the exact claims.
+`request_uri_method` is valid only with `request_delivery: "by_reference"`. The service preserves any supplied string in the deeplink, including values other than the OpenID4VP-defined, case-sensitive `get` and `post`, exclusively to create malformed requests for wallet negative tests. `by_value` supplies a signed Request Object in `request`; `plain` supplies the Authorization Request's URL-encoded parameters directly in the deeplink and omits `request`, `request_uri`, and `request_uri_method`; `multisigned` applies only to the DC API response modes. A `plain` session record still keeps a bookkeeping top-level `request_uri`, so the absence of `request_uri` from a `plain` request is asserted on `authorization_request` only. `response_type`, DCQL, scopes, transaction data, and verifier information, taken from the positions described below, are used to construct the wallet-facing request. Inspect the returned `authorization_request` to confirm the exact claims.
 
 With `request_uri_method: post`, a Wallet whose `wallet_metadata` carries `jwks` receives the signed Request Object encrypted as a Nested JWT (`alg: ECDH-ES`, `cty: JWT`) to the first public EC or X25519 key usable for ECDH-ES. OpenID4VP 1.0 Section 5.10 names only `jwks` for Request Object encryption; the algorithm lists are a maintainer decision, consulted in this order for `enc` and, independently, for `alg`:
 
@@ -398,7 +398,7 @@ With `request_uri_method: post`, a Wallet whose `wallet_metadata` carries `jwks`
 
 The first list present decides: the first value the Wallet lists in it that is one of `A128GCM`, `A192GCM`, `A256GCM`, `A128CBC-HS256`, `A192CBC-HS384`, and `A256CBC-HS512` is the `enc`, and it must include `ECDH-ES` for `alg`. A list that cannot be met is answered `400 {"error":"invalid_request","error_description":"…"}` naming the list, and recorded as `vp_request_object_encryption_unsupported`; it never falls through to the next source. A successful encryption is recorded as `vp_request_object_encrypted` with `alg`, `enc`, the recipient `kid` (or `null`), `alg_source`, and `enc_source`; the same object is kept in the capture as `request_object_encryption`, with the JWE in `raw.authorization_request_jwe` and the enclosed signed JWT in `raw.authorization_request_jwt`.
 
-`dcql_query: null` omits the query from the request the Wallet receives, which is how a Section 5.1 scope-based request is sent: combine it with `scopes`. The Verifier keeps a query regardless, because the Authorization Response is matched against the request object this service signs, so a presentation returned for a scope-only request still verifies. The kept query appears in `authorization_request` and the delivered request in `raw.authorization_request_delivered`. Scope values are caller-supplied and resolved by the Wallet's profile; this service defines none.
+`dcql_query: null` omits the query from the request the Wallet receives, which is how a Section 5.1 scope-based request is sent: combine it with `scopes`. The Verifier keeps a query regardless, because the Authorization Response is matched against the request object this service signs, so a presentation returned for a scope-only request still verifies. The kept query appears in `authorization_request`. The omission puts the session on the separately signed path, so the delivered request is `raw.authorization_request_jwt`: the exact JWT the Wallet received and verified, with no `dcql_query` and a `scope` claim that joins `scopes` with spaces. `raw.authorization_request_delivered` is populated only when a `request_mutation` is present, so it is not evidence of a scope-only request. Scope values are caller-supplied and resolved by the Wallet's profile; this service defines none.
 
 `require_cryptographic_holder_binding` belongs to each credential entry in `dcql_query`, not at
 the request top level. The service carries it unchanged into the signed query; `false` requests a
@@ -410,7 +410,11 @@ makes `state` mandatory when any credential entry sets `require_cryptographic_ho
 and the request does not use the DC API. The service still lets you create that request, but it
 captures the response as `presentation_invalid` with a Section 5.3 error, alongside Credo-TS's own
 checks. DC API requests never carry `state`. A response to a request without `state` must be
-posted to the session's `response_uri`; `POST /openid4vp/response` selects the session by `state`.
+posted to the session's `response_uri`. `POST /openid4vp/response` looks the session up by treating
+the posted `state` as the Capture session id, but the Authorization Request's `state` is Credo's
+generated value, not the session id, so a Wallet response posted there, including an error, is
+answered `404 vp_session_not_found` and attributed to no session. A scenario therefore keeps the
+session's own `response_uri` and never pins `response_uri` to `/openid4vp/response`.
 
 `verifier_info` is delivered exactly as supplied. OpenID4VP Section 5.11 leaves the format and semantics of these attestations to ecosystems and profiles, so this service signs none of its own. To bind a key-bound attestation to the request, read the Client Identifier from `/openid4vp/client-identifiers`, choose the `nonce`, sign the attestation and its proof of possession over that `nonce` and Client Identifier in the structure the profile defines, then create the session with the same `nonce` and the whole `verifier_info` array. A missing `nonce` or `client_id` in the proof, a broken signature, and an unrecognised format are all differences in what the caller signs.
 
@@ -418,9 +422,9 @@ Each decoded SD-JWT VC presentation carries `digest_algorithm`, the credential's
 
 A session that sent transaction data records `checks.transaction_data_verified`: `true` when the presentation was accepted, which includes the Section 8.4 binding Credo-TS verifies from the signed request object; `false` when the presentation was rejected with `invalid_transaction_data`; and `null` when no transaction data was sent, or when the presentation failed for an unrelated reason that says nothing about the binding. The binding requires the Wallet to return, in `transaction_data_hashes`, a hash of each base64url-encoded entry that applies to the presented Credential, using an algorithm the entry offered in `transaction_data_hashes_alg`.
 
-Entries of a `transaction_data` array that are JSON objects are base64url-encoded as OpenID4VP Section 5.1 requires, so a caller supplies the entry it wants the Wallet to decode; entries of any other type, strings included, are delivered exactly as supplied, and a `transaction_data` value that is not an array is passed through untouched. Use `request_mutation` on `/transaction_data` to deliver a parameter that bypasses encoding entirely.
+Entries of a `transaction_data` array that are JSON objects are base64url-encoded as OpenID4VP Section 5.1 requires, so a caller supplies the entry it wants the Wallet to decode; entries of any other type, strings included, are delivered exactly as supplied, and a `transaction_data` value that is not an array is passed through untouched. Use `request_mutation` on `/transaction_data` to deliver a parameter that bypasses encoding entirely. `transaction_data` must be a sibling of `dcql_query`: a `transaction_data` member nested inside the `dcql_query` object is copied as a stray member into the signed query, and no top-level `transaction_data` Authorization Request parameter is delivered (probed on production, 14/10/2026).
 
-`scheme`, `request_uri_method`, `client_id_scheme`, `request_delivery`, `response_mode`, `client_metadata`, and `redirect_uri` are top-level fields only. They select how the service builds, signs, and delivers the request instead of being request-object claims, so nesting any of them inside `presentation_request` has no effect and is not reported as an error. `redirect_uri` is returned only in a successful direct-post response after the service adds its fresh response code. In particular, a `client_metadata` value inside `presentation_request` is discarded and the generated verifier metadata is used. Only `response_type`, `dcql_query`, `nonce`, `state`, `scopes`, `transaction_data`, and `verifier_info` are honoured in both positions, and a top-level `response_type` wins over a nested one.
+`scheme`, `request_uri_method`, `client_id_scheme`, `request_delivery`, `response_mode`, `client_metadata`, and `redirect_uri` are top-level fields only. They select how the service builds, signs, and delivers the request instead of being request-object claims, so nesting any of them inside `presentation_request` has no effect and is not reported as an error. `redirect_uri` is returned only in a successful direct-post response after the service adds its fresh response code. In particular, a `client_metadata` value inside `presentation_request` is discarded and the generated verifier metadata is used. `dcql_query`, `nonce`, `state`, `scopes`, `transaction_data`, and `verifier_info` are read from `presentation_request` when that object is present and from the top level only when it is absent: the service composes the request as `presentation_request ?? <top-level body>`, so a top-level copy beside a `presentation_request` is discarded without an error (the 4t9hxzgxlf run of 14/10/2026 delivered the default query and no `scope` for a top-level `dcql_query: null` and `scopes`). Only `response_type` is honoured in both positions, and a top-level `response_type` wins over a nested one.
 
 `client_id_scheme: "x509_san_dns"` signs the request with the existing verifier certificate and uses its DNS Subject Alternative Name as the Client Identifier value. `client_id_scheme: "decentralized_identifier"` signs with a separate `did:web` key and publishes its DID Document at `/openid4vp/did.json`. `client_id_scheme: "verifier_attestation"` signs with the request key but publishes no certificate: the request object's `jwt` JOSE header carries a Verifier Attestation JWT whose `sub` is the Client Identifier after the prefix, whose `cnf.jwk` is the request signing key, and whose `iss` is the fixture attestation issuer published at `/openid4vp/verifier-attestation-issuer/jwks.json`. The optional `verifier_attestation` object sets `subject`, `issuer`, `redirect_uris`, extra `claims`, or `signature: "corrupt"`; the last requires `FCAF_SCENARIOS_ENABLED`, and supplying the object under any other client identifier prefix is refused with `verifier_attestation_requires_verifier_attestation_client_id`. `client_id_scheme: "redirect_uri"` creates an unsigned request and therefore requires `request_delivery: "plain"`; signed and by-reference delivery are rejected. The default remains the certificate hash prefix, `x509_hash`.
 
@@ -445,12 +449,12 @@ For `direct_post.jwt`, the merged metadata must still publish the session's gene
 
 The `201` response includes `session_id`, delivery and response settings, `deeplink`, `authorization_request`, and `status: "created"`. A redirect session also includes `request_uri`, `request_uri_method`, `response_uri`, and `scheme`; a DC API session omits those and includes `dc_api_request` instead.
 
-When `redirect_uri` is supplied, the service appends a fresh 128-bit `response_code` query parameter and returns the resulting URI in the session-creation response. It omits the URI from `direct_post` and `direct_post.jwt` Authorization Requests. After a successful wallet submission, the response endpoint returns `200`, `Cache-Control: no-store`, and `{ "redirect_uri": "..." }`; the Wallet must redirect the user agent to it. A Wallet Authorization Error Response, including `invalid_request` for a malformed request, is captured as `presentation_invalid` but is acknowledged with `200`, `Cache-Control: no-store`, and `{}` as OpenID4VP Section 8.2 requires. Invalid VP Tokens retain the normal `400` error response. The exact template `{{base_url}}/openid4vp/redirect`, or the equivalent concrete service URI, creates a service-hosted capture page. It displays the received `response_code` for both valid and invalid visits. A valid visit must include the generated `response_code`; it returns a `200` confirmation page and records `redirect_uri_visited_at` and `redirect_uri_visit_count` in the VP session.
+When `redirect_uri` is supplied, the service appends a fresh 128-bit `response_code` query parameter and returns the resulting URI in the session-creation response. It omits the URI from `direct_post` and `direct_post.jwt` Authorization Requests. After a successful wallet submission, the response endpoint returns `200`, `Cache-Control: no-store`, and `{ "redirect_uri": "..." }`; the Wallet must redirect the user agent to it. A Wallet Authorization Error Response, including `invalid_request` for a malformed request, is captured as `presentation_invalid` but is acknowledged with `200`, `Cache-Control: no-store`, and `{}` as OpenID4VP Section 8.2 requires. Invalid VP Tokens retain the normal `400` error response. The concrete service URI `<verifier_url>/openid4vp/redirect` creates a service-hosted capture page; the service also resolves the `{{base_url}}/openid4vp/redirect` template, but FCAF scenarios must not use it (see "Safe scenario use"). The page displays the received `response_code` for both valid and invalid visits. A valid visit must include the generated `response_code`; it returns a `200` `Presentation complete` page and records `redirect_uri_visited_at`, `redirect_uri_visit_count`, a `vp_redirect_uri_visited` event, and a `raw.redirect_uri_visits` HTTP envelope in the VP session. An unknown, empty, or missing `response_code` returns `404` and records nothing, so a recorded visit identifies the exact URI that was opened.
 
 | Method | Path | Purpose |
 | --- | --- | --- |
 | `GET` | `/openid4vp/did.json` | Verifier `did:web` Document used by `client_id_scheme: "decentralized_identifier"`. |
-| `GET` | `/openid4vp/client-identifiers` | Client Identifier presented under each supported prefix, for binding a caller-signed `verifier_info` attestation. |
+| `GET` | `/openid4vp/client-identifiers` | Client Identifier presented under each supported prefix, for binding a caller-signed `verifier_info` attestation. The `x509_hash` value is the SHA-256 of the deployed verifier certificate, so every call and every session returns the same value. |
 | `GET` | `/openid4vp/verifier-attestation-issuer/jwks.json` | Public key of the fixture issuer of Verifier Attestation JWTs, for configuring a Wallet to trust it. |
 | `GET` | `/openid4vp/sessions/{sessionId}` | Full current presentation capture. |
 | `GET` | `/openid4vp/sessions/{sessionId}/deeplink` | `{ deeplink, authorization_request }`; records a deeplink event. |
@@ -644,7 +648,7 @@ submissions.
 | `GET` | `/openid4vp/sessions/{sessionId}/request` | — | Signed request object with media type `application/oauth-authz-req+jwt`; marks the request as retrieved. |
 | `POST` | `/openid4vp/sessions/{sessionId}/request` | Form payload; `wallet_nonce` and `wallet_metadata` are recognized and other fields are captured | Signed request object, encrypted when `wallet_metadata` carries `jwks`; `400 invalid_request` when that encryption requirement cannot be met. Use only for a session with `request_uri_method: post`. |
 | `POST` | `/openid4vp/sessions/{sessionId}/response` | Form-encoded wallet response | Captures and verifies the response for that session. `200` means valid; `400` returns `invalid_presentation` and verification errors. |
-| `POST` | `/openid4vp/response` | Form-encoded wallet response with required `state` | Alternative direct-post endpoint; `state` selects the session. |
+| `POST` | `/openid4vp/response` | Form-encoded wallet response with required `state` | Alternative direct-post endpoint; the posted `state` is looked up as the session id, which a Credo-generated `state` never matches (see the `state: null` paragraph above). |
 
 Raw form payloads are preserved in the presentation capture for fidelity. Treat them as sensitive evidence.
 
@@ -728,6 +732,22 @@ source test permits it.
 
 ### Deployment observations retained for FCAF
 
+- On 16/09/2026 beta served the capture redirect page at
+  `https://beta-capture-wallet.credimi.io/openid4vp/redirect`, for both that
+  concrete URL and the `{{base_url}}/openid4vp/redirect` template, with the
+  valid and the unknown, empty, or missing `response_code` behaviours
+  described under the OpenID4VP "Create and inspect a session". An external
+  `redirect_uri` such as `https://verifier.eudiw.dev/` records no visit.
+- Since 17/09/2026 the degree SD-JWT VC is signed with
+  `DEGREE_DISCLOSURE_FRAME`: `address` members, each `degrees` entry and its
+  `type`/`university` members, and each `academic_programmes` element and its
+  inner strings are separately disclosable, so a Wallet can withhold one array
+  element and leave a trace in the response; before, each array was one atomic
+  disclosure. `nationalities` stays one atomic disclosure. The frame indices
+  must stay numeric: `@sd-jwt/core` selects array elements with
+  `sd.includes(i)`, so the string indices Credo's `IDisclosureFrame` type
+  suggests type-check and are silently ignored, collapsing each array back
+  into one disclosure.
 - On 17/09/2026, `GET /issuers/eu-pid-device-bound/credential-jwks.json`
   published one leaf `x5c` certificate for `CN = Beta Fake Issuer EU PID Device
   Bound`; its issuing CA was absent from `x5c`. Probe the deployed endpoint
@@ -750,8 +770,10 @@ source test permits it.
   compact JWE in `observed.wallet_response.value.response`; that object has no
   `vp_token`. The encoded `{ <query_id>: [<presentation>] }` map is at
   `raw.presentation_response_decrypted.vp_token`, and its decoded form at
-  `raw.decoded_presentations`. Scenarios with an encrypted response mode bind
-  presentation evidence to `raw.presentation_response_decrypted.vp_token`.
+  `raw.decoded_presentations`, which Capture also copies to the top-level
+  `decoded_presentations` (the member `pkg/fcaf/validators/generic.go`
+  reads). Scenarios with an encrypted response mode bind presentation
+  evidence to `raw.presentation_response_decrypted.vp_token`.
 - On 08/10/2026, a production `request_delivery: by_value` session returned
   no `request` member at `201`, and its session record had no
   `raw.authorization_request_jwt`, since no Request URI is retrieved. The
@@ -971,6 +993,9 @@ source test permits it.
     after Credo accepted the proof.
   - `observed.wallet_jwks.jwks.keys` holds the holder key Capture verified;
     the presented SD-JWT VC's `cnf.jwk` equals it.
+  - The Wallet fetched the issuer metadata signed (`application/jwt`), while
+    the scenario's `fetch-issuer-metadata` step fetches the JSON default:
+    same content, different representation.
   - SUPERSEDED 26/10/2026: the PAR and token requests carried
     `OAuth-Client-Attestation` and `OAuth-Client-Attestation-PoP` headers
     (redacted), yet `checks.wallet_attestation_present` and
@@ -1074,6 +1099,7 @@ source test permits it.
 | Unattributed requests | Metadata fetches, unused nonces and unmatched paths carry no session; `unattributed_requests` lists every caller's in the window. | `WS_AP_MS_ProtocolMessages_033b_UF` and `WS_AP_IA_Supportive_011b_UF` report inconclusive when a forbidden path matches an unattributed request, which may be another client's; only a forbidden request attributed to the session fails (`.agents/HITL.md`, 27/10/2026). |
 | Encrypted Credential Error Response | When the Wallet requested `credential_response_encryption`, `issuance_response_scenario.credential` with an error status was delivered as an `application/jwt` JWE (26/10/2026). OpenID4VCI 1.0 section 8.3.1: "Credential Error Responses are never encrypted", so this was not the valid Credential Error Response `WS_AP_IA_MainInteraction_031b_UF` sets up. | Resolved by 27/10/2026: the Credimi run of that day received the `400` as `application/json` and `031b_UF` passed. `REFERENCE-WALLET-ISSUES.md` MOCK-ISSUER-001 |
 | Invalid-presentation error text | On 17/11/2026 the `dcql-degree-index-selector` session answered `400 invalid_presentation` with an `errors` entry that concatenated Credo's `invalid_request` body and `Cannot read properties of undefined (reading 'message')`. The presentation it rejected retained the array whose selected index does not exist (its array disclosure is present), so the rejection is substantive; only Capture's error formatting is broken. | Diagnostic defect, not a false rejection. The Wallet defect is asserted by `WS_RP_SH_Encoding_TextualEncoding__011`. |
+| SD-JWT VC with a Token Status List reference | On 06/10/2026 the reference Wallet shared a PID carrying `status` (a DCQL `claims` path `["status"]` makes it offer only such a PID, and answer `not available` when it holds none), and Capture's verifier rejected it: `Status List JWT verification failed: The status list certificate chain could not be validated against the trusted status certificates`. No `raw.presentation_response_decrypted` was stored. Since upstream `2422e58` (14/10/2026) a failed presentation keeps its `vp_token` there, but `raw.decoded_presentations` stays absent. The `["status"]` path was not adopted for scenarios, because an mdoc's status sits in the MSO and DCQL cannot address it. | The SD-JWT status tests bound to `pipeline.credential-status.sdjwt` get no decoded presentation until Capture trusts its own status-list signer. |
 
 ## Safe scenario use
 
@@ -1086,6 +1112,12 @@ source test permits it.
 - Do not store live session URLs, raw tokens, DPoP proofs, or credential offers
   in fixtures or test output.
 - A redirect-page screenshot is not proof of a callback. Bind a redirect claim
-  to the session's recorded visit evidence.
+  to the session's recorded visit evidence. Any client can create a visit, so
+  no pipeline step may fetch a session's configured redirect URI: the visit
+  evidence would be fabricated.
+- Configure the capture redirect page as
+  `${fixture.verifier_url}/openid4vp/redirect`, never the
+  `{{base_url}}/openid4vp/redirect` template, so the generated pipeline shows
+  the real target instead of relying on deployment-side resolution.
 - Record a dated beta probe before treating a newly published or gated field as
   executable FCAF evidence.
