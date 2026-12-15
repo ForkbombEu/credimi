@@ -626,7 +626,7 @@ func syncFCAFCredential(
 	if err := yaml.Unmarshal([]byte(definition.YAML), &code); err != nil {
 		return fmt.Errorf("parse credential code: %w", err)
 	}
-	if strings.Contains(code.Env.Host, "capture-wallet") &&
+	if strings.HasPrefix(code.Env.Host, walletroles.CaptureURL+"/") &&
 		code.Env.CredentialConfigurationID != "" {
 		deeplink, offerErr := regenerateCredentialOffer(ctx, code)
 		if offerErr != nil {
