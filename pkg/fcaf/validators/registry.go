@@ -86,6 +86,7 @@ func DefaultRegistry() (*Registry, error) {
 		OID4VCICredentialRequestEncryptionAbsentValidator{},
 		OID4VCICredentialRequestEncryptionValidator{},
 		OID4VCIProofAlgInMetadataValidator{},
+		OID4VCIProofTypeUsedValidator{},
 		OID4VCINoRequestAfterValidator{},
 		OID4VCIOfferEngagementValidator{},
 		OID4VCICredentialRequestBodyValidator{},
