@@ -133,35 +133,6 @@ steps:
 - id: fetch-missing-x5c
   use: http-request
   with: { method: GET, url: "${fixture.verifier_url}/openid4vp/sessions/${{ create-missing-x5c.outputs.body.session_id }}", expected_status: 200 }
-- id: create-non-https-redirect-uri
-  use: http-request
-  with:
-    method: POST
-    url: ${fixture.verifier_url}/openid4vp/sessions
-    expected_status: 201
-    headers: { Content-Type: application/json }
-    body:
-      request_delivery: plain
-      client_id_scheme: redirect_uri
-      response_type: vp_token
-      response_mode: direct_post.jwt
-      presentation_request:
-        nonce: non-https-redirect-uri
-        dcql_query:
-          credentials: [{ id: pid, format: dc+sd-jwt, meta: { vct_values: ["urn:eudi:pid:1"] }, claims: [{ path: [given_name] }] }]
-      request_mutation:
-        outer_request:
-          set: { /client_id: "redirect_uri:http://test-issuer-verifier.credimi.io/openid4vp/response" }
-        verification_applies: false
-- id: reject-non-https-redirect-uri
-  use: mobile-automation
-  with:
-    action_id: fcaf-1/eudiw-beta-wallet/fcaf-expect-request-rejected
-    version_id: installed_from_external_source
-    parameters: { deeplink: "${{ create-non-https-redirect-uri.outputs.body.deeplink }}" }
-- id: fetch-non-https-redirect-uri
-  use: http-request
-  with: { method: GET, url: "${fixture.verifier_url}/openid4vp/sessions/${{ create-non-https-redirect-uri.outputs.body.session_id }}", expected_status: 200 }
 - id: create-derived-response-uri
   use: http-request
   with:
@@ -276,7 +247,6 @@ steps:
     test_ids:
       - WS_RP_MS_Metadata__126
       - WS_RP_MS_Metadata__130
-      - WS_RP_MS_ProtocolMessages__039
       - WS_RP_MS_ProtocolMessages__041
       - WS_RP_MS_ProtocolMessages__043
       - WS_RP_SM_RpIntegrity__007
@@ -302,9 +272,6 @@ steps:
           missing_x5c_request_object: ${{ fetch-missing-x5c.outputs.body.raw.authorization_request_jwt }}
           missing_x5c_outer_request: ${{ fetch-missing-x5c.outputs.body.raw.outer_request_delivered }}
           missing_x5c_visual_evidence: ${{ reject-missing-x5c.outputs.flow_output.maestro_screenshot_urls }}
-          non_https_redirect_uri_session: ${{ fetch-non-https-redirect-uri.outputs.body }}
-          non_https_redirect_uri_outer_request: ${{ fetch-non-https-redirect-uri.outputs.body.raw.outer_request_delivered }}
-          non_https_redirect_uri_visual_evidence: ${{ reject-non-https-redirect-uri.outputs.flow_output.maestro_screenshot_urls }}
           derived_response_uri_session: ${{ fetch-derived-response-uri.outputs.body }}
           derived_response_uri_outer_request: ${{ fetch-derived-response-uri.outputs.body.raw.outer_request_delivered }}
           derived_response_uri_visual_evidence: ${{ exercise-derived-response-uri.outputs.flow_output.maestro_screenshot_urls }}

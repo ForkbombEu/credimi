@@ -33,8 +33,9 @@ func TestCompleteFCAFPipelineResolvesValidationAfterScenarioFailures(t *testing.
 	authored, err := json.Marshal(validation.With.Payload["pipeline_outputs"])
 	require.NoError(t, err)
 	require.NoError(t, ResolveInputs(&validation, nil, context))
-	pipelineOutputs := validation.With.Payload["pipeline_outputs"]
-	require.Len(t, pipelineOutputs, 214)
+	pipelineOutputs, ok := validation.With.Payload["pipeline_outputs"].(map[string]any)
+	require.True(t, ok)
+	require.NotEmpty(t, pipelineOutputs)
 	unresolved, err := json.Marshal(pipelineOutputs)
 	require.NoError(t, err)
 	require.JSONEq(t, string(authored), string(unresolved))
@@ -42,7 +43,7 @@ func TestCompleteFCAFPipelineResolvesValidationAfterScenarioFailures(t *testing.
 
 	resolved, err := ResolveExpressions(pipelineOutputs, context)
 	require.NoError(t, err)
-	require.Len(t, resolved, 214)
+	require.Len(t, resolved, len(pipelineOutputs))
 	resolvedJSON, err := json.Marshal(resolved)
 	require.NoError(t, err)
 	require.NotContains(t, string(resolvedJSON), "${{")

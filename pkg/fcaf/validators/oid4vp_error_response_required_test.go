@@ -68,7 +68,7 @@ func TestOID4VPErrorResponseRequiredValidator(t *testing.T) {
 		},
 		{
 			// A by-reference session the Wallet never fetched gives the Wallet
-			// no channel for the error (WS_RP_MS_ProtocolMessages__150/152).
+			// no channel for the error.
 			name: "never retrieved by reference blocks the missing error",
 			value: neverRetrievedSession(
 				capturedWalletResponse(map[string]any{}),

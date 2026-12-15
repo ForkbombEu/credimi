@@ -60,7 +60,9 @@ func TestBuildWithDefaultsIsTheCommittedPipeline(t *testing.T) {
 	require.NoError(t, err)
 	require.Equal(t, string(committed), string(built.YAML))
 	require.Empty(t, built.Skipped)
-	require.Len(t, built.TestIDs, 617)
+	tests, err := catalog.LoadTests(filepath.Join(testFCAFRoot, testSuite, "tests"))
+	require.NoError(t, err)
+	require.ElementsMatch(t, slices.Collect(maps.Keys(tests)), built.TestIDs)
 }
 
 // TestBuildSetsTheRuntimeHeartbeatOnly pins the runtime's 2m heartbeat, which
@@ -301,7 +303,6 @@ func TestBuildLeavesOutTheScenariosOfAMissingRole(t *testing.T) {
 	alone := buildComplete(t, kept, nil)
 	require.Equal(t, string(alone.YAML), string(built.YAML))
 	require.Equal(t, alone.TestIDs, built.TestIDs)
-	require.Less(t, len(built.TestIDs), 617)
 
 	// A wallet's build filters its tests by evidence: with every role it
 	// still has every test.
@@ -311,6 +312,7 @@ func TestBuildLeavesOutTheScenariosOfAMissingRole(t *testing.T) {
 	})
 	require.Empty(t, filtered.Skipped)
 	require.Equal(t, buildComplete(t, paths, nil).TestIDs, filtered.TestIDs)
+	require.Less(t, len(built.TestIDs), len(filtered.TestIDs))
 
 	// Without the engagement role, no kept test reads evidence of a skipped
 	// scenario.
@@ -639,9 +641,6 @@ func TestBuildReadsBackEveryWalletSession(t *testing.T) {
 		"interaction-degree-sdjwt-d51c1dad-create-degree-issuance-for-last-degree-fetch",
 		"interaction-degree-sdjwt-d51c1dad-create-degree-issuance-for-address-property-fetch",
 		"interaction-pid-sdjwt-ec048f5c-create-pid-issuance-session-fetch",
-		"mdoc-multiple-device-responses-78e404d8-create-baseline-mdoc-issuance-fetch",
-		"mdoc-multiple-device-responses-78e404d8-create-second-identity-mdoc-issuance-fetch",
-		"mdoc-multiple-device-responses-78e404d8-create-under-18-mdoc-issuance-fetch",
 	}, added, "the scenario sessions no scenario step reads back get a generated read-back")
 }
 
@@ -768,10 +767,11 @@ func TestBuildWithCredentialTwinsIssuesEveryCredentialWithJWTProof(t *testing.T)
 		"credential_issuer":         walletroles.CredentialIssuerJWTProof,
 		"key_attestation_scenarios": []any{},
 	}, validationRuntime(t, built))
-	require.Len(t, built.TestIDs, 617)
+	original := buildComplete(t, testScenarioPaths(t), nil)
+	require.Equal(t, original.TestIDs, built.TestIDs)
 
 	// Without twins the validation step carries no runtime.
-	require.Nil(t, validationRuntime(t, buildComplete(t, testScenarioPaths(t), nil)))
+	require.Nil(t, validationRuntime(t, original))
 }
 
 func TestBuildWithCredentialTwinsKeepsKeyAttestationScenarios(t *testing.T) {
