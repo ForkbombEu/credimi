@@ -1,7 +1,7 @@
 name: FCAF wallet relying-party DCQL multiple true
 runtime:
   fixture:
-    issuer_url: https://capture-wallet.credimi.io
+    issuer_url: https://test-issuer-verifier.credimi.io
   temporal:
     activity_options:
       schedule_to_close_timeout: 50m

@@ -20,8 +20,8 @@ Review baseline: the source mirror under
 `WS_RP_*` sources against 617 Credimi definitions. The four sources without a
 definition are `WS_RP_SM_RpIntegrity__013c_UF`,
 `WS_RP_SM_TrustMechanisms__101`, `101b_UF`, `101c_UF` (blocked on Capture).
-Scenarios and probes target production `https://capture-wallet.credimi.io`;
-facts undated below were probed 14/10/2026.
+Scenarios and probes now target `https://test-issuer-verifier.credimi.io`.
+Undated observations below are from 14/10/2026, before the hostname change.
 
 ## Maintainer decision
 
@@ -80,8 +80,8 @@ Each entry names the input Capture does not supply; the test IDs listed with it
 assert `fcaf.skipped` naming that input, unless stated otherwise.
 
 - `x509_san_dns` sessions: production answers `500 internal_error`, "there are
-  no SAN-DNS names" (re-probed 22/10/2026; the deployed verifier certificate
-  carries `URI:https://capture-wallet.credimi.io/` and no `dNSName`).
+  no SAN-DNS names" (re-probed 22/10/2026; the verifier certificate then
+  carried the production origin as a URI SAN and no `dNSName`).
   `WS_RP_MS_Metadata__125`, `127`, `128` additionally need a registry-issued
   `dNSName` certificate, which upstream states does not exist.
 - Wallet-trusted Verifier attestation issuer: `WS_RP_SM_RpIntegrity__010`

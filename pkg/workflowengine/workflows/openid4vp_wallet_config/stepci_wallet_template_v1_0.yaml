@@ -21,7 +21,7 @@ tests:
     steps:
       - name: Create fake issuer credential offer
         http:
-          url: https://capture-wallet.credimi.io/sessions
+          url: https://test-issuer-verifier.credimi.io/sessions
           method: POST
           json:
             issuer_configuration_id: eu-pid-device-bound

@@ -22,7 +22,7 @@ This is a companion to the machine-readable [OpenAPI document](/openapi.json). T
 
 ## Base URL and conventions
 
-The base URL is configured by `--issuer-base-url`; production uses `https://capture-wallet.credimi.io`. Paths below are relative to that URL.
+The base URL is configured by `--issuer-base-url`; production uses `https://test-issuer-verifier.credimi.io`. Paths below are relative to that URL.
 
 - Issuer configuration IDs are `eu-pid-device-bound`, `eu-pid-jwt-key-attestation`, and `eu-pid-jwt-proof-only`.
 - `GET /fcaf` lists, as a JSON array of two `{issuer_configuration_id, credential_configuration_ids[]}` entries, the key-attestation issuer (`eu-pid-device-bound`) and its jwt-proof fallback (`eu-pid-jwt-proof-only`); their credential configuration IDs pair by position. Credimi reads the jwt-proof twins only from it (`walletroles.CredentialTwinsURL`).
@@ -589,7 +589,7 @@ because a signed DC API request requires a `client_id`, and `request_uri_method`
 
 ```json
 {
-  "deeplink": "https://capture-wallet.credimi.io/ui/openid4vp/sessions/sess_123/dc_api_presentation",
+  "deeplink": "https://test-issuer-verifier.credimi.io/ui/openid4vp/sessions/sess_123/dc_api_presentation",
   "dc_api_request": {
     "protocol": "openid4vp-v1-signed",
     "data": { "request": "eyJhbGciOiJFUzI1NiIsInR5cCI6Im9hdXRoLWF1dGh6LXJlcStqd3QiLC..." }
@@ -704,10 +704,11 @@ When the public contract changes, update this file and `src/openapi.ts` in the s
 
 ## Credimi FCAF deployment notes
 
-FCAF scenarios target `https://capture-wallet.credimi.io` (production) since
-30/09/2026; earlier observations below were recorded on
-`https://beta-capture-wallet.credimi.io`. The public contract describes the
-service surface, but deployment configuration can differ. In particular,
+FCAF scenarios target production at `https://test-issuer-verifier.credimi.io`.
+The switch from `https://beta-capture-wallet.credimi.io` to production was on
+30/09/2026. The production probes below predate the hostname change.
+The public contract describes the service surface, but deployment
+configuration can differ. In particular,
 `request_mutation`, `request_behavior`, `response_scenario`, malformed
 `status_reference` fixtures, and the issuance controls `evidence_mode: "full"`,
 `issuance_response_scenario`, and `offer_mutation` are only usable when the
@@ -893,17 +894,16 @@ source test permits it.
   `response_code`. This fixes MOCK-VERIFIER-003: earlier the same day beta had
   signed the URI into the request, and wallet 2026.09.42 correctly refused it
   with `invalid_request` `RedirectUriMustNotBeProvided`.
-- On 30/09/2026 production `capture-wallet.credimi.io` accepted
+- On 30/09/2026 production accepted
   `request_mutation`, `response_scenario`, `request_behavior`, and a malformed
   mdoc `status_reference` (`negative_index`), recording each selection and its
   event, so `FCAF_SCENARIOS_ENABLED` is on. It kept a configured `redirect_uri`
   out of the signed Request Object, issued the numeric credential and
   `digest_algorithm: "sha-384"`, created a `dc_api.jwt` session, and refused
   `x509_san_dns` with the same `500` as beta. It answered `http://` with `308`
-  to `https://`. Its verifier leaf is `CN = Fake Verifier`, with SAN URI
-  `https://capture-wallet.credimi.io/`, and its issuer leaf is
-  `CN = Credimi Test Issuer`, with SAN URI
-  `https://capture-wallet.credimi.io/issuers/eu-pid-device-bound`. Both chain
+  to `https://`. The verifier leaf (`CN = Fake Verifier`) and issuer leaf
+  (`CN = Credimi Test Issuer`) had HTTPS SAN URIs on the then-current production
+  host at `/` and `/issuers/eu-pid-device-bound`, respectively. Both chained
   to `PID Issuer CA 02`. No reference-Wallet run against production yet.
 - Resynced from upstream master on 30/09/2026 (`3d40a8d`). The contract adds
   Request Object encryption on POST retrieval when `wallet_metadata` carries
@@ -915,8 +915,8 @@ source test permits it.
   `invalid_request_behavior`, and served a plain JWS to a POST retrieval that
   supplied `jwks`.
 - On 30/09/2026 production signed a `decentralized_identifier` session with
-  the DID key (`kid
-  did:web:capture-wallet.credimi.io:openid4vp#credimi-fake-verifier-did-key`,
+  the DID key (`kid` of the form
+  `did:web:<production-host>:openid4vp#credimi-fake-verifier-did-key`,
   no `x5c`), so MOCK-VERIFIER-002 does not reproduce there. The default
   Request Object carries `aud: https://self-issued.me/v2`, and
   `request_object_header` accepts `/x5c/-` appends and a `trust_chain`
@@ -933,9 +933,9 @@ source test permits it.
 - On 22/10/2026 production accepted every new control (`201`), and the served
   Request Object or issued credential carried it:
   - `client_id_scheme: "verifier_attestation"` no longer answers `500`: the
-    Request Object header carries `jwt` (`typ: verifier-attestation+jwt`, `iss
-    https://capture-wallet.credimi.io/openid4vp/verifier-attestation-issuer`,
-    `sub capture-wallet.credimi.io`, `cnf.jwk` = the request signing key, no
+    Request Object header carries `jwt` (`typ: verifier-attestation+jwt`, `iss`
+    at `/openid4vp/verifier-attestation-issuer` on the production HTTPS origin,
+    `sub` = its hostname, `cnf.jwk` = the request signing key, no
     `redirect_uris`), signed by the key at
     `/openid4vp/verifier-attestation-issuer/jwks.json`. `subject`, `issuer`,
     `redirect_uris` (placeholder resolved to the session's `response_uri`),
@@ -1006,7 +1006,7 @@ source test permits it.
   proof's `nonce`; `GET /sessions/{id}/requests`; `offer_scheme`,
   `offer_mutation`, `issuance_response_scenario`; and
   `/ui/sessions/{id}/engage`.
-- On 26/10/2026 production `capture-wallet.credimi.io` served the whole
+- On 26/10/2026 production served the whole
   `759bab5` contract; beta `beta-capture-wallet.credimi.io` served none of it:
   it ignored `evidence_mode` and `offer_scheme` (no echo, default
   `openid-credential-offer://` deeplink), its OpenAPI lacks the new members, and

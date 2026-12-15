@@ -5,7 +5,7 @@
 import { expect, test } from '@playwright/test';
 
 const tools = [
-	['Wallet metadata extractor', 'capture-wallet', 'credimi-capture-wallet'],
+	['Wallet metadata extractor', 'test-issuer-verifier', 'credimi-capture-wallet'],
 	['Issuer and verifier inspector', 'capture-issuer-verifier', 'eudi-conformance-evidence'],
 	['Trusted list inspector', 'trust-inspector', 'eudi-trusted-lists-inspector'],
 	['Trusted lists manager', 'lote', 'eudi-trusted-list-publisher'],
@@ -41,7 +41,7 @@ for (const width of [1440, 390]) {
 		}
 
 		// Keyboard: a focused shortcut launches its tool in a new tab.
-		const toolUrl = 'https://capture-wallet.credimi.io/';
+		const toolUrl = 'https://test-issuer-verifier.credimi.io/';
 		await page.context().route(toolUrl, (route) => route.fulfill({ body: 'Wallet Capture' }));
 		await shortcuts.first().focus();
 		const newTab = page.waitForEvent('popup');

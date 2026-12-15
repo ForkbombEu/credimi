@@ -417,7 +417,7 @@ Do not treat an entry here as approved policy until a human maintainer resolves 
 
 - status: resolved (agent)
 - owner: agent
-- context: `cmd/fcaf-pipeline-gen` resolves `${fixture.*}` tokens of copied scenario steps, but `pidIssuanceSteps` inserts steps after that rewrite and emitted a literal `${fixture.issuer_url}/sessions`. The aggregate has no `runtime.fixture`, so `pipeline.ApplyFixture` substituted `DefaultIssuerURL` (`https://issuer-backend.eudiw.dev`), which answers `401`; every scenario declares `issuer_url: https://capture-wallet.credimi.io` (`201`). Run `…-e1adb96d-…`: all 34 issuance sessions failed, and 20 of its 56 Maestro failures are in those same scenarios.
+- context: `cmd/fcaf-pipeline-gen` resolves `${fixture.*}` tokens of copied scenario steps, but `pidIssuanceSteps` inserts steps after that rewrite and emitted a literal `${fixture.issuer_url}/sessions`. The aggregate has no `runtime.fixture`, so `pipeline.ApplyFixture` substituted `DefaultIssuerURL` (`https://issuer-backend.eudiw.dev`), which answers `401`; the scenarios' production Capture `issuer_url` answered `201`. Run `…-e1adb96d-…`: all 34 issuance sessions failed, and 20 of its 56 Maestro failures are in those same scenarios.
 - decision: Resolve the base URL through `rewriteString` with the scenario fixture; regenerated complete (59 URLs) and happy-flow (17 URLs) aggregates; `TestGenerateCompleteFCAFPipeline` asserts no `${fixture.issuer_url}` survives.
 - follow-up: The stored pipeline record on credimi.io must be updated from the regenerated aggregate (`fcaf sync`). The remaining Maestro failures are wallet UI assertions against `eudiw-beta-wallet/2026-09-42-demo` (`"1" is visible`, `"Share" is visible`, …) and need flow triage.
 
@@ -562,11 +562,11 @@ Do not treat an entry here as approved policy until a human maintainer resolves 
 
 - status: resolved (user decision 26/10/2026)
 - owner: human maintainer
-- context: The ws_ap task asked for runs against `beta-capture-wallet.credimi.io`, but on 26/10/2026 beta served none of the `759bab5` issuance contract (`evidence_mode`, `offer_scheme`, `offer_mutation`, `issuance_response_scenario`, `GET /sessions/{id}/requests`), while production `capture-wallet.credimi.io` served all of it.
+- context: The ws_ap task asked for runs against `beta-capture-wallet.credimi.io`, but on 26/10/2026 beta served none of the `759bab5` issuance contract (`evidence_mode`, `offer_scheme`, `offer_mutation`, `issuance_response_scenario`, `GET /sessions/{id}/requests`), while production Capture served all of it.
 - question: Which host do the ws_ap scenarios and emulator runs use?
 - options considered: production; wait for beta.
 - default risk: on beta every ws_ap scenario is refused or silently loses its evidence.
-- decision: production `capture-wallet.credimi.io`, the existing scenario's host.
+- decision: production Capture, now `https://test-issuer-verifier.credimi.io`.
 
 ### 2026-10-26 - FCAF attestation provider: offer-by-value tests and the eu-eaa-offer scheme
 

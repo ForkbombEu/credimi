@@ -240,7 +240,11 @@ func TestDescribeActionAuthorFCAFRole(t *testing.T) {
 	source := first.Plan.Parameters[0].Source
 	require.Equal(t, actionauthor.SourceHTTP, source.Kind)
 	require.Equal(t, http.MethodPost, source.Request.Method)
-	require.Equal(t, "https://capture-wallet.credimi.io/openid4vp/sessions", source.Request.URL)
+	require.Equal(
+		t,
+		"https://test-issuer-verifier.credimi.io/openid4vp/sessions",
+		source.Request.URL,
+	)
 	require.Equal(t, map[string]string{"session_id": "session_id"}, source.Captures)
 	require.Equal(t, actionauthor.SourceSpec{
 		Kind: actionauthor.SourceHTTP,

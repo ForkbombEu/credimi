@@ -5,7 +5,7 @@
 name: FCAF attestation provider Credential Offer URL schemes
 runtime:
   fixture:
-    issuer_url: https://capture-wallet.credimi.io
+    issuer_url: https://test-issuer-verifier.credimi.io
     log_checker: capture-wallet
   temporal:
     activity_options:

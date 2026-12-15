@@ -133,7 +133,7 @@ func TestRepositoryFixturesOfTheInjectedIssuance(t *testing.T) {
 				"issuer_configuration_id":     tc.issuerConfigurationID,
 				"credential_configuration_id": tc.configurationID,
 			}, request.Body)
-			assert.Equal(t, "https://capture-wallet.credimi.io/sessions", request.URL)
+			assert.Equal(t, "https://test-issuer-verifier.credimi.io/sessions", request.URL)
 			assert.Empty(t, fixture.Fetches)
 			assert.Empty(t, fixture.TestIDs)
 			assert.True(t, fixture.Complete)
@@ -156,7 +156,7 @@ func TestRepositoryFixturesOfARequestRejection(t *testing.T) {
 	first := fixtures[0]
 	assert.True(t, first.Standalone)
 	assert.Equal(t, "POST", first.Request.Method)
-	assert.Equal(t, "https://capture-wallet.credimi.io/openid4vp/sessions", first.Request.URL)
+	assert.Equal(t, "https://test-issuer-verifier.credimi.io/openid4vp/sessions", first.Request.URL)
 	assert.Equal(t, "deeplink", first.ValuePath)
 	require.NotEmpty(t, first.Fetches)
 	assert.True(t, strings.HasSuffix(first.Fetches[0].URL, "/openid4vp/sessions/${session_id}"))
@@ -234,7 +234,7 @@ func TestRepositoryFixtureSetup(t *testing.T) {
 		assert.Equal(t, "deeplink", setup.ValuePath)
 		require.NotNil(t, setup.Request)
 		assert.Equal(t, "POST", setup.Request.Method)
-		assert.Equal(t, "https://capture-wallet.credimi.io/sessions", setup.Request.URL)
+		assert.Equal(t, "https://test-issuer-verifier.credimi.io/sessions", setup.Request.URL)
 		assert.Equal(t, fixtureID, setup.Request.Body.(map[string]any)["fixture_id"])
 	}
 
