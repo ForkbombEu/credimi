@@ -26200,6 +26200,7 @@ steps:
             - WS_RP_MS_CredentialFormats_004
             - WS_RP_MS_CredentialFormats_006
             - WS_RP_MS_CredentialFormats_007
+            - WS_RP_MS_CredentialFormats_054
             - WS_RP_MS_CredentialFormats_061
             - WS_RP_MS_CredentialFormats__029
             - WS_RP_MS_CredentialFormats__029a
@@ -26514,6 +26515,7 @@ steps:
             - WS_RP_SM_PrivacyMechanisms_002
             - WS_RP_SM_RpIntegrity_CryptographicSignature_003
             - WS_RP_SM_RpIntegrity_CryptographicSignature_004
+            - WS_RP_SM_RpIntegrity_CryptographicSignature_007
             - WS_RP_SM_RpIntegrity__001
             - WS_RP_SM_RpIntegrity__002
             - WS_RP_SM_RpIntegrity__003

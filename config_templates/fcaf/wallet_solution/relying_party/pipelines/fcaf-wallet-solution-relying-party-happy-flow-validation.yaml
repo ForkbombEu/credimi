@@ -2724,6 +2724,7 @@ steps:
             - WS_RP_MS_CredentialFormats_004
             - WS_RP_MS_CredentialFormats_006
             - WS_RP_MS_CredentialFormats_007
+            - WS_RP_MS_CredentialFormats_054
             - WS_RP_MS_CredentialFormats__034
             - WS_RP_MS_CredentialFormats__035
             - WS_RP_MS_CredentialFormats__036

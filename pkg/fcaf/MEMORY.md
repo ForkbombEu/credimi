@@ -4805,3 +4805,44 @@ IDs. The unsigned DC API success flow is no longer a valid check. Its successor
 `WS_RP_MS_ProtocolMessages_178` requires **no** presentation, and
 `WS_RP_MS_ProtocolMessages_220` requires two mdocs, not the three of the old
 CredentialFormats 041 flow; phase 4 implemented both.
+
+## Phase 5: optional and undefined cases of the submitted baseline
+
+Phase 5 added the 100 new `EUDI_optional` (87) and `EUDI_undefined` (13) cases: 98
+attestation-provider and 2 relying-party, taking the suites to 186 and 615 definitions.
+Only five of them can be evidenced with Capture today; the other 95 are `fcaf.skipped`
+(`verifier-blocked` in the inventory), each reason naming the Capture capability missing
+and quoting the first step of the source case.
+
+- Implemented (5): AP `ProtocolFlow_010a`/`010b` (device-bound configuration advertises
+  both proof types; `oid4vci.proof_type_used` passes the proof type the source expects and
+  reports `not_applicable` for a Wallet that uses the other, as the source's profile
+  applicability states), `ProtocolFlow_010c` (`eu-pid-jwt-key-attestation` advertises `jwt`
+  only), `ProtocolFlow_010d` (blocks: every Capture configuration also advertises `jwt`, so
+  the attestation-only metadata does not exist) and `MS_Metadata_089` (Capture's PID has the
+  URN `vct` `urn:eudi:pid:1`; the source's `vct#integrity` is not added, since a URN cannot be
+  dereferenced).
+- Skipped, by what Capture would have to provide:
+  - Issuer-hosted SD-JWT VC Type Metadata at the credential's `vct` URL with tester-chosen
+    content, `vct#integrity` and claims (57 AP cases: `MetadataExchange_004`-`010`, `037`,
+    `038`, `CredentialFormats_005`-`019`, `CredentialMetadata_TypeMetadata_001`-`007`, and
+    `MS_Metadata` `026`-`029`, `033`-`037`, `046`, `048`, `049`, `072`-`074`, `081`, `085`,
+    `093`-`098`, `100`-`107`). Capture issues URN `vct` values and serves no Type Metadata.
+  - The same, plus a judgement of what the Wallet draws on screen (22 AP cases: display,
+    SVG templates, locales, colours, `extends` display; `MS_Metadata_044a`, `044b`,
+    `050`-`054`, `058`-`070`, `076`, `080`, `087`, `099`). Screenshots are stored as evidence
+    and nothing reads their content.
+  - An SD-JWT VC whose `iss` is an HTTPS URL with a tester-controlled
+    `/.well-known/jwt-vc-issuer` document (12 AP cases: `MetadataExchange_001`, `003`,
+    `SM_IssuerIntegrity_002`, `006`, `006c`, `010`, `MS_Metadata_020`-`022`, `082`-`084`;
+    the last three also need an `iss` that resolves to an internal address). Capture signs
+    with an x5c chain and serves no such document.
+  - Issuer metadata that lacks the proof type the Wallet uses (`ProtocolFlow_010e_UF`,
+    `010f_UF`).
+  - RP `CredentialFormats_054` (needs a W3C `ldp_vc` credential in the Wallet; Capture issues
+    only SD-JWT VC and mdoc) and RP `RpIntegrity_CryptographicSignature_007` (Request Object
+    signed with PS384; Capture signs with ES256 and has no algorithm option).
+- Capture capabilities that would unlock most of them: a session option to host Type
+  Metadata and JWT VC Issuer Metadata for a credential (set `vct`, `vct#integrity`, `iss`
+  and the document), a way to issue credentials with chosen claims, an attestation-only
+  credential configuration, and a request signing algorithm option.

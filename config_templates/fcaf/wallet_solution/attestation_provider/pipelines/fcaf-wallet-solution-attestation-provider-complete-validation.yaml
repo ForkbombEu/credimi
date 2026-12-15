@@ -610,6 +610,22 @@ steps:
             - WS_AP_IA_MainInteraction_030d
             - WS_AP_IA_MainInteraction_031a
             - WS_AP_IA_MainInteraction_031b_UF
+            - WS_AP_IA_MetadataExchange_001
+            - WS_AP_IA_MetadataExchange_003
+            - WS_AP_IA_MetadataExchange_004
+            - WS_AP_IA_MetadataExchange_005
+            - WS_AP_IA_MetadataExchange_006
+            - WS_AP_IA_MetadataExchange_007
+            - WS_AP_IA_MetadataExchange_008
+            - WS_AP_IA_MetadataExchange_010
+            - WS_AP_IA_MetadataExchange_037
+            - WS_AP_IA_MetadataExchange_038
+            - WS_AP_IA_ProtocolFlow_010a
+            - WS_AP_IA_ProtocolFlow_010b
+            - WS_AP_IA_ProtocolFlow_010c
+            - WS_AP_IA_ProtocolFlow_010d
+            - WS_AP_IA_ProtocolFlow_010e_UF
+            - WS_AP_IA_ProtocolFlow_010f_UF
             - WS_AP_IA_ProtocolFlow_010g_UF
             - WS_AP_IA_Supportive_010a
             - WS_AP_IA_Supportive_011a
@@ -618,6 +634,24 @@ steps:
             - WS_AP_MS_CredentialFormats_002b
             - WS_AP_MS_CredentialFormats_002c
             - WS_AP_MS_CredentialFormats_002d
+            - WS_AP_MS_CredentialFormats_005
+            - WS_AP_MS_CredentialFormats_006
+            - WS_AP_MS_CredentialFormats_010
+            - WS_AP_MS_CredentialFormats_011
+            - WS_AP_MS_CredentialFormats_012
+            - WS_AP_MS_CredentialFormats_013
+            - WS_AP_MS_CredentialFormats_014
+            - WS_AP_MS_CredentialFormats_015
+            - WS_AP_MS_CredentialFormats_016
+            - WS_AP_MS_CredentialFormats_017
+            - WS_AP_MS_CredentialFormats_018
+            - WS_AP_MS_CredentialFormats_019
+            - WS_AP_MS_CredentialMetadata_TypeMetadata_001
+            - WS_AP_MS_CredentialMetadata_TypeMetadata_002
+            - WS_AP_MS_CredentialMetadata_TypeMetadata_003
+            - WS_AP_MS_CredentialMetadata_TypeMetadata_005
+            - WS_AP_MS_CredentialMetadata_TypeMetadata_006
+            - WS_AP_MS_CredentialMetadata_TypeMetadata_007
             - WS_AP_MS_Metadata_009
             - WS_AP_MS_Metadata_012
             - WS_AP_MS_Metadata_013
@@ -628,7 +662,67 @@ steps:
             - WS_AP_MS_Metadata_017a
             - WS_AP_MS_Metadata_018
             - WS_AP_MS_Metadata_019
+            - WS_AP_MS_Metadata_020
+            - WS_AP_MS_Metadata_021
+            - WS_AP_MS_Metadata_022
+            - WS_AP_MS_Metadata_026
+            - WS_AP_MS_Metadata_027
+            - WS_AP_MS_Metadata_028
+            - WS_AP_MS_Metadata_029
+            - WS_AP_MS_Metadata_033
+            - WS_AP_MS_Metadata_034
+            - WS_AP_MS_Metadata_035
+            - WS_AP_MS_Metadata_036
+            - WS_AP_MS_Metadata_037
+            - WS_AP_MS_Metadata_044a
+            - WS_AP_MS_Metadata_044b
+            - WS_AP_MS_Metadata_046
+            - WS_AP_MS_Metadata_048
+            - WS_AP_MS_Metadata_049
+            - WS_AP_MS_Metadata_050
+            - WS_AP_MS_Metadata_051
+            - WS_AP_MS_Metadata_052
+            - WS_AP_MS_Metadata_053
+            - WS_AP_MS_Metadata_054
+            - WS_AP_MS_Metadata_058
+            - WS_AP_MS_Metadata_059
+            - WS_AP_MS_Metadata_061
+            - WS_AP_MS_Metadata_063
+            - WS_AP_MS_Metadata_065
+            - WS_AP_MS_Metadata_065a
+            - WS_AP_MS_Metadata_066
+            - WS_AP_MS_Metadata_067
+            - WS_AP_MS_Metadata_068
+            - WS_AP_MS_Metadata_069
+            - WS_AP_MS_Metadata_070
+            - WS_AP_MS_Metadata_072
+            - WS_AP_MS_Metadata_073
+            - WS_AP_MS_Metadata_074
+            - WS_AP_MS_Metadata_076
+            - WS_AP_MS_Metadata_080
+            - WS_AP_MS_Metadata_081
+            - WS_AP_MS_Metadata_082
+            - WS_AP_MS_Metadata_083
+            - WS_AP_MS_Metadata_084
+            - WS_AP_MS_Metadata_085
             - WS_AP_MS_Metadata_086
+            - WS_AP_MS_Metadata_087
+            - WS_AP_MS_Metadata_089
+            - WS_AP_MS_Metadata_093
+            - WS_AP_MS_Metadata_094
+            - WS_AP_MS_Metadata_095
+            - WS_AP_MS_Metadata_096
+            - WS_AP_MS_Metadata_097
+            - WS_AP_MS_Metadata_098
+            - WS_AP_MS_Metadata_099
+            - WS_AP_MS_Metadata_100
+            - WS_AP_MS_Metadata_101
+            - WS_AP_MS_Metadata_102
+            - WS_AP_MS_Metadata_103
+            - WS_AP_MS_Metadata_104
+            - WS_AP_MS_Metadata_105
+            - WS_AP_MS_Metadata_106
+            - WS_AP_MS_Metadata_107
             - WS_AP_MS_Metadata_108
             - WS_AP_MS_ProtocolMessages_033a
             - WS_AP_MS_ProtocolMessages_033b_UF
@@ -676,11 +770,15 @@ steps:
             - WS_AP_SM_DeviceBinding_012a
             - WS_AP_SM_DeviceBinding_013a
             - WS_AP_SM_IssuerIntegrity_001
+            - WS_AP_SM_IssuerIntegrity_002
             - WS_AP_SM_IssuerIntegrity_002a
             - WS_AP_SM_IssuerIntegrity_003a
             - WS_AP_SM_IssuerIntegrity_004
             - WS_AP_SM_IssuerIntegrity_005
+            - WS_AP_SM_IssuerIntegrity_006
+            - WS_AP_SM_IssuerIntegrity_006c
             - WS_AP_SM_IssuerIntegrity_009
+            - WS_AP_SM_IssuerIntegrity_010
             - WS_AP_SM_IssuerIntegrity_011
             - WS_AP_SM_IssuerIntegrity_012
             - WS_AP_SM_IssuerIntegrity_013
