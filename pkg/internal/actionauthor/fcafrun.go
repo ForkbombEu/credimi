@@ -243,7 +243,8 @@ func FCAFRoleOutcomesOf(
 		contract,
 		walletChecks,
 	)
-	// Scenario files with an earlier wallet step that did not succeed.
+	// Scenario steps (fixture IDs) with an earlier wallet step that did not
+	// succeed: a step's injected reset and PID issuances carry its fixture ID.
 	unsettled := map[string]bool{}
 	for index, step := range definition.Steps {
 		ids := stepActionIDs(step)
@@ -253,7 +254,6 @@ func FCAFRoleOutcomesOf(
 		composed = composed &&
 			strings.TrimSpace(stringValue(step.With.Payload[mobileActionIDKey])) == ""
 		fixture := fixtures[index]
-		scenario, _, _ := strings.Cut(fixture, "#")
 		var parameters []map[string]any
 		for i, id := range ids {
 			if path.Dir(id)+"/" != prefix {
@@ -286,13 +286,13 @@ func FCAFRoleOutcomesOf(
 			}
 			key := fcafOpenedLinkKey(contract, outcome.Role, parameters[i], composed, i)
 			judge.judge(&outcome, parameters[i], key, result.OpenedLinks, unhandledLink)
-			if scenario != "" {
-				if unsettled[scenario] && outcome.Status == FCAFRunFailing &&
+			if fixture != "" {
+				if unsettled[fixture] && outcome.Status == FCAFRunFailing &&
 					outcome.Verdict != "" {
 					outcome.Verdict = FCAFStepUnjudged
 				}
 				if outcome.Status != FCAFRunOK {
-					unsettled[scenario] = true
+					unsettled[fixture] = true
 				}
 			}
 			outcomes.Steps = append(outcomes.Steps, outcome)

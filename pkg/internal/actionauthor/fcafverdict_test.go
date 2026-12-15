@@ -994,27 +994,31 @@ func TestFCAFUnreachedStepsOfFailingSteps(t *testing.T) {
 }
 
 // TestFCAFRoleOutcomesOfCascadesAFailedScenarioStep pins that a failing step
-// is unjudged, whatever its facts, once an earlier wallet step of its
-// scenario (an injected PID issuance included) failed: the wallet's state is
-// then unknown, so the step's evidence is unreached. A failed step of
-// another scenario, or without scenario files, changes nothing.
+// is unjudged, whatever its facts, once an earlier wallet step of the same
+// scenario step (its own injected PID issuance) failed: the wallet's state is
+// then unknown, so the step's evidence is unreached. A failed step of another
+// scenario step, of another scenario, or without scenario files changes
+// nothing: scenario steps are independent sub-cases.
 func TestFCAFRoleOutcomesOfCascadesAFailedScenarioStep(t *testing.T) {
 	const p, other = "haip-12345678", "other-87654321"
 	contract := fcafTestScope(t).Contract
-	run := func(issuer string, issued FCAFStepResult) (
+	// run issues a PID from the scenario issuer for its step target, then
+	// presents in p's step present.
+	run := func(issuer, target string, issued FCAFStepResult) (
 		*pipeline.WorkflowDefinition,
 		map[string]FCAFStepResult,
 	) {
+		issuance := issuer + "-" + target + "-issue-pid"
 		definition := &pipeline.WorkflowDefinition{Steps: []pipeline.StepDefinition{
 			sessionCreate(p + "-create"),
-			sessionCreate(issuer + "-present-issue-pid-session"),
-			fcafRunStep(issuer+"-present-issue-pid", "", map[string]any{
+			sessionCreate(issuance + "-session"),
+			fcafRunStep(issuance, "", map[string]any{
 				"action_id": fcafRunPrefix + "fcaf-issue-pid",
 				"parameters": map[string]any{
-					"deeplink": "${{ " + issuer + "-present-issue-pid-session.outputs.body.deeplink }}",
+					"deeplink": "${{ " + issuance + "-session.outputs.body.deeplink }}",
 				},
 			}),
-			sessionFetch(issuer+"-present-issue-pid-fetch", issuer+"-present-issue-pid-session"),
+			sessionFetch(issuance+"-fetch", issuance+"-session"),
 			fcafRunStep(p+"-present", "", map[string]any{
 				"action_id": fcafRunPrefix + "fcaf-engagement-haip-vp",
 				"parameters": map[string]any{
@@ -1024,10 +1028,10 @@ func TestFCAFRoleOutcomesOfCascadesAFailedScenarioStep(t *testing.T) {
 			sessionFetch(p+"-fetch", p+"-create"),
 		}}
 		results := map[string]FCAFStepResult{
-			p + "-create":                         {Completed: true},
-			issuer + "-present-issue-pid-session": {Completed: true},
-			issuer + "-present-issue-pid":         issued,
-			issuer + "-present-issue-pid-fetch":   fetched(issuerRecord("created")),
+			p + "-create":         {Completed: true},
+			issuance + "-session": {Completed: true},
+			issuance:              issued,
+			issuance + "-fetch":   fetched(issuerRecord("created")),
 			p + "-present": {
 				Failed:      true,
 				Code:        errorcodes.MobileAutomationStepError,
@@ -1054,7 +1058,7 @@ func TestFCAFRoleOutcomesOfCascadesAFailedScenarioStep(t *testing.T) {
 		return outcomes.Steps[index]
 	}
 
-	definition, results := run(p, failedIssuance)
+	definition, results := run(p, "present", failedIssuance)
 	scenarios := map[string]string{p: "fcaf-haip.yaml"}
 	outcomes := FCAFRoleOutcomesOf(definition, results, scenarios, nil, contract, nil)
 	step := present(outcomes)
@@ -1069,11 +1073,15 @@ func TestFCAFRoleOutcomesOfCascadesAFailedScenarioStep(t *testing.T) {
 	step = present(FCAFRoleOutcomesOf(definition, results, nil, nil, contract, nil))
 	assert.Equal(t, FCAFStepWalletFinding, step.Verdict, "without scenario files")
 	// The scenario's issuance succeeded.
-	definition, results = run(p, FCAFStepResult{Completed: true})
+	definition, results = run(p, "present", FCAFStepResult{Completed: true})
 	step = present(FCAFRoleOutcomesOf(definition, results, scenarios, nil, contract, nil))
 	assert.Equal(t, FCAFStepWalletFinding, step.Verdict, "after a successful issuance")
+	// The failed issuance is for another step of the same scenario.
+	definition, results = run(p, "earlier", failedIssuance)
+	step = present(FCAFRoleOutcomesOf(definition, results, scenarios, nil, contract, nil))
+	assert.Equal(t, FCAFStepWalletFinding, step.Verdict, "after another step's failure")
 	// The failed issuance belongs to another scenario.
-	definition, results = run(other, failedIssuance)
+	definition, results = run(other, "present", failedIssuance)
 	step = present(FCAFRoleOutcomesOf(definition, results,
 		map[string]string{p: "fcaf-haip.yaml", other: "fcaf-other.yaml"}, nil, contract, nil))
 	assert.Equal(t, FCAFStepWalletFinding, step.Verdict, "after another scenario's failure")
