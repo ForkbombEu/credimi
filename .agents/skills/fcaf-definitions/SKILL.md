@@ -25,8 +25,9 @@ upstream under `docs/fcaf/suts/<sut>/<role>/` of the FCAF repository.
 ## Select work
 
 - Prefer the next unimplemented `EUDI_required` row of the suite the user names
-  (wallet-solution relying-party by default; all 59 attestation-provider tests are
-  implemented).
+  (wallet-solution relying-party by default; every attestation-provider case is
+  defined, and those that need a credential Capture cannot issue are `fcaf.skipped`
+  with the missing capability named).
 - Shared test cases (`docs/fcaf/suts/shared`: Shared_JSON, Shared_JWT_JWS,
   Shared_JWT_JWE) are not tests of their own; run them with the `shared.json`,
   `shared.jwt_jws` and `shared.jwt_jwe` validators on the received bytes or compact

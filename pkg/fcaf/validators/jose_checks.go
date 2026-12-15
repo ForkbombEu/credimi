@@ -305,41 +305,13 @@ func (JOSESignatureValidator) Validate(_ context.Context, input Input) Result {
 		if problem != nil {
 			return *problem
 		}
-		alg, _ := token.header["alg"].(string)
-		method := jwt.GetSigningMethod(alg)
-		if method == nil || alg == "none" {
-			return Result{
-				Status: StatusFail,
-				Message: fmt.Sprintf(
-					"%s alg %v is not a signature algorithm",
-					selected[index].label,
-					token.header["alg"],
-				),
-			}
-		}
-		if problem := ecdsaCurveMismatch(alg, key); problem != "" {
-			return Result{
-				Status: StatusFail,
-				Message: fmt.Sprintf(
-					"%s is signed with %s, but %s %s",
-					selected[index].label,
-					alg,
-					keySource,
-					problem,
-				),
-			}
-		}
-		if err := method.Verify(token.signingInput, token.signature, key); err != nil {
-			return Result{
-				Status: StatusFail,
-				Message: fmt.Sprintf(
-					"the %s signature of %s does not verify with %s: %v",
-					alg,
-					selected[index].label,
-					keySource,
-					err,
-				),
-			}
+		if failure := verifyJWTSignature(
+			token,
+			key,
+			keySource,
+			selected[index].label,
+		); failure != nil {
+			return *failure
 		}
 	}
 	return Result{
@@ -350,6 +322,38 @@ func (JOSESignatureValidator) Validate(_ context.Context, input Input) Result {
 			params.Key.Source,
 		),
 	}
+}
+
+// verifyJWTSignature checks token's signature with key and returns a failed
+// result naming label and keySource when it does not verify.
+func verifyJWTSignature(token decodedCompactJWT, key any, keySource, label string) *Result {
+	alg, _ := token.header["alg"].(string)
+	method := jwt.GetSigningMethod(alg)
+	if method == nil || alg == "none" {
+		return &Result{
+			Status: StatusFail,
+			Message: fmt.Sprintf(
+				"%s alg %v is not a signature algorithm",
+				label,
+				token.header["alg"],
+			),
+		}
+	}
+	if problem := ecdsaCurveMismatch(alg, key); problem != "" {
+		return &Result{
+			Status:  StatusFail,
+			Message: fmt.Sprintf("%s is signed with %s, but %s %s", label, alg, keySource, problem),
+		}
+	}
+	if err := method.Verify(token.signingInput, token.signature, key); err != nil {
+		return &Result{
+			Status: StatusFail,
+			Message: fmt.Sprintf(
+				"the %s signature of %s does not verify with %s: %v", alg, label, keySource, err,
+			),
+		}
+	}
+	return nil
 }
 
 // ecdsaAlgCurves are the curves RFC 7518 section 3.4 fixes for each ECDSA alg.
