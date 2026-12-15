@@ -315,14 +315,6 @@ func TestMedusaWalletRejectsBadInput(t *testing.T) {
 			message: "medusa_wallet_id is missing",
 		},
 		{
-			name: "deeplink read as an option",
-			payload: MedusaWalletActivityPayload{
-				Operation: "receive",
-				Deeplink:  "--wallet-dir=/tmp/x",
-			},
-			message: `deeplink must not start with "-"`,
-		},
-		{
 			name: "configuration read as an option",
 			payload: MedusaWalletActivityPayload{
 				Operation:                "receive",
@@ -330,15 +322,6 @@ func TestMedusaWalletRejectsBadInput(t *testing.T) {
 				CredentialConfigurations: []string{"a", "--no-strict"},
 			},
 			message: `credential_configurations must not start with "-"`,
-		},
-		{
-			name: "credential query read as an option",
-			payload: MedusaWalletActivityPayload{
-				Operation:   "present",
-				Deeplink:    "dl",
-				Credentials: map[string]string{"--insecure-http": "c"},
-			},
-			message: `credentials must not start with "-"`,
 		},
 	}
 	for _, tt := range tests {

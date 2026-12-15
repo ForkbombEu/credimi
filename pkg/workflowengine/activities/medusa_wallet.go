@@ -141,25 +141,14 @@ func (p MedusaWalletActivityPayload) fieldProblem() string {
 	return ""
 }
 
-// optionProblem returns the first value the CLI would read as an option: a
-// value starting with "-" could turn strict mode off or move the wallet.
+// optionProblem refuses a credential configuration the CLI would read as an
+// option, such as --no-strict: --config takes a list, which ends at the first
+// value starting with "-". Every other value follows an option that takes
+// exactly one value, or comes after "--".
 func (p MedusaWalletActivityPayload) optionProblem() string {
-	fields := []struct {
-		name   string
-		values []string
-	}{
-		{"deeplink", []string{p.Deeplink}},
-		{"tx_code", []string{p.TxCode}},
-		{"credential_configurations", p.CredentialConfigurations},
-		{"credentials", sortedKeys(p.Credentials)},
-		{"disclose", sortedKeys(p.Disclose)},
-		{"error_description", []string{p.ErrorDescription}},
-	}
-	for _, f := range fields {
-		for _, value := range f.values {
-			if strings.HasPrefix(value, "-") {
-				return fmt.Sprintf("%s must not start with \"-\": %q", f.name, value)
-			}
+	for _, id := range p.CredentialConfigurations {
+		if strings.HasPrefix(id, "-") {
+			return fmt.Sprintf("credential_configurations must not start with \"-\": %q", id)
 		}
 	}
 	return ""

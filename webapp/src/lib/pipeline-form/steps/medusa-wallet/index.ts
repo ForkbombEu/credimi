@@ -30,7 +30,7 @@ type MedusaWalletStepData = PipelineStepData<PipelineStepByType<'medusa-wallet'>
 const composerLink = /^\$\{\{([\w-]+)\.outputs\}\}$/;
 
 /** The kind of step that supplies an operation's deeplink when the step names none. */
-export function medusaWalletDeeplinkSource(operation: string): PipelineStepType {
+function medusaWalletDeeplinkSource(operation: string): PipelineStepType {
 	return operation === 'receive' ? 'credential-offer' : 'use-case-verification-deeplink';
 }
 
