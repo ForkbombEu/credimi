@@ -20,7 +20,7 @@ const (
 	// installed app handles.
 	euEAAPUnresolved = "Open eu-eaap://?client_id=x509_hash%3Aabc... FAILED\n" +
 		"Activity not started, unable to resolve Intent { act=android.intent.action.VIEW " +
-		"dat=eu-eaap://?client_id=x509_hash:abc&request_uri=https://capture-wallet.credimi.io/r " +
+		"dat=eu-eaap://?client_id=x509_hash:abc&request_uri=https://test-issuer-verifier.credimi.io/r " +
 		"flg=0x10000000 }\n"
 )
 

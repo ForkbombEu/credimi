@@ -1,7 +1,7 @@
 name: FCAF interaction-metadata
 runtime:
   fixture:
-    issuer_url: https://capture-wallet.credimi.io
+    issuer_url: https://test-issuer-verifier.credimi.io
     log_checker: capture-wallet
   global_device_id: fcaf-1/usb/device
   temporal:
@@ -40,7 +40,7 @@ steps:
       request_mutation:
         request_object:
           set:
-            /aud: https://capture-wallet.credimi.io/fcaf-not-the-wallet-audience
+            /aud: https://test-issuer-verifier.credimi.io/fcaf-not-the-wallet-audience
         verification_applies: false
 - id: reject-aud-mismatch
   use: mobile-automation
