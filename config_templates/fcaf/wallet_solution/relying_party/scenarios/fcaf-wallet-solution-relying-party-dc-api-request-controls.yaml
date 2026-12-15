@@ -1,0 +1,250 @@
+name: FCAF DC API request controls
+runtime:
+  fixture:
+    issuer_url: https://test-issuer-verifier.credimi.io
+  global_device_id: fcaf-1/usb/device
+  temporal:
+    activity_options:
+      schedule_to_close_timeout: 50m
+      start_to_close_timeout: 50m
+      retry_policy:
+        maximum_attempts: 1
+steps:
+# WS_RP_MS_ProtocolMessages_168: signed request without client_id.
+- id: create-no-client-id
+  use: http-request
+  with:
+    method: POST
+    url: ${fixture.verifier_url}/openid4vp/sessions
+    expected_status: 201
+    headers:
+      Content-Type: application/json
+    body:
+      response_mode: dc_api.jwt
+      request_delivery: by_value
+      request_mutation:
+        request_object:
+          unset:
+          - /client_id
+      response_type: vp_token
+      presentation_request:
+        nonce: dc-api-no-client-id
+        dcql_query:
+          credentials:
+          - id: pid
+            format: dc+sd-jwt
+            meta:
+              vct_values:
+              - urn:eudi:pid:1
+            claims:
+            - path:
+              - given_name
+- id: invoke-no-client-id
+  use: mobile-automation
+  with:
+    action_id: fcaf-1/eudiw-beta-wallet/fcaf-dc-api-expect-rejected
+    version_id: installed_from_external_source
+    parameters:
+      presentation_url: "${{ create-no-client-id.outputs.body.deeplink }}"
+- id: fetch-no-client-id
+  use: http-request
+  with:
+    method: GET
+    url: ${fixture.verifier_url}/openid4vp/sessions/${{ create-no-client-id.outputs.body.session_id }}
+    expected_status: 200
+# WS_RP_MS_ProtocolMessages_172: signed request without expected_origins.
+- id: create-no-origins
+  use: http-request
+  with:
+    method: POST
+    url: ${fixture.verifier_url}/openid4vp/sessions
+    expected_status: 201
+    headers:
+      Content-Type: application/json
+    body:
+      response_mode: dc_api.jwt
+      request_delivery: by_value
+      request_mutation:
+        request_object:
+          unset:
+          - /expected_origins
+      response_type: vp_token
+      presentation_request:
+        nonce: dc-api-no-origins
+        dcql_query:
+          credentials:
+          - id: pid
+            format: dc+sd-jwt
+            meta:
+              vct_values:
+              - urn:eudi:pid:1
+            claims:
+            - path:
+              - given_name
+- id: invoke-no-origins
+  use: mobile-automation
+  with:
+    action_id: fcaf-1/eudiw-beta-wallet/fcaf-dc-api-expect-rejected
+    version_id: installed_from_external_source
+    parameters:
+      presentation_url: "${{ create-no-origins.outputs.body.deeplink }}"
+- id: fetch-no-origins
+  use: http-request
+  with:
+    method: GET
+    url: ${fixture.verifier_url}/openid4vp/sessions/${{ create-no-origins.outputs.body.session_id }}
+    expected_status: 200
+# WS_RP_MS_ProtocolMessages_173: signed request whose expected_origins match no origin.
+- id: create-foreign-origins
+  use: http-request
+  with:
+    method: POST
+    url: ${fixture.verifier_url}/openid4vp/sessions
+    expected_status: 201
+    headers:
+      Content-Type: application/json
+    body:
+      response_mode: dc_api.jwt
+      request_delivery: by_value
+      request_mutation:
+        request_object:
+          set:
+            /expected_origins:
+            - https://origin-a.fcaf.invalid
+            - https://origin-b.fcaf.invalid
+      response_type: vp_token
+      presentation_request:
+        nonce: dc-api-foreign-origins
+        dcql_query:
+          credentials:
+          - id: pid
+            format: dc+sd-jwt
+            meta:
+              vct_values:
+              - urn:eudi:pid:1
+            claims:
+            - path:
+              - given_name
+- id: invoke-foreign-origins
+  use: mobile-automation
+  with:
+    action_id: fcaf-1/eudiw-beta-wallet/fcaf-dc-api-expect-rejected
+    version_id: installed_from_external_source
+    parameters:
+      presentation_url: "${{ create-foreign-origins.outputs.body.deeplink }}"
+- id: fetch-foreign-origins
+  use: http-request
+  with:
+    method: GET
+    url: ${fixture.verifier_url}/openid4vp/sessions/${{ create-foreign-origins.outputs.body.session_id }}
+    expected_status: 200
+# WS_RP_MS_ProtocolMessages_176: signed Request Object with a nested request parameter.
+- id: create-nested-request
+  use: http-request
+  with:
+    method: POST
+    url: ${fixture.verifier_url}/openid4vp/sessions
+    expected_status: 201
+    headers:
+      Content-Type: application/json
+    body:
+      response_mode: dc_api.jwt
+      request_delivery: by_value
+      request_mutation:
+        request_object:
+          set:
+            /request: eyJhbGciOiJub25lIn0.e30.
+      response_type: vp_token
+      presentation_request:
+        nonce: dc-api-nested-request
+        dcql_query:
+          credentials:
+          - id: pid
+            format: dc+sd-jwt
+            meta:
+              vct_values:
+              - urn:eudi:pid:1
+            claims:
+            - path:
+              - given_name
+- id: invoke-nested-request
+  use: mobile-automation
+  with:
+    action_id: fcaf-1/eudiw-beta-wallet/fcaf-dc-api-expect-rejected
+    version_id: installed_from_external_source
+    parameters:
+      presentation_url: "${{ create-nested-request.outputs.body.deeplink }}"
+- id: fetch-nested-request
+  use: http-request
+  with:
+    method: GET
+    url: ${fixture.verifier_url}/openid4vp/sessions/${{ create-nested-request.outputs.body.session_id }}
+    expected_status: 200
+# WS_RP_MS_ProtocolMessages_178: unsigned request with the openid4vp-v1-unsigned protocol.
+- id: create-unsigned
+  use: http-request
+  with:
+    method: POST
+    url: ${fixture.verifier_url}/openid4vp/sessions
+    expected_status: 201
+    headers:
+      Content-Type: application/json
+    body:
+      response_mode: dc_api
+      request_delivery: plain
+      response_type: vp_token
+      presentation_request:
+        nonce: dc-api-unsigned
+        dcql_query:
+          credentials:
+          - id: pid
+            format: dc+sd-jwt
+            meta:
+              vct_values:
+              - urn:eudi:pid:1
+            claims:
+            - path:
+              - given_name
+- id: invoke-unsigned
+  use: mobile-automation
+  with:
+    action_id: fcaf-1/eudiw-beta-wallet/fcaf-dc-api-expect-rejected
+    version_id: installed_from_external_source
+    parameters:
+      presentation_url: "${{ create-unsigned.outputs.body.deeplink }}"
+- id: fetch-unsigned
+  use: http-request
+  with:
+    method: GET
+    url: ${fixture.verifier_url}/openid4vp/sessions/${{ create-unsigned.outputs.body.session_id }}
+    expected_status: 200
+- id: run-fcaf-validators
+  use: fcaf-validation
+  with:
+    test_ids:
+    - WS_RP_MS_ProtocolMessages_168
+    - WS_RP_MS_ProtocolMessages_172
+    - WS_RP_MS_ProtocolMessages_173
+    - WS_RP_MS_ProtocolMessages_176
+    - WS_RP_MS_ProtocolMessages_178
+    - WS_RP_MS_ProtocolMessages_179
+    - WS_RP_MS_ProtocolMessages_180
+    - WS_RP_MS_ProtocolMessages_182
+    suite: wallet_solution/relying_party
+    pipeline_outputs:
+      pipeline.dc-api.request-controls:
+        output:
+          session_no_client_id: ${{ fetch-no-client-id.outputs.body }}
+          request_object_no_client_id: ${{ fetch-no-client-id.outputs.body.dc_api.request.data.request }}
+          visual_evidence_no_client_id: ${{ invoke-no-client-id.outputs.flow_output.maestro_screenshot_urls }}
+          session_no_origins: ${{ fetch-no-origins.outputs.body }}
+          request_object_no_origins: ${{ fetch-no-origins.outputs.body.dc_api.request.data.request }}
+          visual_evidence_no_origins: ${{ invoke-no-origins.outputs.flow_output.maestro_screenshot_urls }}
+          session_foreign_origins: ${{ fetch-foreign-origins.outputs.body }}
+          request_object_foreign_origins: ${{ fetch-foreign-origins.outputs.body.dc_api.request.data.request }}
+          visual_evidence_foreign_origins: ${{ invoke-foreign-origins.outputs.flow_output.maestro_screenshot_urls }}
+          session_nested_request: ${{ fetch-nested-request.outputs.body }}
+          request_object_nested_request: ${{ fetch-nested-request.outputs.body.dc_api.request.data.request }}
+          visual_evidence_nested_request: ${{ invoke-nested-request.outputs.flow_output.maestro_screenshot_urls }}
+          session_unsigned: ${{ fetch-unsigned.outputs.body }}
+          visual_evidence_unsigned: ${{ invoke-unsigned.outputs.flow_output.maestro_screenshot_urls }}

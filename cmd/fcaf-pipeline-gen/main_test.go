@@ -74,7 +74,7 @@ func TestGenerateCompleteFCAFPipeline(t *testing.T) {
 			"each response-encryption case needs its own verifier metadata scenario",
 		)
 	}
-	require.Len(t, with["pipeline_outputs"], 205)
+	require.Len(t, with["pipeline_outputs"], 213)
 
 	stepsByID := make(map[string]map[string]any, len(definition.Steps))
 	for _, step := range definition.Steps {
@@ -234,7 +234,7 @@ func TestGenerateAttestationProviderFCAFPipeline(t *testing.T) {
 	require.True(t, ok)
 	require.Equal(t, attestationProviderSuite, with["suite"])
 	testIDs := walletroles.StringList(with["test_ids"])
-	require.Len(t, testIDs, 56)
+	require.Len(t, testIDs, 88)
 	for _, id := range testIDs {
 		require.True(t, strings.HasPrefix(id, "WS_AP_"), id)
 	}
@@ -329,7 +329,7 @@ func TestGenerateHappyFlowFCAFPipeline(t *testing.T) {
 		"WS_RP_IA_MainInteraction__015",
 		"happy flow must omit tests whose exact evidence source is not selected",
 	)
-	require.Len(t, walletroles.StringList(with["test_ids"]), 272)
+	require.Len(t, walletroles.StringList(with["test_ids"]), 281)
 	require.NotContains(
 		t,
 		walletroles.StringList(with["test_ids"]),

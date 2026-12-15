@@ -54,8 +54,8 @@ func TestLoadGeneratedWalletCatalogs(t *testing.T) {
 		suite string
 		tests int
 	}{
-		{suite: "wallet_solution/relying_party", tests: 588},
-		{suite: "wallet_solution/attestation_provider", tests: 56},
+		{suite: "wallet_solution/relying_party", tests: 613},
+		{suite: "wallet_solution/attestation_provider", tests: 88},
 	} {
 		t.Run(tt.suite, func(t *testing.T) {
 			cat, err := Load("../../../config_templates/fcaf/" + tt.suite)

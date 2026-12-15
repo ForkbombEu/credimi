@@ -151,6 +151,15 @@ steps:
             # scenario declares; it was registered in dcql-main-interaction,
             # whose session requests only given_name.
             - WS_RP_IA_MainInteraction__018
+            - WS_RP_MS_Metadata_001
+            - WS_RP_SM_IssuerIntegrity_001
+            - WS_RP_MS_CredentialFormats_004
+            - WS_RP_MS_CredentialFormats_006
+            - WS_RP_MS_CredentialFormats_007
+            - WS_RP_MS_Metadata_067
+            - WS_RP_UC_Presentation_006
+            - WS_RP_SM_PrivacyMechanisms_001
+            - WS_RP_SM_PrivacyMechanisms_002
             - WS_RP_DM_AddressData_Emailaddress_PID_IETF-sd-jwt-vc_001
             - WS_RP_DM_AddressData_Emailaddress_PID_IETF-sd-jwt-vc_002
             - WS_RP_DM_AddressData_Emailaddress_PID_IETF-sd-jwt-vc_003

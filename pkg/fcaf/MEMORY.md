@@ -4770,9 +4770,38 @@ because `fcaf-exercise-wallet-error` cannot record a silent discontinuation;
 `CredentialFormats__045a/b/d` still bind the single-claim scenario; the shared JSON
 check of `045c` reads SHA-256 only.
 
+Phase 4 added the 57 new mandatory (`EUDI_required`) cases of the submitted baseline
+(32 attestation-provider, 25 relying-party; `WS_RP_SM_IssuerIntegrity_002` came with
+phase 2), taking the suites to 88 and 613 definitions.
+
+- Implemented with real assertions (21): AP `MainInteraction_030c` (blocks until an issuer
+  sets `credential_request_encryption.encryption_required: true`; Capture advertises
+  false), `_030d`, `DeviceBinding_010d`, `IssuerIntegrity_003a` and `_012`,
+  `UC_Provisioning_001`, `MS_Metadata_009`; RP `ProtocolMessages_168`, `_172`, `_173`,
+  `_176`, `_178` (DC API), `_185`, `_196`, `_197`, `_198`, `_220`, `_221`,
+  `CredentialFormats_061`, `MS_Metadata_001`, `SM_IssuerIntegrity_001`.
+  New validators: `oid4vci.credential_request_encryption`, `oid4vci.proof_alg_in_metadata`,
+  `oid4vp.dc_api_expected_origins`, `oid4vp.request_object_member`,
+  `sdjwt.issuer_header_value`, `sdjwt.issuer_signature_x5c`.
+- Defined as `fcaf.skipped` (36), each naming what Capture would have to provide:
+  - Issuing a defective SD-JWT VC (a mutation of the issued credential): AP
+    `CredentialFormats_002a`-`002d`, `MS_Metadata_012`-`019` and `017a`,
+    `IssuerIntegrity_001`, `002a`, `004`, `005`, `009`, `011` (an explicit `_sd_alg: sha-256`),
+    `013`. `issuance_response_scenario` only replaces a response with a static body, which
+    cannot carry a credential Capture signed.
+  - Custom claims or claim sets in an issued credential: AP `MS_Metadata_086`, `108`,
+    `UC_Provisioning_002`, `005`; RP `CredentialFormats_004`, `006`, `007`, `MS_Metadata_067`,
+    `UC_Presentation_006`, `SM_PrivacyMechanisms_002` (also needs an `x5u` listener).
+  - Issuer metadata without jwt/attestation proof types: AP `ProtocolFlow_010g_UF`.
+  - Editing the signature headers of a multisigned DC API request (`signature_behavior_unsupported_for_multisigned`):
+    RP `ProtocolMessages_179`, `180`, `182`.
+  - An mdoc with `KeyAuthorizations` and a Wallet-supported transaction data type: RP `ProtocolMessages_183`.
+  - A verdict on consent-screen text, not readable from screenshots: RP `SM_PrivacyMechanisms_001`.
+- `ProtocolMessages_173` checks the refusal, not the error code: over the Digital Credentials
+  API the page sees only a DOMException.
+
 Regenerate saved pipelines before running them: old selections include retired
 IDs. The unsigned DC API success flow is no longer a valid check. Its successor
-`WS_RP_MS_ProtocolMessages_178` requires **no** presentation. For
-`WS_RP_MS_ProtocolMessages_220` the submitted case requires two mdocs, not the
-three in the old CredentialFormats 041 flow. Neither replacement is counted
-as implemented.
+`WS_RP_MS_ProtocolMessages_178` requires **no** presentation, and
+`WS_RP_MS_ProtocolMessages_220` requires two mdocs, not the three of the old
+CredentialFormats 041 flow; phase 4 implemented both.

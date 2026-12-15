@@ -1,0 +1,51 @@
+id: WS_RP_MS_ProtocolMessages_197
+title: Reject vp_formats_supported that is not an object.
+source:
+  path: MessageStructure/ProtocolMessages/WS_RP_MS_ProtocolMessages_197.md
+suite:
+  sut: wallet_solution
+  role: relying_party
+  section: message_structure.protocol_messages
+applicability:
+  profile: EUDI_generic
+  presentation_flow: redirects
+normative_references:
+- title: Commission Implementing Regulation (EU) 2024/2982, as amended
+  section: Article 3(3)
+- title: Commission Implementing Regulation (EU) 2024/2982, as amended
+  section: Annex II OIDFVP-HAIP-GEN-01
+- title: ETSI TS 119 472-2
+  section: 6.3.1 OIDFVP-HAIP-GEN-01
+- title: OpenID for Verifiable Presentations 1.0
+  section: 5.1, 8.5, 11.1
+  url: https://openid.net/specs/openid-4-verifiable-presentations-1_0.html
+- title: RFC 6749
+  section: 4.1.1, 4.1.2.1
+  url: https://www.rfc-editor.org/rfc/rfc6749
+evidence:
+  dcql_exchange:
+    from: pipeline.dcql.protocol-messages-197.outputs.dcql_exchange
+  request_object:
+    from: pipeline.dcql.protocol-messages-197.outputs.request_object
+  visual_evidence:
+    from: pipeline.dcql.protocol-messages-197.outputs.visual_evidence
+assertions:
+- id: delivered_vp_formats_supported_is_a_string
+  validator: oid4vp.request_object_member
+  input: evidence.request_object
+  params:
+    pointer: /client_metadata/vp_formats_supported
+    type: string
+- id: non_object_formats_are_rejected_without_a_presentation
+  validator: oid4vp.request_rejected
+  input: evidence.dcql_exchange
+  params:
+    allowed_errors:
+    - invalid_request
+- id: visual_evidence_is_stored
+  validator: evidence.screenshot_named
+  input: evidence.visual_evidence
+  params:
+    name: request-refused
+verdict:
+  pass_when: all_assertions_pass

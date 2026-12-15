@@ -1,0 +1,37 @@
+id: WS_RP_UC_Presentation_006
+title: Display claim values with overly long text and special characters.
+source:
+  path: UseCases/Presentation/WS_RP_UC_Presentation_006.md
+suite:
+  sut: wallet_solution
+  role: relying_party
+  section: use_cases.presentation
+applicability:
+  profile: EUDI_generic
+  presentation_flow: redirects
+  credential_format: ietf_sd_jwt_vc
+normative_references:
+- title: Commission Implementing Regulation (EU) 2024/2979, as amended
+  section: Article 8
+- title: Commission Implementing Regulation (EU) 2024/2979, as amended
+  section: Annex II EAA-5.1-01
+- title: ETSI TS 119 472-1
+  section: clause 5.1 EAA-5.1-01
+- title: SD-JWT-based Verifiable Credentials
+  section: '10.5'
+  url: https://datatracker.ietf.org/doc/draft-ietf-oauth-sd-jwt-vc/
+evidence:
+  pid_sdjwt:
+    from: pipeline.pid.presentation.sdjwt.all-claims.outputs.pid_sdjwt
+assertions:
+- id: long_and_special_character_claims_are_displayed_safely
+  validator: fcaf.skipped
+  input: evidence.pid_sdjwt
+  params:
+    reason: needs two additional claims, one of 10000 characters and one with markup and non-printable
+      characters, and a judgement of the Wallet's rendering; Capture's issuance session offers no option
+      to add or change the claims of an issued credential (its options are fixture_id, document_number,
+      status_list_enabled, status_reference, digest_algorithm, offer_mutation and issuance_response_scenario),
+      and screenshots are evidence only, so the display verdict cannot be derived from them
+verdict:
+  pass_when: all_assertions_pass

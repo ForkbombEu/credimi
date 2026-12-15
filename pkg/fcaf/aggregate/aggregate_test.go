@@ -641,6 +641,8 @@ func TestBuildReadsBackEveryWalletSession(t *testing.T) {
 		"interaction-degree-sdjwt-d51c1dad-create-degree-issuance-for-last-degree-fetch",
 		"interaction-degree-sdjwt-d51c1dad-create-degree-issuance-for-address-property-fetch",
 		"interaction-pid-sdjwt-ec048f5c-create-pid-issuance-session-fetch",
+		"mdoc-two-device-responses-1607eac2-create-baseline-mdoc-issuance-fetch",
+		"mdoc-two-device-responses-1607eac2-create-second-identity-mdoc-issuance-fetch",
 	}, added, "the scenario sessions no scenario step reads back get a generated read-back")
 }
 

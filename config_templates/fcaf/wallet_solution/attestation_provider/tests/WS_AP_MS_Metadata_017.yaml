@@ -1,0 +1,36 @@
+id: WS_AP_MS_Metadata_017
+title: Reject an SD-JWT VC whose vct claim is included in a Disclosure.
+source:
+  path: MessageStructure/Metadata/WS_AP_MS_Metadata_017.md
+suite:
+  sut: wallet_solution
+  role: attestation_provider
+  section: message_structure.metadata
+applicability:
+  profile: EUDI_generic
+  issuance_flow: authorization_code
+normative_references:
+- title: Commission Implementing Regulation (EU) 2024/2979, as amended
+  section: 'Article 8, Annex II EAA-5.2.1.2-01'
+- title: ETSI TS 119 472-1
+  section: '5.2.1.2 EAA-5.2.1.2-01'
+- title: SD-JWT VC
+  section: '3.2.2.2, 3.4'
+  url: https://datatracker.ietf.org/doc/draft-ietf-oauth-sd-jwt-vc/
+- title: RFC 9901
+  section: '7.1, 7.2'
+  url: https://www.rfc-editor.org/rfc/rfc9901
+evidence:
+  issuance_acceptance:
+    from: pipeline.ap.sd-jwt-vc-format.outputs.issuance_acceptance
+assertions:
+- id: sd_jwt_with_vct_in_disclosure_is_rejected
+  validator: fcaf.skipped
+  input: evidence.issuance_acceptance
+  params:
+    reason: >-
+      Capture cannot issue an SD-JWT VC whose `vct` claim is conveyed in a
+      Disclosure: it fixes `vct` in the Issuer-signed JWT payload and
+      exposes no session option to place a claim in a Disclosure
+verdict:
+  pass_when: all_assertions_pass
