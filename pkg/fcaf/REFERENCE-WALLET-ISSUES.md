@@ -228,7 +228,7 @@ Response with `enc: A128CBC-HS256` when the verifier also offers `A128GCM` and
 ### Reproduction
 
 Run `scenarios/fcaf-wallet-solution-relying-party-dcql-session-encryption.yaml`
-against `https://capture-wallet.credimi.io`. On 08/10/2026 its Request Object
+against `https://test-issuer-verifier.credimi.io`. On 08/10/2026 the Request Object
 carried the generated `client_metadata.encrypted_response_enc_values_supported`
 `[A128GCM, A256GCM, A128CBC-HS256]` with one `ECDH-ES` P-256 key.
 
@@ -462,8 +462,8 @@ it, and never shows its no-match screen for a probe query that targets it.
 
 ### Reproduction
 
-Run `fcaf_assessment_4t9hxzgxlf.json` (13/10/2026, production Capture,
-`https://capture-wallet.credimi.io`): issue each malformed `status_reference`
+To reproduce `fcaf_assessment_4t9hxzgxlf.json` (13/10/2026, production Capture)
+on `https://test-issuer-verifier.credimi.io`, issue each malformed `status_reference`
 with `status_list_enabled: true`, offer the credential, then probe with a DCQL
 query for the issued `document_number`.
 
@@ -1067,8 +1067,8 @@ satisfied by this SUT.
 
 ### Reproduction
 
-14/10/2026, emulator, Wallet 2026.09.42, production
-`capture-wallet.credimi.io`: run the `unchecked-claim` session of
+To repeat the 14/10/2026 emulator run with Wallet 2026.09.42 on
+`https://test-issuer-verifier.credimi.io`, run the `unchecked-claim` session of
 `scenarios/fcaf-wallet-solution-relying-party-dcql-unchecked-claim.yaml`
 (`WS_RP_IA_MainInteraction__013`), open the deeplink, unlock, and try to
 unselect the `address` claim on the consent screen.
@@ -1118,8 +1118,8 @@ success screen instead of an error or a termination.
 
 ### Reproduction
 
-14/10/2026, emulator, Wallet 2026.09.42, production
-`capture-wallet.credimi.io`: the `exercise-no-redirect-response` session of
+To repeat the 14/10/2026 emulator run with Wallet 2026.09.42 on
+`https://test-issuer-verifier.credimi.io`, run the `exercise-no-redirect-response` session of
 `scenarios/fcaf-wallet-solution-relying-party-verifier-response-controls.yaml`
 (066) and its `exercise-non-json-response` session (125); open the deeplink,
 unlock, share a PID, and observe the terminal screen.
