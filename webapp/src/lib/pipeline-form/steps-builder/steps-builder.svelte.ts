@@ -13,6 +13,7 @@ import { StateManager } from '$lib/state-manager/state-manager';
 import { showPipelineFormError } from '$pipeline-form/errors.js';
 import { resolveExecutionTarget } from '$pipeline-form/execution-target/index.js';
 import * as pipelinestep from '$pipeline-form/steps';
+import { medusaWalletUsesPreviousStep } from '$pipeline-form/steps/medusa-wallet/index.js';
 import {
 	applyWalletActionStepVersion,
 	walletActionStepConfig
@@ -386,12 +387,14 @@ export class StepsBuilder implements Renderable<StepsBuilder> {
 		const previousStep = state.steps.at(-1)?.[0];
 		const previous = previousStep?.use;
 		// Wallet steps consuming a deeplink are linked by default to the deeplink step before them.
-		if (
+		const mobileConsumesPrevious =
 			step.use === 'mobile-automation' &&
 			'parameters' in step.with &&
-			step.with.parameters?.deeplink &&
-			(previous === 'credential-offer' || previous === 'use-case-verification-deeplink')
-		) {
+			Boolean(step.with.parameters?.deeplink) &&
+			(previous === 'credential-offer' || previous === 'use-case-verification-deeplink');
+		const medusaConsumesPrevious =
+			step.use === 'medusa-wallet' && medusaWalletUsesPreviousStep(step.with, previous);
+		if (mobileConsumesPrevious || medusaConsumesPrevious) {
 			step.linked_to = LINK_TO_PREVIOUS;
 			step.continue_on_error = Boolean(
 				previousStep &&

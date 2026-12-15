@@ -1249,5 +1249,22 @@
 	"Signed_in_as": "Accesso come",
 	"Runner_dashboard_sign_in": "Accedi alla dashboard di un runner",
 	"Runner_dashboard_sign_in_description": "Una dashboard di un runner chiede a Credimi di farti accedere. Continua solo se l'hai aperta tu.",
-	"Runner_dashboard_sign_in_invalid": "Questo link di accesso è incompleto. Scegli di nuovo Sign in with Credimi nella dashboard del runner."
+	"Runner_dashboard_sign_in_invalid": "Questo link di accesso è incompleto. Scegli di nuovo Sign in with Credimi nella dashboard del runner.",
+	"Medusa_wallet": "Medusa wallet",
+	"Medusa_wallet_operation": "Operazione",
+	"Medusa_wallet_receive": "Ricevi una credenziale",
+	"Medusa_wallet_present": "Presenta credenziali",
+	"Medusa_wallet_decline": "Rifiuta una richiesta di presentazione",
+	"Medusa_wallet_deeplink": "Deeplink",
+	"Medusa_wallet_deeplink_hint": "Lascia vuoto per usare la credential offer più vicina prima di questo step (ricezione) o la use case verification più vicina (presentazione, rifiuto).",
+	"Medusa_wallet_tx_code": "Codice di transazione",
+	"Medusa_wallet_proof_type": "Tipo di proof",
+	"Medusa_wallet_default": "Predefinito",
+	"Medusa_wallet_encrypt": "Cifra la richiesta e la risposta della credenziale",
+	"Medusa_wallet_authorization_details": "Richiedi per identificativo di credenziale (authorization_details)",
+	"Medusa_wallet_federation": "Verifica la fiducia nell'issuer (OpenID Federation)",
+	"Medusa_wallet_notify_verifier": "Avvisa il verifier quando qualcosa non va",
+	"Medusa_wallet_error": "Codice di errore",
+	"Medusa_wallet_error_description": "Descrizione dell'errore",
+	"Medusa_wallet_invalid_value": "{field} non valido: {value}"
 }

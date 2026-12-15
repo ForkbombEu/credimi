@@ -1242,5 +1242,22 @@
 	"Signed_in_as": "Angemeldet als",
 	"Runner_dashboard_sign_in": "Bei einem Runner-Dashboard anmelden",
 	"Runner_dashboard_sign_in_description": "Ein Runner-Dashboard bittet Credimi, dich anzumelden. Fahre nur fort, wenn du es selbst geöffnet hast.",
-	"Runner_dashboard_sign_in_invalid": "Dieser Anmeldelink ist unvollständig. Wähle im Runner-Dashboard erneut Sign in with Credimi."
+	"Runner_dashboard_sign_in_invalid": "Dieser Anmeldelink ist unvollständig. Wähle im Runner-Dashboard erneut Sign in with Credimi.",
+	"Medusa_wallet": "Medusa wallet",
+	"Medusa_wallet_operation": "Vorgang",
+	"Medusa_wallet_receive": "Credential empfangen",
+	"Medusa_wallet_present": "Credentials vorlegen",
+	"Medusa_wallet_decline": "Präsentationsanfrage ablehnen",
+	"Medusa_wallet_deeplink": "Deeplink",
+	"Medusa_wallet_deeplink_hint": "Leer lassen, um das nächstgelegene Credential Offer vor diesem Schritt (Empfangen) oder die nächstgelegene Use Case Verification (Vorlegen, Ablehnen) zu verwenden.",
+	"Medusa_wallet_tx_code": "Transaktionscode",
+	"Medusa_wallet_proof_type": "Proof-Typ",
+	"Medusa_wallet_default": "Standard",
+	"Medusa_wallet_encrypt": "Credential-Anfrage und -Antwort verschlüsseln",
+	"Medusa_wallet_authorization_details": "Nach Credential-Kennung anfragen (authorization_details)",
+	"Medusa_wallet_federation": "Vertrauen in den Issuer prüfen (OpenID Federation)",
+	"Medusa_wallet_notify_verifier": "Den Verifier benachrichtigen, wenn etwas fehlschlägt",
+	"Medusa_wallet_error": "Fehlercode",
+	"Medusa_wallet_error_description": "Fehlerbeschreibung",
+	"Medusa_wallet_invalid_value": "Ungültiger Wert für {field}: {value}"
 }

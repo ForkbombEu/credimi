@@ -49,23 +49,3 @@ func TestMedusaWalletSetupHook(t *testing.T) {
 	)
 	require.Equal(t, map[string]any{"keep": "me"}, wfDef.Steps[1].With.Config)
 }
-
-func TestMedusaWalletSetupHookRefusesFinallySteps(t *testing.T) {
-	wfDef := &pipeline.WorkflowDefinition{
-		Finally: pipeline.FinallyDefinition{
-			Always: []pipeline.FinallyStepDefinition{{
-				StepSpec: pipeline.StepSpec{
-					ID:  "late",
-					Use: medusaWalletStepUse,
-					With: pipeline.StepInputs{Config: map[string]any{
-						activities.MedusaWalletIDConfigKey: activities.MedusaWalletID("other/run"),
-					}},
-				},
-			}},
-		},
-	}
-	runData := map[string]any{"run_identifier": "ns/run"}
-
-	err := MedusaWalletSetupHook(nil, wfDef, nil, &runData, nil, nil)
-	require.ErrorContains(t, err, "finally step late: medusa-wallet steps cannot run in finally")
-}

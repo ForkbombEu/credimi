@@ -6,7 +6,6 @@ package pipeline
 
 import (
 	"errors"
-	"fmt"
 	"time"
 
 	"github.com/forkbombeu/credimi/pkg/internal/pipeline"
@@ -29,7 +28,6 @@ func medusaWalletIDOf(runData map[string]any) (string, error) {
 
 // MedusaWalletSetupHook gives every medusa-wallet step the run's wallet ID,
 // overwriting any value of the YAML, so a run opens only its own wallet.
-// Finally steps run after the wallet is deleted, so none may use it.
 func MedusaWalletSetupHook(
 	_ workflow.Context,
 	wfDef *pipeline.WorkflowDefinition,
@@ -38,11 +36,6 @@ func MedusaWalletSetupHook(
 	_ *map[string]any,
 	_ log.Logger,
 ) error {
-	for _, step := range wfDef.Finally.AllSteps() {
-		if step.Use == medusaWalletStepUse {
-			return fmt.Errorf("finally step %s: medusa-wallet steps cannot run in finally", step.ID)
-		}
-	}
 	var walletID string
 	return walkMutableStepSpecs(wfDef.Steps, func(step *pipeline.StepSpec) error {
 		if step.Use != medusaWalletStepUse {

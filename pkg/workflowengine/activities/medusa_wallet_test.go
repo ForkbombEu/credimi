@@ -23,8 +23,9 @@ import (
 )
 
 // medusaFakeScript stands in for the medusa CLI: it logs its arguments and
-// environment, answers the exchanges commands, and answers the operation with
-// $MEDUSA_STDOUT, $MEDUSA_STDERR and $MEDUSA_EXIT.
+// environment, answers the exchanges commands, and answers the operation like
+// the real CLI (the config line first on stderr) with $MEDUSA_STDOUT,
+// $MEDUSA_STDERR and $MEDUSA_EXIT.
 const medusaFakeScript = `#!/bin/sh
 echo "$*" >> "$MEDUSA_RUNS_LOG"
 echo "MEDUSA_WALLET_KEY=$MEDUSA_WALLET_KEY LIB_ASKAR_PATH=$LIB_ASKAR_PATH PROBE=$CREDIMI_SECRET_PROBE" >> "$MEDUSA_ENV_LOG"
@@ -37,6 +38,7 @@ case "$3 $4" in
 	echo "{\"id\":\"$5\"}"
 	exit 0 ;;
 esac
+echo "config: $2/config.json" >&2
 printf '%s' "$MEDUSA_STDOUT"
 printf '%s' "$MEDUSA_STDERR" >&2
 exit "$MEDUSA_EXIT"

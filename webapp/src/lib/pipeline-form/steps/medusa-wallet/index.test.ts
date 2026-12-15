@@ -74,7 +74,8 @@ describe('medusa-wallet step config', () => {
 
 	it.each([
 		[{ operation: 'sign', deeplink: 'x' }, 'Invalid operation: sign'],
-		[{ operation: 'receive', deeplink: 'x', proof_type: 'ldp' }, 'Invalid proof_type: ldp']
+		[{ operation: 'receive', deeplink: 'x', proof_type: 'ldp' }, 'Invalid proof_type: ldp'],
+		[{ operation: 'decline', deeplink: 'x', error: 'nope' }, 'Invalid error: nope']
 	])('refuses a value the form cannot show: %o', async (data, message) => {
 		await expect(medusaWalletStepConfig.deserialize(data)).rejects.toThrow(message);
 	});
@@ -100,6 +101,26 @@ describe('medusa-wallet step config', () => {
 		const serialized = { operation, deeplink: MEDUSA_WALLET_DEEPLINK_PLACEHOLDER };
 		medusaWalletStepConfig.linkProcedure!(serialized, previousSteps);
 		expect(serialized.deeplink).toBe(expected);
+	});
+
+	it.each([
+		[
+			'moves a link to an earlier source step to the closest one',
+			'${{offer-1.outputs}}',
+			'${{offer-2.outputs}}'
+		],
+		['relinks a link to a step that is gone', '${{removed.outputs}}', '${{offer-2.outputs}}'],
+		['keeps a link to a step of another kind', '${{call.outputs}}', '${{call.outputs}}']
+	])('%s', (_, deeplink, expected) => {
+		const serialized = { operation: 'receive', deeplink };
+		medusaWalletStepConfig.linkProcedure!(serialized, previousSteps);
+		expect(serialized.deeplink).toBe(expected);
+	});
+
+	it('falls back to the placeholder when the linked step is gone and no source is left', () => {
+		const serialized = { operation: 'receive', deeplink: '${{offer-1.outputs}}' };
+		medusaWalletStepConfig.linkProcedure!(serialized, [step('call', 'http-request')]);
+		expect(serialized.deeplink).toBe(MEDUSA_WALLET_DEEPLINK_PLACEHOLDER);
 	});
 
 	it('keeps the placeholder without a source step', () => {

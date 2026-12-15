@@ -338,6 +338,41 @@ describe('StepsBuilder linked steps', () => {
 		expect(links(builder)).toEqual([undefined, LINK_TO_PREVIOUS, undefined]);
 	});
 
+	it('links a medusa-wallet step to the deeplink step its operation reads', () => {
+		const builder = builderWith(rawStep('credential-offer', 'offer'));
+		const internal = builder as unknown as {
+			stateManager: { run: (fn: (state: unknown) => void) => void };
+			placeNewStep: (
+				state: unknown,
+				config: unknown,
+				data: unknown,
+				section: string
+			) => boolean;
+		};
+		const config = { use: 'medusa-wallet', serialize: (data: unknown) => data };
+		const placeholder = '<deeplink-placeholder>';
+
+		internal.stateManager.run((state) => {
+			internal.placeNewStep(
+				state,
+				config,
+				{ operation: 'receive', deeplink: placeholder },
+				'steps'
+			);
+		});
+		// present reads a use case verification, not the medusa step before it
+		internal.stateManager.run((state) => {
+			internal.placeNewStep(
+				state,
+				config,
+				{ operation: 'present', deeplink: placeholder },
+				'steps'
+			);
+		});
+
+		expect(links(builder)).toEqual([undefined, LINK_TO_PREVIOUS, undefined]);
+	});
+
 	it('clears the link of the step that followed a cloned step', () => {
 		const builder = builderWith(
 			rawStep('http-request', 'a'),

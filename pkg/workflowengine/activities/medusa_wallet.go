@@ -472,6 +472,8 @@ type medusaCLI struct {
 }
 
 // run runs one command; a non-zero exit is reported as exitCode, not err.
+// The line the CLI prints when it reads the wallet's config.json is dropped:
+// it names a path on the Credimi host, and stderr reaches the run output.
 func (c *medusaCLI) run(
 	ctx context.Context,
 	args ...string,
@@ -482,11 +484,15 @@ func (c *medusaCLI) run(
 	cmd.Stdout = &stdoutBuf
 	cmd.Stderr = &stderrBuf
 	err = workflowengine.RunCommandWithCancellation(ctx, cmd, 2*time.Second)
+	stderr = bytes.TrimPrefix(
+		stderrBuf.Bytes(),
+		[]byte("config: "+filepath.Join(c.dir, "config.json")+"\n"),
+	)
 	var exitErr *exec.ExitError
 	if errors.As(err, &exitErr) {
-		return stdoutBuf.Bytes(), stderrBuf.Bytes(), exitErr.ExitCode(), nil
+		return stdoutBuf.Bytes(), stderr, exitErr.ExitCode(), nil
 	}
-	return stdoutBuf.Bytes(), stderrBuf.Bytes(), 0, err
+	return stdoutBuf.Bytes(), stderr, 0, err
 }
 
 // listExchanges returns the wallet's exchange IDs, newest first.

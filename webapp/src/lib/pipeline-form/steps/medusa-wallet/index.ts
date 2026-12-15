@@ -2,7 +2,7 @@
 //
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
-import type { PipelineStepByType, PipelineStepData } from '$lib/pipeline/types';
+import type { PipelineStepByType, PipelineStepData, PipelineStepType } from '$lib/pipeline/types';
 import type { TypedConfig } from '$pipeline-form/steps/types';
 
 import { WalletCards } from '@lucide/svelte';
@@ -14,6 +14,7 @@ import { m } from '@/i18n';
 import {
 	defaultMedusaWalletFormData,
 	MEDUSA_WALLET_DEEPLINK_PLACEHOLDER,
+	MEDUSA_WALLET_ERROR_CODES,
 	MEDUSA_WALLET_OPERATIONS,
 	medusaWalletOperationLabel,
 	type MedusaWalletFormData,
@@ -24,6 +25,25 @@ import {
 //
 
 type MedusaWalletStepData = PipelineStepData<PipelineStepByType<'medusa-wallet'>>;
+
+/** The link `formatLinkedId` writes. */
+const composerLink = /^\$\{\{([\w-]+)\.outputs\}\}$/;
+
+/** The kind of step that supplies an operation's deeplink when the step names none. */
+export function medusaWalletDeeplinkSource(operation: string): PipelineStepType {
+	return operation === 'receive' ? 'credential-offer' : 'use-case-verification-deeplink';
+}
+
+/** Reports whether a new step takes its deeplink from the step of kind `previous` before it. */
+export function medusaWalletUsesPreviousStep(
+	w: MedusaWalletStepData,
+	previous: string | undefined
+): boolean {
+	return (
+		w.deeplink === MEDUSA_WALLET_DEEPLINK_PLACEHOLDER &&
+		previous === medusaWalletDeeplinkSource(w.operation)
+	);
+}
 
 function serializeMedusaWallet(d: MedusaWalletFormData): MedusaWalletStepData {
 	const w: MedusaWalletStepData = {
@@ -71,7 +91,12 @@ function deserializeMedusaWallet(w: MedusaWalletStepData): MedusaWalletFormData 
 	d.authorization_details = w.authorization_details === true;
 	d.federation = w.federation !== false;
 	d.notify_verifier = w.notify_verifier === true;
-	d.error = w.error ?? '';
+	if (w.error !== undefined) {
+		if (!(MEDUSA_WALLET_ERROR_CODES as readonly string[]).includes(w.error)) {
+			throw new Error(m.Medusa_wallet_invalid_value({ field: 'error', value: w.error }));
+		}
+		d.error = w.error;
+	}
 	d.error_description = w.error_description ?? '';
 	if (w.credential_configurations) {
 		d.advanced.credential_configurations = w.credential_configurations;
@@ -109,12 +134,16 @@ export const medusaWalletStepConfig: TypedConfig<'medusa-wallet', MedusaWalletFo
 	makeId: (w) => `medusa-wallet-${w.operation}`,
 
 	linkProcedure: (serialized, previousSteps) => {
-		if (serialized.deeplink !== MEDUSA_WALLET_DEEPLINK_PLACEHOLDER) return;
-		const source =
-			serialized.operation === 'receive'
-				? 'credential-offer'
-				: 'use-case-verification-deeplink';
+		const source = medusaWalletDeeplinkSource(serialized.operation);
+		// A link in the form the composer writes follows the closest source step as
+		// steps move or go, unless it names an earlier step of another kind.
+		const linkedId = composerLink.exec(serialized.deeplink)?.[1];
+		const linked = previousSteps.find((s) => 'id' in s && s.id === linkedId);
+		const composerOwned =
+			serialized.deeplink === MEDUSA_WALLET_DEEPLINK_PLACEHOLDER ||
+			(linkedId !== undefined && (linked === undefined || linked.use === source));
+		if (!composerOwned) return;
 		const step = previousSteps.toReversed().find((s) => s.use === source);
-		if (step) serialized.deeplink = formatLinkedId(step);
+		serialized.deeplink = step ? formatLinkedId(step) : MEDUSA_WALLET_DEEPLINK_PLACEHOLDER;
 	}
 };
