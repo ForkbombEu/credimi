@@ -30,7 +30,7 @@ assertions:
   input: evidence.request_object
   params:
     field: aud
-    value: https://capture-wallet.credimi.io/fcaf-not-the-wallet-audience
+    value: https://test-issuer-verifier.credimi.io/fcaf-not-the-wallet-audience
 - id: static_discovery_wallet_returns_invalid_request
   validator: oid4vp.request_audience
   input: evidence.session

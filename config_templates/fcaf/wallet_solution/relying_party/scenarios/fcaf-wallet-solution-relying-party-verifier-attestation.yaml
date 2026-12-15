@@ -12,7 +12,7 @@
 name: FCAF verifier attestation Client Identifier Prefix
 runtime:
   fixture:
-    issuer_url: https://capture-wallet.credimi.io
+    issuer_url: https://test-issuer-verifier.credimi.io
   global_device_id: fcaf-1/usb/device
   temporal:
     activity_options:

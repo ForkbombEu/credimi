@@ -30,7 +30,7 @@ func ExpressionRefs(s string) []string {
 // not set them.
 const (
 	DefaultIssuerURL   = "https://issuer-backend.eudiw.dev"
-	DefaultVerifierURL = "https://capture-wallet.credimi.io"
+	DefaultVerifierURL = "https://test-issuer-verifier.credimi.io"
 	DefaultLogChecker  = "eudiw"
 )
 

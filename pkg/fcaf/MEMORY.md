@@ -31,7 +31,7 @@ A review of the 18/11/2026 relying-party run (`fcaf_assessment_b7og605gj3`) appl
 
 ## Wallet flows follow the FCAF expected outcome, 20/11/2026
 
-`fcaf-exercise-wallet-generic` accepted any final screen (success, no-match, `invalid request`, `Oups! Something went wrong`, Home) and shared whenever consent appeared, so a DNS failure (ProtocolMessages 145 on 18/11, `Unable to resolve host "capture-wallet.credimi.io"`) or a refusal ended in a successful step. 112 of its 116 relying-party steps now use the action matching what the consuming tests' FCAF sources require, never what the reference Wallet does:
+`fcaf-exercise-wallet-generic` accepted any final screen (success, no-match, `invalid request`, `Oups! Something went wrong`, Home) and shared whenever consent appeared, so a DNS failure (ProtocolMessages 145 on 18/11, unable to resolve the production host) or a refusal ended in a successful step. 112 of its 116 relying-party steps now use the action matching what the consuming tests' FCAF sources require, never what the reference Wallet does:
 
 - 56 → `fcaf-engagement-haip-vp` (presentation expected). This includes the steps the reference Wallet cannot complete (DID, `verifier_attestation:`, `redirect_uri:` Client Identifiers, claimless queries): their steps now fail along with their tests.
 - 52 → `fcaf-expect-request-rejected` (error, no-match or discontinuation expected).
@@ -2902,9 +2902,9 @@ pipeline outputs; the happy flow drops to 306 test IDs.
 
 ## Target switched to production Capture, 30/09/2026
 
-Every scenario, the two Capture credential imports, and
-`pipeline.DefaultVerifierURL` now point at `https://capture-wallet.credimi.io`
-instead of `https://beta-capture-wallet.credimi.io`. That includes the
+Every scenario, the two Capture credential imports, and the default verifier
+switched from `https://beta-capture-wallet.credimi.io` to production
+(now `https://test-issuer-verifier.credimi.io`). That includes the
 hard-coded `http://` and `x509_san_dns:` values in `client-id-binding-controls`
 and the foreign `redirect_uri` in `response-uri-controls`. The
 `eudiw-beta-wallet` wallet-action namespace names the Wallet, not the
@@ -2916,10 +2916,9 @@ controls enabled, the redirect_uri fix deployed, and certificates chaining to
 `Beta Fake Verifier`. Every verdict recorded above ran against beta; none has
 been repeated on production.
 
-`126` (`x509_san_dns:` with a name absent from the leaf) still holds its
-precondition: the production leaf lists only SAN URI
-`https://capture-wallet.credimi.io/`, so `capture-wallet.credimi.io` is not a
-dNSName of it.
+`126` (`x509_san_dns:` with a name absent from the leaf) met its
+precondition: the production leaf listed the origin only as a URI SAN,
+not as a `dNSName`.
 
 ## Wallet-profile cryptography: CryptographicHash 006, 007, Encryption 002
 
@@ -3198,7 +3197,7 @@ rejection.
 
 - The interaction-metadata default session serves `aud:
   https://self-issued.me/v2` (012). A second session sets `/aud` to
-  `https://capture-wallet.credimi.io/fcaf-not-the-wallet-audience` through
+  `https://test-issuer-verifier.credimi.io/fcaf-not-the-wallet-audience` through
   `request_mutation` and runs `fcaf-expect-request-rejected` (011, 013).
 - New `oid4vp.request_audience` reads the discovery mode from the POSTed
   `wallet_metadata`: `issuer` present means dynamic (aud must equal it),
@@ -4303,12 +4302,12 @@ already stale and no repository generator writes it.
 ## Capture controls of 22/10/2026: twenty blocked tests implemented, IssuerIntegrity 012 still skipped
 
 22/10/2026. Upstream Capture `faf1938` (local reference resynced) unblocked
-21 tests. Production `https://capture-wallet.credimi.io` was probed for every
+21 tests. The production deployment was probed for every
 new control before any scenario was written:
 
 | Control | Probe result |
 | --- | --- |
-| `client_id_scheme: verifier_attestation` (default) | `201`; served Request Object header carries `jwt` (`typ verifier-attestation+jwt`, `iss .../openid4vp/verifier-attestation-issuer`, `sub capture-wallet.credimi.io`, `cnf.jwk`, no `redirect_uris`); Request Object verifies against `cnf.jwk`, attestation against `/openid4vp/verifier-attestation-issuer/jwks.json`; same with POST + `wallet_nonce` retrieval |
+| `client_id_scheme: verifier_attestation` (default) | `201`; served Request Object header carries `jwt` (`typ verifier-attestation+jwt`, `iss .../openid4vp/verifier-attestation-issuer`, `sub` = the production hostname, `cnf.jwk`, no `redirect_uris`); Request Object verifies against `cnf.jwk`, attestation against `/openid4vp/verifier-attestation-issuer/jwks.json`; same with POST + `wallet_nonce` retrieval |
 | `verifier_attestation.subject` / `.issuer` | `201`; only `sub` / only `iss` changed, both signatures valid |
 | `verifier_attestation.redirect_uris: ["{{response_uri}}"]` / foreign URI | `201`; claim equals the session's `response_uri` / holds only the foreign URI |
 | `verifier_attestation.signature: corrupt` | `201`; attestation signature fails, Request Object still valid against `cnf` |
@@ -4499,7 +4498,7 @@ clear Chrome state (the first production run below failed exactly this way).
 Run from a reset wallet on `emulator-5554`, driving the generated aggregate
 with Maestro and evaluating its validation step with the FCAF engine: twice
 against `beta-capture-wallet.credimi.io` (issuance sessions `142006ab-…`,
-`2c6c9d8c-…`) and once against production `capture-wallet.credimi.io`, the
+`2c6c9d8c-…`) and once against production Capture, the
 scenario's own target (issuance `45bd67f6-…`, presentation `4b95669a-…`),
 after Chrome's first run was completed once on the device. Same verdicts on
 all three:

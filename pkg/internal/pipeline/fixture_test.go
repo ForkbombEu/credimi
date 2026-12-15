@@ -60,7 +60,7 @@ steps:
 `)
 	require.NoError(t, err)
 	require.NoError(t, ApplyFixture(wf))
-	require.Equal(t, "https://capture-wallet.credimi.io", pipelineexpr.DefaultVerifierURL)
+	require.Equal(t, "https://test-issuer-verifier.credimi.io", pipelineexpr.DefaultVerifierURL)
 	require.Equal(t, pipelineexpr.DefaultVerifierURL+"/requests", wf.Steps[0].With.Payload["url"])
 }
 

@@ -18,12 +18,12 @@ import (
 )
 
 const (
-	verifierAttestationTestClientID    = "verifier_attestation:capture-wallet.credimi.io"
-	verifierAttestationTestVerifier    = "capture-wallet.credimi.io"
-	verifierAttestationTestIssuer      = "https://capture-wallet.credimi.io/openid4vp/verifier-attestation-issuer"
+	verifierAttestationTestClientID    = "verifier_attestation:test-issuer-verifier.credimi.io"
+	verifierAttestationTestVerifier    = "test-issuer-verifier.credimi.io"
+	verifierAttestationTestIssuer      = "https://test-issuer-verifier.credimi.io/openid4vp/verifier-attestation-issuer"
 	verifierAttestationTestKeyID       = "credimi-fake-verifier-attestation-issuer-key"
-	verifierAttestationTestResponseURI = "https://capture-wallet.credimi.io/openid4vp/sessions/session-1/response?session=6f1e"
-	verifierAttestationTestOtherURI    = "https://capture-wallet.credimi.io/openid4vp/sessions/session-2/response?session=9a2b"
+	verifierAttestationTestResponseURI = "https://test-issuer-verifier.credimi.io/openid4vp/sessions/session-1/response?session=6f1e"
+	verifierAttestationTestOtherURI    = "https://test-issuer-verifier.credimi.io/openid4vp/sessions/session-2/response?session=9a2b"
 )
 
 func TestOID4VPVerifierAttestationRequestValidator(t *testing.T) {
@@ -42,7 +42,7 @@ func TestOID4VPVerifierAttestationRequestValidator(t *testing.T) {
 			name:        "accepts the production shape",
 			params:      defaultVerifierAttestationParams(),
 			wantStatus:  StatusPass,
-			wantMessage: "attestation in jwt header, sub matches client_id capture-wallet.credimi.io",
+			wantMessage: "attestation in jwt header, sub matches client_id test-issuer-verifier.credimi.io",
 		},
 		{
 			name:   "accepts a sub that differs when other is expected",
@@ -51,13 +51,13 @@ func TestOID4VPVerifierAttestationRequestValidator(t *testing.T) {
 				options.attestation.sub = "other-verifier.example"
 			},
 			wantStatus:  StatusPass,
-			wantMessage: "sub other-verifier.example differs from client_id capture-wallet.credimi.io",
+			wantMessage: "sub other-verifier.example differs from client_id test-issuer-verifier.credimi.io",
 		},
 		{
 			name:        "rejects a sub that matches when other is expected",
 			params:      verifierAttestationParamsWith(map[string]any{"subject": "other"}),
 			wantStatus:  StatusFail,
-			wantMessage: `sub "capture-wallet.credimi.io" matches client_id`,
+			wantMessage: `sub "test-issuer-verifier.credimi.io" matches client_id`,
 		},
 		{
 			name: "rejects a sub that differs when client_id is expected",
@@ -159,7 +159,7 @@ func TestOID4VPVerifierAttestationRequestValidator(t *testing.T) {
 			params:      map[string]any{"jwt_header": "absent"},
 			mutate:      func(options *verifierAttestationOptions) { options.attestation = nil },
 			wantStatus:  StatusPass,
-			wantMessage: "no jwt header member, client_id verifier_attestation:capture-wallet.credimi.io",
+			wantMessage: "no jwt header member, client_id verifier_attestation:test-issuer-verifier.credimi.io",
 		},
 		{
 			name:        "rejects a missing jwt header when present is expected",
