@@ -106,13 +106,10 @@ func ResetCaptureCredentialTwins() {
 }
 
 // FCAFProfileCredentialIssuer is the credential issuer an FCAF profile
-// records: credential_issuer, else its former name pid_issuer, else
-// key-attestation.
+// records: credential_issuer, else key-attestation.
 func FCAFProfileCredentialIssuer(profile map[string]any) string {
-	for _, key := range []string{"credential_issuer", "pid_issuer"} {
-		if issuer, ok := profile[key].(string); ok {
-			return issuer
-		}
+	if issuer, ok := profile["credential_issuer"].(string); ok {
+		return issuer
 	}
 	return walletroles.CredentialIssuerKeyAttestation
 }

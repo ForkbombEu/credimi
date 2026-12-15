@@ -12,6 +12,9 @@ runtime:
         maximum_attempts: 1
 steps:
 # A, the only credential satisfying every restriction
+# Do not move the full match to pid_locality_diacritics and constrain locality
+# to München: every other fixture would then fail the locality axis too, and a
+# Wallet checking only that axis would pass.
 - id: create-full-match-issuance
   use: http-request
   with:
@@ -225,9 +228,10 @@ steps:
     url: ${fixture.issuer_url}/sessions/${{ create-expiry-trap-issuance.outputs.body.session_id }}
     expected_status: 200
 # One query restricting five independent axes at once. Every trap above fails
-# exactly one of them, and multiple: true makes the Wallet return every
-# credential it considered a match, so a released trap cannot stay hidden
-# behind the matching credential.
+# exactly one of them, and multiple: true asks the Wallet to return every
+# credential it considers a match, so a released trap cannot stay hidden behind
+# the matching credential. The verdict relies on the Wallet honouring
+# multiple: true; one that returns a single credential can hide a released trap.
 - id: create-combined-constraint-request
   use: http-request
   with:

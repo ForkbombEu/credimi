@@ -54,17 +54,17 @@ func setupFixSessionApp(t testing.TB, failing string) *tests.TestApp {
 	}
 	outcomes := actionauthor.FCAFRoleOutcomes{WalletPrefix: authoringWalletPath + "/"}
 	for role, action := range actions {
-		outcome := actionauthor.FCAFRoleOutcome{
-			Action: authoringWalletPath + "/" + action.GetString("canonified_name"),
-			Role:   role,
-			Status: actionauthor.FCAFRunOK,
-			OK:     1,
+		step := actionauthor.FCAFStepOutcome{
+			Action:  authoringWalletPath + "/" + action.GetString("canonified_name"),
+			Role:    role,
+			Status:  actionauthor.FCAFRunOK,
+			Verdict: actionauthor.FCAFStepWorks,
 		}
 		if role == failing {
-			outcome.Status, outcome.OK, outcome.Failing = actionauthor.FCAFRunFailing, 0, 1
-			outcome.FixtureID = "fcaf-haip-vp.yaml#present"
+			step.Status, step.Verdict = actionauthor.FCAFRunFailing, actionauthor.FCAFStepBroken
+			step.FixtureID = "fcaf-haip-vp.yaml#present"
 		}
-		outcomes.Roles = append(outcomes.Roles, outcome)
+		outcomes.Steps = append(outcomes.Steps, step)
 	}
 	report, err := json.Marshal(map[string]any{"role_outcomes": outcomes})
 	require.NoError(t, err)

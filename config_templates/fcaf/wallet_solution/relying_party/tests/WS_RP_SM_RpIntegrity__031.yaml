@@ -22,6 +22,9 @@ evidence:
   visual_evidence:
     from: pipeline.wallet.metadata.default-x509-hash.outputs.visual_evidence
 assertions:
+# HAIP Section 7 requires ES256. alg is pinned before the signature check, so a
+# verifier switch to P-384 or RS256 fails loudly instead of passing on a valid
+# but wrong signature.
 - id: request_object_is_signed_with_es256
   validator: jwt.header_field_equals
   input: evidence.signed_request_object

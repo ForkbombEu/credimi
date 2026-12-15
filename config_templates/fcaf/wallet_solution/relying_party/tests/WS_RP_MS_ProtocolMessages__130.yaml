@@ -22,6 +22,10 @@ evidence:
   visual_evidence:
     from: pipeline.response-encryption-metadata.outputs.visual_evidence
 assertions:
+# The scenario advertises encrypted_response_enc_values_supported: [A256GCM]
+# beside Capture's generated JWK. authorization_encrypted_response_enc, which
+# the source text relies on, is not an OpenID4VP 1.0 Section 8.3.1 client
+# metadata member.
 - id: direct_post_jwt_response_is_captured
   validator: oid4vp.presentation_response_http
   input: evidence.capture_session

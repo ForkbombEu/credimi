@@ -260,60 +260,17 @@ func TestFCAFValidationActivityStoresRoleOutcomes(t *testing.T) {
 			Status: actionauthor.FCAFRunNotRun,
 		},
 	}, stored.RoleOutcomes.Steps)
-	require.Equal(t, []actionauthor.FCAFRoleOutcome{
-		{
-			Action: outcomeWallet + "fcaf-engagement-haip-vp",
-			Role:   "fcaf-engagement-haip-vp", Status: actionauthor.FCAFRunFailing, Failing: 1,
-			FailedCommand: `Tap on "Share"`, FixtureID: fixture + "present",
-			StepID: prefix + "-present",
-		},
-		{
-			Action: outcomeWallet + "fcaf-expect-request-rejected",
-			Role:   "fcaf-expect-request-rejected", Status: actionauthor.FCAFRunNotRun, NotRun: 1,
-		},
-		{
-			Action: outcomeWallet + "fcaf-issue-pid",
-			Role:   "fcaf-issue-pid", Status: actionauthor.FCAFRunOK, OK: 1,
-		},
-		{
-			Action: outcomeWallet + "fcaf-reset-and-onboard",
-			Role:   "fcaf-reset-and-onboard", Status: actionauthor.FCAFRunOK, OK: 1,
-		},
-	}, stored.RoleOutcomes.Roles)
 }
 
-// TestFCAFRoleOutcomesWithoutAContract pins that a run whose role contract
-// did not load is still read: a failing saved action keeps its facts and
-// gets no verdict, and its wallet checks read without a contract.
-func TestFCAFRoleOutcomesWithoutAContract(t *testing.T) {
-	app, session, _ := authorSaveFixture(t)
-	action := seedAuthorAction(t, app, session, "Present", "appId: eu.wallet\n---\n- launchApp\n")
-	recordProvenance(t, app, action, actionauthor.Provenance{FCAFRole: "fcaf-engagement-haip-vp"})
-	run := &pipelinehistory.Run{
-		Definition: &pipelineinternal.WorkflowDefinition{Steps: []pipelineinternal.StepDefinition{{
-			StepSpec: pipelineinternal.StepSpec{
-				ID:   "present",
-				Use:  "mobile-automation",
-				With: pipelineinternal.StepInputs{Payload: map[string]any{"action_id": action}},
-			},
-		}}},
-		Failures: map[string]workflowengine.WorkflowError{"present": {
-			Code:    errorcodes.MobileAutomationStepError,
-			Details: map[string]any{"stdout": "Tap on \"Share\"... FAILED\n"},
-		}},
-	}
-	var outcomes *actionauthor.FCAFRoleOutcomes
-	require.NotPanics(t, func() {
-		outcomes = fcafRoleOutcomesWith(app, run, nil, nil)
-	})
-	require.NotNil(t, outcomes)
-	require.Len(t, outcomes.Steps, 1)
-	step := outcomes.Steps[0]
-	require.Equal(t, "fcaf-engagement-haip-vp", step.Role)
-	require.Equal(t, actionauthor.FCAFRunFailing, step.Status)
-	require.Equal(t, actionauthor.FCAFStopInteraction, step.Stop)
-	require.Empty(t, step.Verdict)
-	require.NotPanics(t, func() { actionauthor.WalletCheckFailures(app, nil)(action) })
+// TestFCAFRoleOutcomesRefusesASuiteWithoutScenarios pins that a run is not
+// read without its suite's scenarios: the activity fails instead of storing
+// outcomes that cannot name their scenarios.
+func TestFCAFRoleOutcomesRefusesASuiteWithoutScenarios(t *testing.T) {
+	_, err := fcafRoleOutcomes(nil, &pipelinehistory.Run{
+		Definition: &pipelineinternal.WorkflowDefinition{},
+	}, "wallet_solution/none")
+	require.ErrorContains(t, err, "read FCAF scenarios of wallet_solution/none")
+	require.ErrorContains(t, err, "no FCAF scenarios found")
 }
 
 func TestFCAFRunStatusIsTheLowercaseTemporalStatus(t *testing.T) {

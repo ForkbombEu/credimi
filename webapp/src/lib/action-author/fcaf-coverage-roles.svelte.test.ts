@@ -29,19 +29,13 @@ function role(
 	return {
 		role: name,
 		summary: '',
-		fails_when: '',
-		outcome: '',
-		category: '',
-		starts_from: [],
 		status,
 		action: `org/wallet/${name}`,
-		role_sha256: '',
 		result: '',
 		note: 'Raw note on fcaf-wallet-solution-relying-party-x#present-request.',
 		missing_fixtures: [],
 		fcaf_replays: [],
 		run: null,
-		verdict: '',
 		verdict_source: '',
 		unreviewed: false,
 		discard_restores: false,
@@ -52,7 +46,6 @@ function role(
 			broken_steps: 0,
 			false_pass_steps: 0,
 			finding_steps: 0,
-			unjudged_steps: 0,
 			steps_run: 0,
 			scenarios: [],
 			run_url: '',
@@ -115,7 +108,6 @@ function coverage(roles: FcafRoleCoverage[]): FcafCoverage {
 	};
 	for (const r of roles) counts[r.readiness]++;
 	return {
-		suite: 'wallet_solution/relying_party',
 		roles,
 		warnings: [],
 		run_summary: {

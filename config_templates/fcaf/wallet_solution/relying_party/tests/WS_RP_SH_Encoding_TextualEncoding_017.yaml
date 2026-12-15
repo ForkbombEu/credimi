@@ -22,6 +22,10 @@ evidence:
   visual_evidence:
     from: pipeline.pid.presentation.mdoc.all-claims-elements.outputs.visual_evidence
 assertions:
+# The source's org.iso.18013.5.1 / first_name / "Alice" precondition is
+# illustrative, as in TextualEncoding 014 and 015, so the PID namespace and
+# given_name stand in. Never request a namespace the Capture PID mdoc does not
+# carry: that turns this positive selection case into a rejection case.
 - id: ws_rp_sh_encoding_textualencoding_017_second_path_component_is_a_data_element_identifier
   validator: dcql.response_satisfies_constraints
   input: evidence.dcql_exchange

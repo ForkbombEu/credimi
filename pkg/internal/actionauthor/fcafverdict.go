@@ -17,21 +17,6 @@ import (
 	"github.com/forkbombeu/credimi/pkg/internal/pipelineexpr"
 )
 
-// Why a wallet action's step failed, as reports stored before verdicts
-// recorded it (FCAFStepOutcome.Cause). Only coverage reads them, for those
-// reports.
-const (
-	// FCAFCauseWallet: the wallet received the request or offer and did not
-	// do what the role requires: a wallet finding.
-	FCAFCauseWallet = "wallet"
-	// FCAFCauseAction: the wallet did what the role requires and the action
-	// did not recognize it: the action is broken.
-	FCAFCauseAction = "action"
-	// FCAFCauseUnknown: Capture records no wallet request at all: the step
-	// cannot judge the wallet.
-	FCAFCauseUnknown = "unknown"
-)
-
 // Where a failed action stopped (FCAFStepOutcome.Stop); "" for an action
 // that passed or did not run.
 const (

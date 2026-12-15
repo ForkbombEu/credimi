@@ -12,7 +12,6 @@ SPDX-License-Identifier: AGPL-3.0-or-later
 	import Button from '@/components/ui-custom/button.svelte';
 
 	import {
-		checksForTest,
 		prepareReportDisplay,
 		screenshotsForTest,
 		statusClass,
@@ -87,7 +86,7 @@ SPDX-License-Identifier: AGPL-3.0-or-later
 {/snippet}
 
 {#snippet testCard(test: TestResult, testScreenshots: Screenshot[])}
-	{@const checks = checksForTest(test)}
+	{@const checks = test.assertions ?? []}
 	<div class="rounded border p-4">
 		<div class="flex items-start justify-between gap-4">
 			<div class="min-w-0">

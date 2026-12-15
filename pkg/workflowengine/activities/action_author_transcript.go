@@ -246,27 +246,9 @@ func (t *transcriptReader) review(at string, args *commonpb.Payloads) {
 			Decision string `json:"decision"`
 			Comment  string `json:"comment"`
 		} `json:"decisions"`
-		// Accepted is the single save review's result, before reviews had decisions.
-		Accepted *bool `json:"accepted"`
 	}
-	if json.Unmarshal(callback.Result, &review) != nil {
+	if json.Unmarshal(callback.Result, &review) != nil || len(review.Decisions) == 0 {
 		t.unavailable(at)
-		return
-	}
-	if len(review.Decisions) == 0 {
-		if review.Accepted == nil {
-			t.unavailable(at)
-			return
-		}
-		decision := "refuse"
-		if *review.Accepted {
-			decision = "accept"
-		}
-		t.entries = append(t.entries, TranscriptEntry{
-			Kind:     TranscriptReview,
-			Time:     at,
-			Decision: decision,
-		})
 		return
 	}
 	for _, decision := range review.Decisions {

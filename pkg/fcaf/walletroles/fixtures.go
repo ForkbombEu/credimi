@@ -5,6 +5,7 @@
 package walletroles
 
 import (
+	"bytes"
 	"encoding/json"
 	"fmt"
 	"maps"
@@ -45,13 +46,10 @@ const (
 	pidFormatMdoc  = "mdoc"
 )
 
-// OpenID4VP request schemes of the FCAF verifier session requests. The
-// scenarios ask for HAIPRequestScheme; for a wallet whose profile records
-// request_scheme, the runner rewrites the scheme of its requests.
-const (
-	HAIPRequestScheme      = "haip-vp://"
-	OpenID4VPRequestScheme = "openid4vp://"
-)
+// OpenID4VPRequestScheme is the request scheme an FCAF profile's
+// request_scheme may record, for a wallet that does not open the scenarios'
+// haip-vp:// requests.
+const OpenID4VPRequestScheme = "openid4vp://"
 
 const (
 	mobileAutomationUse = "mobile-automation"
@@ -102,7 +100,7 @@ type Fixture struct {
 	Request FixtureRequest
 	// Offer is set when the parameter is the offer of a stored Credimi
 	// credential record (a credential-offer step).
-	Offer     *FixtureOffer `json:"offer,omitempty"`
+	Offer     *FixtureOffer
 	ValuePath string
 	Fetches   []FixtureFetch
 	// CreateStepID is the step that creates the request (its response holds
@@ -117,13 +115,13 @@ type Fixture struct {
 	// a PID of another format for each further format the request asks for that no earlier
 	// offer issues, and the scenario's own earlier credential offers a non-standalone step
 	// depends on.
-	Setup []FixtureSetup `json:"setup"`
+	Setup []FixtureSetup
 	// Complete is set when Setup reproduces the start state: the fixture is standalone, or
 	// every earlier step that leaves a credential in the wallet is one of its offers.
-	Complete bool `json:"complete"`
+	Complete bool
 	// Class is the fixture's behaviour class: what the wallet can show for its
 	// request, built from the contract's authoring_class_fields (Contract.Class).
-	Class string `json:"class"`
+	Class string
 }
 
 // FixtureOffer is a stored Credimi credential record whose offer generates a
@@ -209,14 +207,16 @@ type Scenario struct {
 }
 
 // LoadScenario reads the FCAF scenario at path, which must define a name and
-// steps.
+// steps and no other top-level key than runtime.
 func LoadScenario(path string) (Scenario, error) {
 	data, err := os.ReadFile(path)
 	if err != nil {
 		return Scenario{}, fmt.Errorf("read FCAF scenario %s: %w", path, err)
 	}
 	var scenario Scenario
-	if err := yaml.Unmarshal(data, &scenario); err != nil {
+	decoder := yaml.NewDecoder(bytes.NewReader(data))
+	decoder.KnownFields(true)
+	if err := decoder.Decode(&scenario); err != nil {
 		return Scenario{}, fmt.Errorf("parse FCAF scenario %s: %w", path, err)
 	}
 	if strings.TrimSpace(scenario.Name) == "" || len(scenario.Steps) == 0 {
@@ -923,9 +923,6 @@ func scenarioTests(fixture *Fixture, steps []map[string]any, loader *testLoader)
 		}
 		with, _ := step["with"].(map[string]any)
 		ids := StringList(with["test_ids"])
-		if id, _ := with["test_id"].(string); id != "" {
-			ids = append(ids, id)
-		}
 		outputs, _ := with["pipeline_outputs"].(map[string]any)
 		for _, id := range ids {
 			if slices.Contains(fixture.TestIDs, id) {

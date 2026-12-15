@@ -9,6 +9,7 @@ import (
 	"slices"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/forkbombeu/credimi/pkg/internal/canonify"
 	"github.com/forkbombeu/credimi/pkg/internal/pbutils"
@@ -295,7 +296,6 @@ func acceptedRequest(request BuildRequest, digest string) SaveRequest {
 		CandidateSHA256: CodeSHA256(code),
 		InstallerSHA256: digest,
 		PackageID:       "eu.europa.ec.euidi",
-		ReplayCount:     1,
 		Spec:            Spec{Slot: "onboarding", Outcome: OutcomeSuccess},
 		BatchKey:        "a1",
 	}
@@ -313,7 +313,9 @@ func TestAuthoringSaveWithoutReplacesIsUnpublishedIdempotentAndCreates(t *testin
 	build, err := Resolve(app, namespace, request)
 	require.NoError(t, err)
 	in := acceptedRequest(request, build.InstallerSHA256)
+	before := time.Now().UTC()
 	receipt, err := Save(app, namespace, "workflow", "run", in, testApproval)
+	after := time.Now().UTC()
 	require.NoError(t, err)
 	assert.True(t, receipt.Created)
 	assert.False(t, receipt.Published)
@@ -325,6 +327,10 @@ func TestAuthoringSaveWithoutReplacesIsUnpublishedIdempotentAndCreates(t *testin
 	retried, err := Save(app, namespace, "workflow", "run", in, testApproval)
 	require.NoError(t, err)
 	assert.Equal(t, receipt.RecordID, retried.RecordID)
+	savedAt, err := time.Parse(time.RFC3339Nano, receipt.Provenance.SavedAt)
+	require.NoError(t, err)
+	assert.False(t, savedAt.Before(before) || savedAt.After(after), "saved during Save")
+	assert.Equal(t, receipt.Provenance.SavedAt, retried.Provenance.SavedAt, "a retry keeps it")
 	// Another run, or a changed candidate, never replaces the existing action
 	// and does not reveal its id or code.
 	_, err = Save(app, namespace, "another-workflow", "another-run", in, testApproval)
@@ -510,6 +516,7 @@ func TestAuthoringSaveReplacesInPlace(t *testing.T) {
 	assert.True(t, receipt.Published)
 	assert.Equal(t, target.Id, receipt.RecordID)
 	assert.Equal(t, CodeSHA256(oldCode), receipt.Provenance.ReplacedCodeSHA256)
+	assert.NotEmpty(t, receipt.Provenance.SavedAt)
 	record, err := app.FindRecordById("wallet_actions", target.Id)
 	require.NoError(t, err)
 	assert.Equal(t, in.Code, record.GetString("code"))
@@ -732,12 +739,11 @@ func TestAuthoringSaveRecordsIOSProvenance(t *testing.T) {
 	require.ErrorIs(t, err, ErrConflict)
 }
 
-func TestAuthoringSaveRejectsUnreplayedOrChangedCandidate(t *testing.T) {
+func TestAuthoringSaveRejectsChangedCandidate(t *testing.T) {
 	app, request, namespace := authoringFixture(t)
 	build, err := Resolve(app, namespace, request)
 	require.NoError(t, err)
 	for _, mutate := range []func(*SaveRequest){
-		func(in *SaveRequest) { in.ReplayCount = 0 },
 		func(in *SaveRequest) { in.Code += "# not approved\n" },
 		func(in *SaveRequest) { in.PackageID = "org.wrong.wallet" },
 		func(in *SaveRequest) { in.Name = " " },
@@ -1626,14 +1632,10 @@ func TestCheckFCAFProfile(t *testing.T) {
 		{"notes": []any{}},
 		{"notes": []any{"a", strings.Repeat("x", 300)}},
 		{"pin": "123456", "notes": manyNotes[:20]},
-		{"pid_issuer": "key-attestation"},
-		{"pid_issuer": "jwt-proof"},
-		{"pin": "1234", "notes": []any{"a"}, "pid_issuer": "jwt-proof"},
 		{"request_scheme": "openid4vp://"},
-		{"pin": "1234", "pid_issuer": "jwt-proof", "request_scheme": "openid4vp://"},
+		{"pin": "1234", "credential_issuer": "jwt-proof", "request_scheme": "openid4vp://"},
 		{"credential_issuer": "key-attestation"},
 		{"credential_issuer": "jwt-proof"},
-		{"credential_issuer": "jwt-proof", "pid_issuer": "jwt-proof"},
 	}
 	for _, profile := range accepted {
 		assert.NoError(t, CheckFCAFProfile(profile, role), "%v", profile)
@@ -1649,13 +1651,13 @@ func TestCheckFCAFProfile(t *testing.T) {
 		"too many notes":            {"notes": manyNotes},
 		"empty note":                {"notes": []any{""}},
 		"long note":                 {"notes": []any{strings.Repeat("x", 301)}},
-		"unknown issuer":            {"pid_issuer": "eu-pid-jwt-proof-only"},
-		"empty issuer":              {"pid_issuer": ""},
-		"issuer not a string":       {"pid_issuer": []any{"jwt-proof"}},
+		"empty issuer":              {"credential_issuer": ""},
+		"issuer not a string":       {"credential_issuer": []any{"jwt-proof"}},
 		"unknown credential issuer": {"credential_issuer": "eu-pid-jwt-proof-only"},
-		"issuers disagree": {
+		"former issuer key":         {"pid_issuer": "jwt-proof"},
+		"former key beside the new one": {
 			"credential_issuer": "jwt-proof",
-			"pid_issuer":        "key-attestation",
+			"pid_issuer":        "jwt-proof",
 		},
 		"haip scheme":         {"request_scheme": "haip-vp://"},
 		"empty scheme":        {"request_scheme": ""},
@@ -1781,6 +1783,16 @@ func TestFCAFCoverage(t *testing.T) {
 	assert.Equal(t, FCAFCurrent, coverage["fcaf-reset-and-onboard"].Status)
 	assert.Equal(t, FCAFResultUnsupported, coverage["fcaf-reset-and-onboard"].Result)
 	assert.Equal(t, "no Deny button", coverage["fcaf-reset-and-onboard"].Note)
+
+	// Saved without the IDs of its starting actions, a current action is
+	// stale: its plan can't be checked, so a campaign writes it again.
+	provenance.Prerequisites = []string{"o/w/fcaf-issue-pid"}
+	provenance.PrerequisiteIDs = nil
+	record.Set("authoring_provenance", provenance)
+	require.NoError(t, app.Save(record))
+	coverage, _ = statuses()
+	assert.Equal(t, FCAFStale, coverage["fcaf-reset-and-onboard"].Status)
+	provenance.Prerequisites = nil
 
 	provenance.FCAFRoleSHA256 = strings.Repeat("0", 64)
 	record.Set("authoring_provenance", provenance)

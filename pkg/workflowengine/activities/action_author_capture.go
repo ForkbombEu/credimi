@@ -23,10 +23,6 @@ import (
 // opened.
 const ReadActionAuthorCaptureSessionActivityName = "Read action author capture session"
 
-// captureAnsweredEvent is the Capture event recorded when the wallet sent
-// its presentation response.
-const captureAnsweredEvent = "vp_presentation_response_received"
-
 // captureSessionPath ends the URL of a fixture's fetch of its Capture session.
 const captureSessionPath = "/sessions/${session_id}"
 
@@ -34,9 +30,8 @@ const captureSessionPath = "/sessions/${session_id}"
 // replay ran, the values captured when the fixture's parameter was
 // generated, and how the replay ended: Passed, the FailedCommand of a failed
 // replay, the step parameters whose link its flow opened (OpenedLinks, from
-// Maestro's command report, actionauthor.FCAFOpenedLink; nil when unknown,
-// or from a runner that predates it), and the candidate's Code (for its
-// wallet checks).
+// Maestro's command report, actionauthor.FCAFOpenedLink; nil when unknown),
+// and the candidate's Code (for its wallet checks).
 type ReadActionAuthorCaptureSessionInput struct {
 	Plan          actionauthor.Spec                      `json:"plan"`
 	Fixture       string                                 `json:"fixture"`
@@ -48,25 +43,16 @@ type ReadActionAuthorCaptureSessionInput struct {
 }
 
 // ReadActionAuthorCaptureSessionOutput is the Capture session of a
-// fixture's session fetch (captureSessionPath): Fetched is false for a
-// fixture without that fetch, or for an issuer fixture read without
-// OpenedLinks; Status is the session's status, Events the
-// types of its events, Answered whether one of them records the wallet's
-// presentation response, and Retrieved whether Capture records any wallet
-// request for it (validators.ClassifyCaptureSession). Wallet is what the
-// session proves the wallet did (actionauthor.FCAFLinkWallet), Stop where a
-// failed replay stopped (actionauthor.FCAFStopOf; empty for a passed one),
-// and Verdict the replay's verdict (actionauthor.JudgeFCAFStep), all empty
-// when not fetched.
+// fixture's session fetch (captureSessionPath): Status the session's status,
+// Wallet what the session proves the wallet did (actionauthor.FCAFLinkWallet),
+// Stop where a failed replay stopped (actionauthor.FCAFStopOf; empty for a
+// passed one), and Verdict the replay's verdict (actionauthor.JudgeFCAFStep);
+// all empty for a fixture without that fetch.
 type ReadActionAuthorCaptureSessionOutput struct {
-	Fetched   bool     `json:"fetched"`
-	Status    string   `json:"status"`
-	Answered  bool     `json:"answered"`
-	Retrieved bool     `json:"retrieved"`
-	Events    []string `json:"events"`
-	Wallet    string   `json:"wallet"`
-	Stop      string   `json:"stop"`
-	Verdict   string   `json:"verdict"`
+	Status  string `json:"status"`
+	Wallet  string `json:"wallet"`
+	Stop    string `json:"stop"`
+	Verdict string `json:"verdict"`
 }
 
 // ReadActionAuthorCaptureSessionActivity reads the Capture session of a
@@ -151,15 +137,9 @@ func (a *ReadActionAuthorCaptureSessionActivity) readSession(
 	if err != nil {
 		return ReadActionAuthorCaptureSessionOutput{}, err
 	}
-	output := ReadActionAuthorCaptureSessionOutput{Events: []string{}}
+	output := ReadActionAuthorCaptureSessionOutput{}
 	fetch, ok := captureSessionFetch(fixture)
 	if !ok {
-		return output, nil
-	}
-	if payload.OpenedLinks == nil && !walletroles.IsPresentationRequest(fixture.Request.Body) {
-		// Without opened_links only verifier sessions are read: an issuer
-		// session would change how a runner that predates them judges the
-		// replay.
 		return output, nil
 	}
 	sessionID, err := fcafCapturedSessionID(payload.Captures)
@@ -170,15 +150,8 @@ func (a *ReadActionAuthorCaptureSessionActivity) readSession(
 	if err != nil {
 		return ReadActionAuthorCaptureSessionOutput{}, err
 	}
-	output.Fetched = true
 	body, _ := response["body"].(map[string]any)
 	output.Status, _ = body["status"].(string)
-	switch validators.ClassifyCaptureSession(body) {
-	case validators.CaptureWalletStopped,
-		validators.CapturePresentationValidated,
-		validators.CaptureCredentialIssued:
-		output.Retrieved = true
-	}
 	role, _ := scope.Contract.Role(plan.FCAFRole)
 	link := len(role.Parameters) > 0
 	parameter := ""
@@ -205,18 +178,6 @@ func (a *ReadActionAuthorCaptureSessionActivity) readSession(
 	output.Wallet = string(wallet)
 	output.Stop = stop
 	output.Verdict = actionauthor.JudgeFCAFStep(role.Outcome, link, payload.Passed, stop, wallet)
-	events, _ := body["events"].([]any)
-	for _, event := range events {
-		fields, _ := event.(map[string]any)
-		kind, _ := fields["type"].(string)
-		if kind == "" {
-			continue
-		}
-		output.Events = append(output.Events, kind)
-		if kind == captureAnsweredEvent {
-			output.Answered = true
-		}
-	}
 	return output, nil
 }
 

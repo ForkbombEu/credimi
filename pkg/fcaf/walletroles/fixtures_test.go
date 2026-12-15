@@ -651,7 +651,6 @@ steps:
   use: fcaf-validation
   with:
     test_ids: [T_OK, T_FOREIGN, T_UNKNOWN, T_CREATE, T_CREATE_WHOLE, T_CREATE_NESTED, T_CREATE_FOREIGN]
-    test_id: T_OK
     pipeline_outputs:
       pipeline.synthetic:
         output:

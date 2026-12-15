@@ -20,6 +20,9 @@ evidence:
   visual_evidence:
     from: pipeline.dcql.top-level-claim-path-no-match.outputs.visual_evidence
 assertions:
+# The Capture PID has address.street_address but no root street_address, so
+# the test tells a non-matching top-level pointer from a missing fixture. The
+# source accepts an error or a discontinuation; any presentation fails.
 - id: ws_rp_sh_encoding_textualencoding_006_path_is_an_unmatched_top_level_attribute
   validator: dcql.response_satisfies_constraints
   input: evidence.dcql_exchange

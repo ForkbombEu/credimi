@@ -213,19 +213,12 @@ func TestCaptureCredentialTwinsRefusesRedirects(t *testing.T) {
 	assert.False(t, followed.Load())
 }
 
-func TestFCAFProfileCredentialIssuerReadsBothKeys(t *testing.T) {
+func TestFCAFProfileCredentialIssuer(t *testing.T) {
 	assert.Equal(t, "key-attestation", FCAFProfileCredentialIssuer(nil))
-	assert.Equal(
-		t,
-		"jwt-proof",
-		FCAFProfileCredentialIssuer(map[string]any{"pid_issuer": "jwt-proof"}),
-	)
 	assert.Equal(t, "jwt-proof",
 		FCAFProfileCredentialIssuer(map[string]any{"credential_issuer": "jwt-proof"}))
-	for _, key := range []string{"credential_issuer", "pid_issuer"} {
-		assert.Equal(t, []string{FCAFKeyAttestationFinding},
-			FCAFWarnings(map[string]any{key: "jwt-proof"}), key)
-	}
+	assert.Equal(t, []string{FCAFKeyAttestationFinding},
+		FCAFWarnings(map[string]any{"credential_issuer": "jwt-proof"}))
 	assert.Equal(
 		t,
 		[]string{},

@@ -36,6 +36,9 @@ assertions:
   validator: jose.jwe_protected_header
   input: evidence.encrypted_response
   params: {field: enc, present: true}
+# cty absence (RFC 7519 Section 5.2) is the only observable signal of nested
+# signing without the verifier decryption key. typ absence is deliberately not
+# asserted: RFC 7519 allows typ: JWT on a compliant encrypted JWT.
 - id: response_is_not_nested_signed_jwt
   validator: jose.jwe_protected_header
   input: evidence.encrypted_response

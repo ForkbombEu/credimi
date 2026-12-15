@@ -380,7 +380,8 @@ func TestFCAFReadiness(t *testing.T) {
 }
 
 // TestFCAFLastRunEvidence pins that the pipeline's outcome is evidence only
-// for an action the run ran at or after its last save (RanAfter).
+// for an action the run ran at or after its provenance's saved_at
+// (RanAfter), and for one saved without saved_at.
 func TestFCAFLastRunEvidence(t *testing.T) {
 	ranAt, err := types.ParseDateTime("2026-11-30 09:15:00.000Z")
 	require.NoError(t, err)
@@ -390,7 +391,7 @@ func TestFCAFLastRunEvidence(t *testing.T) {
 		ranAt:           map[string]types.DateTime{"o/w/a": ranAt},
 		brokenScenarios: map[string][]string{"o/w/a": {"s"}},
 	}
-	before, after := ranAt.Add(-time.Minute), ranAt.Add(time.Minute)
+	before, after := ranAt.Time().Add(-time.Minute), ranAt.Time().Add(time.Minute)
 	evidence := last.evidence("o/w/a", before)
 	require.NotNil(t, evidence)
 	assert.Equal(t, FCAFRunFailing, evidence.run.Status)
@@ -398,6 +399,7 @@ func TestFCAFLastRunEvidence(t *testing.T) {
 	assert.Nil(t, last.evidence("o/w/a", after), "saved since the run")
 	assert.Nil(t, last.evidence("o/w/other", before), "an action the run left not run")
 	assert.Nil(t, (*FCAFLastRun)(nil).evidence("o/w/a", before), "no run")
+	assert.NotNil(t, last.evidence("o/w/a", time.Time{}), "provenance without saved_at")
 	got, _ := fcafReadiness(
 		FCAFRoleCoverage{Status: FCAFCurrent},
 		last.evidence("o/w/a", after),
@@ -473,7 +475,7 @@ func TestFCAFReadinessNotes(t *testing.T) {
 		Actions: map[string]FCAFRoleRun{"o/w/r": {Status: FCAFRunNotRun}},
 		ranAt:   map[string]types.DateTime{"o/w/r": ranAt},
 	}
-	_, detail = fcafReadiness(entry, notRun.evidence("o/w/r", ranAt.Add(-time.Minute)),
+	_, detail = fcafReadiness(entry, notRun.evidence("o/w/r", ranAt.Time().Add(-time.Minute)),
 		scenarioName)
 	assert.NotEmpty(t, detail.Notes, "a not_run run keeps the agent's notes")
 
@@ -481,7 +483,7 @@ func TestFCAFReadinessNotes(t *testing.T) {
 	readiness, detail := fcafReadiness(entry, nil, scenarioName)
 	assert.Equal(t, FCAFReadinessNotPossible, readiness)
 	assert.Empty(t, detail.Notes, "the note is the reason line")
-	readiness, _ = fcafReadiness(entry, notRun.evidence("o/w/r", ranAt.Add(-time.Minute)),
+	readiness, _ = fcafReadiness(entry, notRun.evidence("o/w/r", ranAt.Time().Add(-time.Minute)),
 		scenarioName)
 	assert.Equal(t, FCAFReadinessNotPossible, readiness, "a not_run run stays not_possible")
 
