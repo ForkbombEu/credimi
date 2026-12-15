@@ -21,14 +21,14 @@ func httpSource() SourceSpec {
 		Kind: SourceHTTP,
 		Request: &HTTPSourceRequest{
 			Method:  "POST",
-			URL:     "https://capture-wallet.credimi.io/sessions",
+			URL:     "https://test-issuer-verifier.credimi.io/sessions",
 			Headers: map[string]string{"Content-Type": "application/json"},
 			Body:    map[string]any{"credential_configuration_id": "pid"},
 		},
 		ValuePath: "deeplink",
 		Captures:  map[string]string{"session_id": "session_id"},
 		Status: &StatusSpec{
-			URL:       "https://capture-wallet.credimi.io/sessions/${session_id}",
+			URL:       "https://test-issuer-verifier.credimi.io/sessions/${session_id}",
 			Path:      "status",
 			Success:   []string{"done"},
 			Rejection: []string{"refused"},
