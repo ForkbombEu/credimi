@@ -55,13 +55,28 @@ describe('medusa-wallet step config', () => {
 	it('serializes an empty deeplink to the placeholder', async () => {
 		const formData = await medusaWalletStepConfig.deserialize({
 			operation: 'receive',
-			deeplink: '${{ offer-1.outputs }}'
+			deeplink: MEDUSA_WALLET_DEEPLINK_PLACEHOLDER
 		});
 		expect(formData.deeplink).toBe('');
 		expect(medusaWalletStepConfig.serialize(formData)).toEqual({
 			operation: 'receive',
 			deeplink: MEDUSA_WALLET_DEEPLINK_PLACEHOLDER
 		});
+	});
+
+	it('keeps a written step reference', async () => {
+		const data = { operation: 'receive', deeplink: '${{ offer-1.outputs }}' };
+		const formData = await medusaWalletStepConfig.deserialize(data);
+		const serialized = medusaWalletStepConfig.serialize(formData);
+		medusaWalletStepConfig.linkProcedure!(serialized, previousSteps);
+		expect(serialized).toEqual(data);
+	});
+
+	it.each([
+		[{ operation: 'sign', deeplink: 'x' }, 'Invalid operation: sign'],
+		[{ operation: 'receive', deeplink: 'x', proof_type: 'ldp' }, 'Invalid proof_type: ldp']
+	])('refuses a value the form cannot show: %o', async (data, message) => {
+		await expect(medusaWalletStepConfig.deserialize(data)).rejects.toThrow(message);
 	});
 
 	it('drops fields of other operations', async () => {

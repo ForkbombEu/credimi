@@ -112,6 +112,7 @@ Important related dependencies:
 - `github.com/forkbombeu/eudi-conformance-evidence`: evidence generation and parsing for EUDI conformance artifacts.
 - `github.com/forkbombeu/avdctl`: Android virtual device support used through the mobile automation stack.
 - `github.com/ForkbombEu/stepci-captured-runner`: external binary downloaded into `.bin/` by `make tools`.
+- `github.com/ForkbombEu/medusa-wallet`: headless holder wallet CLI, built from a pinned commit into `.bin/medusa-wallet` (Askar library in `.bin/medusa-wallet-lib/`) by `scripts/build-medusa-wallet.sh`, run by `make tools` and the Dockerfile.
 - `github.com/forkbombeu/credimi_plugins`: ecosystem plugins/resources referenced by the product.
 
 Rules:
@@ -277,6 +278,7 @@ Pipeline contract:
 - Other keys under `step.with` are merged into `payload`.
 - `mobile-automation` steps must provide `with.payload.device_id`, or the pipeline must set `runtime.global_device_id`.
 - A `mobile-automation` step runs one wallet action (`with.action_id` or inline `with.action_code`) or several in one Maestro flow: `with.actions: [{ id | code, parameters? }]`, each entry a stored action (`id`) or inline Maestro code (`code`). `actions` excludes `action_id` and `action_code`; `version_id` and `device_id` stay step-level. The setup hook (`composeStepActions` in `pkg/workflowengine/pipeline/mobile_actions.go`) writes each entry as a `runFlow` block of one flow, so runners see one ordinary flow. Step-level `parameters` reach every action; an entry's own `parameters` take precedence (passed as step parameters `action_<n>_<name>` and mapped back in the block's `env`), and both override defaults in the action's own `env`. Every action keeps its screenshots. All entries must share one `appId`, and an entry's flow header may only carry `appId`, `name`, `tags` and `env`.
+- A `medusa-wallet` step (`pkg/workflowengine/activities/medusa_wallet.go`) runs the medusa CLI on the deeplink of `with.deeplink` (`receive` a credential offer, `present` or `decline` an OpenID4VP request), in strict mode on all four areas, and returns the CLI result, the new exchanges of the wallet log and its stderr as the step output. One wallet serves every `medusa-wallet` step of a run: `MedusaWalletSetupHook` writes `medusa_wallet_id` (sha256 of `run_identifier`) into each such step, overwriting the YAML, refuses them in `finally`, and `MedusaWalletCleanupHook` deletes `<pb_data>/medusa-wallets/<id>` (and wallets untouched for 7 days). The wallet key is an HMAC of the worker namespace and the wallet ID (`signedtoken.Key`, label `credimi/medusa-wallet/v1`). Values starting with `-` are refused and the deeplink follows `--`, so YAML cannot pass CLI options. Once the CLI ran, no failure is retryable: the offer or request would be spent twice.
 
 Step outputs live in Temporal history, recorded once:
 

@@ -1299,11 +1299,12 @@
 	"Medusa_wallet_deeplink_hint": "Leave empty to use the closest credential offer before this step (receive) or the closest use case verification (present, decline).",
 	"Medusa_wallet_tx_code": "Transaction code",
 	"Medusa_wallet_proof_type": "Proof type",
-	"Medusa_wallet_proof_type_default": "Default",
+	"Medusa_wallet_default": "Default",
 	"Medusa_wallet_encrypt": "Encrypt the credential request and response",
 	"Medusa_wallet_authorization_details": "Request by credential identifier (authorization_details)",
 	"Medusa_wallet_federation": "Check issuer trust (OpenID Federation)",
 	"Medusa_wallet_notify_verifier": "Tell the verifier when something fails",
 	"Medusa_wallet_error": "Error code",
-	"Medusa_wallet_error_description": "Error description"
+	"Medusa_wallet_error_description": "Error description",
+	"Medusa_wallet_invalid_value": "Invalid {field}: {value}"
 }

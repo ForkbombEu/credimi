@@ -10,12 +10,16 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/forkbombeu/credimi/pkg/internal/errorcodes"
+	"github.com/forkbombeu/credimi/pkg/internal/signedtoken"
 	"github.com/forkbombeu/credimi/pkg/workflowengine"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
+	"go.temporal.io/sdk/activity"
 	"go.temporal.io/sdk/temporal"
+	"go.temporal.io/sdk/testsuite"
 )
 
 // medusaFakeScript stands in for the medusa CLI: it logs its arguments and
@@ -26,6 +30,7 @@ echo "$*" >> "$MEDUSA_RUNS_LOG"
 echo "MEDUSA_WALLET_KEY=$MEDUSA_WALLET_KEY LIB_ASKAR_PATH=$LIB_ASKAR_PATH PROBE=$CREDIMI_SECRET_PROBE" >> "$MEDUSA_ENV_LOG"
 case "$3 $4" in
 "exchanges list")
+	if [ -f "$MEDUSA_STATE" ] && [ -n "$MEDUSA_LIST_FAIL" ]; then echo "error: store locked" >&2; exit 1; fi
 	if [ -f "$MEDUSA_STATE" ]; then echo '[{"id":"e2"},{"id":"e1"}]'; else touch "$MEDUSA_STATE"; echo '[]'; fi
 	exit 0 ;;
 "exchanges show")
@@ -61,7 +66,6 @@ func setupMedusaFake(t *testing.T) medusaFixture {
 		envLog:  filepath.Join(logs, "env.log"),
 	}
 	t.Setenv("BIN", bin)
-	t.Setenv("MEDUSA_WALLET_RUNS_DIR", runs)
 	// The activity passes the CLI no other variable: write the log paths into the script.
 	script := strings.Replace(
 		medusaFakeScript,
@@ -77,11 +81,22 @@ func setupMedusaFake(t *testing.T) medusaFixture {
 
 func (f medusaFixture) setOperation(t *testing.T, stdout, stderr, exit string) {
 	t.Helper()
+	f.setVar(t, "MEDUSA_STDOUT", stdout)
+	f.setVar(t, "MEDUSA_STDERR", stderr)
+	f.setVar(t, "MEDUSA_EXIT", exit)
+}
+
+func (f medusaFixture) setVar(t *testing.T, name, value string) {
+	t.Helper()
 	path := filepath.Join(f.bin, "medusa-wallet")
 	script, err := os.ReadFile(path)
 	require.NoError(t, err)
-	vars := "MEDUSA_STDOUT='" + stdout + "'\nMEDUSA_STDERR='" + stderr + "'\nMEDUSA_EXIT=" + exit + "\n"
-	updated := strings.Replace(string(script), "#!/bin/sh\n", "#!/bin/sh\n"+vars, 1)
+	updated := strings.Replace(
+		string(script),
+		"#!/bin/sh\n",
+		"#!/bin/sh\n"+name+"='"+value+"'\n",
+		1,
+	)
 	require.NoError(t, os.WriteFile(path, []byte(updated), 0o755))
 }
 
@@ -92,9 +107,10 @@ func (f medusaFixture) runLines(t *testing.T) []string {
 	return strings.Split(strings.TrimSpace(string(data)), "\n")
 }
 
-func newTestMedusaWalletActivity() *MedusaWalletActivity {
+func (f medusaFixture) activity() *MedusaWalletActivity {
 	a := NewMedusaWalletActivity(nil)
-	a.walletKey = func(string) (string, error) { return "k", nil }
+	a.root = func() string { return f.runs }
+	a.walletKey = func(context.Context, string) (string, error) { return "k", nil }
 	return a
 }
 
@@ -128,7 +144,7 @@ func TestMedusaWalletReceive(t *testing.T) {
 		"0",
 	)
 
-	result, err := newTestMedusaWalletActivity().Execute(context.Background(), medusaInput(
+	result, err := f.activity().Execute(context.Background(), medusaInput(
 		MedusaWalletActivityPayload{
 			Operation:                "receive",
 			Deeplink:                 "openid-credential-offer://dl",
@@ -143,7 +159,7 @@ func TestMedusaWalletReceive(t *testing.T) {
 	lines := f.runLines(t)
 	require.Equal(t, []string{
 		"--wallet-dir " + dir + " exchanges list",
-		"--wallet-dir " + dir + " receive openid-credential-offer://dl --tx-code 1 --proof-type jwt --config a b",
+		"--wallet-dir " + dir + " receive --tx-code 1 --proof-type jwt --config a b -- openid-credential-offer://dl",
 		"--wallet-dir " + dir + " exchanges list",
 		"--wallet-dir " + dir + " exchanges show e1",
 		"--wallet-dir " + dir + " exchanges show e2",
@@ -193,7 +209,7 @@ func TestMedusaWalletOperationArgs(t *testing.T) {
 				Deeplink:   "dl",
 				Federation: &noFederation,
 			},
-			want: "--no-federation receive dl",
+			want: "--no-federation receive -- dl",
 		},
 		{
 			name: "present",
@@ -204,7 +220,7 @@ func TestMedusaWalletOperationArgs(t *testing.T) {
 				Disclose:       map[string][]string{"z": {"p1", "p2"}, "a": {"p0"}},
 				NotifyVerifier: true,
 			},
-			want: "present dl --credential a=c1 --credential z=c2 --disclose a=p0 --disclose z=p1 --disclose z=p2 --notify-verifier",
+			want: "present --credential a=c1 --credential z=c2 --disclose a=p0 --disclose z=p1 --disclose z=p2 --notify-verifier -- dl",
 		},
 		{
 			name: "decline",
@@ -214,14 +230,14 @@ func TestMedusaWalletOperationArgs(t *testing.T) {
 				Error:            "access_denied",
 				ErrorDescription: "x",
 			},
-			want: "present dl --decline --error access_denied --error-description x",
+			want: "present --decline --error access_denied --error-description x -- dl",
 		},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			f := setupMedusaFake(t)
 			f.setOperation(t, `{"ok":true}`, "", "0")
-			_, err := newTestMedusaWalletActivity().Execute(context.Background(), medusaInput(tt.payload))
+			_, err := f.activity().Execute(context.Background(), medusaInput(tt.payload))
 			require.NoError(t, err)
 			dir := filepath.Join(f.runs, testMedusaWalletID)
 			assert.Equal(t, "--wallet-dir "+dir+" "+tt.want, f.runLines(t)[1])
@@ -242,7 +258,7 @@ func TestMedusaWalletExitCodes(t *testing.T) {
 			f := setupMedusaFake(t)
 			f.setOperation(t, "", "trust: untrusted\nerror: StrictModeError: refused\n", tt.exit)
 
-			_, err := newTestMedusaWalletActivity().Execute(context.Background(), medusaInput(
+			_, err := f.activity().Execute(context.Background(), medusaInput(
 				MedusaWalletActivityPayload{Operation: "receive", Deeplink: "dl"},
 			))
 			appErr, failure := medusaFailure(t, err)
@@ -296,6 +312,32 @@ func TestMedusaWalletRejectsBadInput(t *testing.T) {
 			config:  map[string]string{MedusaWalletIDConfigKey: "../x"},
 			message: "medusa_wallet_id is missing",
 		},
+		{
+			name: "deeplink read as an option",
+			payload: MedusaWalletActivityPayload{
+				Operation: "receive",
+				Deeplink:  "--wallet-dir=/tmp/x",
+			},
+			message: `deeplink must not start with "-"`,
+		},
+		{
+			name: "configuration read as an option",
+			payload: MedusaWalletActivityPayload{
+				Operation:                "receive",
+				Deeplink:                 "dl",
+				CredentialConfigurations: []string{"a", "--no-strict"},
+			},
+			message: `credential_configurations must not start with "-"`,
+		},
+		{
+			name: "credential query read as an option",
+			payload: MedusaWalletActivityPayload{
+				Operation:   "present",
+				Deeplink:    "dl",
+				Credentials: map[string]string{"--insecure-http": "c"},
+			},
+			message: `credentials must not start with "-"`,
+		},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
@@ -304,7 +346,7 @@ func TestMedusaWalletRejectsBadInput(t *testing.T) {
 			if tt.config != nil {
 				input.Config = tt.config
 			}
-			_, err := newTestMedusaWalletActivity().Execute(context.Background(), input)
+			_, err := f.activity().Execute(context.Background(), input)
 			appErr, failure := medusaFailure(t, err)
 			assert.True(t, appErr.NonRetryable())
 			assert.Contains(t, failure.Message, tt.message)
@@ -318,7 +360,7 @@ func TestMedusaWalletNotInstalled(t *testing.T) {
 		t.Run(missing, func(t *testing.T) {
 			f := setupMedusaFake(t)
 			require.NoError(t, os.RemoveAll(filepath.Join(f.bin, missing)))
-			_, err := newTestMedusaWalletActivity().Execute(context.Background(), medusaInput(
+			_, err := f.activity().Execute(context.Background(), medusaInput(
 				MedusaWalletActivityPayload{Operation: "receive", Deeplink: "dl"},
 			))
 			appErr, failure := medusaFailure(t, err)
@@ -329,27 +371,105 @@ func TestMedusaWalletNotInstalled(t *testing.T) {
 	}
 }
 
+func TestMedusaWalletFailuresAfterTheOperation(t *testing.T) {
+	t.Run("exchanges list fails", func(t *testing.T) {
+		f := setupMedusaFake(t)
+		f.setOperation(t, `{"ok":true}`, "", "0")
+		f.setVar(t, "MEDUSA_LIST_FAIL", "1")
+
+		result, err := f.activity().Execute(context.Background(), medusaInput(
+			MedusaWalletActivityPayload{Operation: "present", Deeplink: "dl"},
+		))
+		require.NoError(t, err)
+		output, ok := result.Output.(map[string]any)
+		require.True(t, ok)
+		assert.Equal(t, map[string]any{"ok": true}, output["result"])
+		assert.Equal(t, []any{}, output["exchanges"])
+		assert.Contains(t, output["exchanges_error"], "error: store locked")
+	})
+
+	t.Run("unknown exit code", func(t *testing.T) {
+		f := setupMedusaFake(t)
+		f.setOperation(t, "", "killed", "3")
+
+		_, err := f.activity().Execute(context.Background(), medusaInput(
+			MedusaWalletActivityPayload{Operation: "receive", Deeplink: "dl"},
+		))
+		appErr, failure := medusaFailure(t, err)
+		assert.True(t, appErr.NonRetryable())
+		assert.Equal(t, errorcodes.Codes[errorcodes.CommandExecutionFailed].Code, appErr.Type())
+		assert.Equal(t, "medusa-wallet exited with code 3: killed", failure.Message)
+	})
+}
+
 func TestDeleteMedusaWallet(t *testing.T) {
 	runs := t.TempDir()
-	t.Setenv("MEDUSA_WALLET_RUNS_DIR", runs)
+	activity := NewDeleteMedusaWalletActivity(nil)
+	activity.root = func() string { return runs }
 	dir := filepath.Join(runs, testMedusaWalletID)
 	require.NoError(t, os.MkdirAll(filepath.Join(dir, "store"), 0o700))
 	input := workflowengine.ActivityInput{
 		Payload: DeleteMedusaWalletInput{WalletID: testMedusaWalletID},
 	}
 
-	result, err := NewDeleteMedusaWalletActivity().Execute(context.Background(), input)
+	result, err := activity.Execute(context.Background(), input)
 	require.NoError(t, err)
-	assert.Equal(t, map[string]any{"deleted": true}, result.Output)
+	assert.Equal(t, map[string]any{"deleted": true, "stale_deleted": 0}, result.Output)
 	assert.NoDirExists(t, dir)
 
-	_, err = NewDeleteMedusaWalletActivity().Execute(context.Background(), input)
+	_, err = activity.Execute(context.Background(), input)
 	require.NoError(t, err)
 
-	_, err = NewDeleteMedusaWalletActivity().Execute(context.Background(), workflowengine.ActivityInput{
+	_, err = activity.Execute(context.Background(), workflowengine.ActivityInput{
 		Payload: DeleteMedusaWalletInput{WalletID: ".."},
 	})
 	appErr, _ := medusaFailure(t, err)
 	assert.True(t, appErr.NonRetryable())
 	assert.DirExists(t, runs)
+}
+
+func TestDeleteMedusaWalletSweepsStaleWallets(t *testing.T) {
+	runs := t.TempDir()
+	activity := NewDeleteMedusaWalletActivity(nil)
+	activity.root = func() string { return runs }
+	old := time.Now().Add(-medusaWalletStaleAfter - time.Hour)
+	stale := filepath.Join(runs, MedusaWalletID("ns/stale"))
+	fresh := filepath.Join(runs, MedusaWalletID("ns/fresh"))
+	other := filepath.Join(runs, "not-a-wallet")
+	for _, dir := range []string{stale, fresh, other} {
+		require.NoError(t, os.MkdirAll(dir, 0o700))
+	}
+	require.NoError(t, os.Chtimes(stale, old, old))
+	require.NoError(t, os.Chtimes(other, old, old))
+
+	result, err := activity.Execute(context.Background(), workflowengine.ActivityInput{
+		Payload: DeleteMedusaWalletInput{WalletID: testMedusaWalletID},
+	})
+	require.NoError(t, err)
+	assert.Equal(t, map[string]any{"deleted": true, "stale_deleted": 1}, result.Output)
+	assert.NoDirExists(t, stale)
+	assert.DirExists(t, fresh)
+	assert.DirExists(t, other)
+}
+
+func TestMedusaWalletKeyBindsTheNamespace(t *testing.T) {
+	app := newCredimiTestApp(t)
+	act := NewMedusaWalletActivity(app)
+	var suite testsuite.WorkflowTestSuite
+	env := suite.NewTestActivityEnvironment()
+	type derived struct{ Namespace, Key string }
+	env.RegisterActivityWithOptions(func(ctx context.Context) (derived, error) {
+		key, err := act.walletKey(ctx, testMedusaWalletID)
+		return derived{activity.GetInfo(ctx).Namespace, key}, err
+	}, activity.RegisterOptions{Name: "derive"})
+
+	value, err := env.ExecuteActivity("derive")
+	require.NoError(t, err)
+	var got derived
+	require.NoError(t, value.Get(&got))
+
+	appKey, err := signedtoken.Key(app, MedusaWalletKeyLabel)
+	require.NoError(t, err)
+	assert.Equal(t, medusaWalletKey(appKey, got.Namespace, testMedusaWalletID), got.Key)
+	assert.NotEqual(t, medusaWalletKey(appKey, "another-org", testMedusaWalletID), got.Key)
 }

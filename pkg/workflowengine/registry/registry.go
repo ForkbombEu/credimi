@@ -152,7 +152,7 @@ func StepActivityOutputKind(use string) (workflowengine.OutputKind, bool) {
 var PipelineInternalRegistry = map[string]TaskFactory{
 	"medusa-wallet-cleanup": {
 		Kind:        TaskActivity,
-		NewFunc:     func(core.App) any { return activities.NewDeleteMedusaWalletActivity() },
+		NewFunc:     func(app core.App) any { return activities.NewDeleteMedusaWalletActivity(app) },
 		PayloadType: reflect.TypeOf(activities.DeleteMedusaWalletInput{}),
 		OutputKind:  workflowengine.OutputMap,
 	},

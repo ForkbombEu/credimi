@@ -21,17 +21,9 @@ import {
 	MedusaWalletStepForm
 } from './medusa-wallet-step-form.svelte.js';
 
-export {
-	MEDUSA_WALLET_DEEPLINK_PLACEHOLDER,
-	type MedusaWalletFormData,
-	MedusaWalletStepForm
-} from './medusa-wallet-step-form.svelte.js';
-
 //
 
 type MedusaWalletStepData = PipelineStepData<PipelineStepByType<'medusa-wallet'>>;
-
-const autoLinkedDeeplink = /^\$\{\{\s*[\w-]+\.outputs\s*\}\}$/;
 
 function serializeMedusaWallet(d: MedusaWalletFormData): MedusaWalletStepData {
 	const w: MedusaWalletStepData = {
@@ -60,16 +52,21 @@ function serializeMedusaWallet(d: MedusaWalletFormData): MedusaWalletStepData {
 
 function deserializeMedusaWallet(w: MedusaWalletStepData): MedusaWalletFormData {
 	const d = defaultMedusaWalletFormData();
-	if (MEDUSA_WALLET_OPERATIONS.includes(w.operation as MedusaWalletOperation)) {
-		d.operation = w.operation as MedusaWalletOperation;
+	if (!MEDUSA_WALLET_OPERATIONS.includes(w.operation as MedusaWalletOperation)) {
+		throw new Error(m.Medusa_wallet_invalid_value({ field: 'operation', value: w.operation }));
 	}
-	const deeplink = w.deeplink ?? '';
-	d.deeplink =
-		deeplink === MEDUSA_WALLET_DEEPLINK_PLACEHOLDER || autoLinkedDeeplink.test(deeplink)
-			? ''
-			: deeplink;
+	d.operation = w.operation as MedusaWalletOperation;
+	// Only the placeholder is the composer's own: a written reference stays as written.
+	d.deeplink = w.deeplink === MEDUSA_WALLET_DEEPLINK_PLACEHOLDER ? '' : w.deeplink;
 	d.tx_code = w.tx_code ?? '';
-	if (w.proof_type === 'jwt' || w.proof_type === 'attestation') d.proof_type = w.proof_type;
+	if (w.proof_type !== undefined) {
+		if (w.proof_type !== 'jwt' && w.proof_type !== 'attestation') {
+			throw new Error(
+				m.Medusa_wallet_invalid_value({ field: 'proof_type', value: w.proof_type })
+			);
+		}
+		d.proof_type = w.proof_type;
+	}
 	d.encrypt = w.encrypt === true;
 	d.authorization_details = w.authorization_details === true;
 	d.federation = w.federation !== false;

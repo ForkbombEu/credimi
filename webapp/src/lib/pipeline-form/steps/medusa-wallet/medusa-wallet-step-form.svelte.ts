@@ -83,10 +83,6 @@ export class MedusaWalletStepForm extends BaseForm<MedusaWalletFormData, MedusaW
 		}
 	}
 
-	get isValid(): boolean {
-		return true;
-	}
-
 	canSave() {
 		return true;
 	}

@@ -33,12 +33,12 @@ SPDX-License-Identifier: AGPL-3.0-or-later
 		label: medusaWalletOperationLabel(operation)
 	}));
 	const proofTypes = [
-		{ value: '', label: m.Medusa_wallet_proof_type_default() },
+		{ value: '', label: m.Medusa_wallet_default() },
 		{ value: 'jwt', label: 'jwt' },
 		{ value: 'attestation', label: 'attestation' }
 	];
 	const errorCodes = [
-		{ value: '', label: m.Medusa_wallet_proof_type_default() },
+		{ value: '', label: m.Medusa_wallet_default() },
 		...MEDUSA_WALLET_ERROR_CODES.map((code) => ({ value: code, label: code }))
 	];
 </script>
