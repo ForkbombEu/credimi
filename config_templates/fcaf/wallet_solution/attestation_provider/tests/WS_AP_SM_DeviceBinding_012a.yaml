@@ -26,7 +26,8 @@ evidence:
     from: pipeline.ap.jwt-key-attestation-issuance.outputs.issuance_exchange
 assertions:
 # Capture attributes a Nonce Endpoint response to the session when a proof repeats its
-# c_nonce; a c_nonce returned by the token endpoint does not count.
+# c_nonce; a c_nonce returned by the token endpoint does not count. The attributed nonce
+# request must target the nonce_endpoint the Credential Issuer Metadata advertises.
 - id: jwt_proof_nonce_is_a_nonce_endpoint_c_nonce
   validator: oid4vci.nonce_from_nonce_endpoint
   input: evidence.issuance_exchange

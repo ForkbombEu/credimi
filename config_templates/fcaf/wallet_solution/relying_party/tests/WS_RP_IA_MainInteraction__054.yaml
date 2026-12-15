@@ -18,15 +18,23 @@ normative_references:
 evidence:
   capture_session:
     from: pipeline.direct-post-jwt.response-transport.outputs.capture_session
+  encryption_evidence:
+    from: pipeline.direct-post-jwt.response-transport.outputs.default_encryption_evidence
   visual_evidence:
     from: pipeline.direct-post-jwt.response-transport.outputs.visual_evidence
 assertions:
-- id: authorization_response_is_delivered_by_post
+- id: authorization_response_is_delivered_by_post_form
   validator: oid4vp.presentation_response_http
   input: evidence.capture_session
   params:
     method: POST
+    media_type: application/x-www-form-urlencoded
     require_response_parameter: true
+    form_utf8: true
+- id: response_parameter_is_an_encrypted_jwt
+  validator: oid4vp.response_encryption
+  input: evidence.encryption_evidence
+  params: {require_compact_jwe: true}
 - id: wallet_response_visual_evidence_is_stored
   validator: evidence.screenshot_named
   input: evidence.visual_evidence

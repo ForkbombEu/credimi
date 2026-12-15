@@ -32,10 +32,11 @@ assertions:
   validator: oid4vp.request_uri_retrieval
   input: evidence.session
   params: { method: POST }
-- id: wallet_aborts_without_a_presentation
-  validator: dcql.response_satisfies_constraints
+- id: wallet_aborts_without_sending_any_response
+  validator: oid4vp.request_rejected
   input: evidence.session
-  params: { mode: request_rejected }
+  params: { no_response: true }
+
 - id: visual_evidence_is_stored
   validator: evidence.screenshot_named
   input: evidence.visual_evidence

@@ -194,6 +194,7 @@ func (OID4VPResponseEncryptionValidator) Validate(_ context.Context, input Input
 type oid4vpResponseEncryptionParams struct {
 	RequireCompactJWE        bool     `json:"require_compact_jwe"`
 	MatchMetadataKID         bool     `json:"match_metadata_kid"`
+	MatchMetadataAlg         bool     `json:"match_metadata_alg"`
 	ExpectedEnc              string   `json:"expected_enc"`
 	MetadataEnc              string   `json:"metadata_enc"`
 	MetadataEncAbsent        bool     `json:"metadata_enc_absent"`
@@ -206,7 +207,7 @@ type oid4vpResponseEncryptionParams struct {
 // response parameter as a compact JWE first, so require_compact_jwe alone
 // asserts only that the Wallet posted one.
 func (p oid4vpResponseEncryptionParams) validate() *Result {
-	if !p.RequireCompactJWE && !p.MatchMetadataKID && p.ExpectedEnc == "" &&
+	if !p.RequireCompactJWE && !p.MatchMetadataKID && !p.MatchMetadataAlg && p.ExpectedEnc == "" &&
 		p.MetadataEnc == "" &&
 		!p.MetadataEncAbsent &&
 		len(p.MetadataEncValuesSupport) == 0 &&
@@ -308,6 +309,36 @@ func (p oid4vpResponseEncryptionParams) checkProtectedHeader(
 			return &Result{
 				Status:  StatusFail,
 				Message: "JWE protected header kid does not match client metadata",
+			}
+		}
+	}
+	if p.MatchMetadataAlg {
+		alg, _ := captured.header["alg"].(string)
+		if alg == "" {
+			return &Result{
+				Status:  StatusFail,
+				Message: "JWE protected header alg is missing",
+			}
+		}
+		key, err := metadataEncryptionKey(captured.metadata, captured.header)
+		if err != nil {
+			return &Result{Status: StatusFail, Message: err.Error()}
+		}
+		metadataAlg, _ := key["alg"].(string)
+		if metadataAlg == "" {
+			return &Result{
+				Status:  StatusFail,
+				Message: "selected client metadata JWK has no alg parameter",
+			}
+		}
+		if metadataAlg != alg {
+			return &Result{
+				Status: StatusFail,
+				Message: fmt.Sprintf(
+					"JWE protected header alg is %q, selected client metadata JWK alg is %q",
+					alg,
+					metadataAlg,
+				),
 			}
 		}
 	}
@@ -492,6 +523,30 @@ func requestClientMetadata(requestObject string) (map[string]any, error) {
 		return nil, fmt.Errorf("signed request object client_metadata is missing")
 	}
 	return metadata, nil
+}
+
+// metadataEncryptionKey returns the JWK selected for the response: the one
+// whose kid echoes the JWE header when present, otherwise the metadata's
+// encryption key.
+func metadataEncryptionKey(metadata, header map[string]any) (map[string]any, error) {
+	kid, _ := header["kid"].(string)
+	if kid == "" {
+		return encryptionJWK(metadata)
+	}
+	jwks, ok := normalizeJSONObject(metadata["jwks"])
+	if !ok {
+		return nil, fmt.Errorf("client metadata jwks is missing")
+	}
+	keys, ok := jwks["keys"].([]any)
+	if !ok || len(keys) == 0 {
+		return nil, fmt.Errorf("client metadata jwks contains no keys")
+	}
+	for _, value := range keys {
+		if key, ok := normalizeJSONObject(value); ok && key["kid"] == kid {
+			return key, nil
+		}
+	}
+	return nil, fmt.Errorf("client metadata jwks has no key with kid %q", kid)
 }
 
 func metadataContainsKID(metadata map[string]any, kid string) bool {

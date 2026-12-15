@@ -10211,12 +10211,13 @@ steps:
                     credentials:
                         - claims:
                             - path:
-                                - eu.europa.ec.eudi.pid.1
+                                - credentialSubject
                                 - given_name
-                          format: mso_mdoc
-                          id: pid_mdoc
+                          format: ldp_vc
+                          id: pid_ldp_vc
                           meta:
-                            doctype_value: eu.europa.ec.eudi.pid.1
+                            type_values:
+                                - - https://example.org/Credential
                 nonce: fcaf-151
             request_delivery: by_reference
             request_uri_method: post
@@ -10232,7 +10233,7 @@ steps:
       use: http-request
       with:
         body:
-            credential_configuration_id: urn:eu.europa.ec.eudi:pid:1.mdoc.key-attestation-required
+            credential_configuration_id: urn:eu.europa.ec.eudi:pid:1.sd-jwt.key-attestation-required
             issuer_configuration_id: eu-pid-device-bound
         expected_status: 201
         headers:
@@ -14797,8 +14798,6 @@ steps:
       use: http-request
       with:
         body:
-            client_metadata:
-                encrypted_response_enc_values_supported: null
             presentation_request:
                 dcql_query:
                     credentials:
@@ -19508,6 +19507,7 @@ steps:
             client_metadata:
                 encrypted_response_enc_values_supported:
                     - A128GCM
+                    - A256GCM
             presentation_request:
                 dcql_query:
                     credentials:
@@ -19578,6 +19578,7 @@ steps:
         body:
             client_metadata:
                 encrypted_response_enc_values_supported:
+                    - A128GCM
                     - A256GCM
             presentation_request:
                 dcql_query:
@@ -19793,7 +19794,78 @@ steps:
         method: GET
         url: ${fixture.verifier_url}/openid4vp/sessions/${{ response-encryption-jwk-without-alg-3e14f10a-create-capture-session.outputs.body.session_id }}
     - continue_on_error: true
-      id: response-encryption-no-ecdh-es-jwk-00b10ba8-create-capture-session
+      id: response-encryption-no-jwks-7424b8fa-create-capture-session
+      use: http-request
+      with:
+        body:
+            allow_undecryptable_response: true
+            client_metadata:
+                jwks: null
+            presentation_request:
+                dcql_query:
+                    credentials:
+                        - claims:
+                            - path:
+                                - given_name
+                          format: dc+sd-jwt
+                          id: pid
+                          meta:
+                            vct_values:
+                                - urn:eudi:pid:1
+                nonce: response-encryption-no-jwks
+            request_delivery: by_reference
+            request_uri_method: post
+            response_mode: direct_post.jwt
+            response_type: vp_token
+            scheme: haip-vp://
+        expected_status: 201
+        headers:
+            Content-Type: application/json
+        method: POST
+        url: ${fixture.verifier_url}/openid4vp/sessions
+    - continue_on_error: true
+      id: response-encryption-no-jwks-7424b8fa-exercise-wallet-issue-pid-session
+      linked_to: response-encryption-no-jwks-7424b8fa-create-capture-session
+      use: http-request
+      with:
+        body:
+            credential_configuration_id: urn:eu.europa.ec.eudi:pid:1.sd-jwt.key-attestation-required
+            issuer_configuration_id: eu-pid-device-bound
+        expected_status: 201
+        headers:
+            Content-Type: application/json
+        method: POST
+        url: https://test-issuer-verifier.credimi.io/sessions
+    - continue_on_error: true
+      id: response-encryption-no-jwks-7424b8fa-exercise-wallet
+      linked_to: response-encryption-no-jwks-7424b8fa-exercise-wallet-issue-pid-session
+      use: mobile-automation
+      with:
+        actions:
+            - id: fcaf-1/eudiw-beta-wallet/fcaf-reset-and-onboard
+            - id: fcaf-1/eudiw-beta-wallet/fcaf-issue-pid
+              parameters:
+                deeplink: ${{ response-encryption-no-jwks-7424b8fa-exercise-wallet-issue-pid-session.outputs.body.deeplink }}
+            - id: fcaf-1/eudiw-beta-wallet/fcaf-expect-request-rejected
+              parameters:
+                deeplink: ${{ response-encryption-no-jwks-7424b8fa-create-capture-session.outputs.body.deeplink }}
+        version_id: installed_from_external_source
+    - continue_on_error: true
+      id: response-encryption-no-jwks-7424b8fa-exercise-wallet-issue-pid-fetch
+      use: http-request
+      with:
+        expected_status: 200
+        method: GET
+        url: https://test-issuer-verifier.credimi.io/sessions/${{ response-encryption-no-jwks-7424b8fa-exercise-wallet-issue-pid-session.outputs.body.session_id }}
+    - continue_on_error: true
+      id: response-encryption-no-jwks-7424b8fa-fetch-capture-session
+      use: http-request
+      with:
+        expected_status: 200
+        method: GET
+        url: ${fixture.verifier_url}/openid4vp/sessions/${{ response-encryption-no-jwks-7424b8fa-create-capture-session.outputs.body.session_id }}
+    - continue_on_error: true
+      id: response-encryption-non-jwe-alg-9bbf81c3-create-capture-session
       use: http-request
       with:
         body:
@@ -19801,7 +19873,7 @@ steps:
             client_metadata:
                 jwks:
                     keys:
-                        - alg: ECDH-ES+A256KW
+                        - alg: ES256
                           crv: P-256
                           kid: fcaf-static-verifier-enc-key
                           kty: EC
@@ -19819,7 +19891,7 @@ steps:
                           meta:
                             vct_values:
                                 - urn:eudi:pid:1
-                nonce: response-encryption-no-ecdh-es-jwk
+                nonce: response-encryption-non-jwe-alg
             request_delivery: by_reference
             request_uri_method: post
             response_mode: direct_post.jwt
@@ -19831,8 +19903,8 @@ steps:
         method: POST
         url: ${fixture.verifier_url}/openid4vp/sessions
     - continue_on_error: true
-      id: response-encryption-no-ecdh-es-jwk-00b10ba8-exercise-wallet-issue-pid-session
-      linked_to: response-encryption-no-ecdh-es-jwk-00b10ba8-create-capture-session
+      id: response-encryption-non-jwe-alg-9bbf81c3-exercise-wallet-issue-pid-session
+      linked_to: response-encryption-non-jwe-alg-9bbf81c3-create-capture-session
       use: http-request
       with:
         body:
@@ -19844,33 +19916,33 @@ steps:
         method: POST
         url: https://test-issuer-verifier.credimi.io/sessions
     - continue_on_error: true
-      id: response-encryption-no-ecdh-es-jwk-00b10ba8-exercise-wallet
-      linked_to: response-encryption-no-ecdh-es-jwk-00b10ba8-exercise-wallet-issue-pid-session
+      id: response-encryption-non-jwe-alg-9bbf81c3-exercise-wallet
+      linked_to: response-encryption-non-jwe-alg-9bbf81c3-exercise-wallet-issue-pid-session
       use: mobile-automation
       with:
         actions:
             - id: fcaf-1/eudiw-beta-wallet/fcaf-reset-and-onboard
             - id: fcaf-1/eudiw-beta-wallet/fcaf-issue-pid
               parameters:
-                deeplink: ${{ response-encryption-no-ecdh-es-jwk-00b10ba8-exercise-wallet-issue-pid-session.outputs.body.deeplink }}
+                deeplink: ${{ response-encryption-non-jwe-alg-9bbf81c3-exercise-wallet-issue-pid-session.outputs.body.deeplink }}
             - id: fcaf-1/eudiw-beta-wallet/fcaf-expect-request-rejected
               parameters:
-                deeplink: ${{ response-encryption-no-ecdh-es-jwk-00b10ba8-create-capture-session.outputs.body.deeplink }}
+                deeplink: ${{ response-encryption-non-jwe-alg-9bbf81c3-create-capture-session.outputs.body.deeplink }}
         version_id: installed_from_external_source
     - continue_on_error: true
-      id: response-encryption-no-ecdh-es-jwk-00b10ba8-exercise-wallet-issue-pid-fetch
+      id: response-encryption-non-jwe-alg-9bbf81c3-exercise-wallet-issue-pid-fetch
       use: http-request
       with:
         expected_status: 200
         method: GET
-        url: https://test-issuer-verifier.credimi.io/sessions/${{ response-encryption-no-ecdh-es-jwk-00b10ba8-exercise-wallet-issue-pid-session.outputs.body.session_id }}
+        url: https://test-issuer-verifier.credimi.io/sessions/${{ response-encryption-non-jwe-alg-9bbf81c3-exercise-wallet-issue-pid-session.outputs.body.session_id }}
     - continue_on_error: true
-      id: response-encryption-no-ecdh-es-jwk-00b10ba8-fetch-capture-session
+      id: response-encryption-non-jwe-alg-9bbf81c3-fetch-capture-session
       use: http-request
       with:
         expected_status: 200
         method: GET
-        url: ${fixture.verifier_url}/openid4vp/sessions/${{ response-encryption-no-ecdh-es-jwk-00b10ba8-create-capture-session.outputs.body.session_id }}
+        url: ${fixture.verifier_url}/openid4vp/sessions/${{ response-encryption-non-jwe-alg-9bbf81c3-create-capture-session.outputs.body.session_id }}
     - continue_on_error: true
       id: response-encryption-per-request-keys-4f12992b-create-first-capture-session
       use: http-request
@@ -20006,163 +20078,6 @@ steps:
         expected_status: 200
         method: GET
         url: ${fixture.verifier_url}/openid4vp/sessions/${{ response-encryption-per-request-keys-4f12992b-create-second-capture-session.outputs.body.session_id }}
-    - continue_on_error: true
-      id: response-encryption-reused-jwk-183059b7-create-first-capture-session
-      use: http-request
-      with:
-        body:
-            allow_undecryptable_response: true
-            client_metadata:
-                jwks:
-                    keys:
-                        - alg: ECDH-ES
-                          crv: P-256
-                          kid: fcaf-reused-verifier-enc-key
-                          kty: EC
-                          use: enc
-                          x: 2HBwD9dMk-T3nLobOnvKGrXW0OJmXhyDZ92Yh_quEdA
-                          "y": SWCeVREJqSFRRXLrjTUIkMDtqn_88DbktyVKJc0ECEk
-            presentation_request:
-                dcql_query:
-                    credentials:
-                        - claims:
-                            - path:
-                                - given_name
-                          format: dc+sd-jwt
-                          id: pid
-                          meta:
-                            vct_values:
-                                - urn:eudi:pid:1
-                nonce: response-encryption-reused-jwk-first
-            request_delivery: by_reference
-            request_uri_method: post
-            response_mode: direct_post.jwt
-            response_type: vp_token
-            scheme: haip-vp://
-        expected_status: 201
-        headers:
-            Content-Type: application/json
-        method: POST
-        url: ${fixture.verifier_url}/openid4vp/sessions
-    - continue_on_error: true
-      id: response-encryption-reused-jwk-183059b7-exercise-first-wallet-issue-pid-session
-      linked_to: response-encryption-reused-jwk-183059b7-create-first-capture-session
-      use: http-request
-      with:
-        body:
-            credential_configuration_id: urn:eu.europa.ec.eudi:pid:1.sd-jwt.key-attestation-required
-            issuer_configuration_id: eu-pid-device-bound
-        expected_status: 201
-        headers:
-            Content-Type: application/json
-        method: POST
-        url: https://test-issuer-verifier.credimi.io/sessions
-    - continue_on_error: true
-      id: response-encryption-reused-jwk-183059b7-exercise-first-wallet
-      linked_to: response-encryption-reused-jwk-183059b7-exercise-first-wallet-issue-pid-session
-      use: mobile-automation
-      with:
-        actions:
-            - id: fcaf-1/eudiw-beta-wallet/fcaf-reset-and-onboard
-            - id: fcaf-1/eudiw-beta-wallet/fcaf-issue-pid
-              parameters:
-                deeplink: ${{ response-encryption-reused-jwk-183059b7-exercise-first-wallet-issue-pid-session.outputs.body.deeplink }}
-            - id: fcaf-1/eudiw-beta-wallet/fcaf-engagement-haip-vp
-              parameters:
-                deeplink: ${{ response-encryption-reused-jwk-183059b7-create-first-capture-session.outputs.body.deeplink }}
-        version_id: installed_from_external_source
-    - continue_on_error: true
-      id: response-encryption-reused-jwk-183059b7-exercise-first-wallet-issue-pid-fetch
-      use: http-request
-      with:
-        expected_status: 200
-        method: GET
-        url: https://test-issuer-verifier.credimi.io/sessions/${{ response-encryption-reused-jwk-183059b7-exercise-first-wallet-issue-pid-session.outputs.body.session_id }}
-    - continue_on_error: true
-      id: response-encryption-reused-jwk-183059b7-create-second-capture-session
-      use: http-request
-      with:
-        body:
-            allow_undecryptable_response: true
-            client_metadata:
-                jwks:
-                    keys:
-                        - alg: ECDH-ES
-                          crv: P-256
-                          kid: fcaf-reused-verifier-enc-key
-                          kty: EC
-                          use: enc
-                          x: 2HBwD9dMk-T3nLobOnvKGrXW0OJmXhyDZ92Yh_quEdA
-                          "y": SWCeVREJqSFRRXLrjTUIkMDtqn_88DbktyVKJc0ECEk
-            presentation_request:
-                dcql_query:
-                    credentials:
-                        - claims:
-                            - path:
-                                - given_name
-                          format: dc+sd-jwt
-                          id: pid
-                          meta:
-                            vct_values:
-                                - urn:eudi:pid:1
-                nonce: response-encryption-reused-jwk-second
-            request_delivery: by_reference
-            request_uri_method: post
-            response_mode: direct_post.jwt
-            response_type: vp_token
-            scheme: haip-vp://
-        expected_status: 201
-        headers:
-            Content-Type: application/json
-        method: POST
-        url: ${fixture.verifier_url}/openid4vp/sessions
-    - continue_on_error: true
-      id: response-encryption-reused-jwk-183059b7-exercise-second-wallet-issue-pid-session
-      linked_to: response-encryption-reused-jwk-183059b7-create-second-capture-session
-      use: http-request
-      with:
-        body:
-            credential_configuration_id: urn:eu.europa.ec.eudi:pid:1.sd-jwt.key-attestation-required
-            issuer_configuration_id: eu-pid-device-bound
-        expected_status: 201
-        headers:
-            Content-Type: application/json
-        method: POST
-        url: https://test-issuer-verifier.credimi.io/sessions
-    - continue_on_error: true
-      id: response-encryption-reused-jwk-183059b7-exercise-second-wallet
-      linked_to: response-encryption-reused-jwk-183059b7-exercise-second-wallet-issue-pid-session
-      use: mobile-automation
-      with:
-        actions:
-            - id: fcaf-1/eudiw-beta-wallet/fcaf-issue-pid
-              parameters:
-                deeplink: ${{ response-encryption-reused-jwk-183059b7-exercise-second-wallet-issue-pid-session.outputs.body.deeplink }}
-            - id: fcaf-1/eudiw-beta-wallet/fcaf-expect-request-rejected
-              parameters:
-                deeplink: ${{ response-encryption-reused-jwk-183059b7-create-second-capture-session.outputs.body.deeplink }}
-        version_id: installed_from_external_source
-    - continue_on_error: true
-      id: response-encryption-reused-jwk-183059b7-exercise-second-wallet-issue-pid-fetch
-      use: http-request
-      with:
-        expected_status: 200
-        method: GET
-        url: https://test-issuer-verifier.credimi.io/sessions/${{ response-encryption-reused-jwk-183059b7-exercise-second-wallet-issue-pid-session.outputs.body.session_id }}
-    - continue_on_error: true
-      id: response-encryption-reused-jwk-183059b7-fetch-first-capture-session
-      use: http-request
-      with:
-        expected_status: 200
-        method: GET
-        url: ${fixture.verifier_url}/openid4vp/sessions/${{ response-encryption-reused-jwk-183059b7-create-first-capture-session.outputs.body.session_id }}
-    - continue_on_error: true
-      id: response-encryption-reused-jwk-183059b7-fetch-second-capture-session
-      use: http-request
-      with:
-        expected_status: 200
-        method: GET
-        url: ${fixture.verifier_url}/openid4vp/sessions/${{ response-encryption-reused-jwk-183059b7-create-second-capture-session.outputs.body.session_id }}
     - continue_on_error: true
       id: response-uri-controls-48310ca6-create-missing-response-uri
       use: http-request
@@ -22198,7 +22113,7 @@ steps:
         method: GET
         url: ${fixture.verifier_url}/openid4vp/sessions/${{ unknown-parameter-controls-e7438d99-create-unknown-request-parameter.outputs.body.session_id }}
     - continue_on_error: true
-      id: unknown-parameter-controls-e7438d99-create-unknown-request-and-response-parameter
+      id: unknown-parameter-controls-e7438d99-create-unknown-response-parameter
       use: http-request
       with:
         body:
@@ -22213,14 +22128,9 @@ steps:
                           meta:
                             vct_values:
                                 - urn:eudi:pid:1
-                nonce: unknown-request-and-response-parameter
+                nonce: unknown-response-parameter
             redirect_uri: ${fixture.verifier_url}/openid4vp/redirect
             request_delivery: by_reference
-            request_mutation:
-                request_object:
-                    set:
-                        /fcaf_unrecognized_parameter: ignored-by-the-wallet
-                verification_applies: false
             response_mode: direct_post.jwt
             response_scenario:
                 extra_parameters:
@@ -22232,8 +22142,8 @@ steps:
         method: POST
         url: ${fixture.verifier_url}/openid4vp/sessions
     - continue_on_error: true
-      id: unknown-parameter-controls-e7438d99-exercise-unknown-request-and-response-parameter-issue-pid-session
-      linked_to: unknown-parameter-controls-e7438d99-create-unknown-request-and-response-parameter
+      id: unknown-parameter-controls-e7438d99-exercise-unknown-response-parameter-issue-pid-session
+      linked_to: unknown-parameter-controls-e7438d99-create-unknown-response-parameter
       use: http-request
       with:
         body:
@@ -22245,32 +22155,32 @@ steps:
         method: POST
         url: https://test-issuer-verifier.credimi.io/sessions
     - continue_on_error: true
-      id: unknown-parameter-controls-e7438d99-exercise-unknown-request-and-response-parameter
-      linked_to: unknown-parameter-controls-e7438d99-exercise-unknown-request-and-response-parameter-issue-pid-session
+      id: unknown-parameter-controls-e7438d99-exercise-unknown-response-parameter
+      linked_to: unknown-parameter-controls-e7438d99-exercise-unknown-response-parameter-issue-pid-session
       use: mobile-automation
       with:
         actions:
             - id: fcaf-1/eudiw-beta-wallet/fcaf-issue-pid
               parameters:
-                deeplink: ${{ unknown-parameter-controls-e7438d99-exercise-unknown-request-and-response-parameter-issue-pid-session.outputs.body.deeplink }}
+                deeplink: ${{ unknown-parameter-controls-e7438d99-exercise-unknown-response-parameter-issue-pid-session.outputs.body.deeplink }}
             - id: fcaf-1/eudiw-beta-wallet/fcaf-exercise-wallet-redirect
               parameters:
-                deeplink: ${{ unknown-parameter-controls-e7438d99-create-unknown-request-and-response-parameter.outputs.body.deeplink }}
+                deeplink: ${{ unknown-parameter-controls-e7438d99-create-unknown-response-parameter.outputs.body.deeplink }}
         version_id: installed_from_external_source
     - continue_on_error: true
-      id: unknown-parameter-controls-e7438d99-exercise-unknown-request-and-response-parameter-issue-pid-fetch
+      id: unknown-parameter-controls-e7438d99-exercise-unknown-response-parameter-issue-pid-fetch
       use: http-request
       with:
         expected_status: 200
         method: GET
-        url: https://test-issuer-verifier.credimi.io/sessions/${{ unknown-parameter-controls-e7438d99-exercise-unknown-request-and-response-parameter-issue-pid-session.outputs.body.session_id }}
+        url: https://test-issuer-verifier.credimi.io/sessions/${{ unknown-parameter-controls-e7438d99-exercise-unknown-response-parameter-issue-pid-session.outputs.body.session_id }}
     - continue_on_error: true
-      id: unknown-parameter-controls-e7438d99-fetch-unknown-request-and-response-parameter
+      id: unknown-parameter-controls-e7438d99-fetch-unknown-response-parameter
       use: http-request
       with:
         expected_status: 200
         method: GET
-        url: ${fixture.verifier_url}/openid4vp/sessions/${{ unknown-parameter-controls-e7438d99-create-unknown-request-and-response-parameter.outputs.body.session_id }}
+        url: ${fixture.verifier_url}/openid4vp/sessions/${{ unknown-parameter-controls-e7438d99-create-unknown-response-parameter.outputs.body.session_id }}
     - continue_on_error: true
       id: unknown-scope-f9476deb-create-unknown-scope
       use: http-request
@@ -23192,7 +23102,7 @@ steps:
         method: GET
         url: ${fixture.verifier_url}/openid4vp/sessions/${{ verifier-response-controls-f1d3d4c9-create-http-error-response.outputs.body.session_id }}
     - continue_on_error: true
-      id: verifier-response-controls-f1d3d4c9-create-http-error-redirect-response
+      id: verifier-response-controls-f1d3d4c9-create-redirect-target
       use: http-request
       with:
         body:
@@ -23207,12 +23117,10 @@ steps:
                           meta:
                             vct_values:
                                 - urn:eudi:pid:1
-                nonce: verifier-response-http-error-redirect
+                nonce: verifier-response-redirect-target
             redirect_uri: ${fixture.verifier_url}/openid4vp/redirect
             request_delivery: by_reference
             response_mode: direct_post.jwt
-            response_scenario:
-                status: 400
             response_type: vp_token
         expected_status: 201
         headers:
@@ -23220,8 +23128,37 @@ steps:
         method: POST
         url: ${fixture.verifier_url}/openid4vp/sessions
     - continue_on_error: true
-      id: verifier-response-controls-f1d3d4c9-exercise-http-error-redirect-response-issue-pid-session
-      linked_to: verifier-response-controls-f1d3d4c9-create-http-error-redirect-response
+      id: verifier-response-controls-f1d3d4c9-create-denied-redirect
+      use: http-request
+      with:
+        body:
+            presentation_request:
+                dcql_query:
+                    credentials:
+                        - claims:
+                            - path:
+                                - given_name
+                          format: dc+sd-jwt
+                          id: pid
+                          meta:
+                            vct_values:
+                                - urn:eudi:pid:1
+                nonce: verifier-response-denied-redirect
+            request_delivery: by_reference
+            response_mode: direct_post.jwt
+            response_scenario:
+                body: '{"redirect_uri":"${{ verifier-response-controls-f1d3d4c9-create-redirect-target.outputs.body.redirect_uri }}"}'
+                content_type: application/json
+                status: 200
+            response_type: vp_token
+        expected_status: 201
+        headers:
+            Content-Type: application/json
+        method: POST
+        url: ${fixture.verifier_url}/openid4vp/sessions
+    - continue_on_error: true
+      id: verifier-response-controls-f1d3d4c9-exercise-denied-redirect-issue-pid-session
+      linked_to: verifier-response-controls-f1d3d4c9-create-denied-redirect
       use: http-request
       with:
         body:
@@ -23233,32 +23170,39 @@ steps:
         method: POST
         url: https://test-issuer-verifier.credimi.io/sessions
     - continue_on_error: true
-      id: verifier-response-controls-f1d3d4c9-exercise-http-error-redirect-response
-      linked_to: verifier-response-controls-f1d3d4c9-exercise-http-error-redirect-response-issue-pid-session
+      id: verifier-response-controls-f1d3d4c9-exercise-denied-redirect
+      linked_to: verifier-response-controls-f1d3d4c9-exercise-denied-redirect-issue-pid-session
       use: mobile-automation
       with:
         actions:
             - id: fcaf-1/eudiw-beta-wallet/fcaf-issue-pid
               parameters:
-                deeplink: ${{ verifier-response-controls-f1d3d4c9-exercise-http-error-redirect-response-issue-pid-session.outputs.body.deeplink }}
-            - id: fcaf-1/eudiw-beta-wallet/fcaf-exercise-http-error-redirect-response
+                deeplink: ${{ verifier-response-controls-f1d3d4c9-exercise-denied-redirect-issue-pid-session.outputs.body.deeplink }}
+            - id: fcaf-1/eudiw-beta-wallet/fcaf-user-denied-consent
               parameters:
-                deeplink: ${{ verifier-response-controls-f1d3d4c9-create-http-error-redirect-response.outputs.body.deeplink }}
+                deeplink: ${{ verifier-response-controls-f1d3d4c9-create-denied-redirect.outputs.body.deeplink }}
         version_id: installed_from_external_source
     - continue_on_error: true
-      id: verifier-response-controls-f1d3d4c9-exercise-http-error-redirect-response-issue-pid-fetch
+      id: verifier-response-controls-f1d3d4c9-exercise-denied-redirect-issue-pid-fetch
       use: http-request
       with:
         expected_status: 200
         method: GET
-        url: https://test-issuer-verifier.credimi.io/sessions/${{ verifier-response-controls-f1d3d4c9-exercise-http-error-redirect-response-issue-pid-session.outputs.body.session_id }}
+        url: https://test-issuer-verifier.credimi.io/sessions/${{ verifier-response-controls-f1d3d4c9-exercise-denied-redirect-issue-pid-session.outputs.body.session_id }}
     - continue_on_error: true
-      id: verifier-response-controls-f1d3d4c9-fetch-http-error-redirect-response
+      id: verifier-response-controls-f1d3d4c9-fetch-denied-redirect
       use: http-request
       with:
         expected_status: 200
         method: GET
-        url: ${fixture.verifier_url}/openid4vp/sessions/${{ verifier-response-controls-f1d3d4c9-create-http-error-redirect-response.outputs.body.session_id }}
+        url: ${fixture.verifier_url}/openid4vp/sessions/${{ verifier-response-controls-f1d3d4c9-create-denied-redirect.outputs.body.session_id }}
+    - continue_on_error: true
+      id: verifier-response-controls-f1d3d4c9-fetch-redirect-target
+      use: http-request
+      with:
+        expected_status: 200
+        method: GET
+        url: ${fixture.verifier_url}/openid4vp/sessions/${{ verifier-response-controls-f1d3d4c9-create-redirect-target.outputs.body.session_id }}
     - continue_on_error: true
       id: verifier-response-controls-f1d3d4c9-create-no-redirect-response
       use: http-request
@@ -23285,38 +23229,14 @@ steps:
         method: POST
         url: ${fixture.verifier_url}/openid4vp/sessions
     - continue_on_error: true
-      id: verifier-response-controls-f1d3d4c9-exercise-no-redirect-response-issue-pid-session
-      linked_to: verifier-response-controls-f1d3d4c9-create-no-redirect-response
-      use: http-request
-      with:
-        body:
-            credential_configuration_id: urn:eu.europa.ec.eudi:pid:1.sd-jwt.key-attestation-required
-            issuer_configuration_id: eu-pid-device-bound
-        expected_status: 201
-        headers:
-            Content-Type: application/json
-        method: POST
-        url: https://test-issuer-verifier.credimi.io/sessions
-    - continue_on_error: true
       id: verifier-response-controls-f1d3d4c9-exercise-no-redirect-response
-      linked_to: verifier-response-controls-f1d3d4c9-exercise-no-redirect-response-issue-pid-session
+      linked_to: verifier-response-controls-f1d3d4c9-create-no-redirect-response
       use: mobile-automation
       with:
-        actions:
-            - id: fcaf-1/eudiw-beta-wallet/fcaf-issue-pid
-              parameters:
-                deeplink: ${{ verifier-response-controls-f1d3d4c9-exercise-no-redirect-response-issue-pid-session.outputs.body.deeplink }}
-            - id: fcaf-1/eudiw-beta-wallet/fcaf-exercise-wallet-error
-              parameters:
-                deeplink: ${{ verifier-response-controls-f1d3d4c9-create-no-redirect-response.outputs.body.deeplink }}
+        action_id: fcaf-1/eudiw-beta-wallet/fcaf-exercise-wallet-error
+        parameters:
+            deeplink: ${{ verifier-response-controls-f1d3d4c9-create-no-redirect-response.outputs.body.deeplink }}
         version_id: installed_from_external_source
-    - continue_on_error: true
-      id: verifier-response-controls-f1d3d4c9-exercise-no-redirect-response-issue-pid-fetch
-      use: http-request
-      with:
-        expected_status: 200
-        method: GET
-        url: https://test-issuer-verifier.credimi.io/sessions/${{ verifier-response-controls-f1d3d4c9-exercise-no-redirect-response-issue-pid-session.outputs.body.session_id }}
     - continue_on_error: true
       id: verifier-response-controls-f1d3d4c9-fetch-no-redirect-response
       use: http-request
@@ -23556,6 +23476,7 @@ steps:
                         configured_redirect_uri: ${{ callback-redirect-298d09a0-create-callback-session.outputs.body.redirect_uri | optional }}
                         verifier_http: ${{ callback-redirect-298d09a0-fetch-callback-session.outputs.body.raw.presentation_response_verifier_http | optional }}
                     capture_session: ${{ callback-redirect-298d09a0-fetch-callback-session.outputs.body | optional }}
+                    request_object: ${{ callback-redirect-298d09a0-fetch-callback-session.outputs.body.raw.authorization_request_jwt | optional }}
                     visual_evidence: ${{ callback-redirect-298d09a0-exercise-wallet.outputs.flow_output.maestro_screenshot_urls | optional }}
             pipeline.credential-formats.mdoc-presentation:
                 output:
@@ -24847,15 +24768,21 @@ steps:
                     redirect_uri_present_visual_evidence: ${{ response-uri-controls-48310ca6-reject-redirect-uri-present.outputs.flow_output.maestro_screenshot_urls | optional }}
             pipeline.protocol.unknown-parameter-controls:
                 output:
-                    unknown_request_and_response_parameter_callback:
-                        configured_redirect_uri: ${{ unknown-parameter-controls-e7438d99-create-unknown-request-and-response-parameter.outputs.body.redirect_uri | optional }}
-                        verifier_http: ${{ unknown-parameter-controls-e7438d99-fetch-unknown-request-and-response-parameter.outputs.body.raw.presentation_response_verifier_http | optional }}
-                    unknown_request_and_response_parameter_request_object: ${{ unknown-parameter-controls-e7438d99-fetch-unknown-request-and-response-parameter.outputs.body.raw.authorization_request_jwt | optional }}
-                    unknown_request_and_response_parameter_session: ${{ unknown-parameter-controls-e7438d99-fetch-unknown-request-and-response-parameter.outputs.body | optional }}
-                    unknown_request_and_response_parameter_visual_evidence: ${{ unknown-parameter-controls-e7438d99-exercise-unknown-request-and-response-parameter.outputs.flow_output.maestro_screenshot_urls | optional }}
                     unknown_request_parameter_request_object: ${{ unknown-parameter-controls-e7438d99-fetch-unknown-request-parameter.outputs.body.raw.authorization_request_jwt | optional }}
+                    unknown_request_parameter_response_encryption:
+                        presentation_response_http: ${{ unknown-parameter-controls-e7438d99-fetch-unknown-request-parameter.outputs.body.raw.presentation_response_http | optional }}
+                        request_object: ${{ unknown-parameter-controls-e7438d99-fetch-unknown-request-parameter.outputs.body.raw.authorization_request_jwt | optional }}
                     unknown_request_parameter_session: ${{ unknown-parameter-controls-e7438d99-fetch-unknown-request-parameter.outputs.body | optional }}
                     unknown_request_parameter_visual_evidence: ${{ unknown-parameter-controls-e7438d99-exercise-unknown-request-parameter.outputs.flow_output.maestro_screenshot_urls | optional }}
+                    unknown_response_parameter_callback:
+                        configured_redirect_uri: ${{ unknown-parameter-controls-e7438d99-create-unknown-response-parameter.outputs.body.redirect_uri | optional }}
+                        verifier_http: ${{ unknown-parameter-controls-e7438d99-fetch-unknown-response-parameter.outputs.body.raw.presentation_response_verifier_http | optional }}
+                    unknown_response_parameter_request_object: ${{ unknown-parameter-controls-e7438d99-fetch-unknown-response-parameter.outputs.body.raw.authorization_request_jwt | optional }}
+                    unknown_response_parameter_response_encryption:
+                        presentation_response_http: ${{ unknown-parameter-controls-e7438d99-fetch-unknown-response-parameter.outputs.body.raw.presentation_response_http | optional }}
+                        request_object: ${{ unknown-parameter-controls-e7438d99-fetch-unknown-response-parameter.outputs.body.raw.authorization_request_jwt | optional }}
+                    unknown_response_parameter_session: ${{ unknown-parameter-controls-e7438d99-fetch-unknown-response-parameter.outputs.body | optional }}
+                    unknown_response_parameter_visual_evidence: ${{ unknown-parameter-controls-e7438d99-exercise-unknown-response-parameter.outputs.flow_output.maestro_screenshot_urls | optional }}
             pipeline.protocol.unknown-scope:
                 output:
                     request_object: ${{ unknown-scope-f9476deb-fetch-unknown-scope.outputs.body.raw.authorization_request_jwt | optional }}
@@ -24863,14 +24790,18 @@ steps:
                     visual_evidence: ${{ unknown-scope-f9476deb-reject-unknown-scope.outputs.flow_output.maestro_screenshot_urls | optional }}
             pipeline.protocol.verifier-response-controls:
                 output:
-                    http_error_redirect_callback:
-                        configured_redirect_uri: ${{ verifier-response-controls-f1d3d4c9-create-http-error-redirect-response.outputs.body.redirect_uri | optional }}
-                        verifier_http: ${{ verifier-response-controls-f1d3d4c9-fetch-http-error-redirect-response.outputs.body.raw.presentation_response_verifier_http | optional }}
-                    http_error_redirect_request_object: ${{ verifier-response-controls-f1d3d4c9-fetch-http-error-redirect-response.outputs.body.raw.authorization_request_jwt | optional }}
-                    http_error_redirect_session: ${{ verifier-response-controls-f1d3d4c9-fetch-http-error-redirect-response.outputs.body | optional }}
-                    http_error_redirect_visual_evidence: ${{ verifier-response-controls-f1d3d4c9-exercise-http-error-redirect-response.outputs.flow_output.maestro_screenshot_urls | optional }}
+                    denied_redirect_callback:
+                        configured_redirect_uri: ${{ verifier-response-controls-f1d3d4c9-create-redirect-target.outputs.body.redirect_uri | optional }}
+                        verifier_http: ${{ verifier-response-controls-f1d3d4c9-fetch-denied-redirect.outputs.body.raw.presentation_response_verifier_http | optional }}
+                    denied_redirect_request_object: ${{ verifier-response-controls-f1d3d4c9-fetch-denied-redirect.outputs.body.raw.authorization_request_jwt | optional }}
+                    denied_redirect_session: ${{ verifier-response-controls-f1d3d4c9-fetch-denied-redirect.outputs.body | optional }}
+                    denied_redirect_visit:
+                        capture_session: ${{ verifier-response-controls-f1d3d4c9-fetch-redirect-target.outputs.body | optional }}
+                        presentation_session: ${{ verifier-response-controls-f1d3d4c9-fetch-denied-redirect.outputs.body | optional }}
+                    denied_redirect_visual_evidence: ${{ verifier-response-controls-f1d3d4c9-exercise-denied-redirect.outputs.flow_output.maestro_screenshot_urls | optional }}
                     http_error_response_callback:
                         verifier_http: ${{ verifier-response-controls-f1d3d4c9-fetch-http-error-response.outputs.body.raw.presentation_response_verifier_http | optional }}
+                    http_error_response_request_object: ${{ verifier-response-controls-f1d3d4c9-fetch-http-error-response.outputs.body.raw.authorization_request_jwt | optional }}
                     http_error_response_session: ${{ verifier-response-controls-f1d3d4c9-fetch-http-error-response.outputs.body | optional }}
                     http_error_response_visual_evidence: ${{ verifier-response-controls-f1d3d4c9-exercise-http-error-response.outputs.flow_output.maestro_screenshot_urls | optional }}
                     no_redirect_callback:
@@ -24880,6 +24811,7 @@ steps:
                     no_redirect_visual_evidence: ${{ verifier-response-controls-f1d3d4c9-exercise-no-redirect-response.outputs.flow_output.maestro_screenshot_urls | optional }}
                     non_json_response_callback:
                         verifier_http: ${{ verifier-response-controls-f1d3d4c9-fetch-non-json-response.outputs.body.raw.presentation_response_verifier_http | optional }}
+                    non_json_response_request_object: ${{ verifier-response-controls-f1d3d4c9-fetch-non-json-response.outputs.body.raw.authorization_request_jwt | optional }}
                     non_json_response_session: ${{ verifier-response-controls-f1d3d4c9-fetch-non-json-response.outputs.body | optional }}
                     non_json_response_visual_evidence: ${{ verifier-response-controls-f1d3d4c9-exercise-non-json-response.outputs.flow_output.maestro_screenshot_urls | optional }}
             pipeline.protocol.wallet-nonce-controls:
@@ -24925,29 +24857,30 @@ steps:
                     capture_session: ${{ response-encryption-jwk-without-alg-3e14f10a-fetch-capture-session.outputs.body | optional }}
                     request_object: ${{ response-encryption-jwk-without-alg-3e14f10a-fetch-capture-session.outputs.body.raw.authorization_request_jwt | optional }}
                     visual_evidence: ${{ response-encryption-jwk-without-alg-3e14f10a-exercise-wallet.outputs.flow_output.maestro_screenshot_urls | optional }}
-            pipeline.response-encryption.no-ecdh-es-jwk:
+            pipeline.response-encryption.no-jwks:
                 output:
-                    capture_session: ${{ response-encryption-no-ecdh-es-jwk-00b10ba8-fetch-capture-session.outputs.body | optional }}
-                    request_object: ${{ response-encryption-no-ecdh-es-jwk-00b10ba8-fetch-capture-session.outputs.body.raw.authorization_request_jwt | optional }}
-                    visual_evidence: ${{ response-encryption-no-ecdh-es-jwk-00b10ba8-exercise-wallet.outputs.flow_output.maestro_screenshot_urls | optional }}
+                    capture_session: ${{ response-encryption-no-jwks-7424b8fa-fetch-capture-session.outputs.body | optional }}
+                    request_object: ${{ response-encryption-no-jwks-7424b8fa-fetch-capture-session.outputs.body.raw.authorization_request_jwt | optional }}
+                    visual_evidence: ${{ response-encryption-no-jwks-7424b8fa-exercise-wallet.outputs.flow_output.maestro_screenshot_urls | optional }}
+            pipeline.response-encryption.non-jwe-alg:
+                output:
+                    capture_session: ${{ response-encryption-non-jwe-alg-9bbf81c3-fetch-capture-session.outputs.body | optional }}
+                    request_object: ${{ response-encryption-non-jwe-alg-9bbf81c3-fetch-capture-session.outputs.body.raw.authorization_request_jwt | optional }}
+                    visual_evidence: ${{ response-encryption-non-jwe-alg-9bbf81c3-exercise-wallet.outputs.flow_output.maestro_screenshot_urls | optional }}
             pipeline.response-encryption.per-request-keys:
                 output:
                     first_encryption_evidence:
                         presentation_response_http: ${{ response-encryption-per-request-keys-4f12992b-fetch-first-capture-session.outputs.body.raw.presentation_response_http | optional }}
+                        presentation_valid: ${{ response-encryption-per-request-keys-4f12992b-fetch-first-capture-session.outputs.body.checks.presentation_valid | optional }}
                         request_object: ${{ response-encryption-per-request-keys-4f12992b-fetch-first-capture-session.outputs.body.raw.authorization_request_jwt | optional }}
                     request_objects:
                         - ${{ response-encryption-per-request-keys-4f12992b-fetch-first-capture-session.outputs.body.raw.authorization_request_jwt | optional }}
                         - ${{ response-encryption-per-request-keys-4f12992b-fetch-second-capture-session.outputs.body.raw.authorization_request_jwt | optional }}
                     second_encryption_evidence:
                         presentation_response_http: ${{ response-encryption-per-request-keys-4f12992b-fetch-second-capture-session.outputs.body.raw.presentation_response_http | optional }}
+                        presentation_valid: ${{ response-encryption-per-request-keys-4f12992b-fetch-second-capture-session.outputs.body.checks.presentation_valid | optional }}
                         request_object: ${{ response-encryption-per-request-keys-4f12992b-fetch-second-capture-session.outputs.body.raw.authorization_request_jwt | optional }}
                     visual_evidence: ${{ response-encryption-per-request-keys-4f12992b-exercise-wallet-for-second-request.outputs.flow_output.maestro_screenshot_urls | optional }}
-            pipeline.response-encryption.reused-jwk:
-                output:
-                    first_request_object: ${{ response-encryption-reused-jwk-183059b7-fetch-first-capture-session.outputs.body.raw.authorization_request_jwt | optional }}
-                    second_capture_session: ${{ response-encryption-reused-jwk-183059b7-fetch-second-capture-session.outputs.body | optional }}
-                    second_request_object: ${{ response-encryption-reused-jwk-183059b7-fetch-second-capture-session.outputs.body.raw.authorization_request_jwt | optional }}
-                    visual_evidence: ${{ response-encryption-reused-jwk-183059b7-exercise-second-wallet.outputs.flow_output.maestro_screenshot_urls | optional }}
             pipeline.rp-integrity.certificate-chain:
                 output:
                     incomplete_chain_request_behavior: ${{ rp-integrity-certificate-chain-ed1def1e-fetch-incomplete-chain.outputs.body.request_behavior | optional }}

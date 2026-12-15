@@ -20,16 +20,43 @@ evidence:
     from: pipeline.callback.redirect.outputs.callback_evidence
   capture_session:
     from: pipeline.callback.redirect.outputs.capture_session
+  request_object:
+    from: pipeline.callback.redirect.outputs.request_object
   visual_evidence:
     from: pipeline.callback.redirect.outputs.visual_evidence
 assertions:
+- id: delivered_request_uses_direct_post_jwt
+  validator: jwt.payload_field_equals
+  input: evidence.request_object
+  params: { field: response_mode, value: direct_post.jwt }
+- id: delivered_request_carries_response_uri
+  validator: jwt.payload_field_presence
+  input: evidence.request_object
+  params: { field: response_uri, present: true }
+- id: delivered_request_omits_redirect_uri
+  validator: jwt.payload_field_presence
+  input: evidence.request_object
+  params: { field: redirect_uri, present: false }
+- id: wallet_posted_the_authorization_response
+  validator: oid4vp.presentation_response_http
+  input: evidence.capture_session
+  params:
+    method: POST
+    media_type: application/x-www-form-urlencoded
+    require_response_parameter: true
+- id: wallet_returned_the_requested_credential
+  validator: dcql.response_satisfies_constraints
+  input: evidence.capture_session
+  params: { mode: credentials_match }
 - id: callback_supplies_the_configured_redirect_uri
   validator: oid4vp.response_endpoint_callback
   input: evidence.callback_evidence
   params:
     status: 200
     media_type: application/json
+    body_format: json
     match_configured_redirect_uri: true
+    require_response_code: true
 - id: wallet_navigates_to_the_supplied_redirect_uri
   validator: oid4vp.redirect_uri_visited
   input: evidence.capture_session

@@ -1,5 +1,5 @@
 id: WS_RP_MS_ProtocolMessages__126
-title: Handle an HTTP error reply from the Response Endpoint without crashing.
+title: Reject an HTTP error Response Endpoint reply without redirecting.
 source:
   path: MessageStructure/ProtocolMessages/WS_RP_MS_ProtocolMessages_126.md
   previous_path: MessageStructure/ProtocolMessages/WS_RP_MS_ProtocolMessages__126.md
@@ -20,11 +20,21 @@ normative_references:
 evidence:
   session:
     from: pipeline.protocol.verifier-response-controls.outputs.http_error_response_session
+  request_object:
+    from: pipeline.protocol.verifier-response-controls.outputs.http_error_response_request_object
   callback:
     from: pipeline.protocol.verifier-response-controls.outputs.http_error_response_callback
   visual_evidence:
     from: pipeline.protocol.verifier-response-controls.outputs.http_error_response_visual_evidence
 assertions:
+- id: delivered_request_uses_direct_post_jwt
+  validator: jwt.payload_field_equals
+  input: evidence.request_object
+  params: { field: response_mode, value: direct_post.jwt }
+- id: delivered_request_carries_response_uri
+  validator: jwt.payload_field_presence
+  input: evidence.request_object
+  params: { field: response_uri, present: true }
 - id: wallet_submitted_the_authorization_response
   validator: oid4vp.presentation_response_http
   input: evidence.session
@@ -40,11 +50,13 @@ assertions:
     media_type: application/json
     body_format: json
     required_body_members: [error]
+    forbidden_body_members: [redirect_uri]
 # The Wallet has already submitted its Authorization Response when the HTTP
 # error reply arrives, so the terminal screen is the only evidence that it
-# handled the error without crashing. The flow stores the screenshot only while
-# the error screen is up, so a Wallet that stays on its success screen fails
-# here.
+# handled the error without navigating to a Verifier frontend. The source
+# allows an error or discontinuation; the flow currently stores only the error
+# screen, so a compliant silent discontinuation fails this named-screenshot
+# assertion (recorded gap, no false pass).
 - id: visual_evidence_of_the_wallet_error_is_stored
   validator: evidence.screenshot_named
   input: evidence.visual_evidence

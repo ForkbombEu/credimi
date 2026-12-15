@@ -9,6 +9,6 @@ evidence:
   capture_session: { from: pipeline.dcql.user-denied-consent.outputs.capture_session }
   visual_evidence: { from: pipeline.dcql.user-denied-consent.outputs.visual_evidence }
 assertions:
-  - { id: wallet_returns_access_denied_without_a_presentation, validator: oid4vp.error_response_required, input: evidence.capture_session, params: { code: access_denied } }
+  - { id: declined_consent_ends_without_a_presentation, validator: oid4vp.request_rejected, input: evidence.capture_session, params: { allowed_errors: [access_denied] } }
   - { id: explicit_denial_has_visual_evidence, validator: evidence.non_empty, input: evidence.visual_evidence }
 verdict: { pass_when: all_assertions_pass }

@@ -1,5 +1,5 @@
 id: WS_AP_IA_Supportive_011a
-title: Use the exact request_uri of a valid PAR response in the Authorization Request.
+title: Send an Authorization Request to the Authorization Endpoint after a valid PAR response.
 source:
   path: Interaction/Supportive/WS_AP_IA_Supportive_011a.md
   previous_path: Interaction/Supportive/WS_AP_IA_Supportive_011a.md
@@ -27,7 +27,8 @@ evidence:
     from: pipeline.ap.authorization-code-issuance.outputs.issuance_exchange
 assertions:
 # The PAR response is the test scenario's setup: if Capture did not deliver it as the source
-# describes, the test is blocked. The Authorization Request must follow it.
+# describes, the test is blocked. The expected result is that the Wallet sends an
+# Authorization Request to the Authorization Endpoint the metadata advertises.
 - id: issuer_returns_a_valid_par_response
   validator: oid4vci.issuer_response
   input: evidence.issuance_exchange
@@ -38,15 +39,13 @@ assertions:
     required_members:
     - request_uri
     - expires_in
-- id: authorization_request_repeats_the_request_uri
-  validator: oid4vci.request_values_equal
+- id: authorization_request_targets_the_authorization_endpoint
+  validator: oid4vci.wallet_request
   input: evidence.issuance_exchange
   params:
-    source:
-      request: /par
-      path: response.body.request_uri
-    target:
-      request: /authorize
-      path: query.request_uri
+    path_suffix: /authorize
+    endpoint:
+      metadata: authorization_server_metadata
+      field: authorization_endpoint
 verdict:
   pass_when: all_assertions_pass

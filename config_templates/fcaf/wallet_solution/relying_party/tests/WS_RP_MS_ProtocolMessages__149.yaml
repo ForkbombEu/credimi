@@ -21,11 +21,10 @@ evidence:
   visual_evidence:
     from: pipeline.dcql.user-authentication-failed.outputs.visual_evidence
 assertions:
-- id: ws_rp_ms_protocolmessages__149_returns_access_denied_after_authentication_failure
-  validator: dcql.response_satisfies_constraints
+- id: declined_consent_ends_without_a_presentation
+  validator: oid4vp.request_rejected
   input: evidence.dcql_exchange
-  params:
-    mode: access_denied_required
+  params: { allowed_errors: [access_denied] }
 - id: ws_rp_ms_protocolmessages__149_visual_evidence_stored
   validator: evidence.non_empty
   input: evidence.visual_evidence

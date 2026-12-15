@@ -1,5 +1,5 @@
 id: WS_RP_IA_MainInteraction__064
-title: Open the redirect URI returned in an HTTP 400 Response Endpoint reply.
+title: Navigate to the redirect URI returned after an Authorization Error Response.
 source:
   path: Interaction/MainInteraction/WS_RP_IA_MainInteraction_064.md
   previous_path: Interaction/MainInteraction/WS_RP_IA_MainInteraction__064.md
@@ -16,13 +16,15 @@ normative_references:
   url: https://openid.net/specs/openid-4-verifiable-presentations-1_0.html
 evidence:
   session:
-    from: pipeline.protocol.verifier-response-controls.outputs.http_error_redirect_session
+    from: pipeline.protocol.verifier-response-controls.outputs.denied_redirect_session
   request_object:
-    from: pipeline.protocol.verifier-response-controls.outputs.http_error_redirect_request_object
+    from: pipeline.protocol.verifier-response-controls.outputs.denied_redirect_request_object
   callback:
-    from: pipeline.protocol.verifier-response-controls.outputs.http_error_redirect_callback
+    from: pipeline.protocol.verifier-response-controls.outputs.denied_redirect_callback
+  redirect_visit:
+    from: pipeline.protocol.verifier-response-controls.outputs.denied_redirect_visit
   visual_evidence:
-    from: pipeline.protocol.verifier-response-controls.outputs.http_error_redirect_visual_evidence
+    from: pipeline.protocol.verifier-response-controls.outputs.denied_redirect_visual_evidence
 assertions:
 - id: delivered_request_uses_direct_post_jwt
   validator: jwt.payload_field_equals
@@ -38,29 +40,22 @@ assertions:
   validator: jwt.payload_field_presence
   input: evidence.request_object
   params: { field: redirect_uri, present: false }
-- id: wallet_posted_the_authorization_response
-  validator: oid4vp.presentation_response_http
+- id: wallet_posted_the_authorization_error_response
+  validator: oid4vp.error_response_required
   input: evidence.session
-  params:
-    method: POST
-    media_type: application/x-www-form-urlencoded
-    require_response_parameter: true
-- id: authorization_response_carries_the_requested_credential
-  validator: dcql.response_satisfies_constraints
-  input: evidence.session
-  params: { mode: credentials_match }
-- id: verifier_replied_http_400_with_a_json_redirect_uri
+  params: { code: access_denied }
+- id: verifier_replied_http_200_with_a_json_redirect_uri
   validator: oid4vp.response_endpoint_callback
   input: evidence.callback
   params:
-    status: 400
+    status: 200
     media_type: application/json
     body_format: json
     match_configured_redirect_uri: true
     require_response_code: true
 - id: wallet_opened_the_redirect_uri_from_the_error_reply
   validator: oid4vp.redirect_uri_visited
-  input: evidence.session
+  input: evidence.redirect_visit
   params: { after_presentation_response: true }
 - id: visual_evidence_is_stored
   validator: evidence.non_empty

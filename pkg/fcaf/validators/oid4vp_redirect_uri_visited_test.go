@@ -133,6 +133,50 @@ func TestOID4VPRedirectURIVisitedValidator(t *testing.T) {
 			params: map[string]any{"min_visits": -1},
 			status: StatusError,
 		},
+		{
+			name: "wrapped visit follows another session's authorization response",
+			value: map[string]any{
+				"capture_session":      testRedirectVisitSession("", "2026-09-16T15:45:15.750Z"),
+				"presentation_session": testRedirectVisitSession("2026-09-16T15:45:12.000Z"),
+			},
+			params: map[string]any{"after_presentation_response": true},
+			status: StatusPass,
+		},
+		{
+			name: "wrapped visit predates another session's authorization response",
+			value: map[string]any{
+				"capture_session":      testRedirectVisitSession("", "2026-09-16T15:45:15.750Z"),
+				"presentation_session": testRedirectVisitSession("2026-09-16T15:45:20.000Z"),
+			},
+			params: map[string]any{"after_presentation_response": true},
+			status: StatusFail,
+		},
+		{
+			name: "wrapped visit without a presentation session cannot be ordered",
+			value: map[string]any{
+				"capture_session": testRedirectVisitSession("", "2026-09-16T15:45:15.750Z"),
+			},
+			params: map[string]any{"after_presentation_response": true},
+			status: StatusFail,
+		},
+		{
+			name: "wrapped capture session is not an object",
+			value: map[string]any{
+				"capture_session":      "not-an-object",
+				"presentation_session": testRedirectVisitSession("2026-09-16T15:45:12.000Z"),
+			},
+			params: map[string]any{},
+			status: StatusFail,
+		},
+		{
+			name: "wrapped presentation session is not an object",
+			value: map[string]any{
+				"capture_session":      testRedirectVisitSession("", "2026-09-16T15:45:15.750Z"),
+				"presentation_session": "not-an-object",
+			},
+			params: map[string]any{"after_presentation_response": true},
+			status: StatusFail,
+		},
 	} {
 		t.Run(tt.name, func(t *testing.T) {
 			result := validator.Validate(context.Background(), Input{

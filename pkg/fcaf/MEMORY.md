@@ -4741,6 +4741,35 @@ The active inventory is `implementation-inventory.csv`: 588 relying-party and
 reports only. `WS_RP_SM_IssuerIntegrity_002` checks the same SD-JWT disclosure
 digests as the former `WS_RP_SM_SessionEncryption__013`.
 
+Phase 3 aligned retained assertions with the submitted wording:
+
+- `oid4vp.request_rejected` (new) judges a Capture verifier session: no
+  `vp_token`, an optional allow-list of error codes, and optional
+  `no_response` (not even an error) or `no_encrypted_response`. Silence after
+  retrieval passes; a session the Wallet never engaged with is blocked.
+  `ProtocolMessages__046`, `__051` and `RpIntegrity__013b_UF` now require no
+  response at all. `__138`–`__149`, `__151`, `__158`, `__159` and
+  `SessionEncryption__002/006/010` accept the listed error, an error without
+  details, or discontinuation. `__136` and `__154`–`__157` still require the
+  exact error, as the source does.
+- `ProtocolMessages__151` requests `ldp_vc` (the submitted request) instead of
+  mDoc. `__004` is bound to the by-reference scenario. `oid4vp.request_uri_retrieval`
+  compares the retrieval target with the request_uri's path and query.
+- SD-JWT checks: `sdjwt.kb_jwt_algorithm_not_none`, `sdjwt.key_binding_sd_hash`,
+  `sdjwt.disclosure_json_arrays`, `sdjwt.disclosure_integrity` (honour `_sd_alg`).
+- Removed the role `fcaf-exercise-http-error-redirect-response`: `MainInteraction__064`
+  now denies consent, so it reads a second Capture session and belongs to no role fixture.
+  The roles `fcaf-user-denied-consent` (budget 39) and `fcaf-exercise-wallet-redirect`
+  (budget 28) changed hash, so wallets' saved actions for them show as out of date.
+
+Known gaps after phase 3: `MainInteraction__046` stays skipped (no oversized
+`default_credential_C` fixture); `066`/`125`/`126` are stricter than the source
+because `fcaf-exercise-wallet-error` cannot record a silent discontinuation;
+`SessionEncryption__007`/`008` cannot isolate a Wallet that supports one GCM length;
+`AP MainInteraction_030b` blocks while Capture advertises `credential_request_encryption`;
+`CredentialFormats__045a/b/d` still bind the single-claim scenario; the shared JSON
+check of `045c` reads SHA-256 only.
+
 Regenerate saved pipelines before running them: old selections include retired
 IDs. The unsigned DC API success flow is no longer a valid check. Its successor
 `WS_RP_MS_ProtocolMessages_178` requires **no** presentation. For

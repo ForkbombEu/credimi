@@ -1764,8 +1764,6 @@ steps:
       use: http-request
       with:
         body:
-            client_metadata:
-                encrypted_response_enc_values_supported: null
             presentation_request:
                 dcql_query:
                     credentials:
@@ -2749,7 +2747,6 @@ steps:
             - WS_RP_MS_Metadata__138
             - WS_RP_MS_Metadata__141
             - WS_RP_MS_ProtocolMessages__003
-            - WS_RP_MS_ProtocolMessages__004
             - WS_RP_MS_ProtocolMessages__008
             - WS_RP_MS_ProtocolMessages__011
             - WS_RP_MS_ProtocolMessages__012

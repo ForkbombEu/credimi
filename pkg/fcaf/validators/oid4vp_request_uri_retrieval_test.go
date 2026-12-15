@@ -109,16 +109,16 @@ func TestOID4VPRequestURIRetrievalValidatorPathTarget(t *testing.T) {
 		{"target not recorded", session(requestURI, nil), true, StatusFail},
 		{"target not a string", session(requestURI, 42), true, StatusFail},
 		{
-			"query in the delivered request_uri is not part of the path",
+			"query of the delivered request_uri is requested too",
 			session(requestURI+"?session=1", path+"?session=1"),
 			true,
-			StatusFail,
+			StatusPass,
 		},
 		{
-			"path of a request_uri with a query",
+			"query of the delivered request_uri is dropped",
 			session(requestURI+"?session=1", path),
 			true,
-			StatusPass,
+			StatusFail,
 		},
 		{"target ignored unless required", session(requestURI, path+"?x=1"), false, StatusPass},
 	}

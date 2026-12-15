@@ -329,7 +329,7 @@ func TestGenerateHappyFlowFCAFPipeline(t *testing.T) {
 		"WS_RP_IA_MainInteraction__015",
 		"happy flow must omit tests whose exact evidence source is not selected",
 	)
-	require.Len(t, walletroles.StringList(with["test_ids"]), 273)
+	require.Len(t, walletroles.StringList(with["test_ids"]), 272)
 	require.NotContains(
 		t,
 		walletroles.StringList(with["test_ids"]),

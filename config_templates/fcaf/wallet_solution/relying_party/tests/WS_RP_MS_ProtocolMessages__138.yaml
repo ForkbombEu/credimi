@@ -21,11 +21,10 @@ evidence:
   visual_evidence:
     from: pipeline.dcql.protocol-messages-138.outputs.visual_evidence
 assertions:
-- id: malformed_scope_returns_invalid_scope
-  validator: oid4vp.error_response_required
+- id: malformed_scope_is_rejected_without_a_presentation
+  validator: oid4vp.request_rejected
   input: evidence.capture_session
-  params:
-    code: invalid_scope
+  params: { allowed_errors: [invalid_scope, invalid_request] }
 - id: wallet_rejection_visual_evidence_is_stored
   validator: evidence.screenshot_named
   input: evidence.visual_evidence

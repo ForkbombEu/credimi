@@ -26,6 +26,8 @@ evidence:
     from: pipeline.dcql.session-encryption.outputs.dcql_exchange
   encrypted_response:
     from: pipeline.dcql.session-encryption.outputs.encrypted_response
+  encryption_evidence:
+    from: pipeline.dcql.session-encryption.outputs.encryption_evidence
   visual_evidence:
     from: pipeline.dcql.session-encryption.outputs.visual_evidence
 assertions:
@@ -45,6 +47,10 @@ assertions:
   validator: jose.jwe_protected_header
   input: evidence.encrypted_response
   params: {field: epk.crv, value: P-256}
+- id: jwe_matches_the_selected_verifier_key
+  validator: oid4vp.response_encryption
+  input: evidence.encryption_evidence
+  params: {match_metadata_kid: true, match_metadata_alg: true}
 - id: wallet_processing_has_visual_evidence
   validator: evidence.screenshot_named
   input: evidence.visual_evidence

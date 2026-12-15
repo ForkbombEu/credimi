@@ -1,5 +1,5 @@
 id: WS_RP_SM_SessionEncryption__006
-title: Reject verifier metadata without a bare ECDH-ES JWK.
+title: Reject verifier metadata whose encryption JWK alg is not a JWE key management algorithm.
 source:
   path: SecurityMechanisms/SessionEncryption/WS_RP_SM_SessionEncryption_006.md
   previous_path: SecurityMechanisms/SessionEncryption/WS_RP_SM_SessionEncryption__006.md
@@ -14,27 +14,27 @@ normative_references:
 - title: OpenID for Verifiable Presentations 1.0
   section: '6.1'
   url: https://openid.net/specs/openid-4-verifiable-presentations-1_0.html
-- ref: pipeline.response-encryption.no-ecdh-es-jwk
+- ref: pipeline.response-encryption.non-jwe-alg
 evidence:
   capture_session:
-    from: pipeline.response-encryption.no-ecdh-es-jwk.outputs.capture_session
+    from: pipeline.response-encryption.non-jwe-alg.outputs.capture_session
   request_object:
-    from: pipeline.response-encryption.no-ecdh-es-jwk.outputs.request_object
+    from: pipeline.response-encryption.non-jwe-alg.outputs.request_object
   visual_evidence:
-    from: pipeline.response-encryption.no-ecdh-es-jwk.outputs.visual_evidence
+    from: pipeline.response-encryption.non-jwe-alg.outputs.visual_evidence
 assertions:
-- id: only_the_non_bare_ecdh_es_jwk_is_published
+- id: verifier_jwk_uses_p256
   validator: oid4vp.request_encryption_jwk
   input: evidence.request_object
-  params: {field: alg, value: ECDH-ES+A256KW}
-- id: no_jwk_uses_bare_ecdh_es
-  validator: oid4vp.request_jwk_value_absent
+  params: {field: crv, value: P-256}
+- id: verifier_jwk_alg_is_not_a_jwe_key_management_algorithm
+  validator: oid4vp.request_encryption_jwk
   input: evidence.request_object
-  params: {field: alg, value: ECDH-ES}
-- id: wallet_returns_an_error_without_a_presentation
-  validator: dcql.response_satisfies_constraints
+  params: {field: alg, value: ES256}
+- id: wallet_rejected_without_an_encrypted_response
+  validator: oid4vp.request_rejected
   input: evidence.capture_session
-  params: {mode: wallet_error_required}
+  params: {no_encrypted_response: true}
 - id: wallet_processing_has_visual_evidence
   validator: evidence.screenshot_named
   input: evidence.visual_evidence

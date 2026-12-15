@@ -125,6 +125,32 @@ func TestOID4VPResponseEncryptionValidator(t *testing.T) {
 			),
 		},
 	}
+	algKeyRequest := testSignedRequest(t, map[string]any{"jwks": map[string]any{"keys": []any{
+		map[string]any{"kid": "generated-kid", "kty": "EC", "alg": "ECDH-ES"},
+	}}})
+	algResponse := func(alg string) map[string]any {
+		return map[string]any{
+			"request_object": algKeyRequest,
+			"presentation_response_http": map[string]any{
+				"body": "response=" + testCompactJWE(
+					t,
+					map[string]any{"kid": "generated-kid", "alg": alg, "enc": "A128GCM"},
+				),
+			},
+		}
+	}
+	noAlgKeyRequest := testSignedRequest(t, map[string]any{"jwks": map[string]any{"keys": []any{
+		map[string]any{"kid": "generated-kid", "kty": "EC"},
+	}}})
+	noAlgKey := map[string]any{
+		"request_object": noAlgKeyRequest,
+		"presentation_response_http": map[string]any{
+			"body": "response=" + testCompactJWE(
+				t,
+				map[string]any{"kid": "generated-kid", "alg": "ECDH-ES", "enc": "A128GCM"},
+			),
+		},
+	}
 	for _, tt := range []struct {
 		name   string
 		value  any
@@ -132,6 +158,10 @@ func TestOID4VPResponseEncryptionValidator(t *testing.T) {
 		status Status
 	}{
 		{"metadata kid", valid, map[string]any{"match_metadata_kid": true}, StatusPass},
+		{"metadata alg matches selected key", algResponse("ECDH-ES"), map[string]any{"match_metadata_alg": true}, StatusPass},
+		{"metadata alg differs from header", algResponse("ECDH-ES+A128KW"), map[string]any{"match_metadata_alg": true}, StatusFail},
+		{"header alg missing", valid, map[string]any{"match_metadata_alg": true}, StatusFail},
+		{"metadata selected key alg missing", noAlgKey, map[string]any{"match_metadata_alg": true}, StatusFail},
 		{"default encryption", valid, map[string]any{"expected_enc": "A128GCM", "metadata_enc_absent": true}, StatusPass},
 		{"advertised enc values are not absent", restricted, map[string]any{"expected_enc": "A128GCM", "metadata_enc_absent": true}, StatusFail},
 		{"compact JWE only", valid, map[string]any{"require_compact_jwe": true}, StatusPass},
