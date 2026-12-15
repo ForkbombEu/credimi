@@ -223,9 +223,9 @@ func TestWaitFCAFTicketReportsHowTheRunEnded(t *testing.T) {
 			wantError:  "boom",
 		},
 		{
-			name:    "a ticket that never ran",
+			name:    "a ticket whose run start was never seen",
 			queue:   []string{`{"ticket_id":"ticket","status":"not_found"}`},
-			wantErr: "left the queue before its run started",
+			wantErr: "left the queue without the CLI seeing its run start",
 		},
 		{
 			name: "a run terminated after running",

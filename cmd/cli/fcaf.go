@@ -1150,7 +1150,7 @@ func waitFCAFTicket(
 		case "not_found":
 			if runID == "" {
 				return fmt.Errorf(
-					"ticket %s left the queue before its run started",
+					"ticket %s left the queue without the CLI seeing its run start; it may have finished between two polls: check the pipeline's runs in Credimi",
 					queued.TicketID,
 				)
 			}
