@@ -2,6 +2,7 @@ id: WS_RP_SM_SessionEncryption__003
 title: Reject a verifier JWK whose alg cannot be the JWE alg.
 source:
   path: SecurityMechanisms/SessionEncryption/WS_RP_SM_SessionEncryption__003.md
+  archived: true
 suite:
   sut: wallet_solution
   role: relying_party

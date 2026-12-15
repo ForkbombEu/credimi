@@ -2,6 +2,7 @@ id: WS_RP_MS_ProtocolMessages__153
 title: FCAF WS_RP_MS_ProtocolMessages__153
 source:
   path: MessageStructure/ProtocolMessages/WS_RP_MS_ProtocolMessages__153.md
+  archived: true
 suite:
   sut: wallet_solution
   role: relying_party

@@ -1,7 +1,8 @@
 id: WS_RP_MS_ProtocolMessages__125
 title: Detect an HTTP 200 Response Endpoint reply whose body is not JSON.
 source:
-  path: MessageStructure/ProtocolMessages/WS_RP_MS_ProtocolMessages__125.md
+  path: MessageStructure/ProtocolMessages/WS_RP_MS_ProtocolMessages_125.md
+  previous_path: MessageStructure/ProtocolMessages/WS_RP_MS_ProtocolMessages__125.md
 suite:
   sut: wallet_solution
   role: relying_party

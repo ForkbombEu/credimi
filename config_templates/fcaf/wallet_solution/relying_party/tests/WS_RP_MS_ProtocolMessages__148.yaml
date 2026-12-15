@@ -1,6 +1,6 @@
 id: WS_RP_MS_ProtocolMessages__148
 title: Return access_denied when the user denies consent.
-source: { path: MessageStructure/ProtocolMessages/WS_RP_MS_ProtocolMessages__148.md }
+source: { path: MessageStructure/ProtocolMessages/WS_RP_MS_ProtocolMessages_148.md, previous_path: MessageStructure/ProtocolMessages/WS_RP_MS_ProtocolMessages__148.md }
 suite: { sut: wallet_solution, role: relying_party, section: message_structure.protocol_messages }
 applicability: { profile: EUDI_generic, presentation_flow: redirects }
 normative_references:

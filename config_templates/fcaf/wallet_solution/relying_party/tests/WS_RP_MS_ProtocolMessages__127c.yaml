@@ -1,7 +1,8 @@
 id: WS_RP_MS_ProtocolMessages__127c
 title: Return syntactically correct SD-JWT VC presentations in vp_token.
 source:
-  path: MessageStructure/ProtocolMessages/WS_RP_MS_ProtocolMessages__127c.md
+  path: MessageStructure/ProtocolMessages/WS_RP_MS_ProtocolMessages_127c.md
+  previous_path: MessageStructure/ProtocolMessages/WS_RP_MS_ProtocolMessages__127c.md
 suite:
   sut: wallet_solution
   role: relying_party

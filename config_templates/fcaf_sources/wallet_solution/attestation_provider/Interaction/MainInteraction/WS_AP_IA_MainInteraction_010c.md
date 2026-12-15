@@ -6,7 +6,9 @@ Verify that the Wallet sends a reference to a successfully Pushed Authorization 
 
 ## References
 
-- [ETSI TS 119 472-3] section 4.1
+- [CIR 2024/2982 amended] Article 4(1)
+- [CIR 2024/2982 amended] Annex I GEN-REQ-4.1-01, GEN-REQ-4.1-03
+- [ETSI TS 119 472-3] section 4.1 GEN-REQ-4.1-01, GEN-REQ-4.1-03
 - [HAIP] section 4
 - [OpenID4VCI] section 5.1
 - [RFC9126] section 2.2, 4

@@ -1,7 +1,8 @@
 id: WS_RP_IA_MainInteraction__067
 title: Follow the redirect URI supplied by the verifier response.
 source:
-  path: Interaction/MainInteraction/WS_RP_IA_MainInteraction__067.md
+  path: Interaction/MainInteraction/WS_RP_IA_MainInteraction_067.md
+  previous_path: Interaction/MainInteraction/WS_RP_IA_MainInteraction__067.md
 suite:
   sut: wallet_solution
   role: relying_party

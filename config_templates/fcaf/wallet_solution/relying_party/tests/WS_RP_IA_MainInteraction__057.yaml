@@ -2,6 +2,7 @@ id: WS_RP_IA_MainInteraction__057
 title: Follow the verifier callback redirect after the direct-post response.
 source:
   path: Interaction/MainInteraction/WS_RP_IA_MainInteraction__057.md
+  archived: true
 suite:
   sut: wallet_solution
   role: relying_party

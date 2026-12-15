@@ -2,6 +2,7 @@ id: WS_RP_MS_ProtocolMessages__039
 title: Reject a redirect_uri Client Identifier that is not an HTTPS URL
 source:
   path: MessageStructure/ProtocolMessages/WS_RP_MS_ProtocolMessages__039.md
+  archived: true
 suite:
   sut: wallet_solution
   role: relying_party

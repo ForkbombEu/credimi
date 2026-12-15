@@ -1,7 +1,8 @@
 id: WS_RP_MS_ProtocolMessages__126
 title: Handle an HTTP error reply from the Response Endpoint without crashing.
 source:
-  path: MessageStructure/ProtocolMessages/WS_RP_MS_ProtocolMessages__126.md
+  path: MessageStructure/ProtocolMessages/WS_RP_MS_ProtocolMessages_126.md
+  previous_path: MessageStructure/ProtocolMessages/WS_RP_MS_ProtocolMessages__126.md
 suite:
   sut: wallet_solution
   role: relying_party

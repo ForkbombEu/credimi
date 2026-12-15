@@ -2,6 +2,7 @@ id: WS_AP_IA_Supportive_011b_UF
 title: Do not send an Authorization Request after a PAR response without request_uri.
 source:
   path: Interaction/Supportive/WS_AP_IA_Supportive_011b_UF.md
+  previous_path: Interaction/Supportive/WS_AP_IA_Supportive_011b_UF.md
 suite:
   sut: wallet_solution
   role: attestation_provider

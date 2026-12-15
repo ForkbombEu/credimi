@@ -101,6 +101,7 @@ func (e *Engine) ExecuteCatalogWithOptions(
 
 	report := Report{
 		Suite:           suite,
+		SourceRevision:  SourceRevision,
 		SelectedTestIDs: selected,
 		Tests:           make([]TestResult, 0, len(selected)),
 	}

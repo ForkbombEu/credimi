@@ -2,6 +2,7 @@ id: WS_AP_MS_ProtocolMessages_038a
 title: Carry iss, aud, jti and iat in the Client Attestation PoP.
 source:
   path: MessageStructure/ProtocolMessages/WS_AP_MS_ProtocolMessages_038a.md
+  previous_path: MessageStructure/ProtocolMessages/WS_AP_MS_ProtocolMessages_038a.md
 suite:
   sut: wallet_solution
   role: attestation_provider

@@ -1,7 +1,8 @@
 id: WS_RP_MS_ProtocolMessages__143
 title: Return invalid_request for an unsupported Client Identifier Prefix
 source:
-  path: MessageStructure/ProtocolMessages/WS_RP_MS_ProtocolMessages__143.md
+  path: MessageStructure/ProtocolMessages/WS_RP_MS_ProtocolMessages_143.md
+  previous_path: MessageStructure/ProtocolMessages/WS_RP_MS_ProtocolMessages__143.md
 suite:
   sut: wallet_solution
   role: relying_party

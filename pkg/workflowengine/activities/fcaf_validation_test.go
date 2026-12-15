@@ -194,6 +194,8 @@ func TestFCAFValidationActivityResolvesFromHistoryAndStoresFullReport(t *testing
 	storedJSON := readPipelineResultFile(t, app, reloaded, "fcaf_report")
 	var storedReport map[string]any
 	require.NoError(t, json.Unmarshal(storedJSON, &storedReport))
+	require.Equal(t, engine.SourceRevision, storedReport["source_revision"])
+	require.Equal(t, engine.SourceRevision, output.Report.SourceRevision)
 	evidenceKey := fcafTestSource + ".outputs.pid_sdjwt"
 	storedEvidence := storedReport["evidence"].(map[string]any)[evidenceKey].(map[string]any)
 	require.NotNil(t, storedEvidence["value"])

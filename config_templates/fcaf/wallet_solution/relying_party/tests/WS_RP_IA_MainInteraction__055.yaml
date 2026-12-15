@@ -1,7 +1,8 @@
 id: WS_RP_IA_MainInteraction__055
 title: Reject a request carrying both response_uri and redirect_uri.
 source:
-  path: Interaction/MainInteraction/WS_RP_IA_MainInteraction__055.md
+  path: Interaction/MainInteraction/WS_RP_IA_MainInteraction_055.md
+  previous_path: Interaction/MainInteraction/WS_RP_IA_MainInteraction__055.md
 suite:
   sut: wallet_solution
   role: relying_party

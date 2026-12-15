@@ -2,6 +2,7 @@ id: WS_RP_SM_RpIntegrity__028
 title: Answer an unsigned presentation request.
 source:
   path: SecurityMechanisms/RpIntegrity/WS_RP_SM_RpIntegrity__028.md
+  archived: true
 suite:
   sut: wallet_solution
   role: relying_party

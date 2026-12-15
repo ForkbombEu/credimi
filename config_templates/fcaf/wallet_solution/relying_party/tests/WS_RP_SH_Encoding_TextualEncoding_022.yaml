@@ -2,6 +2,7 @@ id: WS_RP_SH_Encoding_TextualEncoding_022
 title: Encode the direct-post JWT response body in UTF-8.
 source:
   path: Shared/Encoding/WS_RP_SH_Encoding_TextualEncoding_022.md
+  archived: true
 suite:
   sut: wallet_solution
   role: relying_party

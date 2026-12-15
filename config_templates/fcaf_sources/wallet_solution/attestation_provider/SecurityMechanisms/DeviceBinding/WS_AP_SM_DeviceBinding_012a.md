@@ -6,8 +6,11 @@ Verify that the Wallet uses the nonce from the Nonce Endpoint of the Credential 
 
 ## References
 
-- [CIR 2024/2979 amended] annex Ib
-- [ETSI TS 119 472-3] section 4.6.1.2
+- [CIR 2024/2982 amended] Article 4(1), 4(3)(b)
+- [CIR 2024/2979 amended] Article 6(2)
+- [CIR 2024/2979 amended] annex Ib TR_KA-3, TR_KA-6.1
+- [CIR 2024/2982 amended] Annex I CRED-REQ-4.6.1.2-02
+- [ETSI TS 119 472-3] section 4.6.1.2 CRED-REQ-4.6.1.2-02
 - [HAIP] section 4.5.1
 - [OpenID4VCI] section 7, 8.2, F.1
 
@@ -20,6 +23,8 @@ Wallet uses the `jwt` proof type to convey a key attestation in Credential Reque
 EUDI_specific | EUDI_required
 
 ## Technology
+
+Credential with Key Binding.
 
 ## Preconditions
 

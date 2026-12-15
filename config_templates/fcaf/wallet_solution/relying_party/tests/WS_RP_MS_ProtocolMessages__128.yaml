@@ -1,7 +1,8 @@
 id: WS_RP_MS_ProtocolMessages__128
 title: Ignore unrecognized parameters in both the request and the Response Endpoint reply.
 source:
-  path: MessageStructure/ProtocolMessages/WS_RP_MS_ProtocolMessages__128.md
+  path: MessageStructure/ProtocolMessages/WS_RP_MS_ProtocolMessages_128.md
+  previous_path: MessageStructure/ProtocolMessages/WS_RP_MS_ProtocolMessages__128.md
 suite:
   sut: wallet_solution
   role: relying_party

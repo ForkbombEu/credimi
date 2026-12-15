@@ -2,6 +2,7 @@ id: WS_RP_MS_ProtocolMessages__131
 title: Default direct-post response encryption to A128GCM without metadata override.
 source:
   path: MessageStructure/ProtocolMessages/WS_RP_MS_ProtocolMessages__131.md
+  archived: true
 suite:
   sut: wallet_solution
   role: relying_party

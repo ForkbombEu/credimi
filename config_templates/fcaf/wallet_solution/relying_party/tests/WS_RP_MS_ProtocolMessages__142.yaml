@@ -1,7 +1,8 @@
 id: WS_RP_MS_ProtocolMessages__142
 title: Reject a vp_token request without dcql_query or scope as invalid_request.
 source:
-  path: MessageStructure/ProtocolMessages/WS_RP_MS_ProtocolMessages__142.md
+  path: MessageStructure/ProtocolMessages/WS_RP_MS_ProtocolMessages_142.md
+  previous_path: MessageStructure/ProtocolMessages/WS_RP_MS_ProtocolMessages__142.md
 suite:
   sut: wallet_solution
   role: relying_party

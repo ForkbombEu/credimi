@@ -1,7 +1,8 @@
 id: WS_RP_MS_ProtocolMessages__043
 title: Refuse a Request URI that is not HTTPS
 source:
-  path: MessageStructure/ProtocolMessages/WS_RP_MS_ProtocolMessages__043.md
+  path: MessageStructure/ProtocolMessages/WS_RP_MS_ProtocolMessages_043.md
+  previous_path: MessageStructure/ProtocolMessages/WS_RP_MS_ProtocolMessages__043.md
 suite:
   sut: wallet_solution
   role: relying_party

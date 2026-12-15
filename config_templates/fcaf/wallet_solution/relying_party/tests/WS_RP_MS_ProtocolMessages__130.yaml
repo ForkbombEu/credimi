@@ -2,6 +2,7 @@ id: WS_RP_MS_ProtocolMessages__130
 title: Use the explicit client metadata encryption algorithm for direct-post responses.
 source:
   path: MessageStructure/ProtocolMessages/WS_RP_MS_ProtocolMessages__130.md
+  archived: true
 suite:
   sut: wallet_solution
   role: relying_party

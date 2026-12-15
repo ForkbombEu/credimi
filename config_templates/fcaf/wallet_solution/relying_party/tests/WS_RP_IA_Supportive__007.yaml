@@ -1,7 +1,8 @@
 id: WS_RP_IA_Supportive__007
 title: HAIP rejects a signed Request Object delivered without request_uri
 source:
-  path: Interaction/Supportive/WS_RP_IA_Supportive__007.md
+  path: Interaction/Supportive/WS_RP_IA_Supportive_007.md
+  previous_path: Interaction/Supportive/WS_RP_IA_Supportive__007.md
 suite:
   sut: wallet_solution
   role: relying_party

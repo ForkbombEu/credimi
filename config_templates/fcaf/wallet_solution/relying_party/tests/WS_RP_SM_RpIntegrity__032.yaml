@@ -2,6 +2,7 @@ id: WS_RP_SM_RpIntegrity__032
 title: FCAF WS_RP_SM_RpIntegrity__032
 source:
   path: SecurityMechanisms/RpIntegrity/WS_RP_SM_RpIntegrity__032.md
+  archived: true
 suite:
   sut: wallet_solution
   role: relying_party

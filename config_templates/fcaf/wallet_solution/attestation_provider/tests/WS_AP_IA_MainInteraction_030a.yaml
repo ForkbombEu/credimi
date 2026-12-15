@@ -2,6 +2,7 @@ id: WS_AP_IA_MainInteraction_030a
 title: Send the Credential Request as a POST to the credential endpoint.
 source:
   path: Interaction/MainInteraction/WS_AP_IA_MainInteraction_030a.md
+  previous_path: Interaction/MainInteraction/WS_AP_IA_MainInteraction_030a.md
 suite:
   sut: wallet_solution
   role: attestation_provider

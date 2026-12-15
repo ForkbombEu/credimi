@@ -2,6 +2,7 @@ id: WS_RP_MS_ProtocolMessages__146
 title: Reject client_metadata overriding a client_id from a trusted registry.
 source:
   path: MessageStructure/ProtocolMessages/WS_RP_MS_ProtocolMessages__146.md
+  archived: true
 suite:
   sut: wallet_solution
   role: relying_party

@@ -2,6 +2,7 @@ id: WS_AP_MS_ProtocolMessages_034d
 title: Send a PAR request parameter that passes every Shared_JWT_JWS case.
 source:
   path: MessageStructure/ProtocolMessages/WS_AP_MS_ProtocolMessages_034d.md
+  archived: true
 suite:
   sut: wallet_solution
   role: attestation_provider

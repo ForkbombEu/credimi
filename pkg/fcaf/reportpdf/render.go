@@ -557,8 +557,8 @@ func (r *renderer) renderTest(test TestEntry) {
 		}
 	}
 
-	if sourceURL := SourceURL(r.document.Report.Suite, test.Source.Title); sourceURL != "" {
-		r.linkBullet("Open FCAF source test", sourceURL)
+	if test.Source.URL != "" {
+		r.linkBullet("Open FCAF source test", test.Source.URL)
 	}
 
 	if len(test.Images) > 0 {

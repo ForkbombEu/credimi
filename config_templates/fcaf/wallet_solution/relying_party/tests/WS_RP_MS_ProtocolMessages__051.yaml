@@ -1,7 +1,8 @@
 id: WS_RP_MS_ProtocolMessages__051
 title: Reject conflicting outer and Request Object client identifiers
 source:
-  path: MessageStructure/ProtocolMessages/WS_RP_MS_ProtocolMessages__051.md
+  path: MessageStructure/ProtocolMessages/WS_RP_MS_ProtocolMessages_051.md
+  previous_path: MessageStructure/ProtocolMessages/WS_RP_MS_ProtocolMessages__051.md
 suite:
   sut: wallet_solution
   role: relying_party

@@ -1,7 +1,8 @@
 id: WS_RP_MS_ProtocolMessages__157
 title: Return invalid_transaction_data for a missing required field in a known transaction data type.
 source:
-  path: MessageStructure/ProtocolMessages/WS_RP_MS_ProtocolMessages__157.md
+  path: MessageStructure/ProtocolMessages/WS_RP_MS_ProtocolMessages_157.md
+  previous_path: MessageStructure/ProtocolMessages/WS_RP_MS_ProtocolMessages__157.md
 suite:
   sut: wallet_solution
   role: relying_party

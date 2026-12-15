@@ -2,6 +2,7 @@ id: WS_AP_MS_ProtocolMessages_033a
 title: Handle a valid Credential Offer by value and reach the authorization endpoint.
 source:
   path: MessageStructure/ProtocolMessages/WS_AP_MS_ProtocolMessages_033a.md
+  previous_path: MessageStructure/ProtocolMessages/WS_AP_MS_ProtocolMessages_033a.md
 suite:
   sut: wallet_solution
   role: attestation_provider

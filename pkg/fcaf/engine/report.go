@@ -13,8 +13,12 @@ import (
 	"github.com/forkbombeu/credimi/pkg/fcaf/validators"
 )
 
+// SourceRevision pins the submitted FCAF test sources used by new reports.
+const SourceRevision = "f06b8dd990c077153726ecbef4f89349db39e914"
+
 type Report struct {
 	Suite           string         `json:"suite,omitempty"`
+	SourceRevision  string         `json:"source_revision,omitempty"`
 	SelectedTestIDs []string       `json:"selected_test_ids,omitempty"`
 	Status          string         `json:"status,omitempty"`
 	Tests           []TestResult   `json:"tests,omitempty"`

@@ -2,6 +2,7 @@ id: WS_RP_MS_ProtocolMessages__145
 title: Reject client_metadata from a Verifier whose metadata is already stored.
 source:
   path: MessageStructure/ProtocolMessages/WS_RP_MS_ProtocolMessages__145.md
+  archived: true
 suite:
   sut: wallet_solution
   role: relying_party

@@ -2,6 +2,7 @@ id: WS_RP_MS_ProtocolMessages__127
 title: Ignore an unrecognized parameter in the Response Endpoint JSON reply.
 source:
   path: MessageStructure/ProtocolMessages/WS_RP_MS_ProtocolMessages__127.md
+  archived: true
 suite:
   sut: wallet_solution
   role: relying_party

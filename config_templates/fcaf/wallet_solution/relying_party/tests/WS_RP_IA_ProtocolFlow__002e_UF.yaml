@@ -1,6 +1,6 @@
 id: WS_RP_IA_ProtocolFlow__002e_UF
 title: Reject an invalid request_uri_method without retrieving the Request Object.
-source: { path: Interaction/ProtocolFlow/WS_RP_IA_ProtocolFlow__002e_UF.md }
+source: { path: Interaction/ProtocolFlow/WS_RP_IA_ProtocolFlow_002e_UF.md, previous_path: Interaction/ProtocolFlow/WS_RP_IA_ProtocolFlow__002e_UF.md }
 suite: { sut: wallet_solution, role: relying_party, section: interaction.protocol_flow }
 applicability: { profile: EUDI_generic, presentation_flow: redirects, request_uri_method_post: supported }
 normative_references:

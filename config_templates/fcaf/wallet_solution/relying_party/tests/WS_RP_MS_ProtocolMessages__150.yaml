@@ -2,6 +2,7 @@ id: WS_RP_MS_ProtocolMessages__150
 title: Reject an unsupported credential format with vp_formats_not_supported.
 source:
   path: MessageStructure/ProtocolMessages/WS_RP_MS_ProtocolMessages__150.md
+  archived: true
 suite:
   sut: wallet_solution
   role: relying_party

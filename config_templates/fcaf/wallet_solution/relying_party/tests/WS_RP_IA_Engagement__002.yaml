@@ -1,7 +1,8 @@
 id: WS_RP_IA_Engagement__002
 title: Invoke the Wallet through the Digital Credentials API.
 source:
-  path: Interaction/Engagement/WS_RP_IA_Engagement__002.md
+  path: Interaction/Engagement/WS_RP_IA_Engagement_002.md
+  previous_path: Interaction/Engagement/WS_RP_IA_Engagement__002.md
 suite:
   sut: wallet_solution
   role: relying_party

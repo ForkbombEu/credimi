@@ -2,6 +2,7 @@ id: WS_AP_MS_ProtocolMessages_052c
 title: Type the jwt proof openid4vci-proof+jwt.
 source:
   path: MessageStructure/ProtocolMessages/WS_AP_MS_ProtocolMessages_052c.md
+  previous_path: MessageStructure/ProtocolMessages/WS_AP_MS_ProtocolMessages_052c.md
 suite:
   sut: wallet_solution
   role: attestation_provider

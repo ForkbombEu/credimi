@@ -2,6 +2,7 @@ id: WS_AP_MS_ProtocolMessages_053c
 title: Send the Credential Issuer Identifier as aud of the jwt proof.
 source:
   path: MessageStructure/ProtocolMessages/WS_AP_MS_ProtocolMessages_053c.md
+  previous_path: MessageStructure/ProtocolMessages/WS_AP_MS_ProtocolMessages_053c.md
 suite:
   sut: wallet_solution
   role: attestation_provider

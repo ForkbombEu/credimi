@@ -1,6 +1,6 @@
 id: WS_RP_MS_ProtocolMessages__152
 title: Return invalid_request_uri_method for an invalid request URI method.
-source: { path: MessageStructure/ProtocolMessages/WS_RP_MS_ProtocolMessages__152.md }
+source: { path: MessageStructure/ProtocolMessages/WS_RP_MS_ProtocolMessages__152.md, archived: true }
 suite: { sut: wallet_solution, role: relying_party, section: message_structure.protocol_messages }
 applicability: { profile: EUDI_generic, presentation_flow: redirects }
 normative_references:
