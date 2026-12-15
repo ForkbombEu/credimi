@@ -37,7 +37,7 @@ export const extras = [
 	{
 		id: 'capture-wallet',
 		icon: ScanQrCode,
-		href: 'https://capture-wallet.credimi.io/',
+		href: 'https://test-issuer-verifier.credimi.io/',
 		repo: 'https://github.com/ForkbombEu/credimi-capture-wallet',
 		title: m.extra_wallet_metadata_extractor()
 	},
