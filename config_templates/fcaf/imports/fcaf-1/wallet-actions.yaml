@@ -101,10 +101,6 @@ actions:
     category: other
     tags: fcaf, ws_rp
     file: wallet/fcaf-wait-past-status-list-expiry.yaml
-  - name: fcaf-submit-and-follow-redirect
-    category: verify-credential
-    tags: fcaf, ws_rp
-    file: wallet/fcaf-submit-and-follow-redirect.yaml
   - name: fcaf-exercise-wallet-redirect
     category: verify-credential
     tags: fcaf, ws_rp

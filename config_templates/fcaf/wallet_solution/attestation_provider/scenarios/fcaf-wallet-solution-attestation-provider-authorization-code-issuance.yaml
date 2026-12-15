@@ -133,9 +133,6 @@ steps:
         - WS_AP_IA_MainInteraction_030b
         - WS_AP_IA_MainInteraction_031a
         - WS_AP_MS_ProtocolMessages_034a
-        - WS_AP_MS_ProtocolMessages_034b
-        - WS_AP_MS_ProtocolMessages_034c
-        - WS_AP_MS_ProtocolMessages_034d
         - WS_AP_MS_ProtocolMessages_035a
         - WS_AP_MS_ProtocolMessages_035b
         - WS_AP_MS_ProtocolMessages_036a

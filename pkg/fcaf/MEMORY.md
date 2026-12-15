@@ -4716,8 +4716,8 @@ Still open:
 - 033a passes its step when the Wallet is invoked but fails the issuance; the
   action asserts only invocation.
 - `WS_AP_IA_MainInteraction_030b` still needs an issuer without
-  `credential_request_encryption`; 034b–034d still need JAR support in Credo
-  plus `require_signed_request_object`.
+  `credential_request_encryption`. The submitted baseline withdrew 034b–034d;
+  JAR support is no longer a prerequisite for this suite.
 - Capture now has `eu-pid-jwt-key-attestation`, which offers only `jwt` proofs
   with `key_attestations_required`. The dedicated
   `jwt-key-attestation-issuance` scenario owns 051–053 and DeviceBinding
@@ -4732,3 +4732,18 @@ credential use, issuance, absence probes and apps from it. The skill section
 "Keep the wallet role contract in step" names when to update it;
 `go test ./pkg/fcaf/walletroles/ ./cmd/fcaf-pipeline-gen/` checks it against the
 reference flows, the generated pipelines and the tests.
+
+## Submitted wallet suites (`f06b8dd`)
+
+The active inventory is `implementation-inventory.csv`: 588 relying-party and
+56 attestation-provider tests. The spreadsheet is the original import. The
+33 previous definitions under each suite's `archive/` (30 RP, 3 AP) are for
+reports only. `WS_RP_SM_IssuerIntegrity_002` checks the same SD-JWT disclosure
+digests as the former `WS_RP_SM_SessionEncryption__013`.
+
+Regenerate saved pipelines before running them: old selections include retired
+IDs. The unsigned DC API success flow is no longer a valid check. Its successor
+`WS_RP_MS_ProtocolMessages_178` requires **no** presentation. For
+`WS_RP_MS_ProtocolMessages_220` the submitted case requires two mdocs, not the
+three in the old CredentialFormats 041 flow. Neither replacement is counted
+as implemented.

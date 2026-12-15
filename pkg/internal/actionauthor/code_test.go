@@ -1192,7 +1192,7 @@ func TestValidateCodeFCAFStart(t *testing.T) {
 			head + "- launchApp:\n    stopApp: true\n" + body, false},
 		{"stopApp then launchApp", "fcaf-expect-request-rejected",
 			head + "- stopApp\n- launchApp\n" + body, false},
-		{"reference starting with stopApp", "fcaf-submit-and-follow-redirect",
+		{"reference starting with stopApp", "fcaf-submit-request-object-by-value",
 			head + "- openLink: ${deeplink}\n- takeScreenshot: x\n", true},
 		{"reference starting with openLink", "fcaf-engagement-haip-vp",
 			head + "- openLink: ${deeplink}\n- takeScreenshot: x\n", false},

@@ -22,7 +22,7 @@ steps:
         presentation_request:
           nonce: fcaf-callback-redirect
           dcql_query: {credentials: [{id: pid, format: dc+sd-jwt, meta: {vct_values: ['urn:eudi:pid:1']}, claims: [{path: [given_name]}]}]}
-  # 057, 061 and 067 each require the Wallet to open the redirect_uri the
+  # 067 requires the Wallet to open the redirect_uri the
   # Response Endpoint returns. The reference Wallet follows it only once the
   # user dismisses its terminal `Authentication successful … Close` screen, so
   # this flow dismisses that screen when it is there and waits for Capture's
@@ -44,7 +44,7 @@ steps:
   - id: run-fcaf-validators
     use: fcaf-validation
     with:
-      test_ids: [WS_RP_IA_MainInteraction__057, WS_RP_IA_MainInteraction__061, WS_RP_IA_MainInteraction__067]
+      test_ids: [WS_RP_IA_MainInteraction__067]
       suite: wallet_solution/relying_party
       pipeline_outputs:
         pipeline.callback.redirect:

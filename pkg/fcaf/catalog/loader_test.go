@@ -54,8 +54,8 @@ func TestLoadGeneratedWalletCatalogs(t *testing.T) {
 		suite string
 		tests int
 	}{
-		{suite: "wallet_solution/relying_party", tests: 617},
-		{suite: "wallet_solution/attestation_provider", tests: 59},
+		{suite: "wallet_solution/relying_party", tests: 588},
+		{suite: "wallet_solution/attestation_provider", tests: 56},
 	} {
 		t.Run(tt.suite, func(t *testing.T) {
 			cat, err := Load("../../../config_templates/fcaf/" + tt.suite)
@@ -64,6 +64,16 @@ func TestLoadGeneratedWalletCatalogs(t *testing.T) {
 
 			for id, test := range cat.Tests {
 				require.Equal(t, tt.suite, test.Suite.SUT+"/"+test.Suite.Role, id)
+				require.False(t, test.Source.Archived, "withdrawn test %s is still executable", id)
+				require.FileExists(
+					t,
+					filepath.Join(
+						"../../../config_templates/fcaf_sources",
+						tt.suite,
+						test.Source.Path,
+					),
+					id,
+				)
 				for name, binding := range test.Evidence {
 					require.Containsf(t, binding.From, ".outputs.", "%s evidence %s", id, name)
 				}

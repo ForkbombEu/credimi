@@ -107,6 +107,31 @@ func TestLoadMaterialsPreservesRequirementsAcrossRefresh(t *testing.T) {
 	}
 }
 
+func TestLoadMaterialsKeepsReclassifiedAndWithdrawnReports(t *testing.T) {
+	const (
+		oldID = "WS_RP_SM_SessionEncryption__013"
+		newID = "WS_RP_SM_IssuerIntegrity_002"
+		jarID = "WS_AP_MS_ProtocolMessages_034b"
+	)
+	defs, sources, warnings := LoadMaterials("", engine.SourceRevision, []string{oldID, newID})
+	require.Empty(t, warnings)
+	require.Equal(t, "security_mechanisms.session_encryption", defs[oldID].Suite.Section)
+	require.Equal(t, "security_mechanisms.issuer_integrity", defs[newID].Suite.Section)
+	require.Contains(t, sources[oldID].URL, "/SessionEncryption/"+oldID+".md")
+	require.Contains(t, sources[newID].URL, "#ws_rp_sm_issuerintegrity_002")
+
+	for _, revision := range []string{"", engine.SourceRevision} {
+		_, ap, warnings := LoadMaterials(
+			"wallet_solution/attestation_provider",
+			revision,
+			[]string{jarID},
+		)
+		require.Empty(t, warnings)
+		require.Contains(t, ap[jarID].URL, "/"+previousRevision+"/")
+		require.Contains(t, ap[jarID].URL, jarID+".md")
+	}
+}
+
 func TestLoadMaterialsDoesNotSubstituteCurrentSourcesForUnknownRevisions(t *testing.T) {
 	const id = "WS_RP_SM_RpIntegrity__013b_UF"
 	definitions, sources, warnings := LoadMaterials("", "unknown", []string{id})

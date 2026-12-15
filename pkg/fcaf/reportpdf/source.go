@@ -75,8 +75,22 @@ func LoadMaterials(suite, revision string, testIDs []string) (
 		if err != nil {
 			warnings = append(warnings, fmt.Sprintf("load FCAF catalog: %v", err))
 		} else {
+			// Reports can name withdrawn tests even when they carry the current source revision.
+			var archived map[string]dsl.TestDefinition
 			for _, id := range testIDs {
 				definition, ok := loaded[id]
+				if !ok && archived == nil {
+					archived, err = catalog.LoadTests(filepath.Join(catalogRoot, "archive"))
+					if err != nil {
+						warnings = append(
+							warnings,
+							fmt.Sprintf("load archived FCAF definitions: %v", err),
+						)
+					}
+				}
+				if !ok {
+					definition, ok = archived[id]
+				}
 				if !ok {
 					warnings = append(warnings, "FCAF catalog definition was not found for "+id)
 					continue
