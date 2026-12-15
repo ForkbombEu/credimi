@@ -164,7 +164,9 @@ type FCAFRoleCoverage struct {
 	Outcome    string   `json:"outcome"`
 	Category   string   `json:"category"`
 	StartsFrom []string `json:"starts_from"`
-	// Status is "missing", "current", "incomplete", "stale" or "unmanaged".
+	// Status is "missing", "current", "incomplete", "stale" (saved under
+	// another fcaf_role_sha256, or without the IDs of its starting actions)
+	// or "unmanaged".
 	Status string `json:"status"`
 	Action string `json:"action"` // canonified path of the wallet's record, "" when missing
 	// Result is the agent's verdict on the saved FCAF action, "passed",
@@ -619,10 +621,14 @@ func fcafCoverage(
 			entry.DiscardRestores = provenance.Previous != nil
 			entry.DiscardBlocked = provenance.Unreviewed && provenance.Previous == nil &&
 				provenance.ReplacedCodeSHA256 != ""
+			// An action saved without the IDs of its starting actions can't
+			// start a plan (resolvePrerequisiteRecords), so it is stale like
+			// one of an older contract: a campaign writes it again.
+			_, startsKnown := savedStarts(provenance)
 			switch {
 			case provenance.FCAFRole != role.Name:
 				entry.Status = FCAFUnmanaged
-			case provenance.FCAFRoleSHA256 == entry.RoleSHA256:
+			case provenance.FCAFRoleSHA256 == entry.RoleSHA256 && startsKnown:
 				entry.Status = FCAFCurrent
 				var classes map[string]string
 				entry.MissingFixtures, classes, entry.kinds, err = fcafMissingFixtures(

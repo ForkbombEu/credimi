@@ -1784,6 +1784,16 @@ func TestFCAFCoverage(t *testing.T) {
 	assert.Equal(t, FCAFResultUnsupported, coverage["fcaf-reset-and-onboard"].Result)
 	assert.Equal(t, "no Deny button", coverage["fcaf-reset-and-onboard"].Note)
 
+	// Saved without the IDs of its starting actions, a current action is
+	// stale: its plan can't be checked, so a campaign writes it again.
+	provenance.Prerequisites = []string{"o/w/fcaf-issue-pid"}
+	provenance.PrerequisiteIDs = nil
+	record.Set("authoring_provenance", provenance)
+	require.NoError(t, app.Save(record))
+	coverage, _ = statuses()
+	assert.Equal(t, FCAFStale, coverage["fcaf-reset-and-onboard"].Status)
+	provenance.Prerequisites = nil
+
 	provenance.FCAFRoleSHA256 = strings.Repeat("0", 64)
 	record.Set("authoring_provenance", provenance)
 	require.NoError(t, app.Save(record))
