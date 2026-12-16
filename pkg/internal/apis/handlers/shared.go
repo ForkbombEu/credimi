@@ -90,7 +90,6 @@ type WorkflowExecutionSummary struct {
 	Report             string                            `json:"report,omitempty"`
 	FCAFReport         string                            `json:"fcaf_report,omitempty"`
 	FCAFReportPDF      string                            `json:"fcaf_report_pdf,omitempty"`
-	HeadlessWalletLog  string                            `json:"headless_wallet_log,omitempty"`
 	FailureReason      *string                           `json:"failure_reason,omitempty"`
 	HasLogs            bool                              `json:"has_logs,omitempty"`
 	HasQR              bool                              `json:"has_qr,omitempty"`

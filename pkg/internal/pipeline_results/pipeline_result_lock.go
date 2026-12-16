@@ -2,7 +2,7 @@
 //
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
-package handlers
+package pipelineresults
 
 import "sync"
 
@@ -15,7 +15,8 @@ import "sync"
 // evicted because the process restarts on deploy.
 var pipelineResultLocks sync.Map // record ID -> *sync.Mutex
 
-func lockPipelineResult(recordID string) func() {
+// LockRecord serializes file appends to a run. Reload the record under the lock.
+func LockRecord(recordID string) func() {
 	m, _ := pipelineResultLocks.LoadOrStore(recordID, &sync.Mutex{})
 	mu := m.(*sync.Mutex)
 	mu.Lock()

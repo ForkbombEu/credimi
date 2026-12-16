@@ -13,6 +13,7 @@ import (
 
 	"github.com/forkbombeu/credimi/pkg/internal/apierror"
 	"github.com/forkbombeu/credimi/pkg/internal/canonify"
+	pipelineresults "github.com/forkbombeu/credimi/pkg/internal/pipeline_results"
 	"github.com/forkbombeu/credimi/pkg/utils"
 	"github.com/pocketbase/pocketbase/core"
 	"github.com/pocketbase/pocketbase/tools/filesystem"
@@ -144,7 +145,7 @@ func storePipelineStepScreenshotFiles(
 
 	// Append to a record reloaded under the per-record lock: concurrent uploads
 	// to the same result would otherwise overwrite the field from a stale copy.
-	unlock := lockPipelineResult(record.Id)
+	unlock := pipelineresults.LockRecord(record.Id)
 	defer unlock()
 	fresh, err := e.App.FindRecordById("pipeline_results", record.Id)
 	if err != nil {

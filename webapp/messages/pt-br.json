@@ -1278,6 +1278,5 @@
 	"Headless_wallet_notify_verifier": "Avisar o verifier quando algo falhar",
 	"Headless_wallet_error": "Código de erro",
 	"Headless_wallet_error_description": "Descrição do erro",
-	"Headless_wallet_invalid_value": "{field} inválido: {value}",
-	"pipeline_artifact_headless_wallet_log_tooltip": "Log do Credimi Headless Wallet (JSON)"
+	"Headless_wallet_invalid_value": "{field} inválido: {value}"
 }

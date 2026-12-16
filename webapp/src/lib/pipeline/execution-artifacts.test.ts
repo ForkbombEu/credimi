@@ -40,12 +40,6 @@ describe('fromApiSummary', () => {
 			fcafReportPdf: 'https://app/fcaf.pdf'
 		});
 	});
-
-	it('keeps a run whose only artifact is the headless wallet log', () => {
-		expect(
-			fromApiSummary({ headless_wallet_log: 'https://app/wallet.json' })?.headlessWalletLog
-		).toBe('https://app/wallet.json');
-	});
 });
 
 describe('fromEnrichedRecord', () => {
@@ -79,14 +73,6 @@ describe('fromEnrichedRecord', () => {
 			fcafReport: 'https://app/fcaf.json',
 			fcafReportPdf: 'https://app/fcaf.pdf'
 		});
-	});
-
-	it('normalizes the snake-case headless wallet log', () => {
-		expect(
-			fromEnrichedRecord({
-				artifacts: { results: [], headless_wallet_log: 'https://app/wallet.json' }
-			})?.headlessWalletLog
-		).toBe('https://app/wallet.json');
 	});
 
 	it('returns undefined when artifacts missing', () => {

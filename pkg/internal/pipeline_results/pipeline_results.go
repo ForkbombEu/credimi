@@ -27,7 +27,6 @@ type PipelineExecutionArtifacts struct {
 	Report             string            `json:"report,omitempty"`
 	FCAFReport         string            `json:"fcaf_report,omitempty"`
 	FCAFReportPDF      string            `json:"fcaf_report_pdf,omitempty"`
-	HeadlessWalletLog  string            `json:"headless_wallet_log,omitempty"`
 }
 
 func RegisterPipelineResultsHooks(app core.App) {
@@ -53,7 +52,6 @@ func BuildPipelineExecutionArtifacts(app core.App, record *core.Record) Pipeline
 		Report:             ComputePipelineReportURLFromRecord(app, record),
 		FCAFReport:         ComputePipelineFCAFReportURLFromRecord(app, record),
 		FCAFReportPDF:      ComputePipelineFCAFReportPDFURLFromRecord(app, record),
-		HeadlessWalletLog:  computePipelineResultFileURL(app, record, "headless_wallet_log"),
 	}
 }
 
@@ -103,12 +101,11 @@ func ComputePipelineResultsFromRecord(app core.App, record *core.Record) []Pipel
 		return nil
 	}
 
-	fileURL := func(field, name string) string {
+	fileURL := func(name string) string {
 		return utils.JoinURL(
 			app.Settings().Meta.AppURL,
 			"api", "files", "pipeline_results",
 			record.Id,
-			record.GetString(field),
 			name,
 		)
 	}
@@ -127,26 +124,27 @@ func ComputePipelineResultsFromRecord(app core.App, record *core.Record) []Pipel
 
 	for _, name := range record.GetStringSlice("video_results") {
 		if key, ok := baseArtifactKey(name, "_result_video_"); ok {
-			result(key).Video = fileURL("video_results", name)
+			result(key).Video = fileURL(name)
 		}
 	}
 	for _, name := range record.GetStringSlice("screenshots") {
 		if key, ok := baseArtifactKey(name, "_screenshot_"); ok {
-			result(key).Screenshot = fileURL("screenshots", name)
+			result(key).Screenshot = fileURL(name)
 		}
 	}
-	for _, field := range []string{"logcats", "ios_logstreams"} {
-		for _, name := range record.GetStringSlice(field) {
-			if key, ok := baseArtifactKey(name, "_logfile_"); ok {
-				result(key).Log = fileURL(field, name)
-			}
+	for _, name := range record.GetStringSlice("logs") {
+		// Run logs have no device to pair with; each gets its own download.
+		key, paired := baseArtifactKey(name, "_logfile_")
+		if !paired {
+			key = name
 		}
+		result(key).Log = fileURL(name)
 	}
 	// A timeline only belongs to a video; it never makes a result on its own.
 	for _, name := range record.GetStringSlice("maestro_timelines") {
 		if key, ok := baseArtifactKey(name, "_timeline_"); ok {
 			if r, found := byKey[key]; found && r.Video != "" {
-				r.Timeline = fileURL("maestro_timelines", name)
+				r.Timeline = fileURL(name)
 			}
 		}
 	}

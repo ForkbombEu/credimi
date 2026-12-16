@@ -732,7 +732,6 @@ func buildWorkflowExecutionHierarchy(
 			current.Report = artifacts.Report
 			current.FCAFReport = artifacts.FCAFReport
 			current.FCAFReportPDF = artifacts.FCAFReportPDF
-			current.HeadlessWalletLog = artifacts.HeadlessWalletLog
 		}
 		current.DisplayName = parentDisplay
 		roots = append(roots, current)

@@ -6,11 +6,14 @@ package activities
 
 import (
 	"context"
+	"io"
 	"os"
 	"path/filepath"
 	"testing"
 
+	pipelineresults "github.com/forkbombeu/credimi/pkg/internal/pipeline_results"
 	"github.com/forkbombeu/credimi/pkg/workflowengine"
+	"github.com/pocketbase/pocketbase/tools/filesystem"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 )
@@ -48,17 +51,37 @@ func TestStoreHeadlessWalletLog(t *testing.T) {
 
 	t.Run("stores the exchange log", func(t *testing.T) {
 		record := createTestPipelineResult(t, app, "wf-wallet-log", "run")
+		device, err := filesystem.NewFileFromBytes([]byte("device log"), "phone_logfile.zip")
+		require.NoError(t, err)
+		record.Set("logs+", device)
+		require.NoError(t, app.Save(record))
 
 		result, err := act.Execute(context.Background(), input("wf-wallet-log"))
 		require.NoError(t, err)
 		assert.Equal(t, map[string]any{"stored": true, "exchanges": 2}, result.Output)
 
+		_, err = act.Execute(context.Background(), input("wf-wallet-log"))
+		require.NoError(t, err)
 		record, err = app.FindRecordById("pipeline_results", record.Id)
+		require.NoError(t, err)
+		logs := record.GetStringSlice("logs")
+		require.Len(t, logs, 2)
+		require.Equal(t, device.Name, logs[0])
+		results := pipelineresults.ComputePipelineResultsFromRecord(app, record)
+		require.Len(t, results, 2)
+		assert.Contains(t, results[1].Log, "/api/files/pipeline_results/"+record.Id+"/"+logs[1])
+		fs, err := app.NewFilesystem()
+		require.NoError(t, err)
+		defer fs.Close()
+		reader, err := fs.GetReader(record.BaseFilesPath() + "/" + logs[1])
+		require.NoError(t, err)
+		defer reader.Close()
+		data, err := io.ReadAll(reader)
 		require.NoError(t, err)
 		assert.JSONEq(
 			t,
 			`{"exchanges":[{"id":"e1"},{"id":"e2"}]}`,
-			string(readPipelineResultFile(t, app, record, HeadlessWalletLogField)),
+			string(data),
 		)
 	})
 }

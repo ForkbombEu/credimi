@@ -22,6 +22,7 @@ import (
 	"github.com/forkbombeu/credimi/pkg/internal/canonify"
 	"github.com/forkbombeu/credimi/pkg/internal/middlewares"
 	"github.com/forkbombeu/credimi/pkg/internal/pbutils"
+	pipelineresults "github.com/forkbombeu/credimi/pkg/internal/pipeline_results"
 	"github.com/forkbombeu/credimi/pkg/internal/routing"
 	"github.com/forkbombeu/credimi/pkg/internal/temporalclient"
 	"github.com/forkbombeu/credimi/pkg/utils"
@@ -433,14 +434,6 @@ func installerFieldForPlatform(platform string) string {
 	return "android_installer"
 }
 
-func logRecordFieldForPlatform(platform string) string {
-	if platform == walletPlatformIOS {
-		return "ios_logstreams"
-	}
-
-	return "logcats"
-}
-
 func HandleWalletStorePipelineResult() func(*core.RequestEvent) error {
 	return func(e *core.RequestEvent) error {
 		if err := e.Request.ParseMultipartForm(500 << 20); err != nil {
@@ -454,8 +447,7 @@ func HandleWalletStorePipelineResult() func(*core.RequestEvent) error {
 
 		deviceIdentifier := e.Request.FormValue("device_identifier")
 		runIdentifier := e.Request.FormValue("run_identifier")
-		platform, err := normalizeWalletPlatform(e.Request.FormValue("platform"))
-		if err != nil {
+		if _, err := normalizeWalletPlatform(e.Request.FormValue("platform")); err != nil {
 			return apierror.New(
 				http.StatusBadRequest,
 				"platform",
@@ -509,7 +501,7 @@ func HandleWalletStorePipelineResult() func(*core.RequestEvent) error {
 			},
 			{
 				"logfile",
-				logRecordFieldForPlatform(platform),
+				"logs",
 				"_logfile",
 				true,
 				"log_file_name",
@@ -855,7 +847,7 @@ func saveUploadedFileToRecord(
 
 	// Append to a record reloaded under the per-record lock: concurrent uploads
 	// to the same result would otherwise overwrite the field from a stale copy.
-	unlock := lockPipelineResult(record.Id)
+	unlock := pipelineresults.LockRecord(record.Id)
 	defer unlock()
 	fresh, err := e.App.FindRecordById("pipeline_results", record.Id)
 	if err != nil {
@@ -887,7 +879,6 @@ func saveUploadedFileToRecord(
 			e.App.Settings().Meta.AppURL,
 			"api", "files", "pipeline_results",
 			fresh.Id,
-			fresh.GetString(recordField),
 			fn,
 		)
 		urls = append(urls, url)

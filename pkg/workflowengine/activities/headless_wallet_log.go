@@ -11,6 +11,7 @@ import (
 	"errors"
 	"os"
 	"path/filepath"
+	"strings"
 
 	"github.com/forkbombeu/credimi/pkg/internal/errorcodes"
 	pipelineresults "github.com/forkbombeu/credimi/pkg/internal/pipeline_results"
@@ -23,9 +24,7 @@ const (
 	// StoreHeadlessWalletLogActivityName is the registered name of the activity
 	// that stores a run's wallet log.
 	StoreHeadlessWalletLogActivityName = "Store the Credimi Headless Wallet log"
-	// HeadlessWalletLogField is the pipeline_results file field of the log.
-	HeadlessWalletLogField    = "headless_wallet_log"
-	headlessWalletLogFileName = "credimi-headless-wallet.json"
+	headlessWalletLogFileName          = "credimi-headless-wallet.json"
 )
 
 // StoreHeadlessWalletLogInput names the run's wallet and the pipeline run
@@ -114,10 +113,26 @@ func (a *StoreHeadlessWalletLogActivity) Execute(
 	if err != nil {
 		return result, a.NewCodedError(errorcodes.WriteFileFailed, true, err)
 	}
-	record.Set(HeadlessWalletLogField, file)
-	if err := a.app.Save(record); err != nil {
+	if err := storeWalletLog(a.app, record.Id, file); err != nil {
 		return result, a.NewCodedError(errorcodes.DatabaseOperationFailed, true, err)
 	}
 	result.Output = map[string]any{"stored": true, "exchanges": len(exchanges)}
 	return result, nil
+}
+
+func storeWalletLog(app core.App, id string, file *filesystem.File) error {
+	unlock := pipelineresults.LockRecord(id)
+	defer unlock()
+	record, err := app.FindRecordById("pipeline_results", id)
+	if err != nil {
+		return err
+	}
+	// A retry after a lost activity result must not append the same log twice.
+	for _, name := range record.GetStringSlice("logs") {
+		if strings.HasPrefix(name, "credimi_headless_wallet_") && filepath.Ext(name) == ".json" {
+			return nil
+		}
+	}
+	record.Set("logs+", file)
+	return app.Save(record)
 }

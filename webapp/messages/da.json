@@ -1278,6 +1278,5 @@
 	"Headless_wallet_notify_verifier": "Giv verifieren besked, når noget fejler",
 	"Headless_wallet_error": "Fejlkode",
 	"Headless_wallet_error_description": "Fejlbeskrivelse",
-	"Headless_wallet_invalid_value": "Ugyldig {field}: {value}",
-	"pipeline_artifact_headless_wallet_log_tooltip": "Log for Credimi Headless Wallet (JSON)"
+	"Headless_wallet_invalid_value": "Ugyldig {field}: {value}"
 }

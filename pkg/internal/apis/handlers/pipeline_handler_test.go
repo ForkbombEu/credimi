@@ -122,7 +122,6 @@ func TestHandleListPipelineExecutionOverviewReturnsResults(t *testing.T) {
 		[]string{"abc_result_video_main.mp4"},
 		[]string{"abc_screenshot_main.png"},
 		[]string{"abc_logfile_main.zip"},
-		nil,
 	)
 	setPipelineResultReport(t, app, resultRecord.Id, "run_report.md")
 	_, err = app.DB().NewQuery(
@@ -1220,8 +1219,7 @@ func setPipelineResultFiles(
 	recordID string,
 	videoResults []string,
 	screenshots []string,
-	logcats []string,
-	iosLogstreams []string,
+	logs []string,
 ) {
 	t.Helper()
 
@@ -1229,15 +1227,13 @@ func setPipelineResultFiles(
 		`UPDATE pipeline_results
 		SET video_results = {:video_results},
 		    screenshots = {:screenshots},
-		    logcats = {:logcats},
-		    ios_logstreams = {:ios_logstreams}
+		    logs = {:logs}
 		WHERE id = {:id}`,
 	).Bind(dbx.Params{
-		"video_results":  mustMarshalJSONStringArray(t, videoResults),
-		"screenshots":    mustMarshalJSONStringArray(t, screenshots),
-		"logcats":        mustMarshalJSONStringArray(t, logcats),
-		"ios_logstreams": mustMarshalJSONStringArray(t, iosLogstreams),
-		"id":             recordID,
+		"video_results": mustMarshalJSONStringArray(t, videoResults),
+		"screenshots":   mustMarshalJSONStringArray(t, screenshots),
+		"logs":          mustMarshalJSONStringArray(t, logs),
+		"id":            recordID,
 	}).Execute()
 	require.NoError(t, err)
 }

@@ -600,8 +600,7 @@ func (b *pipelineExecutionSummaryBuilder) Build(
 		if resultRecord != nil {
 			attachPipelineArtifactsToSummary(rootSummary, b.app, resultRecord)
 		} else if len(rootSummary.Results) == 0 || rootSummary.Report == "" ||
-			rootSummary.FCAFReport == "" || rootSummary.FCAFReportPDF == "" ||
-			rootSummary.HeadlessWalletLog == "" {
+			rootSummary.FCAFReport == "" || rootSummary.FCAFReportPDF == "" {
 			artifacts := pipelineresults.ResolvePipelineExecutionArtifacts(
 				b.app,
 				b.namespace,
@@ -622,9 +621,6 @@ func (b *pipelineExecutionSummaryBuilder) Build(
 			}
 			if rootSummary.FCAFReportPDF == "" {
 				rootSummary.FCAFReportPDF = artifacts.FCAFReportPDF
-			}
-			if rootSummary.HeadlessWalletLog == "" {
-				rootSummary.HeadlessWalletLog = artifacts.HeadlessWalletLog
 			}
 		}
 	}
@@ -869,7 +865,6 @@ func attachPipelineArtifactsToSummary(
 	summary.Report = artifacts.Report
 	summary.FCAFReport = artifacts.FCAFReport
 	summary.FCAFReportPDF = artifacts.FCAFReportPDF
-	summary.HeadlessWalletLog = artifacts.HeadlessWalletLog
 }
 
 func getChildWorkflowsByParents(
