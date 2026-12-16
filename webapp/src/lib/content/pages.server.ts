@@ -9,6 +9,7 @@ import { codeToHtml, type BundledLanguage } from 'shiki';
 
 import { baseLocale, getLocale } from '@/i18n/paraglide/runtime';
 
+import tagsIndex from './tags-list.generated.json';
 import { pageFrontMatterSchema, type ContentPage } from './types';
 
 export const URL_SEARCH_PARAM_NAME = 'tag';
@@ -20,7 +21,7 @@ const markdownFiles = import.meta.glob<string>('/static/pages/**/*.md', {
 	import: 'default'
 });
 
-export async function getContentBySlug(slug: string): Promise<ContentPage | undefined> {
+async function readPage(slug: string) {
 	const load =
 		markdownFiles[`/static/pages/${slug}/${getLocale()}.md`] ??
 		markdownFiles[`/static/pages/${slug}/${baseLocale}.md`];
@@ -29,6 +30,22 @@ export async function getContentBySlug(slug: string): Promise<ContentPage | unde
 
 	const parsed = pageFrontMatterSchema.safeParse(attributes);
 	if (!parsed.success) return undefined;
+	return { slug, attributes: parsed.data, body };
+}
+
+// Listings need only the frontmatter, not rendered articles or highlighted code.
+export async function getEditorialNews() {
+	const pages = await Promise.all(tagsIndex.news.map(readPage));
+	return pages
+		.filter((page) => page !== undefined)
+		.map(({ slug, attributes }) => ({ slug, attributes }))
+		.sort((a, b) => b.attributes.date.getTime() - a.attributes.date.getTime());
+}
+
+export async function getContentBySlug(slug: string): Promise<ContentPage | undefined> {
+	const page = await readPage(slug);
+	if (!page) return undefined;
+	const { attributes, body } = page;
 
 	// H2s and H3s get ids and a "§" link, so any section can be shared; H2s also feed
 	// the "On this page" bar.
@@ -97,5 +114,5 @@ export async function getContentBySlug(slug: string): Promise<ContentPage | unde
 		.filter((path) => path.startsWith(`/static/pages/${slug}/`))
 		.map((path) => path.slice(path.lastIndexOf('/') + 1, -'.md'.length));
 
-	return { attributes: parsed.data, body: highlighted, slug, headings, faq, locales };
+	return { attributes, body: highlighted, slug, headings, faq, locales };
 }
