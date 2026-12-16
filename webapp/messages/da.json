@@ -1248,8 +1248,6 @@
 	"Medusa_wallet_receive": "Modtag et credential",
 	"Medusa_wallet_present": "Præsenter credentials",
 	"Medusa_wallet_decline": "Afvis en præsentationsanmodning",
-	"Medusa_wallet_deeplink": "Deeplink",
-	"Medusa_wallet_deeplink_hint": "Lad feltet stå tomt for at bruge det nærmeste credential offer før dette trin (modtag) eller den nærmeste use case verification (præsenter, afvis).",
 	"Medusa_wallet_tx_code": "Transaktionskode",
 	"Medusa_wallet_proof_type": "Proof-type",
 	"Medusa_wallet_default": "Standard",

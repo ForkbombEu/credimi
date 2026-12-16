@@ -1248,8 +1248,6 @@
 	"Medusa_wallet_receive": "Recibir una credencial",
 	"Medusa_wallet_present": "Presentar credenciales",
 	"Medusa_wallet_decline": "Rechazar una solicitud de presentación",
-	"Medusa_wallet_deeplink": "Deeplink",
-	"Medusa_wallet_deeplink_hint": "Déjalo vacío para usar la credential offer más cercana antes de este paso (recepción) o la use case verification más cercana (presentación, rechazo).",
 	"Medusa_wallet_tx_code": "Código de transacción",
 	"Medusa_wallet_proof_type": "Tipo de proof",
 	"Medusa_wallet_default": "Predeterminado",

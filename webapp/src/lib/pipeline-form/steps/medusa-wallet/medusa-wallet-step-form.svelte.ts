@@ -75,16 +75,19 @@ export class MedusaWalletStepForm extends BaseForm<MedusaWalletFormData, MedusaW
 	readonly Component = Component;
 
 	data = $state<MedusaWalletFormData>(defaultMedusaWalletFormData());
+	/** A new step starts by choosing its operation. */
+	choosingOperation = $state(false);
 
 	constructor(opts?: InitFormOptions<MedusaWalletFormData>) {
 		super(opts);
 		if (opts?.initial) {
 			this.data = { ...this.data, ...opts.initial };
 		}
+		this.choosingOperation = !opts?.initial;
 	}
 
 	canSave() {
-		return true;
+		return !this.choosingOperation;
 	}
 
 	getSubmitData() {
