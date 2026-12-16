@@ -1001,7 +1001,7 @@
 	"home_tour_judge_title": "Lee el informe FCAF, con evidencias",
 	"home_tour_judge_text": "Los casos de prueba se agrupan por categoría FCAF. Abre uno para ver cada comprobación y las capturas en las que se basó, y descarga el informe en JSON o PDF.",
 	"home_tour_judge_alt": "Evaluación FCAF con 46 de 46 pruebas superadas, agrupadas en modelo de datos, interacción y mecanismos de seguridad",
-	"home_tour_judge_pdf": "Abrir un informe FCAF completo: 617 casos de prueba (PDF, 21 MB)",
+	"home_tour_judge_pdf": "Abrir un informe FCAF (PDF)",
 	"home_hub_lead": "Emisores de credenciales, verificadores y wallets publicados por sus organizaciones. Abre uno para probarlo con tu wallet o añadirlo a un pipeline.",
 	"home_scoreboard_lead": "Pipelines publicados y la proporción de sus ejecuciones superadas. Abre uno para ver qué probó y las evidencias de su última ejecución.",
 	"home_oss_title": "Código abierto y autoalojable:",
