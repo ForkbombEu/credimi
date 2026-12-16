@@ -16,19 +16,19 @@ import (
 	"go.temporal.io/sdk/workflow"
 )
 
-const medusaWalletStepUse = "medusa-wallet"
+const headlessWalletStepUse = "credimi-headless-wallet"
 
-func medusaWalletIDOf(runData map[string]any) (string, error) {
+func headlessWalletIDOf(runData map[string]any) (string, error) {
 	runIdentifier, _ := runData["run_identifier"].(string)
 	if runIdentifier == "" {
-		return "", errors.New("medusa-wallet: run_identifier missing from run data")
+		return "", errors.New("credimi-headless-wallet: run_identifier missing from run data")
 	}
-	return activities.MedusaWalletID(runIdentifier), nil
+	return activities.HeadlessWalletID(runIdentifier), nil
 }
 
-// MedusaWalletSetupHook gives every medusa-wallet step the run's wallet ID,
+// HeadlessWalletSetupHook gives every credimi-headless-wallet step the run's wallet ID,
 // overwriting any value of the YAML, so a run opens only its own wallet.
-func MedusaWalletSetupHook(
+func HeadlessWalletSetupHook(
 	_ workflow.Context,
 	wfDef *pipeline.WorkflowDefinition,
 	_ map[string]any,
@@ -38,24 +38,24 @@ func MedusaWalletSetupHook(
 ) error {
 	var walletID string
 	return walkMutableStepSpecs(wfDef.Steps, func(step *pipeline.StepSpec) error {
-		if step.Use != medusaWalletStepUse {
+		if step.Use != headlessWalletStepUse {
 			return nil
 		}
 		if walletID == "" {
-			id, err := medusaWalletIDOf(*runData)
+			id, err := headlessWalletIDOf(*runData)
 			if err != nil {
 				return err
 			}
 			walletID = id
 		}
-		SetConfigValue(&step.With.Config, activities.MedusaWalletIDConfigKey, walletID)
+		SetConfigValue(&step.With.Config, activities.HeadlessWalletIDConfigKey, walletID)
 		return nil
 	})
 }
 
-// MedusaWalletCleanupHook deletes the run's wallet when the run has a
-// medusa-wallet step.
-func MedusaWalletCleanupHook(
+// HeadlessWalletCleanupHook deletes the run's wallet when the run has a
+// credimi-headless-wallet step.
+func HeadlessWalletCleanupHook(
 	ctx workflow.Context,
 	wfDef *pipeline.WorkflowDefinition,
 	_ *workflow.ActivityOptions,
@@ -65,13 +65,13 @@ func MedusaWalletCleanupHook(
 ) error {
 	used := false
 	_ = walkMutableStepSpecs(wfDef.Steps, func(step *pipeline.StepSpec) error {
-		used = used || step.Use == medusaWalletStepUse
+		used = used || step.Use == headlessWalletStepUse
 		return nil
 	})
 	if !used {
 		return nil
 	}
-	walletID, err := medusaWalletIDOf(runData)
+	walletID, err := headlessWalletIDOf(runData)
 	if err != nil {
 		return err
 	}
@@ -83,9 +83,9 @@ func MedusaWalletCleanupHook(
 	})
 	return workflow.ExecuteActivity(
 		cleanupCtx,
-		activities.DeleteMedusaWalletActivityName,
+		activities.DeleteHeadlessWalletActivityName,
 		workflowengine.ActivityInput{
-			Payload: activities.DeleteMedusaWalletInput{WalletID: walletID},
+			Payload: activities.DeleteHeadlessWalletInput{WalletID: walletID},
 		},
 	).Get(cleanupCtx, nil)
 }

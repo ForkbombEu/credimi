@@ -338,7 +338,7 @@ describe('StepsBuilder linked steps', () => {
 		expect(links(builder)).toEqual([undefined, LINK_TO_PREVIOUS, undefined]);
 	});
 
-	it('links a medusa-wallet step to the deeplink step its operation reads', () => {
+	it('links a credimi-headless-wallet step to the deeplink step its operation reads', () => {
 		const builder = builderWith(rawStep('credential-offer', 'offer'));
 		const internal = builder as unknown as {
 			stateManager: { run: (fn: (state: unknown) => void) => void };
@@ -349,7 +349,7 @@ describe('StepsBuilder linked steps', () => {
 				section: string
 			) => boolean;
 		};
-		const config = { use: 'medusa-wallet', serialize: (data: unknown) => data };
+		const config = { use: 'credimi-headless-wallet', serialize: (data: unknown) => data };
 		const placeholder = '<deeplink-placeholder>';
 
 		internal.stateManager.run((state) => {
@@ -360,7 +360,7 @@ describe('StepsBuilder linked steps', () => {
 				'steps'
 			);
 		});
-		// present reads a use case verification, not the medusa step before it
+		// present reads a use case verification, not the wallet step before it
 		internal.stateManager.run((state) => {
 			internal.placeNewStep(
 				state,

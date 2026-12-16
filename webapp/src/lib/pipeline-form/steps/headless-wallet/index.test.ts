@@ -9,8 +9,8 @@ import { describe, expect, it } from 'vitest';
 // Import through the steps index: this step's module and the index import each other.
 import { getConfigByTypeOrThrow } from '..';
 
-const MEDUSA_WALLET_DEEPLINK_PLACEHOLDER = '<deeplink-placeholder>';
-const medusaWalletStepConfig = getConfigByTypeOrThrow('medusa-wallet');
+const HEADLESS_WALLET_DEEPLINK_PLACEHOLDER = '<deeplink-placeholder>';
+const headlessWalletStepConfig = getConfigByTypeOrThrow('credimi-headless-wallet');
 
 const step = (id: string, use: string) => ({ id, use, with: {} }) as unknown as PipelineStep;
 
@@ -22,7 +22,7 @@ const previousSteps = [
 	step('call', 'http-request')
 ];
 
-describe('medusa-wallet step config', () => {
+describe('credimi-headless-wallet step config', () => {
 	it.each([
 		{
 			operation: 'receive',
@@ -48,27 +48,27 @@ describe('medusa-wallet step config', () => {
 			error_description: 'no'
 		}
 	])('round-trips a $operation step', async (data) => {
-		const formData = await medusaWalletStepConfig.deserialize(data);
-		expect(medusaWalletStepConfig.serialize(formData)).toEqual(data);
+		const formData = await headlessWalletStepConfig.deserialize(data);
+		expect(headlessWalletStepConfig.serialize(formData)).toEqual(data);
 	});
 
 	it('serializes an empty deeplink to the placeholder', async () => {
-		const formData = await medusaWalletStepConfig.deserialize({
+		const formData = await headlessWalletStepConfig.deserialize({
 			operation: 'receive',
-			deeplink: MEDUSA_WALLET_DEEPLINK_PLACEHOLDER
+			deeplink: HEADLESS_WALLET_DEEPLINK_PLACEHOLDER
 		});
 		expect(formData.deeplink).toBe('');
-		expect(medusaWalletStepConfig.serialize(formData)).toEqual({
+		expect(headlessWalletStepConfig.serialize(formData)).toEqual({
 			operation: 'receive',
-			deeplink: MEDUSA_WALLET_DEEPLINK_PLACEHOLDER
+			deeplink: HEADLESS_WALLET_DEEPLINK_PLACEHOLDER
 		});
 	});
 
 	it('keeps a written step reference', async () => {
 		const data = { operation: 'receive', deeplink: '${{ offer-1.outputs }}' };
-		const formData = await medusaWalletStepConfig.deserialize(data);
-		const serialized = medusaWalletStepConfig.serialize(formData);
-		medusaWalletStepConfig.linkProcedure!(serialized, previousSteps);
+		const formData = await headlessWalletStepConfig.deserialize(data);
+		const serialized = headlessWalletStepConfig.serialize(formData);
+		headlessWalletStepConfig.linkProcedure!(serialized, previousSteps);
 		expect(serialized).toEqual(data);
 	});
 
@@ -77,17 +77,17 @@ describe('medusa-wallet step config', () => {
 		[{ operation: 'receive', deeplink: 'x', proof_type: 'ldp' }, 'Invalid proof_type: ldp'],
 		[{ operation: 'decline', deeplink: 'x', error: 'nope' }, 'Invalid error: nope']
 	])('refuses a value the form cannot show: %o', async (data, message) => {
-		await expect(medusaWalletStepConfig.deserialize(data)).rejects.toThrow(message);
+		await expect(headlessWalletStepConfig.deserialize(data)).rejects.toThrow(message);
 	});
 
 	it('drops fields of other operations', async () => {
-		const formData = await medusaWalletStepConfig.deserialize({
+		const formData = await headlessWalletStepConfig.deserialize({
 			operation: 'receive',
 			deeplink: 'x',
 			tx_code: '1'
 		});
 		formData.operation = 'present';
-		expect(medusaWalletStepConfig.serialize(formData)).toEqual({
+		expect(headlessWalletStepConfig.serialize(formData)).toEqual({
 			operation: 'present',
 			deeplink: 'x'
 		});
@@ -98,8 +98,8 @@ describe('medusa-wallet step config', () => {
 		['present', '${{request-2.outputs}}'],
 		['decline', '${{request-2.outputs}}']
 	])('links %s to the closest source step', (operation, expected) => {
-		const serialized = { operation, deeplink: MEDUSA_WALLET_DEEPLINK_PLACEHOLDER };
-		medusaWalletStepConfig.linkProcedure!(serialized, previousSteps);
+		const serialized = { operation, deeplink: HEADLESS_WALLET_DEEPLINK_PLACEHOLDER };
+		headlessWalletStepConfig.linkProcedure!(serialized, previousSteps);
 		expect(serialized.deeplink).toBe(expected);
 	});
 
@@ -113,35 +113,35 @@ describe('medusa-wallet step config', () => {
 		['keeps a link to a step of another kind', '${{call.outputs}}', '${{call.outputs}}']
 	])('%s', (_, deeplink, expected) => {
 		const serialized = { operation: 'receive', deeplink };
-		medusaWalletStepConfig.linkProcedure!(serialized, previousSteps);
+		headlessWalletStepConfig.linkProcedure!(serialized, previousSteps);
 		expect(serialized.deeplink).toBe(expected);
 	});
 
 	it('falls back to the placeholder when the linked step is gone and no source is left', () => {
 		const serialized = { operation: 'receive', deeplink: '${{offer-1.outputs}}' };
-		medusaWalletStepConfig.linkProcedure!(serialized, [step('call', 'http-request')]);
-		expect(serialized.deeplink).toBe(MEDUSA_WALLET_DEEPLINK_PLACEHOLDER);
+		headlessWalletStepConfig.linkProcedure!(serialized, [step('call', 'http-request')]);
+		expect(serialized.deeplink).toBe(HEADLESS_WALLET_DEEPLINK_PLACEHOLDER);
 	});
 
 	it('keeps the placeholder without a source step', () => {
-		const serialized = { operation: 'receive', deeplink: MEDUSA_WALLET_DEEPLINK_PLACEHOLDER };
-		medusaWalletStepConfig.linkProcedure!(serialized, [step('call', 'http-request')]);
-		expect(serialized.deeplink).toBe(MEDUSA_WALLET_DEEPLINK_PLACEHOLDER);
+		const serialized = { operation: 'receive', deeplink: HEADLESS_WALLET_DEEPLINK_PLACEHOLDER };
+		headlessWalletStepConfig.linkProcedure!(serialized, [step('call', 'http-request')]);
+		expect(serialized.deeplink).toBe(HEADLESS_WALLET_DEEPLINK_PLACEHOLDER);
 	});
 
 	it('never replaces a literal deeplink', () => {
 		const serialized = { operation: 'receive', deeplink: 'openid-credential-offer://?x=1' };
-		medusaWalletStepConfig.linkProcedure!(serialized, previousSteps);
+		headlessWalletStepConfig.linkProcedure!(serialized, previousSteps);
 		expect(serialized.deeplink).toBe('openid-credential-offer://?x=1');
 	});
 
 	it('shows the operation on the card', async () => {
-		const formData = await medusaWalletStepConfig.deserialize({
+		const formData = await headlessWalletStepConfig.deserialize({
 			operation: 'decline',
-			deeplink: MEDUSA_WALLET_DEEPLINK_PLACEHOLDER
+			deeplink: HEADLESS_WALLET_DEEPLINK_PLACEHOLDER
 		});
-		expect(medusaWalletStepConfig.cardData(formData)).toEqual({
-			title: 'Medusa wallet',
+		expect(headlessWalletStepConfig.cardData(formData)).toEqual({
+			title: 'Credimi Headless Wallet',
 			beforeTitle: 'Decline a presentation request',
 			copyText: undefined
 		});

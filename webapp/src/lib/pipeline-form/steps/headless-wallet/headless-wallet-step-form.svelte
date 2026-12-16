@@ -17,92 +17,92 @@ SPDX-License-Identifier: AGPL-3.0-or-later
 	import { m } from '@/i18n';
 
 	import {
-		MEDUSA_WALLET_ERROR_CODES,
-		MEDUSA_WALLET_OPERATIONS,
-		medusaWalletOperationLabel,
-		type MedusaWalletStepForm
-	} from './medusa-wallet-step-form.svelte.js';
+		HEADLESS_WALLET_ERROR_CODES,
+		HEADLESS_WALLET_OPERATIONS,
+		headlessWalletOperationLabel,
+		type HeadlessWalletStepForm
+	} from './headless-wallet-step-form.svelte.js';
 	import OptionPicker from './option-picker.svelte';
 
 	//
 
-	let { self: form }: SelfProp<MedusaWalletStepForm> = $props();
+	let { self: form }: SelfProp<HeadlessWalletStepForm> = $props();
 
-	const operations = MEDUSA_WALLET_OPERATIONS.map((operation) => ({
+	const operations = HEADLESS_WALLET_OPERATIONS.map((operation) => ({
 		value: operation,
-		label: medusaWalletOperationLabel(operation)
+		label: headlessWalletOperationLabel(operation)
 	}));
 	const proofTypes: { value: '' | 'attestation' | 'jwt'; label: string }[] = [
-		{ value: '', label: m.Medusa_wallet_default() },
+		{ value: '', label: m.Headless_wallet_default() },
 		{ value: 'jwt', label: 'jwt' },
 		{ value: 'attestation', label: 'attestation' }
 	];
 	const errorCodes = [
-		{ value: '', label: m.Medusa_wallet_default() },
-		...MEDUSA_WALLET_ERROR_CODES.map((code) => ({ value: code, label: code }))
+		{ value: '', label: m.Headless_wallet_default() },
+		...HEADLESS_WALLET_ERROR_CODES.map((code) => ({ value: code, label: code }))
 	];
 </script>
 
 <div class="space-y-6 p-4">
 	<OptionPicker
-		label={m.Medusa_wallet_operation()}
+		label={m.Headless_wallet_operation()}
 		items={operations}
 		bind:value={form.data.operation}
-		bind:open={form.choosingOperation}
+		bind:pending={form.choosingOperation}
 		required
 	/>
 
 	{#if !form.choosingOperation}
 		{#if form.data.operation === 'receive'}
-			<WithLabel label={m.Medusa_wallet_tx_code()} optional>
-				<Input id="medusa-wallet-tx-code" bind:value={form.data.tx_code} />
+			<WithLabel label={m.Headless_wallet_tx_code()} optional>
+				<Input id="headless-wallet-tx-code" bind:value={form.data.tx_code} />
 			</WithLabel>
 
 			<OptionPicker
-				label={m.Medusa_wallet_proof_type()}
+				label={m.Headless_wallet_proof_type()}
 				items={proofTypes}
 				bind:value={form.data.proof_type}
 				optional
 			/>
 
 			<div class="flex items-center gap-2">
-				<Switch id="medusa-wallet-encrypt" bind:checked={form.data.encrypt} />
-				<Label for="medusa-wallet-encrypt">{m.Medusa_wallet_encrypt()}</Label>
+				<Switch id="headless-wallet-encrypt" bind:checked={form.data.encrypt} />
+				<Label for="headless-wallet-encrypt">{m.Headless_wallet_encrypt()}</Label>
 			</div>
 			<div class="flex items-center gap-2">
 				<Switch
-					id="medusa-wallet-authorization-details"
+					id="headless-wallet-authorization-details"
 					bind:checked={form.data.authorization_details}
 				/>
-				<Label for="medusa-wallet-authorization-details">
-					{m.Medusa_wallet_authorization_details()}
+				<Label for="headless-wallet-authorization-details">
+					{m.Headless_wallet_authorization_details()}
 				</Label>
 			</div>
 			<div class="flex items-center gap-2">
-				<Switch id="medusa-wallet-federation" bind:checked={form.data.federation} />
-				<Label for="medusa-wallet-federation">{m.Medusa_wallet_federation()}</Label>
+				<Switch id="headless-wallet-federation" bind:checked={form.data.federation} />
+				<Label for="headless-wallet-federation">{m.Headless_wallet_federation()}</Label>
 			</div>
 		{:else if form.data.operation === 'present'}
 			<div class="flex items-center gap-2">
 				<Switch
-					id="medusa-wallet-notify-verifier"
+					id="headless-wallet-notify-verifier"
 					bind:checked={form.data.notify_verifier}
 				/>
-				<Label for="medusa-wallet-notify-verifier"
-					>{m.Medusa_wallet_notify_verifier()}</Label
+				<Label for="headless-wallet-notify-verifier"
+					>{m.Headless_wallet_notify_verifier()}</Label
 				>
 			</div>
 		{:else}
 			<OptionPicker
-				label={m.Medusa_wallet_error()}
+				label={m.Headless_wallet_error()}
 				items={errorCodes}
 				bind:value={form.data.error}
 				optional
 			/>
 
-			<WithLabel label={m.Medusa_wallet_error_description()} optional>
+			<WithLabel label={m.Headless_wallet_error_description()} optional>
 				<Input
-					id="medusa-wallet-error-description"
+					id="headless-wallet-error-description"
 					bind:value={form.data.error_description}
 				/>
 			</WithLabel>

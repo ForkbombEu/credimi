@@ -12,19 +12,19 @@ import (
 	"github.com/stretchr/testify/require"
 )
 
-func TestMedusaWalletSetupHook(t *testing.T) {
+func TestHeadlessWalletSetupHook(t *testing.T) {
 	wfDef := &pipeline.WorkflowDefinition{
 		Steps: []pipeline.StepDefinition{
 			{
 				StepSpec: pipeline.StepSpec{
 					ID:  "receive",
-					Use: medusaWalletStepUse,
+					Use: headlessWalletStepUse,
 					With: pipeline.StepInputs{Config: map[string]any{
-						activities.MedusaWalletIDConfigKey: "another-runs-wallet",
+						activities.HeadlessWalletIDConfigKey: "another-runs-wallet",
 					}},
 				},
 				OnError: []*pipeline.OnErrorStepDefinition{{
-					StepSpec: pipeline.StepSpec{ID: "decline", Use: medusaWalletStepUse},
+					StepSpec: pipeline.StepSpec{ID: "decline", Use: headlessWalletStepUse},
 				}},
 			},
 			{
@@ -38,14 +38,14 @@ func TestMedusaWalletSetupHook(t *testing.T) {
 	}
 	runData := map[string]any{"run_identifier": "ns/run"}
 
-	require.NoError(t, MedusaWalletSetupHook(nil, wfDef, nil, &runData, nil, nil))
+	require.NoError(t, HeadlessWalletSetupHook(nil, wfDef, nil, &runData, nil, nil))
 
-	walletID := activities.MedusaWalletID("ns/run")
-	require.Equal(t, walletID, wfDef.Steps[0].With.Config[activities.MedusaWalletIDConfigKey])
+	walletID := activities.HeadlessWalletID("ns/run")
+	require.Equal(t, walletID, wfDef.Steps[0].With.Config[activities.HeadlessWalletIDConfigKey])
 	require.Equal(
 		t,
 		walletID,
-		wfDef.Steps[0].OnError[0].With.Config[activities.MedusaWalletIDConfigKey],
+		wfDef.Steps[0].OnError[0].With.Config[activities.HeadlessWalletIDConfigKey],
 	)
 	require.Equal(t, map[string]any{"keep": "me"}, wfDef.Steps[1].With.Config)
 }

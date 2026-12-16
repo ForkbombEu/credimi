@@ -405,6 +405,101 @@
                 "type": "object"
               },
               "use": {
+                "const": "credimi-headless-wallet",
+                "type": "string"
+              },
+              "with": {
+                "properties": {
+                  "authorization_details": {
+                    "type": "boolean"
+                  },
+                  "config": {
+                    "additionalProperties": true,
+                    "type": "object"
+                  },
+                  "credential_configurations": {
+                    "items": {
+                      "type": "string"
+                    },
+                    "type": "array"
+                  },
+                  "credentials": {
+                    "additionalProperties": {
+                      "type": "string"
+                    },
+                    "type": "object"
+                  },
+                  "deeplink": {
+                    "type": "string"
+                  },
+                  "disclose": {
+                    "additionalProperties": {
+                      "items": {
+                        "type": "string"
+                      },
+                      "type": "array"
+                    },
+                    "type": "object"
+                  },
+                  "encrypt": {
+                    "type": "boolean"
+                  },
+                  "error": {
+                    "type": "string"
+                  },
+                  "error_description": {
+                    "type": "string"
+                  },
+                  "federation": {
+                    "type": "boolean"
+                  },
+                  "notify_verifier": {
+                    "type": "boolean"
+                  },
+                  "operation": {
+                    "type": "string"
+                  },
+                  "proof_type": {
+                    "type": "string"
+                  },
+                  "tx_code": {
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "operation",
+                  "deeplink"
+                ],
+                "type": "object"
+              }
+            },
+            "required": [
+              "id",
+              "use",
+              "with"
+            ],
+            "type": "object"
+          },
+          {
+            "additionalProperties": false,
+            "properties": {
+              "activity_options": {
+                "$ref": "#/$defs/ActivityOptions"
+              },
+              "continue_on_error": {
+                "type": "boolean"
+              },
+              "id": {
+                "type": "string"
+              },
+              "linked_to": {
+                "type": "string"
+              },
+              "metadata": {
+                "additionalProperties": true,
+                "type": "object"
+              },
+              "use": {
                 "const": "custom-check",
                 "type": "string"
               },
@@ -764,101 +859,6 @@
                 "required": [
                   "schema",
                   "data"
-                ],
-                "type": "object"
-              }
-            },
-            "required": [
-              "id",
-              "use",
-              "with"
-            ],
-            "type": "object"
-          },
-          {
-            "additionalProperties": false,
-            "properties": {
-              "activity_options": {
-                "$ref": "#/$defs/ActivityOptions"
-              },
-              "continue_on_error": {
-                "type": "boolean"
-              },
-              "id": {
-                "type": "string"
-              },
-              "linked_to": {
-                "type": "string"
-              },
-              "metadata": {
-                "additionalProperties": true,
-                "type": "object"
-              },
-              "use": {
-                "const": "medusa-wallet",
-                "type": "string"
-              },
-              "with": {
-                "properties": {
-                  "authorization_details": {
-                    "type": "boolean"
-                  },
-                  "config": {
-                    "additionalProperties": true,
-                    "type": "object"
-                  },
-                  "credential_configurations": {
-                    "items": {
-                      "type": "string"
-                    },
-                    "type": "array"
-                  },
-                  "credentials": {
-                    "additionalProperties": {
-                      "type": "string"
-                    },
-                    "type": "object"
-                  },
-                  "deeplink": {
-                    "type": "string"
-                  },
-                  "disclose": {
-                    "additionalProperties": {
-                      "items": {
-                        "type": "string"
-                      },
-                      "type": "array"
-                    },
-                    "type": "object"
-                  },
-                  "encrypt": {
-                    "type": "boolean"
-                  },
-                  "error": {
-                    "type": "string"
-                  },
-                  "error_description": {
-                    "type": "string"
-                  },
-                  "federation": {
-                    "type": "boolean"
-                  },
-                  "notify_verifier": {
-                    "type": "boolean"
-                  },
-                  "operation": {
-                    "type": "string"
-                  },
-                  "proof_type": {
-                    "type": "string"
-                  },
-                  "tx_code": {
-                    "type": "string"
-                  }
-                },
-                "required": [
-                  "operation",
-                  "deeplink"
                 ],
                 "type": "object"
               }

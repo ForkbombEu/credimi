@@ -33,7 +33,7 @@ var (
 		MobileAutomationSetupHook,
 		ConformanceCheckSetupHook,
 		PipelineEvidenceSetupHook,
-		MedusaWalletSetupHook,
+		HeadlessWalletSetupHook,
 	}
 
 	cleanupHooks = []CleanupFunc{
@@ -42,7 +42,7 @@ var (
 		ConformanceCheckCleanupHook,
 		tempCredentialsCleanupHook,
 		tempUseCaseVerificationsCleanupHook,
-		MedusaWalletCleanupHook,
+		HeadlessWalletCleanupHook,
 		tempWalletVersionCleanupHook,
 	}
 )

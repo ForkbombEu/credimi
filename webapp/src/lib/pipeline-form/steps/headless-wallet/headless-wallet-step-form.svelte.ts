@@ -6,14 +6,14 @@ import { BaseForm, type InitFormOptions } from '$pipeline-form/steps/types';
 
 import { m } from '@/i18n';
 
-import Component from './medusa-wallet-step-form.svelte';
+import Component from './headless-wallet-step-form.svelte';
 
 //
 
-export type MedusaWalletOperation = 'receive' | 'present' | 'decline';
+export type HeadlessWalletOperation = 'receive' | 'present' | 'decline';
 
-export type MedusaWalletFormData = {
-	operation: MedusaWalletOperation;
+export type HeadlessWalletFormData = {
+	operation: HeadlessWalletOperation;
 	/** Empty: link the closest earlier credential offer or use case verification. */
 	deeplink: string;
 	tx_code: string;
@@ -22,7 +22,7 @@ export type MedusaWalletFormData = {
 	authorization_details: boolean;
 	federation: boolean;
 	notify_verifier: boolean;
-	/** Empty: medusa's default (access_denied). */
+	/** Empty: the wallet's default (access_denied). */
 	error: string;
 	error_description: string;
 	/** YAML-only options kept unchanged on edit. */
@@ -33,11 +33,15 @@ export type MedusaWalletFormData = {
 	};
 };
 
-export const MEDUSA_WALLET_DEEPLINK_PLACEHOLDER = '<deeplink-placeholder>';
+export const HEADLESS_WALLET_DEEPLINK_PLACEHOLDER = '<deeplink-placeholder>';
 
-export const MEDUSA_WALLET_OPERATIONS: MedusaWalletOperation[] = ['receive', 'present', 'decline'];
+export const HEADLESS_WALLET_OPERATIONS: HeadlessWalletOperation[] = [
+	'receive',
+	'present',
+	'decline'
+];
 
-export const MEDUSA_WALLET_ERROR_CODES = [
+export const HEADLESS_WALLET_ERROR_CODES = [
 	'access_denied',
 	'invalid_request',
 	'invalid_request_object',
@@ -49,13 +53,13 @@ export const MEDUSA_WALLET_ERROR_CODES = [
 	'unsupported_response_type'
 ] as const;
 
-export function medusaWalletOperationLabel(operation: MedusaWalletOperation): string {
-	if (operation === 'present') return m.Medusa_wallet_present();
-	if (operation === 'decline') return m.Medusa_wallet_decline();
-	return m.Medusa_wallet_receive();
+export function headlessWalletOperationLabel(operation: HeadlessWalletOperation): string {
+	if (operation === 'present') return m.Headless_wallet_present();
+	if (operation === 'decline') return m.Headless_wallet_decline();
+	return m.Headless_wallet_receive();
 }
 
-export function defaultMedusaWalletFormData(): MedusaWalletFormData {
+export function defaultHeadlessWalletFormData(): HeadlessWalletFormData {
 	return {
 		operation: 'receive',
 		deeplink: '',
@@ -71,14 +75,17 @@ export function defaultMedusaWalletFormData(): MedusaWalletFormData {
 	};
 }
 
-export class MedusaWalletStepForm extends BaseForm<MedusaWalletFormData, MedusaWalletStepForm> {
+export class HeadlessWalletStepForm extends BaseForm<
+	HeadlessWalletFormData,
+	HeadlessWalletStepForm
+> {
 	readonly Component = Component;
 
-	data = $state<MedusaWalletFormData>(defaultMedusaWalletFormData());
+	data = $state<HeadlessWalletFormData>(defaultHeadlessWalletFormData());
 	/** A new step starts by choosing its operation. */
 	choosingOperation = $state(false);
 
-	constructor(opts?: InitFormOptions<MedusaWalletFormData>) {
+	constructor(opts?: InitFormOptions<HeadlessWalletFormData>) {
 		super(opts);
 		if (opts?.initial) {
 			this.data = { ...this.data, ...opts.initial };

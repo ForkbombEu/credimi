@@ -13,7 +13,7 @@ import { StateManager } from '$lib/state-manager/state-manager';
 import { showPipelineFormError } from '$pipeline-form/errors.js';
 import { resolveExecutionTarget } from '$pipeline-form/execution-target/index.js';
 import * as pipelinestep from '$pipeline-form/steps';
-import { medusaWalletUsesPreviousStep } from '$pipeline-form/steps/medusa-wallet/index.js';
+import { headlessWalletUsesPreviousStep } from '$pipeline-form/steps/headless-wallet/index.js';
 import {
 	applyWalletActionStepVersion,
 	walletActionStepConfig
@@ -392,9 +392,10 @@ export class StepsBuilder implements Renderable<StepsBuilder> {
 			'parameters' in step.with &&
 			Boolean(step.with.parameters?.deeplink) &&
 			(previous === 'credential-offer' || previous === 'use-case-verification-deeplink');
-		const medusaConsumesPrevious =
-			step.use === 'medusa-wallet' && medusaWalletUsesPreviousStep(step.with, previous);
-		if (mobileConsumesPrevious || medusaConsumesPrevious) {
+		const headlessConsumesPrevious =
+			step.use === 'credimi-headless-wallet' &&
+			headlessWalletUsesPreviousStep(step.with, previous);
+		if (mobileConsumesPrevious || headlessConsumesPrevious) {
 			step.linked_to = LINK_TO_PREVIOUS;
 			step.continue_on_error = Boolean(
 				previousStep &&

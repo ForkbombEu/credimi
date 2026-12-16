@@ -32,29 +32,29 @@ import (
 )
 
 const (
-	// MedusaWalletActivityName is the registered name of the medusa-wallet step.
-	MedusaWalletActivityName = "Run a medusa wallet operation"
-	// DeleteMedusaWalletActivityName is the registered name of the wallet cleanup.
-	DeleteMedusaWalletActivityName = "Delete a medusa wallet"
-	// MedusaWalletIDConfigKey names the step config key holding the run's
+	// HeadlessWalletActivityName is the registered name of the credimi-headless-wallet step.
+	HeadlessWalletActivityName = "Run a Credimi Headless Wallet operation"
+	// DeleteHeadlessWalletActivityName is the registered name of the wallet cleanup.
+	DeleteHeadlessWalletActivityName = "Delete a Credimi Headless Wallet"
+	// HeadlessWalletIDConfigKey names the step config key holding the run's
 	// wallet ID, written by the pipeline setup.
-	MedusaWalletIDConfigKey = "medusa_wallet_id"
-	// MedusaWalletKeyLabel is the signedtoken label the wallet store keys
+	HeadlessWalletIDConfigKey = "headless_wallet_id"
+	// HeadlessWalletKeyLabel is the signedtoken label the wallet store keys
 	// derive from.
-	MedusaWalletKeyLabel = "credimi/medusa-wallet/v1"
-	// MedusaWalletDeeplinkPlaceholder is the deeplink the composer writes when
+	HeadlessWalletKeyLabel = "credimi/headless-wallet/v1"
+	// HeadlessWalletDeeplinkPlaceholder is the deeplink the composer writes when
 	// no earlier step provides one.
-	MedusaWalletDeeplinkPlaceholder = "<deeplink-placeholder>"
+	HeadlessWalletDeeplinkPlaceholder = "<deeplink-placeholder>"
 
-	maxMedusaWalletMessageBytes = 4096
-	// medusaWalletStaleAfter is how long a wallet no step touched is kept: the
+	maxHeadlessWalletMessageBytes = 4096
+	// headlessWalletStaleAfter is how long a wallet no step touched is kept: the
 	// cleanup of a terminated run never ran for it.
-	medusaWalletStaleAfter = 7 * 24 * time.Hour
+	headlessWalletStaleAfter = 7 * 24 * time.Hour
 )
 
 var (
-	medusaWalletStrictAreas = []string{"status", "trust", "issuance", "presentation"}
-	medusaWalletErrorCodes  = []string{
+	headlessWalletStrictAreas = []string{"status", "trust", "issuance", "presentation"}
+	headlessWalletErrorCodes  = []string{
 		"access_denied",
 		"invalid_request",
 		"invalid_request_object",
@@ -65,39 +65,39 @@ var (
 		"invalid_scope",
 		"unsupported_response_type",
 	}
-	medusaWalletIDPattern = regexp.MustCompile(`^[0-9a-f]{64}$`)
-	// medusaWalletEnvPassthrough lists the only variables of Credimi's
+	headlessWalletIDPattern = regexp.MustCompile(`^[0-9a-f]{64}$`)
+	// headlessWalletEnvPassthrough lists the only variables of Credimi's
 	// environment the CLI gets: the rest carries secrets.
-	medusaWalletEnvPassthrough = []string{
+	headlessWalletEnvPassthrough = []string{
 		"PATH", "HOME", "TMPDIR",
 		"HTTP_PROXY", "HTTPS_PROXY", "NO_PROXY", "http_proxy", "https_proxy", "no_proxy",
 		"SSL_CERT_FILE", "SSL_CERT_DIR", "NODE_EXTRA_CA_CERTS",
 	}
 )
 
-// MedusaWalletID returns the wallet ID of a pipeline run: the hex sha256 of
+// HeadlessWalletID returns the wallet ID of a pipeline run: the hex sha256 of
 // its run identifier.
-func MedusaWalletID(runIdentifier string) string {
+func HeadlessWalletID(runIdentifier string) string {
 	sum := sha256.Sum256([]byte(runIdentifier))
 	return hex.EncodeToString(sum[:])
 }
 
-// medusaWalletKey returns the store key of a wallet. It binds the worker's
+// headlessWalletKey returns the store key of a wallet. It binds the worker's
 // namespace, which a pipeline cannot choose, so a wallet ID taken from another
 // organization's run opens nothing.
-func medusaWalletKey(key []byte, namespace, walletID string) string {
+func headlessWalletKey(key []byte, namespace, walletID string) string {
 	mac := hmac.New(sha256.New, key)
 	mac.Write([]byte(namespace + "\x00" + walletID))
 	return hex.EncodeToString(mac.Sum(nil))
 }
 
-// medusaWalletRoot returns the directory holding every run's wallet.
-func medusaWalletRoot(app core.App) string {
-	return filepath.Join(app.DataDir(), "medusa-wallets")
+// headlessWalletRoot returns the directory holding every run's wallet.
+func headlessWalletRoot(app core.App) string {
+	return filepath.Join(app.DataDir(), "headless-wallets")
 }
 
-// MedusaWalletActivityPayload is the input of the medusa-wallet step.
-type MedusaWalletActivityPayload struct {
+// HeadlessWalletActivityPayload is the input of the credimi-headless-wallet step.
+type HeadlessWalletActivityPayload struct {
 	Operation                string              `json:"operation"                           yaml:"operation"                           validate:"required,oneof=receive present decline"`
 	Deeplink                 string              `json:"deeplink"                            yaml:"deeplink"                            validate:"required"`
 	TxCode                   string              `json:"tx_code,omitempty"                   yaml:"tx_code,omitempty"`
@@ -115,7 +115,7 @@ type MedusaWalletActivityPayload struct {
 
 // fieldProblem returns the first set field, in struct order, that the
 // payload's operation does not use.
-func (p MedusaWalletActivityPayload) fieldProblem() string {
+func (p HeadlessWalletActivityPayload) fieldProblem() string {
 	fields := []struct {
 		name string
 		set  bool
@@ -145,7 +145,7 @@ func (p MedusaWalletActivityPayload) fieldProblem() string {
 // option, such as --no-strict: --config takes a list, which ends at the first
 // value starting with "-". Every other value follows an option that takes
 // exactly one value, or comes after "--".
-func (p MedusaWalletActivityPayload) optionProblem() string {
+func (p HeadlessWalletActivityPayload) optionProblem() string {
 	for _, id := range p.CredentialConfigurations {
 		if strings.HasPrefix(id, "-") {
 			return fmt.Sprintf("credential_configurations must not start with \"-\": %q", id)
@@ -156,7 +156,7 @@ func (p MedusaWalletActivityPayload) optionProblem() string {
 
 // args returns the CLI arguments of the operation. The deeplink comes last,
 // after "--", so it is never read as an option.
-func (p MedusaWalletActivityPayload) args() []string {
+func (p HeadlessWalletActivityPayload) args() []string {
 	var args []string
 	switch p.Operation {
 	case "receive":
@@ -214,35 +214,35 @@ func sortedKeys[V any](m map[string]V) []string {
 	return keys
 }
 
-// MedusaWalletActivity runs one operation of the medusa headless wallet CLI
+// HeadlessWalletActivity runs one Credimi Headless Wallet operation with the medusa CLI
 // on the pipeline run's wallet.
-type MedusaWalletActivity struct {
+type HeadlessWalletActivity struct {
 	workflowengine.BaseActivity
 	root      func() string
 	walletKey func(ctx context.Context, walletID string) (string, error)
 }
 
-// NewMedusaWalletActivity returns the activity; app is read only when it runs.
-func NewMedusaWalletActivity(app core.App) *MedusaWalletActivity {
-	return &MedusaWalletActivity{
-		BaseActivity: workflowengine.BaseActivity{Name: MedusaWalletActivityName},
-		root:         func() string { return medusaWalletRoot(app) },
+// NewHeadlessWalletActivity returns the activity; app is read only when it runs.
+func NewHeadlessWalletActivity(app core.App) *HeadlessWalletActivity {
+	return &HeadlessWalletActivity{
+		BaseActivity: workflowengine.BaseActivity{Name: HeadlessWalletActivityName},
+		root:         func() string { return headlessWalletRoot(app) },
 		walletKey: func(ctx context.Context, walletID string) (string, error) {
-			key, err := signedtoken.Key(app, MedusaWalletKeyLabel)
+			key, err := signedtoken.Key(app, HeadlessWalletKeyLabel)
 			if err != nil {
 				return "", err
 			}
-			return medusaWalletKey(key, activity.GetInfo(ctx).Namespace, walletID), nil
+			return headlessWalletKey(key, activity.GetInfo(ctx).Namespace, walletID), nil
 		},
 	}
 }
 
 // Name returns the activity name.
-func (a *MedusaWalletActivity) Name() string {
+func (a *HeadlessWalletActivity) Name() string {
 	return a.BaseActivity.Name
 }
 
-func (a *MedusaWalletActivity) invalidPayload(message string) error {
+func (a *HeadlessWalletActivity) invalidPayload(message string) error {
 	errCode := errorcodes.Codes[errorcodes.MissingOrInvalidPayload]
 	return a.NewNonRetryableActivityError(workflowengine.ActivityError{
 		Code:    errCode.Code,
@@ -265,7 +265,7 @@ func commandFailure(message string, details map[string]any) workflowengine.Activ
 // Execute runs the payload's operation on the run's wallet and returns the
 // CLI result and the exchanges it recorded. Once the operation has run, no
 // failure is retryable: a retry would spend the offer or the request again.
-func (a *MedusaWalletActivity) Execute(
+func (a *HeadlessWalletActivity) Execute(
 	ctx context.Context,
 	input workflowengine.ActivityInput,
 ) (workflowengine.ActivityResult, error) {
@@ -326,15 +326,15 @@ func (a *MedusaWalletActivity) Execute(
 		result.Output = output
 		return result, nil
 	case 1, 2:
-		code := errorcodes.MedusaWalletOperationFailed
+		code := errorcodes.HeadlessWalletOperationFailed
 		if exitCode == 2 {
-			code = errorcodes.MedusaWalletUsageError
+			code = errorcodes.HeadlessWalletUsageError
 		}
 		errCode := errorcodes.Codes[code]
 		return result, a.NewNonRetryableActivityError(workflowengine.ActivityError{
 			Code:     errCode.Code,
 			Summary:  errCode.Description,
-			Message:  medusaWalletErrorMessage(string(stderr)),
+			Message:  headlessWalletErrorMessage(string(stderr)),
 			Category: "test_failure",
 			Details:  output,
 		})
@@ -343,7 +343,7 @@ func (a *MedusaWalletActivity) Execute(
 			fmt.Sprintf(
 				"medusa-wallet exited with code %d: %s",
 				exitCode,
-				medusaWalletErrorMessage(string(stderr)),
+				headlessWalletErrorMessage(string(stderr)),
 			),
 			output,
 		))
@@ -351,14 +351,14 @@ func (a *MedusaWalletActivity) Execute(
 }
 
 // checkInput decodes the payload and checks it and the run's wallet ID.
-func (a *MedusaWalletActivity) checkInput(
+func (a *HeadlessWalletActivity) checkInput(
 	input workflowengine.ActivityInput,
-) (MedusaWalletActivityPayload, string, error) {
-	payload, err := workflowengine.DecodePayload[MedusaWalletActivityPayload](input.Payload)
+) (HeadlessWalletActivityPayload, string, error) {
+	payload, err := workflowengine.DecodePayload[HeadlessWalletActivityPayload](input.Payload)
 	if err != nil {
 		return payload, "", a.invalidPayload(err.Error())
 	}
-	if payload.Deeplink == MedusaWalletDeeplinkPlaceholder {
+	if payload.Deeplink == HeadlessWalletDeeplinkPlaceholder {
 		return payload, "", a.invalidPayload(
 			"the step has no deeplink: add a credential-offer or use-case-verification-deeplink step before it, or set with.deeplink",
 		)
@@ -369,19 +369,19 @@ func (a *MedusaWalletActivity) checkInput(
 	if problem := payload.optionProblem(); problem != "" {
 		return payload, "", a.invalidPayload(problem)
 	}
-	if payload.Error != "" && !slices.Contains(medusaWalletErrorCodes, payload.Error) {
+	if payload.Error != "" && !slices.Contains(headlessWalletErrorCodes, payload.Error) {
 		return payload, "", a.invalidPayload(
-			"error must be one of " + strings.Join(medusaWalletErrorCodes, ", "),
+			"error must be one of " + strings.Join(headlessWalletErrorCodes, ", "),
 		)
 	}
 
-	walletID := input.Config[MedusaWalletIDConfigKey]
-	if !medusaWalletIDPattern.MatchString(walletID) {
+	walletID := input.Config[HeadlessWalletIDConfigKey]
+	if !headlessWalletIDPattern.MatchString(walletID) {
 		errCode := errorcodes.Codes[errorcodes.MissingOrInvalidConfig]
 		return payload, "", a.NewNonRetryableActivityError(workflowengine.ActivityError{
 			Code:    errCode.Code,
 			Summary: errCode.Description,
-			Message: "medusa_wallet_id is missing: the pipeline setup did not prepare a wallet for this run",
+			Message: "headless_wallet_id is missing: the pipeline setup did not prepare a wallet for this run",
 		})
 	}
 	return payload, walletID, nil
@@ -389,7 +389,7 @@ func (a *MedusaWalletActivity) checkInput(
 
 // prepareCLI finds the installed CLI, prepares the wallet directory and its
 // strict-mode config, and builds the CLI's environment.
-func (a *MedusaWalletActivity) prepareCLI(
+func (a *HeadlessWalletActivity) prepareCLI(
 	ctx context.Context,
 	walletID string,
 ) (*medusaCLI, error) {
@@ -418,7 +418,7 @@ func (a *MedusaWalletActivity) prepareCLI(
 		})
 	}
 	walletConfig, err := json.Marshal(map[string]any{
-		"strict": map[string]any{"enabled": true, "areas": medusaWalletStrictAreas},
+		"strict": map[string]any{"enabled": true, "areas": headlessWalletStrictAreas},
 	})
 	if err != nil {
 		return nil, a.NewActivityError(commandFailure(err.Error(), nil))
@@ -445,7 +445,7 @@ func (a *MedusaWalletActivity) prepareCLI(
 		)
 	}
 	env := []string{"MEDUSA_WALLET_KEY=" + key, "LIB_ASKAR_PATH=" + libDir}
-	for _, name := range medusaWalletEnvPassthrough {
+	for _, name := range headlessWalletEnvPassthrough {
 		if value, ok := os.LookupEnv(name); ok {
 			env = append(env, name+"="+value)
 		}
@@ -535,61 +535,61 @@ func (c *medusaCLI) newExchanges(ctx context.Context, before []string) ([]any, e
 	return exchanges, nil
 }
 
-// medusaWalletErrorMessage returns the CLI's first "error:" line, else its
-// trimmed stderr cut to maxMedusaWalletMessageBytes.
-func medusaWalletErrorMessage(stderr string) string {
+// headlessWalletErrorMessage returns the CLI's first "error:" line, else its
+// trimmed stderr cut to maxHeadlessWalletMessageBytes.
+func headlessWalletErrorMessage(stderr string) string {
 	for line := range strings.SplitSeq(stderr, "\n") {
 		if strings.HasPrefix(line, "error:") {
 			return strings.TrimRight(line, "\r")
 		}
 	}
 	message := strings.TrimSpace(stderr)
-	if len(message) <= maxMedusaWalletMessageBytes {
+	if len(message) <= maxHeadlessWalletMessageBytes {
 		return message
 	}
-	cut := maxMedusaWalletMessageBytes
+	cut := maxHeadlessWalletMessageBytes
 	for cut > 0 && !utf8.RuneStart(message[cut]) {
 		cut--
 	}
 	return message[:cut]
 }
 
-// DeleteMedusaWalletInput names the wallet to delete.
-type DeleteMedusaWalletInput struct {
+// DeleteHeadlessWalletInput names the wallet to delete.
+type DeleteHeadlessWalletInput struct {
 	WalletID string `json:"wallet_id" validate:"required"`
 }
 
-// DeleteMedusaWalletActivity deletes a pipeline run's wallet directory, and
-// the wallets no step touched for medusaWalletStaleAfter.
-type DeleteMedusaWalletActivity struct {
+// DeleteHeadlessWalletActivity deletes a pipeline run's wallet directory, and
+// the wallets no step touched for headlessWalletStaleAfter.
+type DeleteHeadlessWalletActivity struct {
 	workflowengine.BaseActivity
 	root func() string
 }
 
-// NewDeleteMedusaWalletActivity returns the activity; app is read only when
+// NewDeleteHeadlessWalletActivity returns the activity; app is read only when
 // it runs.
-func NewDeleteMedusaWalletActivity(app core.App) *DeleteMedusaWalletActivity {
-	return &DeleteMedusaWalletActivity{
-		BaseActivity: workflowengine.BaseActivity{Name: DeleteMedusaWalletActivityName},
-		root:         func() string { return medusaWalletRoot(app) },
+func NewDeleteHeadlessWalletActivity(app core.App) *DeleteHeadlessWalletActivity {
+	return &DeleteHeadlessWalletActivity{
+		BaseActivity: workflowengine.BaseActivity{Name: DeleteHeadlessWalletActivityName},
+		root:         func() string { return headlessWalletRoot(app) },
 	}
 }
 
 // Name returns the activity name.
-func (a *DeleteMedusaWalletActivity) Name() string {
+func (a *DeleteHeadlessWalletActivity) Name() string {
 	return a.BaseActivity.Name
 }
 
 // Execute deletes the wallet directory (a missing one is success), then the
 // stale wallets of runs whose cleanup never ran. Stale wallets that cannot be
 // deleted are listed in the output and do not fail the run's cleanup.
-func (a *DeleteMedusaWalletActivity) Execute(
+func (a *DeleteHeadlessWalletActivity) Execute(
 	_ context.Context,
 	input workflowengine.ActivityInput,
 ) (workflowengine.ActivityResult, error) {
 	var result workflowengine.ActivityResult
-	payload, err := workflowengine.DecodePayload[DeleteMedusaWalletInput](input.Payload)
-	if err == nil && !medusaWalletIDPattern.MatchString(payload.WalletID) {
+	payload, err := workflowengine.DecodePayload[DeleteHeadlessWalletInput](input.Payload)
+	if err == nil && !headlessWalletIDPattern.MatchString(payload.WalletID) {
 		err = errors.New("wallet_id must be 64 lowercase hex characters")
 	}
 	if err != nil {
@@ -604,7 +604,7 @@ func (a *DeleteMedusaWalletActivity) Execute(
 	if err := os.RemoveAll(filepath.Join(root, payload.WalletID)); err != nil {
 		return result, a.NewActivityError(commandFailure(err.Error(), nil))
 	}
-	swept, sweepErrors := sweepStaleMedusaWallets(root, time.Now().Add(-medusaWalletStaleAfter))
+	swept, sweepErrors := sweepStaleHeadlessWallets(root, time.Now().Add(-headlessWalletStaleAfter))
 	output := map[string]any{"deleted": true, "stale_deleted": swept}
 	if len(sweepErrors) > 0 {
 		output["stale_errors"] = sweepErrors
@@ -613,9 +613,9 @@ func (a *DeleteMedusaWalletActivity) Execute(
 	return result, nil
 }
 
-// sweepStaleMedusaWallets deletes the wallets in root last touched before
+// sweepStaleHeadlessWallets deletes the wallets in root last touched before
 // cutoff and returns how many it deleted and what failed.
-func sweepStaleMedusaWallets(root string, cutoff time.Time) (int, []string) {
+func sweepStaleHeadlessWallets(root string, cutoff time.Time) (int, []string) {
 	entries, err := os.ReadDir(root)
 	if errors.Is(err, os.ErrNotExist) {
 		return 0, nil
@@ -626,7 +626,7 @@ func sweepStaleMedusaWallets(root string, cutoff time.Time) (int, []string) {
 	swept := 0
 	var failures []string
 	for _, entry := range entries {
-		if !entry.IsDir() || !medusaWalletIDPattern.MatchString(entry.Name()) {
+		if !entry.IsDir() || !headlessWalletIDPattern.MatchString(entry.Name()) {
 			continue
 		}
 		info, err := entry.Info()

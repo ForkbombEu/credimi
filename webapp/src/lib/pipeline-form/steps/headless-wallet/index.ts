@@ -12,43 +12,43 @@ import { formatLinkedId } from '$pipeline-form/steps/utils.js';
 import { m } from '@/i18n';
 
 import {
-	defaultMedusaWalletFormData,
-	MEDUSA_WALLET_DEEPLINK_PLACEHOLDER,
-	MEDUSA_WALLET_ERROR_CODES,
-	MEDUSA_WALLET_OPERATIONS,
-	medusaWalletOperationLabel,
-	type MedusaWalletFormData,
-	type MedusaWalletOperation,
-	MedusaWalletStepForm
-} from './medusa-wallet-step-form.svelte.js';
+	defaultHeadlessWalletFormData,
+	HEADLESS_WALLET_DEEPLINK_PLACEHOLDER,
+	HEADLESS_WALLET_ERROR_CODES,
+	HEADLESS_WALLET_OPERATIONS,
+	headlessWalletOperationLabel,
+	type HeadlessWalletFormData,
+	type HeadlessWalletOperation,
+	HeadlessWalletStepForm
+} from './headless-wallet-step-form.svelte.js';
 
 //
 
-type MedusaWalletStepData = PipelineStepData<PipelineStepByType<'medusa-wallet'>>;
+type HeadlessWalletStepData = PipelineStepData<PipelineStepByType<'credimi-headless-wallet'>>;
 
 /** The link `formatLinkedId` writes. */
 const composerLink = /^\$\{\{([\w-]+)\.outputs\}\}$/;
 
 /** The kind of step that supplies an operation's deeplink when the step names none. */
-function medusaWalletDeeplinkSource(operation: string): PipelineStepType {
+function headlessWalletDeeplinkSource(operation: string): PipelineStepType {
 	return operation === 'receive' ? 'credential-offer' : 'use-case-verification-deeplink';
 }
 
 /** Reports whether a new step takes its deeplink from the step of kind `previous` before it. */
-export function medusaWalletUsesPreviousStep(
-	w: MedusaWalletStepData,
+export function headlessWalletUsesPreviousStep(
+	w: HeadlessWalletStepData,
 	previous: string | undefined
 ): boolean {
 	return (
-		w.deeplink === MEDUSA_WALLET_DEEPLINK_PLACEHOLDER &&
-		previous === medusaWalletDeeplinkSource(w.operation)
+		w.deeplink === HEADLESS_WALLET_DEEPLINK_PLACEHOLDER &&
+		previous === headlessWalletDeeplinkSource(w.operation)
 	);
 }
 
-function serializeMedusaWallet(d: MedusaWalletFormData): MedusaWalletStepData {
-	const w: MedusaWalletStepData = {
+function serializeHeadlessWallet(d: HeadlessWalletFormData): HeadlessWalletStepData {
+	const w: HeadlessWalletStepData = {
 		operation: d.operation,
-		deeplink: d.deeplink.trim() || MEDUSA_WALLET_DEEPLINK_PLACEHOLDER
+		deeplink: d.deeplink.trim() || HEADLESS_WALLET_DEEPLINK_PLACEHOLDER
 	};
 	if (d.operation === 'receive') {
 		if (d.tx_code) w.tx_code = d.tx_code;
@@ -70,19 +70,21 @@ function serializeMedusaWallet(d: MedusaWalletFormData): MedusaWalletStepData {
 	return w;
 }
 
-function deserializeMedusaWallet(w: MedusaWalletStepData): MedusaWalletFormData {
-	const d = defaultMedusaWalletFormData();
-	if (!MEDUSA_WALLET_OPERATIONS.includes(w.operation as MedusaWalletOperation)) {
-		throw new Error(m.Medusa_wallet_invalid_value({ field: 'operation', value: w.operation }));
+function deserializeHeadlessWallet(w: HeadlessWalletStepData): HeadlessWalletFormData {
+	const d = defaultHeadlessWalletFormData();
+	if (!HEADLESS_WALLET_OPERATIONS.includes(w.operation as HeadlessWalletOperation)) {
+		throw new Error(
+			m.Headless_wallet_invalid_value({ field: 'operation', value: w.operation })
+		);
 	}
-	d.operation = w.operation as MedusaWalletOperation;
+	d.operation = w.operation as HeadlessWalletOperation;
 	// Only the placeholder is the composer's own: a written reference stays as written.
-	d.deeplink = w.deeplink === MEDUSA_WALLET_DEEPLINK_PLACEHOLDER ? '' : w.deeplink;
+	d.deeplink = w.deeplink === HEADLESS_WALLET_DEEPLINK_PLACEHOLDER ? '' : w.deeplink;
 	d.tx_code = w.tx_code ?? '';
 	if (w.proof_type !== undefined) {
 		if (w.proof_type !== 'jwt' && w.proof_type !== 'attestation') {
 			throw new Error(
-				m.Medusa_wallet_invalid_value({ field: 'proof_type', value: w.proof_type })
+				m.Headless_wallet_invalid_value({ field: 'proof_type', value: w.proof_type })
 			);
 		}
 		d.proof_type = w.proof_type;
@@ -92,8 +94,8 @@ function deserializeMedusaWallet(w: MedusaWalletStepData): MedusaWalletFormData 
 	d.federation = w.federation !== false;
 	d.notify_verifier = w.notify_verifier === true;
 	if (w.error !== undefined) {
-		if (!(MEDUSA_WALLET_ERROR_CODES as readonly string[]).includes(w.error)) {
-			throw new Error(m.Medusa_wallet_invalid_value({ field: 'error', value: w.error }));
+		if (!(HEADLESS_WALLET_ERROR_CODES as readonly string[]).includes(w.error)) {
+			throw new Error(m.Headless_wallet_invalid_value({ field: 'error', value: w.error }));
 		}
 		d.error = w.error;
 	}
@@ -106,44 +108,47 @@ function deserializeMedusaWallet(w: MedusaWalletStepData): MedusaWalletFormData 
 	return d;
 }
 
-export const medusaWalletStepConfig: TypedConfig<'medusa-wallet', MedusaWalletFormData> = {
-	use: 'medusa-wallet',
+export const headlessWalletStepConfig: TypedConfig<
+	'credimi-headless-wallet',
+	HeadlessWalletFormData
+> = {
+	use: 'credimi-headless-wallet',
 
 	display: {
-		slug: 'medusa-wallet',
+		slug: 'credimi-headless-wallet',
 		icon: WalletCards,
 		labels: {
-			singular: m.Medusa_wallet(),
-			plural: m.Medusa_wallet()
+			singular: m.Headless_wallet(),
+			plural: m.Headless_wallet()
 		},
 		classes: entities.wallets.classes
 	},
 
-	initForm: (opts) => new MedusaWalletStepForm(opts),
+	initForm: (opts) => new HeadlessWalletStepForm(opts),
 
-	serialize: serializeMedusaWallet,
+	serialize: serializeHeadlessWallet,
 
-	deserialize: async (w) => deserializeMedusaWallet(w),
+	deserialize: async (w) => deserializeHeadlessWallet(w),
 
 	cardData: (d) => ({
-		title: m.Medusa_wallet(),
-		beforeTitle: medusaWalletOperationLabel(d.operation),
+		title: m.Headless_wallet(),
+		beforeTitle: headlessWalletOperationLabel(d.operation),
 		copyText: d.deeplink || undefined
 	}),
 
-	makeId: (w) => `medusa-wallet-${w.operation}`,
+	makeId: (w) => `headless-wallet-${w.operation}`,
 
 	linkProcedure: (serialized, previousSteps) => {
-		const source = medusaWalletDeeplinkSource(serialized.operation);
+		const source = headlessWalletDeeplinkSource(serialized.operation);
 		// A link in the form the composer writes follows the closest source step as
 		// steps move or go, unless it names an earlier step of another kind.
 		const linkedId = composerLink.exec(serialized.deeplink)?.[1];
 		const linked = previousSteps.find((s) => 'id' in s && s.id === linkedId);
 		const composerOwned =
-			serialized.deeplink === MEDUSA_WALLET_DEEPLINK_PLACEHOLDER ||
+			serialized.deeplink === HEADLESS_WALLET_DEEPLINK_PLACEHOLDER ||
 			(linkedId !== undefined && (linked === undefined || linked.use === source));
 		if (!composerOwned) return;
 		const step = previousSteps.toReversed().find((s) => s.use === source);
-		serialized.deeplink = step ? formatLinkedId(step) : MEDUSA_WALLET_DEEPLINK_PLACEHOLDER;
+		serialized.deeplink = step ? formatLinkedId(step) : HEADLESS_WALLET_DEEPLINK_PLACEHOLDER;
 	}
 };

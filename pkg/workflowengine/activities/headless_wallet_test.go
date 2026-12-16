@@ -109,23 +109,23 @@ func (f medusaFixture) runLines(t *testing.T) []string {
 	return strings.Split(strings.TrimSpace(string(data)), "\n")
 }
 
-func (f medusaFixture) activity() *MedusaWalletActivity {
-	a := NewMedusaWalletActivity(nil)
+func (f medusaFixture) activity() *HeadlessWalletActivity {
+	a := NewHeadlessWalletActivity(nil)
 	a.root = func() string { return f.runs }
 	a.walletKey = func(context.Context, string) (string, error) { return "k", nil }
 	return a
 }
 
-var testMedusaWalletID = MedusaWalletID("ns/run")
+var testHeadlessWalletID = HeadlessWalletID("ns/run")
 
-func medusaInput(payload MedusaWalletActivityPayload) workflowengine.ActivityInput {
+func walletInput(payload HeadlessWalletActivityPayload) workflowengine.ActivityInput {
 	return workflowengine.ActivityInput{
 		Payload: payload,
-		Config:  map[string]string{MedusaWalletIDConfigKey: testMedusaWalletID},
+		Config:  map[string]string{HeadlessWalletIDConfigKey: testHeadlessWalletID},
 	}
 }
 
-func medusaFailure(
+func walletFailure(
 	t *testing.T,
 	err error,
 ) (*temporal.ApplicationError, workflowengine.ActivityError) {
@@ -137,7 +137,7 @@ func medusaFailure(
 	return appErr, failure
 }
 
-func TestMedusaWalletReceive(t *testing.T) {
+func TestHeadlessWalletReceive(t *testing.T) {
 	f := setupMedusaFake(t)
 	f.setOperation(
 		t,
@@ -146,8 +146,8 @@ func TestMedusaWalletReceive(t *testing.T) {
 		"0",
 	)
 
-	result, err := f.activity().Execute(context.Background(), medusaInput(
-		MedusaWalletActivityPayload{
+	result, err := f.activity().Execute(context.Background(), walletInput(
+		HeadlessWalletActivityPayload{
 			Operation:                "receive",
 			Deeplink:                 "openid-credential-offer://dl",
 			TxCode:                   "1",
@@ -157,7 +157,7 @@ func TestMedusaWalletReceive(t *testing.T) {
 	))
 	require.NoError(t, err)
 
-	dir := filepath.Join(f.runs, testMedusaWalletID)
+	dir := filepath.Join(f.runs, testHeadlessWalletID)
 	lines := f.runLines(t)
 	require.Equal(t, []string{
 		"--wallet-dir " + dir + " exchanges list",
@@ -197,16 +197,16 @@ func TestMedusaWalletReceive(t *testing.T) {
 	assert.Equal(t, "trust: trusted via https://federation.credimi.io", output["stderr"])
 }
 
-func TestMedusaWalletOperationArgs(t *testing.T) {
+func TestHeadlessWalletOperationArgs(t *testing.T) {
 	noFederation := false
 	tests := []struct {
 		name    string
-		payload MedusaWalletActivityPayload
+		payload HeadlessWalletActivityPayload
 		want    string
 	}{
 		{
 			name: "receive without federation",
-			payload: MedusaWalletActivityPayload{
+			payload: HeadlessWalletActivityPayload{
 				Operation:  "receive",
 				Deeplink:   "dl",
 				Federation: &noFederation,
@@ -215,7 +215,7 @@ func TestMedusaWalletOperationArgs(t *testing.T) {
 		},
 		{
 			name: "present",
-			payload: MedusaWalletActivityPayload{
+			payload: HeadlessWalletActivityPayload{
 				Operation:      "present",
 				Deeplink:       "dl",
 				Credentials:    map[string]string{"z": "c2", "a": "c1"},
@@ -226,7 +226,7 @@ func TestMedusaWalletOperationArgs(t *testing.T) {
 		},
 		{
 			name: "decline",
-			payload: MedusaWalletActivityPayload{
+			payload: HeadlessWalletActivityPayload{
 				Operation:        "decline",
 				Deeplink:         "dl",
 				Error:            "access_denied",
@@ -239,31 +239,31 @@ func TestMedusaWalletOperationArgs(t *testing.T) {
 		t.Run(tt.name, func(t *testing.T) {
 			f := setupMedusaFake(t)
 			f.setOperation(t, `{"ok":true}`, "", "0")
-			_, err := f.activity().Execute(context.Background(), medusaInput(tt.payload))
+			_, err := f.activity().Execute(context.Background(), walletInput(tt.payload))
 			require.NoError(t, err)
-			dir := filepath.Join(f.runs, testMedusaWalletID)
+			dir := filepath.Join(f.runs, testHeadlessWalletID)
 			assert.Equal(t, "--wallet-dir "+dir+" "+tt.want, f.runLines(t)[1])
 		})
 	}
 }
 
-func TestMedusaWalletExitCodes(t *testing.T) {
+func TestHeadlessWalletExitCodes(t *testing.T) {
 	tests := []struct {
 		exit string
 		code string
 	}{
-		{"1", errorcodes.Codes[errorcodes.MedusaWalletOperationFailed].Code},
-		{"2", errorcodes.Codes[errorcodes.MedusaWalletUsageError].Code},
+		{"1", errorcodes.Codes[errorcodes.HeadlessWalletOperationFailed].Code},
+		{"2", errorcodes.Codes[errorcodes.HeadlessWalletUsageError].Code},
 	}
 	for _, tt := range tests {
 		t.Run("exit "+tt.exit, func(t *testing.T) {
 			f := setupMedusaFake(t)
 			f.setOperation(t, "", "trust: untrusted\nerror: StrictModeError: refused\n", tt.exit)
 
-			_, err := f.activity().Execute(context.Background(), medusaInput(
-				MedusaWalletActivityPayload{Operation: "receive", Deeplink: "dl"},
+			_, err := f.activity().Execute(context.Background(), walletInput(
+				HeadlessWalletActivityPayload{Operation: "receive", Deeplink: "dl"},
 			))
-			appErr, failure := medusaFailure(t, err)
+			appErr, failure := walletFailure(t, err)
 			assert.True(t, appErr.NonRetryable())
 			assert.Equal(t, tt.code, appErr.Type())
 			assert.Equal(t, "error: StrictModeError: refused", failure.Message)
@@ -273,29 +273,33 @@ func TestMedusaWalletExitCodes(t *testing.T) {
 	}
 }
 
-func TestMedusaWalletRejectsBadInput(t *testing.T) {
+func TestHeadlessWalletRejectsBadInput(t *testing.T) {
 	tests := []struct {
 		name    string
-		payload MedusaWalletActivityPayload
+		payload HeadlessWalletActivityPayload
 		config  map[string]string
 		message string
 	}{
 		{
 			name: "placeholder deeplink",
-			payload: MedusaWalletActivityPayload{
+			payload: HeadlessWalletActivityPayload{
 				Operation: "receive",
-				Deeplink:  MedusaWalletDeeplinkPlaceholder,
+				Deeplink:  HeadlessWalletDeeplinkPlaceholder,
 			},
 			message: "the step has no deeplink",
 		},
 		{
-			name:    "field of another operation",
-			payload: MedusaWalletActivityPayload{Operation: "present", Deeplink: "dl", TxCode: "1"},
+			name: "field of another operation",
+			payload: HeadlessWalletActivityPayload{
+				Operation: "present",
+				Deeplink:  "dl",
+				TxCode:    "1",
+			},
 			message: "tx_code is not used by operation present",
 		},
 		{
 			name: "unknown error code",
-			payload: MedusaWalletActivityPayload{
+			payload: HeadlessWalletActivityPayload{
 				Operation: "decline",
 				Deeplink:  "dl",
 				Error:     "foo",
@@ -304,19 +308,19 @@ func TestMedusaWalletRejectsBadInput(t *testing.T) {
 		},
 		{
 			name:    "missing wallet id",
-			payload: MedusaWalletActivityPayload{Operation: "receive", Deeplink: "dl"},
+			payload: HeadlessWalletActivityPayload{Operation: "receive", Deeplink: "dl"},
 			config:  map[string]string{},
-			message: "medusa_wallet_id is missing",
+			message: "headless_wallet_id is missing",
 		},
 		{
 			name:    "path wallet id",
-			payload: MedusaWalletActivityPayload{Operation: "receive", Deeplink: "dl"},
-			config:  map[string]string{MedusaWalletIDConfigKey: "../x"},
-			message: "medusa_wallet_id is missing",
+			payload: HeadlessWalletActivityPayload{Operation: "receive", Deeplink: "dl"},
+			config:  map[string]string{HeadlessWalletIDConfigKey: "../x"},
+			message: "headless_wallet_id is missing",
 		},
 		{
 			name: "configuration read as an option",
-			payload: MedusaWalletActivityPayload{
+			payload: HeadlessWalletActivityPayload{
 				Operation:                "receive",
 				Deeplink:                 "dl",
 				CredentialConfigurations: []string{"a", "--no-strict"},
@@ -327,12 +331,12 @@ func TestMedusaWalletRejectsBadInput(t *testing.T) {
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			f := setupMedusaFake(t)
-			input := medusaInput(tt.payload)
+			input := walletInput(tt.payload)
 			if tt.config != nil {
 				input.Config = tt.config
 			}
 			_, err := f.activity().Execute(context.Background(), input)
-			appErr, failure := medusaFailure(t, err)
+			appErr, failure := walletFailure(t, err)
 			assert.True(t, appErr.NonRetryable())
 			assert.Contains(t, failure.Message, tt.message)
 			assert.NoFileExists(t, f.runsLog)
@@ -340,15 +344,15 @@ func TestMedusaWalletRejectsBadInput(t *testing.T) {
 	}
 }
 
-func TestMedusaWalletNotInstalled(t *testing.T) {
+func TestHeadlessWalletNotInstalled(t *testing.T) {
 	for _, missing := range []string{"medusa-wallet", "medusa-wallet-lib"} {
 		t.Run(missing, func(t *testing.T) {
 			f := setupMedusaFake(t)
 			require.NoError(t, os.RemoveAll(filepath.Join(f.bin, missing)))
-			_, err := f.activity().Execute(context.Background(), medusaInput(
-				MedusaWalletActivityPayload{Operation: "receive", Deeplink: "dl"},
+			_, err := f.activity().Execute(context.Background(), walletInput(
+				HeadlessWalletActivityPayload{Operation: "receive", Deeplink: "dl"},
 			))
-			appErr, failure := medusaFailure(t, err)
+			appErr, failure := walletFailure(t, err)
 			assert.True(t, appErr.NonRetryable())
 			assert.Equal(t, errorcodes.Codes[errorcodes.CommandExecutionFailed].Code, appErr.Type())
 			assert.Contains(t, failure.Message, "run make tools")
@@ -356,14 +360,14 @@ func TestMedusaWalletNotInstalled(t *testing.T) {
 	}
 }
 
-func TestMedusaWalletFailuresAfterTheOperation(t *testing.T) {
+func TestHeadlessWalletFailuresAfterTheOperation(t *testing.T) {
 	t.Run("exchanges list fails", func(t *testing.T) {
 		f := setupMedusaFake(t)
 		f.setOperation(t, `{"ok":true}`, "", "0")
 		f.setVar(t, "MEDUSA_LIST_FAIL", "1")
 
-		result, err := f.activity().Execute(context.Background(), medusaInput(
-			MedusaWalletActivityPayload{Operation: "present", Deeplink: "dl"},
+		result, err := f.activity().Execute(context.Background(), walletInput(
+			HeadlessWalletActivityPayload{Operation: "present", Deeplink: "dl"},
 		))
 		require.NoError(t, err)
 		output, ok := result.Output.(map[string]any)
@@ -377,24 +381,24 @@ func TestMedusaWalletFailuresAfterTheOperation(t *testing.T) {
 		f := setupMedusaFake(t)
 		f.setOperation(t, "", "killed", "3")
 
-		_, err := f.activity().Execute(context.Background(), medusaInput(
-			MedusaWalletActivityPayload{Operation: "receive", Deeplink: "dl"},
+		_, err := f.activity().Execute(context.Background(), walletInput(
+			HeadlessWalletActivityPayload{Operation: "receive", Deeplink: "dl"},
 		))
-		appErr, failure := medusaFailure(t, err)
+		appErr, failure := walletFailure(t, err)
 		assert.True(t, appErr.NonRetryable())
 		assert.Equal(t, errorcodes.Codes[errorcodes.CommandExecutionFailed].Code, appErr.Type())
 		assert.Equal(t, "medusa-wallet exited with code 3: killed", failure.Message)
 	})
 }
 
-func TestDeleteMedusaWallet(t *testing.T) {
+func TestDeleteHeadlessWallet(t *testing.T) {
 	runs := t.TempDir()
-	activity := NewDeleteMedusaWalletActivity(nil)
+	activity := NewDeleteHeadlessWalletActivity(nil)
 	activity.root = func() string { return runs }
-	dir := filepath.Join(runs, testMedusaWalletID)
+	dir := filepath.Join(runs, testHeadlessWalletID)
 	require.NoError(t, os.MkdirAll(filepath.Join(dir, "store"), 0o700))
 	input := workflowengine.ActivityInput{
-		Payload: DeleteMedusaWalletInput{WalletID: testMedusaWalletID},
+		Payload: DeleteHeadlessWalletInput{WalletID: testHeadlessWalletID},
 	}
 
 	result, err := activity.Execute(context.Background(), input)
@@ -406,20 +410,20 @@ func TestDeleteMedusaWallet(t *testing.T) {
 	require.NoError(t, err)
 
 	_, err = activity.Execute(context.Background(), workflowengine.ActivityInput{
-		Payload: DeleteMedusaWalletInput{WalletID: ".."},
+		Payload: DeleteHeadlessWalletInput{WalletID: ".."},
 	})
-	appErr, _ := medusaFailure(t, err)
+	appErr, _ := walletFailure(t, err)
 	assert.True(t, appErr.NonRetryable())
 	assert.DirExists(t, runs)
 }
 
-func TestDeleteMedusaWalletSweepsStaleWallets(t *testing.T) {
+func TestDeleteHeadlessWalletSweepsStaleWallets(t *testing.T) {
 	runs := t.TempDir()
-	activity := NewDeleteMedusaWalletActivity(nil)
+	activity := NewDeleteHeadlessWalletActivity(nil)
 	activity.root = func() string { return runs }
-	old := time.Now().Add(-medusaWalletStaleAfter - time.Hour)
-	stale := filepath.Join(runs, MedusaWalletID("ns/stale"))
-	fresh := filepath.Join(runs, MedusaWalletID("ns/fresh"))
+	old := time.Now().Add(-headlessWalletStaleAfter - time.Hour)
+	stale := filepath.Join(runs, HeadlessWalletID("ns/stale"))
+	fresh := filepath.Join(runs, HeadlessWalletID("ns/fresh"))
 	other := filepath.Join(runs, "not-a-wallet")
 	for _, dir := range []string{stale, fresh, other} {
 		require.NoError(t, os.MkdirAll(dir, 0o700))
@@ -428,7 +432,7 @@ func TestDeleteMedusaWalletSweepsStaleWallets(t *testing.T) {
 	require.NoError(t, os.Chtimes(other, old, old))
 
 	result, err := activity.Execute(context.Background(), workflowengine.ActivityInput{
-		Payload: DeleteMedusaWalletInput{WalletID: testMedusaWalletID},
+		Payload: DeleteHeadlessWalletInput{WalletID: testHeadlessWalletID},
 	})
 	require.NoError(t, err)
 	assert.Equal(t, map[string]any{"deleted": true, "stale_deleted": 1}, result.Output)
@@ -437,14 +441,14 @@ func TestDeleteMedusaWalletSweepsStaleWallets(t *testing.T) {
 	assert.DirExists(t, other)
 }
 
-func TestMedusaWalletKeyBindsTheNamespace(t *testing.T) {
+func TestHeadlessWalletKeyBindsTheNamespace(t *testing.T) {
 	app := newCredimiTestApp(t)
-	act := NewMedusaWalletActivity(app)
+	act := NewHeadlessWalletActivity(app)
 	var suite testsuite.WorkflowTestSuite
 	env := suite.NewTestActivityEnvironment()
 	type derived struct{ Namespace, Key string }
 	env.RegisterActivityWithOptions(func(ctx context.Context) (derived, error) {
-		key, err := act.walletKey(ctx, testMedusaWalletID)
+		key, err := act.walletKey(ctx, testHeadlessWalletID)
 		return derived{activity.GetInfo(ctx).Namespace, key}, err
 	}, activity.RegisterOptions{Name: "derive"})
 
@@ -453,8 +457,8 @@ func TestMedusaWalletKeyBindsTheNamespace(t *testing.T) {
 	var got derived
 	require.NoError(t, value.Get(&got))
 
-	appKey, err := signedtoken.Key(app, MedusaWalletKeyLabel)
+	appKey, err := signedtoken.Key(app, HeadlessWalletKeyLabel)
 	require.NoError(t, err)
-	assert.Equal(t, medusaWalletKey(appKey, got.Namespace, testMedusaWalletID), got.Key)
-	assert.NotEqual(t, medusaWalletKey(appKey, "another-org", testMedusaWalletID), got.Key)
+	assert.Equal(t, headlessWalletKey(appKey, got.Namespace, testHeadlessWalletID), got.Key)
+	assert.NotEqual(t, headlessWalletKey(appKey, "another-org", testHeadlessWalletID), got.Key)
 }
