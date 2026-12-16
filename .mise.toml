@@ -14,7 +14,7 @@ pre-commit = "latest"
 golangci-lint = "latest"
 "github:max-sixty/worktrunk" = { version = "latest", bin = "wt" }
 "github:forkbombeu/stepci-captured-runner" = { version = "latest", bin = "stepci-captured-runner" }
-"npm:@nanonets/graft" = { version = "0.18.0", allow_builds = true }
+"npm:@trailhq/trail-code" = { version = "0.30.5", allow_builds = true }
 
 [tools."github:temporalio/cli"]
 version = "1.10.1"

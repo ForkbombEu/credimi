@@ -1001,7 +1001,7 @@
 	"home_tour_judge_title": "Lisez le rapport FCAF, avec les preuves",
 	"home_tour_judge_text": "Les cas de test sont regroupés par catégorie FCAF. Ouvrez-en un pour voir chaque vérification et les captures d'écran sur lesquelles il a été jugé, puis téléchargez le rapport en JSON ou PDF.",
 	"home_tour_judge_alt": "Évaluation FCAF avec 46 tests réussis sur 46, regroupés en modèle de données, interaction et mécanismes de sécurité",
-	"home_tour_judge_pdf": "Ouvrir un rapport FCAF complet : 617 cas de test (PDF, 21 Mo)",
+	"home_tour_judge_pdf": "Ouvrir un rapport FCAF (PDF)",
 	"home_hub_lead": "Émetteurs d'attestations, vérificateurs et wallets publiés par leurs organisations. Ouvrez-en un pour l'essayer avec votre wallet ou l'ajouter à une pipeline.",
 	"home_scoreboard_lead": "Les pipelines publiées et la part de leurs exécutions réussies. Ouvrez-en une pour voir ce qu'elle a testé et les preuves de sa dernière exécution.",
 	"home_oss_title": "Open source et auto-hébergeable :",

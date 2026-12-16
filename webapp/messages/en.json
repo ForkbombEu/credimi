@@ -1032,7 +1032,7 @@
 	"home_tour_judge_title": "Read the FCAF report, with evidence",
 	"home_tour_judge_text": "Test cases are grouped by FCAF category. Open one to see each assertion and the screenshots it was judged on, then download the report as JSON or PDF.",
 	"home_tour_judge_alt": "FCAF assessment with 46 of 46 tests passed, grouped into data model, interaction and security mechanisms",
-	"home_tour_judge_pdf": "Open a complete FCAF report: 617 test cases (PDF, 21 MB)",
+	"home_tour_judge_pdf": "Open an FCAF report (PDF)",
 	"home_hub_lead": "Credential issuers, verifiers and wallets published by their organisations. Open one to try it with your wallet, or add it to a pipeline.",
 	"home_scoreboard_lead": "Published pipelines and the share of their runs that passed. Open one to see what it tested and the evidence of its latest run.",
 	"home_oss_title": "Open source and self-hostable:",

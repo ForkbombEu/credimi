@@ -65,7 +65,7 @@ SPDX-License-Identifier: AGPL-3.0-or-later
 	];
 
 	const report =
-		'https://credimi.io/api/files/pipeline_results/lm9cvfbiltat7mp/fcaf_assessment_hiyu281nr4.pdf';
+		'https://credimi.io/api/files/pipeline_results/chdyauinravnda5/fcaf_assessment_301ybn7ozw.pdf';
 
 	// Real screens of a completed FCAF run on credimi.io (demo organisation, 16/10/2026).
 	const tour = [

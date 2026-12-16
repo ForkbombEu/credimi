@@ -66,7 +66,7 @@ For writing FCAF tests use the dedicated skill `fcaf-definitions`.
 | Product vocabulary and intent | `CONTEXT.md`, then `docs/adr/`                                                                                                                                                                                                                                                                           |
 | User-facing walkthroughs      | `docs/src/content/docs/manual/**` — but several pages are stale or placeholders                                                                                                                                                                                                                          |
 
-`make generate` also regenerates the catalog wire and the FCAF aggregate pipeline; `graft ask "<query>" --source` is the fastest way to find the owning code.
+`make generate` also regenerates the catalog wire and the FCAF aggregate pipeline; `trail ask "<query>" --source` is the fastest way to find the owning code.
 
 ## Ground rules when answering Credimi questions
 
