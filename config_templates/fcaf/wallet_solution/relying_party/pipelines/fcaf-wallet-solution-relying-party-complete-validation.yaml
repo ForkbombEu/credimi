@@ -102,10 +102,10 @@ steps:
             request_mutation:
                 outer_request:
                     set:
-                        /client_id: x509_san_dns:capture-wallet.credimi.io
+                        /client_id: x509_san_dns:test-issuer-verifier.credimi.io
                 request_object:
                     set:
-                        /client_id: x509_san_dns:capture-wallet.credimi.io
+                        /client_id: x509_san_dns:test-issuer-verifier.credimi.io
                 verification_applies: false
             request_uri_method: post
             response_mode: direct_post.jwt
@@ -127,7 +127,7 @@ steps:
         headers:
             Content-Type: application/json
         method: POST
-        url: https://capture-wallet.credimi.io/sessions
+        url: https://test-issuer-verifier.credimi.io/sessions
     - continue_on_error: true
       id: client-id-binding-controls-616e872a-reject-san-dns-mismatch
       linked_to: client-id-binding-controls-616e872a-reject-san-dns-mismatch-issue-pid-session
@@ -148,7 +148,7 @@ steps:
       with:
         expected_status: 200
         method: GET
-        url: https://capture-wallet.credimi.io/sessions/${{ client-id-binding-controls-616e872a-reject-san-dns-mismatch-issue-pid-session.outputs.body.session_id }}
+        url: https://test-issuer-verifier.credimi.io/sessions/${{ client-id-binding-controls-616e872a-reject-san-dns-mismatch-issue-pid-session.outputs.body.session_id }}
     - continue_on_error: true
       id: client-id-binding-controls-616e872a-fetch-san-dns-mismatch
       use: http-request
@@ -202,7 +202,7 @@ steps:
         headers:
             Content-Type: application/json
         method: POST
-        url: https://capture-wallet.credimi.io/sessions
+        url: https://test-issuer-verifier.credimi.io/sessions
     - continue_on_error: true
       id: client-id-binding-controls-616e872a-reject-hash-mismatch
       linked_to: client-id-binding-controls-616e872a-reject-hash-mismatch-issue-pid-session
@@ -222,7 +222,7 @@ steps:
       with:
         expected_status: 200
         method: GET
-        url: https://capture-wallet.credimi.io/sessions/${{ client-id-binding-controls-616e872a-reject-hash-mismatch-issue-pid-session.outputs.body.session_id }}
+        url: https://test-issuer-verifier.credimi.io/sessions/${{ client-id-binding-controls-616e872a-reject-hash-mismatch-issue-pid-session.outputs.body.session_id }}
     - continue_on_error: true
       id: client-id-binding-controls-616e872a-fetch-hash-mismatch
       use: http-request
@@ -278,7 +278,7 @@ steps:
         headers:
             Content-Type: application/json
         method: POST
-        url: https://capture-wallet.credimi.io/sessions
+        url: https://test-issuer-verifier.credimi.io/sessions
     - continue_on_error: true
       id: client-id-binding-controls-616e872a-reject-did-unlisted-key
       linked_to: client-id-binding-controls-616e872a-reject-did-unlisted-key-issue-pid-session
@@ -298,7 +298,7 @@ steps:
       with:
         expected_status: 200
         method: GET
-        url: https://capture-wallet.credimi.io/sessions/${{ client-id-binding-controls-616e872a-reject-did-unlisted-key-issue-pid-session.outputs.body.session_id }}
+        url: https://test-issuer-verifier.credimi.io/sessions/${{ client-id-binding-controls-616e872a-reject-did-unlisted-key-issue-pid-session.outputs.body.session_id }}
     - continue_on_error: true
       id: client-id-binding-controls-616e872a-fetch-did-unlisted-key
       use: http-request
@@ -349,7 +349,7 @@ steps:
         headers:
             Content-Type: application/json
         method: POST
-        url: https://capture-wallet.credimi.io/sessions
+        url: https://test-issuer-verifier.credimi.io/sessions
     - continue_on_error: true
       id: client-id-binding-controls-616e872a-reject-missing-x5c
       linked_to: client-id-binding-controls-616e872a-reject-missing-x5c-issue-pid-session
@@ -369,7 +369,7 @@ steps:
       with:
         expected_status: 200
         method: GET
-        url: https://capture-wallet.credimi.io/sessions/${{ client-id-binding-controls-616e872a-reject-missing-x5c-issue-pid-session.outputs.body.session_id }}
+        url: https://test-issuer-verifier.credimi.io/sessions/${{ client-id-binding-controls-616e872a-reject-missing-x5c-issue-pid-session.outputs.body.session_id }}
     - continue_on_error: true
       id: client-id-binding-controls-616e872a-fetch-missing-x5c
       use: http-request
@@ -399,7 +399,7 @@ steps:
             request_mutation:
                 outer_request:
                     set:
-                        /client_id: redirect_uri:http://capture-wallet.credimi.io/openid4vp/response
+                        /client_id: redirect_uri:http://test-issuer-verifier.credimi.io/openid4vp/response
                 verification_applies: false
             response_mode: direct_post.jwt
             response_type: vp_token
@@ -420,7 +420,7 @@ steps:
         headers:
             Content-Type: application/json
         method: POST
-        url: https://capture-wallet.credimi.io/sessions
+        url: https://test-issuer-verifier.credimi.io/sessions
     - continue_on_error: true
       id: client-id-binding-controls-616e872a-reject-non-https-redirect-uri
       linked_to: client-id-binding-controls-616e872a-reject-non-https-redirect-uri-issue-pid-session
@@ -440,7 +440,7 @@ steps:
       with:
         expected_status: 200
         method: GET
-        url: https://capture-wallet.credimi.io/sessions/${{ client-id-binding-controls-616e872a-reject-non-https-redirect-uri-issue-pid-session.outputs.body.session_id }}
+        url: https://test-issuer-verifier.credimi.io/sessions/${{ client-id-binding-controls-616e872a-reject-non-https-redirect-uri-issue-pid-session.outputs.body.session_id }}
     - continue_on_error: true
       id: client-id-binding-controls-616e872a-fetch-non-https-redirect-uri
       use: http-request
@@ -491,7 +491,7 @@ steps:
         headers:
             Content-Type: application/json
         method: POST
-        url: https://capture-wallet.credimi.io/sessions
+        url: https://test-issuer-verifier.credimi.io/sessions
     - continue_on_error: true
       id: client-id-binding-controls-616e872a-exercise-derived-response-uri
       linked_to: client-id-binding-controls-616e872a-exercise-derived-response-uri-issue-pid-session
@@ -511,7 +511,7 @@ steps:
       with:
         expected_status: 200
         method: GET
-        url: https://capture-wallet.credimi.io/sessions/${{ client-id-binding-controls-616e872a-exercise-derived-response-uri-issue-pid-session.outputs.body.session_id }}
+        url: https://test-issuer-verifier.credimi.io/sessions/${{ client-id-binding-controls-616e872a-exercise-derived-response-uri-issue-pid-session.outputs.body.session_id }}
     - continue_on_error: true
       id: client-id-binding-controls-616e872a-fetch-derived-response-uri
       use: http-request
@@ -566,7 +566,7 @@ steps:
             request_mutation:
                 outer_request:
                     set:
-                        /request_uri: http://capture-wallet.credimi.io/openid4vp/sessions/${{ client-id-binding-controls-616e872a-create-http-request-uri-target.outputs.body.session_id }}/request
+                        /request_uri: http://test-issuer-verifier.credimi.io/openid4vp/sessions/${{ client-id-binding-controls-616e872a-create-http-request-uri-target.outputs.body.session_id }}/request
                 verification_applies: false
             request_uri_method: post
             response_mode: direct_post.jwt
@@ -588,7 +588,7 @@ steps:
         headers:
             Content-Type: application/json
         method: POST
-        url: https://capture-wallet.credimi.io/sessions
+        url: https://test-issuer-verifier.credimi.io/sessions
     - continue_on_error: true
       id: client-id-binding-controls-616e872a-reject-http-request-uri
       linked_to: client-id-binding-controls-616e872a-reject-http-request-uri-issue-pid-session
@@ -608,7 +608,7 @@ steps:
       with:
         expected_status: 200
         method: GET
-        url: https://capture-wallet.credimi.io/sessions/${{ client-id-binding-controls-616e872a-reject-http-request-uri-issue-pid-session.outputs.body.session_id }}
+        url: https://test-issuer-verifier.credimi.io/sessions/${{ client-id-binding-controls-616e872a-reject-http-request-uri-issue-pid-session.outputs.body.session_id }}
     - continue_on_error: true
       id: client-id-binding-controls-616e872a-fetch-http-request-uri
       use: http-request
@@ -713,7 +713,7 @@ steps:
         headers:
             Content-Type: application/json
         method: POST
-        url: https://capture-wallet.credimi.io/sessions
+        url: https://test-issuer-verifier.credimi.io/sessions
     - continue_on_error: true
       id: client-id-prefix-controls-f49aa8ab-observe-signed-redirect-uri
       linked_to: client-id-prefix-controls-f49aa8ab-observe-signed-redirect-uri-issue-pid-session
@@ -734,7 +734,7 @@ steps:
       with:
         expected_status: 200
         method: GET
-        url: https://capture-wallet.credimi.io/sessions/${{ client-id-prefix-controls-f49aa8ab-observe-signed-redirect-uri-issue-pid-session.outputs.body.session_id }}
+        url: https://test-issuer-verifier.credimi.io/sessions/${{ client-id-prefix-controls-f49aa8ab-observe-signed-redirect-uri-issue-pid-session.outputs.body.session_id }}
     - continue_on_error: true
       id: client-id-prefix-controls-f49aa8ab-fetch-signed-redirect-uri
       use: http-request
@@ -838,7 +838,7 @@ steps:
         headers:
             Content-Type: application/json
         method: POST
-        url: https://capture-wallet.credimi.io/sessions
+        url: https://test-issuer-verifier.credimi.io/sessions
     - continue_on_error: true
       id: client-id-prefix-controls-f49aa8ab-reject-unsupported-prefix
       linked_to: client-id-prefix-controls-f49aa8ab-reject-unsupported-prefix-issue-pid-session
@@ -858,7 +858,7 @@ steps:
       with:
         expected_status: 200
         method: GET
-        url: https://capture-wallet.credimi.io/sessions/${{ client-id-prefix-controls-f49aa8ab-reject-unsupported-prefix-issue-pid-session.outputs.body.session_id }}
+        url: https://test-issuer-verifier.credimi.io/sessions/${{ client-id-prefix-controls-f49aa8ab-reject-unsupported-prefix-issue-pid-session.outputs.body.session_id }}
     - continue_on_error: true
       id: client-id-prefix-controls-f49aa8ab-fetch-unsupported-prefix
       use: http-request
@@ -909,7 +909,7 @@ steps:
         headers:
             Content-Type: application/json
         method: POST
-        url: https://capture-wallet.credimi.io/sessions
+        url: https://test-issuer-verifier.credimi.io/sessions
     - continue_on_error: true
       id: client-id-prefix-controls-f49aa8ab-reject-unsigned-https
       linked_to: client-id-prefix-controls-f49aa8ab-reject-unsigned-https-issue-pid-session
@@ -929,7 +929,7 @@ steps:
       with:
         expected_status: 200
         method: GET
-        url: https://capture-wallet.credimi.io/sessions/${{ client-id-prefix-controls-f49aa8ab-reject-unsigned-https-issue-pid-session.outputs.body.session_id }}
+        url: https://test-issuer-verifier.credimi.io/sessions/${{ client-id-prefix-controls-f49aa8ab-reject-unsigned-https-issue-pid-session.outputs.body.session_id }}
     - continue_on_error: true
       id: client-id-prefix-controls-f49aa8ab-fetch-unsigned-https
       use: http-request
@@ -951,7 +951,7 @@ steps:
         headers:
             Content-Type: application/json
         method: POST
-        url: https://capture-wallet.credimi.io/sessions
+        url: https://test-issuer-verifier.credimi.io/sessions
     - continue_on_error: true
       id: credential-digest-algorithm-1354cfc6-obtain-sha384-credential
       linked_to: credential-digest-algorithm-1354cfc6-create-sha384-issuance
@@ -969,7 +969,7 @@ steps:
       with:
         expected_status: 200
         method: GET
-        url: https://capture-wallet.credimi.io/sessions/${{ credential-digest-algorithm-1354cfc6-create-sha384-issuance.outputs.body.session_id }}
+        url: https://test-issuer-verifier.credimi.io/sessions/${{ credential-digest-algorithm-1354cfc6-create-sha384-issuance.outputs.body.session_id }}
     - continue_on_error: true
       id: credential-digest-algorithm-1354cfc6-create-sha384-presentation
       use: http-request
@@ -1030,7 +1030,7 @@ steps:
         headers:
             Content-Type: application/json
         method: POST
-        url: https://capture-wallet.credimi.io/sessions
+        url: https://test-issuer-verifier.credimi.io/sessions
     - continue_on_error: true
       id: credential-digest-algorithm-1354cfc6-obtain-sha384-selection-credential
       linked_to: credential-digest-algorithm-1354cfc6-create-sha384-selection-issuance
@@ -1046,7 +1046,7 @@ steps:
       with:
         expected_status: 200
         method: GET
-        url: https://capture-wallet.credimi.io/sessions/${{ credential-digest-algorithm-1354cfc6-create-sha384-selection-issuance.outputs.body.session_id }}
+        url: https://test-issuer-verifier.credimi.io/sessions/${{ credential-digest-algorithm-1354cfc6-create-sha384-selection-issuance.outputs.body.session_id }}
     - continue_on_error: true
       id: credential-digest-algorithm-1354cfc6-create-sha256-selection-issuance
       use: http-request
@@ -1060,7 +1060,7 @@ steps:
         headers:
             Content-Type: application/json
         method: POST
-        url: https://capture-wallet.credimi.io/sessions
+        url: https://test-issuer-verifier.credimi.io/sessions
     - continue_on_error: true
       id: credential-digest-algorithm-1354cfc6-obtain-sha256-selection-credential
       linked_to: credential-digest-algorithm-1354cfc6-create-sha256-selection-issuance
@@ -1076,7 +1076,7 @@ steps:
       with:
         expected_status: 200
         method: GET
-        url: https://capture-wallet.credimi.io/sessions/${{ credential-digest-algorithm-1354cfc6-create-sha256-selection-issuance.outputs.body.session_id }}
+        url: https://test-issuer-verifier.credimi.io/sessions/${{ credential-digest-algorithm-1354cfc6-create-sha256-selection-issuance.outputs.body.session_id }}
     - continue_on_error: true
       id: credential-digest-algorithm-1354cfc6-create-sha256-only-presentation
       use: http-request
@@ -1134,7 +1134,7 @@ steps:
         headers:
             Content-Type: application/json
         method: POST
-        url: https://capture-wallet.credimi.io/sessions
+        url: https://test-issuer-verifier.credimi.io/sessions
     - continue_on_error: true
       id: credential-status-list-13040d21-obtain-status-sdjwt-credential
       linked_to: credential-status-list-13040d21-create-status-sdjwt-issuance-session
@@ -1152,7 +1152,7 @@ steps:
       with:
         expected_status: 200
         method: GET
-        url: https://capture-wallet.credimi.io/sessions/${{ credential-status-list-13040d21-create-status-sdjwt-issuance-session.outputs.body.session_id }}
+        url: https://test-issuer-verifier.credimi.io/sessions/${{ credential-status-list-13040d21-create-status-sdjwt-issuance-session.outputs.body.session_id }}
     - continue_on_error: true
       id: credential-status-list-13040d21-create-status-sdjwt-presentation
       use: http-request
@@ -1215,7 +1215,7 @@ steps:
         headers:
             Content-Type: application/json
         method: POST
-        url: https://capture-wallet.credimi.io/sessions
+        url: https://test-issuer-verifier.credimi.io/sessions
     - continue_on_error: true
       id: credential-status-list-13040d21-obtain-status-mdoc-credential
       linked_to: credential-status-list-13040d21-create-status-mdoc-issuance-session
@@ -1231,7 +1231,7 @@ steps:
       with:
         expected_status: 200
         method: GET
-        url: https://capture-wallet.credimi.io/sessions/${{ credential-status-list-13040d21-create-status-mdoc-issuance-session.outputs.body.session_id }}
+        url: https://test-issuer-verifier.credimi.io/sessions/${{ credential-status-list-13040d21-create-status-mdoc-issuance-session.outputs.body.session_id }}
     - continue_on_error: true
       id: credential-status-list-13040d21-create-status-mdoc-presentation
       use: http-request
@@ -1317,7 +1317,7 @@ steps:
         headers:
             Content-Type: application/json
         method: POST
-        url: https://capture-wallet.credimi.io/sessions
+        url: https://test-issuer-verifier.credimi.io/sessions
     - continue_on_error: true
       id: dc-api-invalid-signature-32532cf2-invoke-dc-api-invalid-signature-issue-pid
       linked_to: dc-api-invalid-signature-32532cf2-invoke-dc-api-invalid-signature-issue-pid-session
@@ -1344,7 +1344,7 @@ steps:
       with:
         expected_status: 200
         method: GET
-        url: https://capture-wallet.credimi.io/sessions/${{ dc-api-invalid-signature-32532cf2-invoke-dc-api-invalid-signature-issue-pid-session.outputs.body.session_id }}
+        url: https://test-issuer-verifier.credimi.io/sessions/${{ dc-api-invalid-signature-32532cf2-invoke-dc-api-invalid-signature-issue-pid-session.outputs.body.session_id }}
     - continue_on_error: true
       id: dc-api-invalid-signature-32532cf2-fetch-dc-api-invalid-signature
       use: http-request
@@ -1389,7 +1389,7 @@ steps:
         headers:
             Content-Type: application/json
         method: POST
-        url: https://capture-wallet.credimi.io/sessions
+        url: https://test-issuer-verifier.credimi.io/sessions
     - continue_on_error: true
       id: dc-api-multisigned-492c82d7-invoke-dc-api-multisigned-issue-pid
       linked_to: dc-api-multisigned-492c82d7-invoke-dc-api-multisigned-issue-pid-session
@@ -1416,7 +1416,7 @@ steps:
       with:
         expected_status: 200
         method: GET
-        url: https://capture-wallet.credimi.io/sessions/${{ dc-api-multisigned-492c82d7-invoke-dc-api-multisigned-issue-pid-session.outputs.body.session_id }}
+        url: https://test-issuer-verifier.credimi.io/sessions/${{ dc-api-multisigned-492c82d7-invoke-dc-api-multisigned-issue-pid-session.outputs.body.session_id }}
     - continue_on_error: true
       id: dc-api-multisigned-492c82d7-fetch-dc-api-multisigned
       use: http-request
@@ -1461,7 +1461,7 @@ steps:
         headers:
             Content-Type: application/json
         method: POST
-        url: https://capture-wallet.credimi.io/sessions
+        url: https://test-issuer-verifier.credimi.io/sessions
     - continue_on_error: true
       id: dc-api-signed-encrypted-34d23faf-invoke-dc-api-signed-encrypted-issue-pid
       linked_to: dc-api-signed-encrypted-34d23faf-invoke-dc-api-signed-encrypted-issue-pid-session
@@ -1488,7 +1488,7 @@ steps:
       with:
         expected_status: 200
         method: GET
-        url: https://capture-wallet.credimi.io/sessions/${{ dc-api-signed-encrypted-34d23faf-invoke-dc-api-signed-encrypted-issue-pid-session.outputs.body.session_id }}
+        url: https://test-issuer-verifier.credimi.io/sessions/${{ dc-api-signed-encrypted-34d23faf-invoke-dc-api-signed-encrypted-issue-pid-session.outputs.body.session_id }}
     - continue_on_error: true
       id: dc-api-signed-encrypted-34d23faf-fetch-dc-api-signed-encrypted
       use: http-request
@@ -1533,7 +1533,7 @@ steps:
         headers:
             Content-Type: application/json
         method: POST
-        url: https://capture-wallet.credimi.io/sessions
+        url: https://test-issuer-verifier.credimi.io/sessions
     - continue_on_error: true
       id: dc-api-unencrypted-f995d5b2-invoke-dc-api-unencrypted-issue-pid
       linked_to: dc-api-unencrypted-f995d5b2-invoke-dc-api-unencrypted-issue-pid-session
@@ -1560,7 +1560,7 @@ steps:
       with:
         expected_status: 200
         method: GET
-        url: https://capture-wallet.credimi.io/sessions/${{ dc-api-unencrypted-f995d5b2-invoke-dc-api-unencrypted-issue-pid-session.outputs.body.session_id }}
+        url: https://test-issuer-verifier.credimi.io/sessions/${{ dc-api-unencrypted-f995d5b2-invoke-dc-api-unencrypted-issue-pid-session.outputs.body.session_id }}
     - continue_on_error: true
       id: dc-api-unencrypted-f995d5b2-fetch-dc-api-unencrypted
       use: http-request
@@ -1605,7 +1605,7 @@ steps:
         headers:
             Content-Type: application/json
         method: POST
-        url: https://capture-wallet.credimi.io/sessions
+        url: https://test-issuer-verifier.credimi.io/sessions
     - continue_on_error: true
       id: dc-api-unsigned-a813364d-invoke-dc-api-unsigned-issue-pid
       linked_to: dc-api-unsigned-a813364d-invoke-dc-api-unsigned-issue-pid-session
@@ -1632,7 +1632,7 @@ steps:
       with:
         expected_status: 200
         method: GET
-        url: https://capture-wallet.credimi.io/sessions/${{ dc-api-unsigned-a813364d-invoke-dc-api-unsigned-issue-pid-session.outputs.body.session_id }}
+        url: https://test-issuer-verifier.credimi.io/sessions/${{ dc-api-unsigned-a813364d-invoke-dc-api-unsigned-issue-pid-session.outputs.body.session_id }}
     - continue_on_error: true
       id: dc-api-unsigned-a813364d-fetch-dc-api-unsigned
       use: http-request
@@ -1895,7 +1895,7 @@ steps:
         headers:
             Content-Type: application/json
         method: POST
-        url: https://capture-wallet.credimi.io/sessions
+        url: https://test-issuer-verifier.credimi.io/sessions
     - continue_on_error: true
       id: dcql-baseline-ab869899-exercise-wallet
       linked_to: dcql-baseline-ab869899-exercise-wallet-issue-pid-session
@@ -1916,7 +1916,7 @@ steps:
       with:
         expected_status: 200
         method: GET
-        url: https://capture-wallet.credimi.io/sessions/${{ dcql-baseline-ab869899-exercise-wallet-issue-pid-session.outputs.body.session_id }}
+        url: https://test-issuer-verifier.credimi.io/sessions/${{ dcql-baseline-ab869899-exercise-wallet-issue-pid-session.outputs.body.session_id }}
     - continue_on_error: true
       id: dcql-baseline-ab869899-fetch-capture-session
       use: http-request
@@ -3907,7 +3907,7 @@ steps:
         headers:
             Content-Type: application/json
         method: POST
-        url: https://capture-wallet.credimi.io/sessions
+        url: https://test-issuer-verifier.credimi.io/sessions
     - continue_on_error: true
       id: dcql-combined-value-constraints-6bdb8a96-obtain-full-match-credential
       linked_to: dcql-combined-value-constraints-6bdb8a96-create-full-match-issuance
@@ -3931,7 +3931,7 @@ steps:
         headers:
             Content-Type: application/json
         method: POST
-        url: https://capture-wallet.credimi.io/sessions
+        url: https://test-issuer-verifier.credimi.io/sessions
     - continue_on_error: true
       id: dcql-combined-value-constraints-6bdb8a96-obtain-age-trap-credential
       linked_to: dcql-combined-value-constraints-6bdb8a96-create-age-trap-issuance
@@ -3953,7 +3953,7 @@ steps:
         headers:
             Content-Type: application/json
         method: POST
-        url: https://capture-wallet.credimi.io/sessions
+        url: https://test-issuer-verifier.credimi.io/sessions
     - continue_on_error: true
       id: dcql-combined-value-constraints-6bdb8a96-obtain-case-trap-credential
       linked_to: dcql-combined-value-constraints-6bdb8a96-create-case-trap-issuance
@@ -3975,7 +3975,7 @@ steps:
         headers:
             Content-Type: application/json
         method: POST
-        url: https://capture-wallet.credimi.io/sessions
+        url: https://test-issuer-verifier.credimi.io/sessions
     - continue_on_error: true
       id: dcql-combined-value-constraints-6bdb8a96-obtain-whitespace-trap-credential
       linked_to: dcql-combined-value-constraints-6bdb8a96-create-whitespace-trap-issuance
@@ -3997,7 +3997,7 @@ steps:
         headers:
             Content-Type: application/json
         method: POST
-        url: https://capture-wallet.credimi.io/sessions
+        url: https://test-issuer-verifier.credimi.io/sessions
     - continue_on_error: true
       id: dcql-combined-value-constraints-6bdb8a96-obtain-diacritics-trap-credential
       linked_to: dcql-combined-value-constraints-6bdb8a96-create-diacritics-trap-issuance
@@ -4019,7 +4019,7 @@ steps:
         headers:
             Content-Type: application/json
         method: POST
-        url: https://capture-wallet.credimi.io/sessions
+        url: https://test-issuer-verifier.credimi.io/sessions
     - continue_on_error: true
       id: dcql-combined-value-constraints-6bdb8a96-obtain-no-diacritics-trap-credential
       linked_to: dcql-combined-value-constraints-6bdb8a96-create-no-diacritics-trap-issuance
@@ -4041,7 +4041,7 @@ steps:
         headers:
             Content-Type: application/json
         method: POST
-        url: https://capture-wallet.credimi.io/sessions
+        url: https://test-issuer-verifier.credimi.io/sessions
     - continue_on_error: true
       id: dcql-combined-value-constraints-6bdb8a96-obtain-array-trap-credential
       linked_to: dcql-combined-value-constraints-6bdb8a96-create-array-trap-issuance
@@ -4063,7 +4063,7 @@ steps:
         headers:
             Content-Type: application/json
         method: POST
-        url: https://capture-wallet.credimi.io/sessions
+        url: https://test-issuer-verifier.credimi.io/sessions
     - continue_on_error: true
       id: dcql-combined-value-constraints-6bdb8a96-obtain-expiry-trap-credential
       linked_to: dcql-combined-value-constraints-6bdb8a96-create-expiry-trap-issuance
@@ -4079,56 +4079,56 @@ steps:
       with:
         expected_status: 200
         method: GET
-        url: https://capture-wallet.credimi.io/sessions/${{ dcql-combined-value-constraints-6bdb8a96-create-full-match-issuance.outputs.body.session_id }}
+        url: https://test-issuer-verifier.credimi.io/sessions/${{ dcql-combined-value-constraints-6bdb8a96-create-full-match-issuance.outputs.body.session_id }}
     - continue_on_error: true
       id: dcql-combined-value-constraints-6bdb8a96-fetch-age-trap-issuance
       use: http-request
       with:
         expected_status: 200
         method: GET
-        url: https://capture-wallet.credimi.io/sessions/${{ dcql-combined-value-constraints-6bdb8a96-create-age-trap-issuance.outputs.body.session_id }}
+        url: https://test-issuer-verifier.credimi.io/sessions/${{ dcql-combined-value-constraints-6bdb8a96-create-age-trap-issuance.outputs.body.session_id }}
     - continue_on_error: true
       id: dcql-combined-value-constraints-6bdb8a96-fetch-case-trap-issuance
       use: http-request
       with:
         expected_status: 200
         method: GET
-        url: https://capture-wallet.credimi.io/sessions/${{ dcql-combined-value-constraints-6bdb8a96-create-case-trap-issuance.outputs.body.session_id }}
+        url: https://test-issuer-verifier.credimi.io/sessions/${{ dcql-combined-value-constraints-6bdb8a96-create-case-trap-issuance.outputs.body.session_id }}
     - continue_on_error: true
       id: dcql-combined-value-constraints-6bdb8a96-fetch-whitespace-trap-issuance
       use: http-request
       with:
         expected_status: 200
         method: GET
-        url: https://capture-wallet.credimi.io/sessions/${{ dcql-combined-value-constraints-6bdb8a96-create-whitespace-trap-issuance.outputs.body.session_id }}
+        url: https://test-issuer-verifier.credimi.io/sessions/${{ dcql-combined-value-constraints-6bdb8a96-create-whitespace-trap-issuance.outputs.body.session_id }}
     - continue_on_error: true
       id: dcql-combined-value-constraints-6bdb8a96-fetch-diacritics-trap-issuance
       use: http-request
       with:
         expected_status: 200
         method: GET
-        url: https://capture-wallet.credimi.io/sessions/${{ dcql-combined-value-constraints-6bdb8a96-create-diacritics-trap-issuance.outputs.body.session_id }}
+        url: https://test-issuer-verifier.credimi.io/sessions/${{ dcql-combined-value-constraints-6bdb8a96-create-diacritics-trap-issuance.outputs.body.session_id }}
     - continue_on_error: true
       id: dcql-combined-value-constraints-6bdb8a96-fetch-no-diacritics-trap-issuance
       use: http-request
       with:
         expected_status: 200
         method: GET
-        url: https://capture-wallet.credimi.io/sessions/${{ dcql-combined-value-constraints-6bdb8a96-create-no-diacritics-trap-issuance.outputs.body.session_id }}
+        url: https://test-issuer-verifier.credimi.io/sessions/${{ dcql-combined-value-constraints-6bdb8a96-create-no-diacritics-trap-issuance.outputs.body.session_id }}
     - continue_on_error: true
       id: dcql-combined-value-constraints-6bdb8a96-fetch-array-trap-issuance
       use: http-request
       with:
         expected_status: 200
         method: GET
-        url: https://capture-wallet.credimi.io/sessions/${{ dcql-combined-value-constraints-6bdb8a96-create-array-trap-issuance.outputs.body.session_id }}
+        url: https://test-issuer-verifier.credimi.io/sessions/${{ dcql-combined-value-constraints-6bdb8a96-create-array-trap-issuance.outputs.body.session_id }}
     - continue_on_error: true
       id: dcql-combined-value-constraints-6bdb8a96-fetch-expiry-trap-issuance
       use: http-request
       with:
         expected_status: 200
         method: GET
-        url: https://capture-wallet.credimi.io/sessions/${{ dcql-combined-value-constraints-6bdb8a96-create-expiry-trap-issuance.outputs.body.session_id }}
+        url: https://test-issuer-verifier.credimi.io/sessions/${{ dcql-combined-value-constraints-6bdb8a96-create-expiry-trap-issuance.outputs.body.session_id }}
     - continue_on_error: true
       id: dcql-combined-value-constraints-6bdb8a96-create-combined-constraint-request
       use: http-request
@@ -4204,7 +4204,7 @@ steps:
         headers:
             Content-Type: application/json
         method: POST
-        url: https://capture-wallet.credimi.io/sessions
+        url: https://test-issuer-verifier.credimi.io/sessions
     - continue_on_error: true
       id: dcql-combined-value-constraints-6bdb8a96-obtain-numeric-type-trap-credential
       linked_to: dcql-combined-value-constraints-6bdb8a96-create-numeric-type-trap-issuance
@@ -4220,7 +4220,7 @@ steps:
       with:
         expected_status: 200
         method: GET
-        url: https://capture-wallet.credimi.io/sessions/${{ dcql-combined-value-constraints-6bdb8a96-create-numeric-type-trap-issuance.outputs.body.session_id }}
+        url: https://test-issuer-verifier.credimi.io/sessions/${{ dcql-combined-value-constraints-6bdb8a96-create-numeric-type-trap-issuance.outputs.body.session_id }}
     - continue_on_error: true
       id: dcql-combined-value-constraints-6bdb8a96-create-numeric-type-trap-request
       use: http-request
@@ -4415,7 +4415,7 @@ steps:
         headers:
             Content-Type: application/json
         method: POST
-        url: https://capture-wallet.credimi.io/sessions
+        url: https://test-issuer-verifier.credimi.io/sessions
     - continue_on_error: true
       id: dcql-credential-formats-3cfeac03-credential-formats-035-obtain-pid-person-b
       linked_to: dcql-credential-formats-3cfeac03-credential-formats-035-create-pid-person-b-issuance
@@ -4431,7 +4431,7 @@ steps:
       with:
         expected_status: 200
         method: GET
-        url: https://capture-wallet.credimi.io/sessions/${{ dcql-credential-formats-3cfeac03-credential-formats-035-create-pid-person-b-issuance.outputs.body.session_id }}
+        url: https://test-issuer-verifier.credimi.io/sessions/${{ dcql-credential-formats-3cfeac03-credential-formats-035-create-pid-person-b-issuance.outputs.body.session_id }}
     - continue_on_error: true
       id: dcql-credential-formats-3cfeac03-credential-formats-035-create-capture-session
       use: http-request
@@ -4616,7 +4616,7 @@ steps:
         headers:
             Content-Type: application/json
         method: POST
-        url: https://capture-wallet.credimi.io/sessions
+        url: https://test-issuer-verifier.credimi.io/sessions
     - continue_on_error: true
       id: dcql-credential-formats-3cfeac03-credential-formats-040-exercise-wallet
       linked_to: dcql-credential-formats-3cfeac03-credential-formats-040-exercise-wallet-issue-pid-session
@@ -4636,7 +4636,7 @@ steps:
       with:
         expected_status: 200
         method: GET
-        url: https://capture-wallet.credimi.io/sessions/${{ dcql-credential-formats-3cfeac03-credential-formats-040-exercise-wallet-issue-pid-session.outputs.body.session_id }}
+        url: https://test-issuer-verifier.credimi.io/sessions/${{ dcql-credential-formats-3cfeac03-credential-formats-040-exercise-wallet-issue-pid-session.outputs.body.session_id }}
     - continue_on_error: true
       id: dcql-credential-formats-3cfeac03-credential-formats-040-fetch-capture-session
       use: http-request
@@ -5327,7 +5327,7 @@ steps:
         headers:
             Content-Type: application/json
         method: POST
-        url: https://capture-wallet.credimi.io/sessions
+        url: https://test-issuer-verifier.credimi.io/sessions
     - continue_on_error: true
       id: dcql-credential-sets-options-valid-r-bea443fd-present-valid-credential-sets-options
       linked_to: dcql-credential-sets-options-valid-r-bea443fd-present-valid-credential-sets-options-issue-pid-session
@@ -5348,7 +5348,7 @@ steps:
       with:
         expected_status: 200
         method: GET
-        url: https://capture-wallet.credimi.io/sessions/${{ dcql-credential-sets-options-valid-r-bea443fd-present-valid-credential-sets-options-issue-pid-session.outputs.body.session_id }}
+        url: https://test-issuer-verifier.credimi.io/sessions/${{ dcql-credential-sets-options-valid-r-bea443fd-present-valid-credential-sets-options-issue-pid-session.outputs.body.session_id }}
     - continue_on_error: true
       id: dcql-credential-sets-options-valid-r-bea443fd-fetch-capture-session
       use: http-request
@@ -5592,7 +5592,7 @@ steps:
         headers:
             Content-Type: application/json
         method: POST
-        url: https://capture-wallet.credimi.io/sessions
+        url: https://test-issuer-verifier.credimi.io/sessions
     - continue_on_error: true
       id: dcql-credential-sets-required-true-n-bfc8e293-reject-required-credential-set
       linked_to: dcql-credential-sets-required-true-n-bfc8e293-reject-required-credential-set-issue-pid-session
@@ -5613,7 +5613,7 @@ steps:
       with:
         expected_status: 200
         method: GET
-        url: https://capture-wallet.credimi.io/sessions/${{ dcql-credential-sets-required-true-n-bfc8e293-reject-required-credential-set-issue-pid-session.outputs.body.session_id }}
+        url: https://test-issuer-verifier.credimi.io/sessions/${{ dcql-credential-sets-required-true-n-bfc8e293-reject-required-credential-set-issue-pid-session.outputs.body.session_id }}
     - continue_on_error: true
       id: dcql-credential-sets-required-true-n-bfc8e293-fetch-capture-session
       use: http-request
@@ -5921,7 +5921,7 @@ steps:
         headers:
             Content-Type: application/json
         method: POST
-        url: https://capture-wallet.credimi.io/sessions
+        url: https://test-issuer-verifier.credimi.io/sessions
     - continue_on_error: true
       id: dcql-degree-array-index-4bda57a0-obtain-degree-credential
       linked_to: dcql-degree-array-index-4bda57a0-create-degree-issuance-session
@@ -5939,7 +5939,7 @@ steps:
       with:
         expected_status: 200
         method: GET
-        url: https://capture-wallet.credimi.io/sessions/${{ dcql-degree-array-index-4bda57a0-create-degree-issuance-session.outputs.body.session_id }}
+        url: https://test-issuer-verifier.credimi.io/sessions/${{ dcql-degree-array-index-4bda57a0-create-degree-issuance-session.outputs.body.session_id }}
     - continue_on_error: true
       id: dcql-degree-array-index-4bda57a0-create-degree-presentation
       use: http-request
@@ -5998,7 +5998,7 @@ steps:
         headers:
             Content-Type: application/json
         method: POST
-        url: https://capture-wallet.credimi.io/sessions
+        url: https://test-issuer-verifier.credimi.io/sessions
     - continue_on_error: true
       id: dcql-degree-array-selector-5794d6e6-obtain-degree-credential
       linked_to: dcql-degree-array-selector-5794d6e6-create-degree-issuance-session
@@ -6016,7 +6016,7 @@ steps:
       with:
         expected_status: 200
         method: GET
-        url: https://capture-wallet.credimi.io/sessions/${{ dcql-degree-array-selector-5794d6e6-create-degree-issuance-session.outputs.body.session_id }}
+        url: https://test-issuer-verifier.credimi.io/sessions/${{ dcql-degree-array-selector-5794d6e6-create-degree-issuance-session.outputs.body.session_id }}
     - continue_on_error: true
       id: dcql-degree-array-selector-5794d6e6-create-degree-presentation
       use: http-request
@@ -6076,7 +6076,7 @@ steps:
         headers:
             Content-Type: application/json
         method: POST
-        url: https://capture-wallet.credimi.io/sessions
+        url: https://test-issuer-verifier.credimi.io/sessions
     - continue_on_error: true
       id: dcql-degree-index-selector-9bbb109a-obtain-degree-credential
       linked_to: dcql-degree-index-selector-9bbb109a-create-degree-issuance-session
@@ -6094,7 +6094,7 @@ steps:
       with:
         expected_status: 200
         method: GET
-        url: https://capture-wallet.credimi.io/sessions/${{ dcql-degree-index-selector-9bbb109a-create-degree-issuance-session.outputs.body.session_id }}
+        url: https://test-issuer-verifier.credimi.io/sessions/${{ dcql-degree-index-selector-9bbb109a-create-degree-issuance-session.outputs.body.session_id }}
     - continue_on_error: true
       id: dcql-degree-index-selector-9bbb109a-create-degree-presentation
       use: http-request
@@ -7887,7 +7887,7 @@ steps:
             request_mutation:
                 request_object:
                     set:
-                        /aud: https://capture-wallet.credimi.io/fcaf-not-the-wallet-audience
+                        /aud: https://test-issuer-verifier.credimi.io/fcaf-not-the-wallet-audience
                 verification_applies: false
             request_uri_method: post
             response_mode: direct_post.jwt
@@ -7910,7 +7910,7 @@ steps:
         headers:
             Content-Type: application/json
         method: POST
-        url: https://capture-wallet.credimi.io/sessions
+        url: https://test-issuer-verifier.credimi.io/sessions
     - continue_on_error: true
       id: dcql-interaction-metadata-f9737358-reject-aud-mismatch
       linked_to: dcql-interaction-metadata-f9737358-reject-aud-mismatch-issue-pid-session
@@ -7931,7 +7931,7 @@ steps:
       with:
         expected_status: 200
         method: GET
-        url: https://capture-wallet.credimi.io/sessions/${{ dcql-interaction-metadata-f9737358-reject-aud-mismatch-issue-pid-session.outputs.body.session_id }}
+        url: https://test-issuer-verifier.credimi.io/sessions/${{ dcql-interaction-metadata-f9737358-reject-aud-mismatch-issue-pid-session.outputs.body.session_id }}
     - continue_on_error: true
       id: dcql-interaction-metadata-f9737358-fetch-aud-mismatch-session
       use: http-request
@@ -8049,7 +8049,7 @@ steps:
         headers:
             Content-Type: application/json
         method: POST
-        url: https://capture-wallet.credimi.io/sessions
+        url: https://test-issuer-verifier.credimi.io/sessions
     - continue_on_error: true
       id: dcql-main-interaction-eeb8ef1f-main-interaction-019-present-with-reference-implementation
       linked_to: dcql-main-interaction-eeb8ef1f-main-interaction-019-present-with-reference-implementation-issue-pid-session
@@ -8070,7 +8070,7 @@ steps:
       with:
         expected_status: 200
         method: GET
-        url: https://capture-wallet.credimi.io/sessions/${{ dcql-main-interaction-eeb8ef1f-main-interaction-019-present-with-reference-implementation-issue-pid-session.outputs.body.session_id }}
+        url: https://test-issuer-verifier.credimi.io/sessions/${{ dcql-main-interaction-eeb8ef1f-main-interaction-019-present-with-reference-implementation-issue-pid-session.outputs.body.session_id }}
     - continue_on_error: true
       id: dcql-main-interaction-eeb8ef1f-main-interaction-019-fetch-capture-session
       use: http-request
@@ -8123,7 +8123,7 @@ steps:
         headers:
             Content-Type: application/json
         method: POST
-        url: https://capture-wallet.credimi.io/sessions
+        url: https://test-issuer-verifier.credimi.io/sessions
     - continue_on_error: true
       id: dcql-main-interaction-eeb8ef1f-main-interaction-020-present-second-preferred-option
       linked_to: dcql-main-interaction-eeb8ef1f-main-interaction-020-present-second-preferred-option-issue-pid-session
@@ -8143,7 +8143,7 @@ steps:
       with:
         expected_status: 200
         method: GET
-        url: https://capture-wallet.credimi.io/sessions/${{ dcql-main-interaction-eeb8ef1f-main-interaction-020-present-second-preferred-option-issue-pid-session.outputs.body.session_id }}
+        url: https://test-issuer-verifier.credimi.io/sessions/${{ dcql-main-interaction-eeb8ef1f-main-interaction-020-present-second-preferred-option-issue-pid-session.outputs.body.session_id }}
     - continue_on_error: true
       id: dcql-main-interaction-eeb8ef1f-main-interaction-020-fetch-result
       use: http-request
@@ -8184,7 +8184,7 @@ steps:
         headers:
             Content-Type: application/json
         method: POST
-        url: https://capture-wallet.credimi.io/sessions
+        url: https://test-issuer-verifier.credimi.io/sessions
     - continue_on_error: true
       id: dcql-main-interaction-eeb8ef1f-main-interaction-022-reject-claim-sets-without-claims
       linked_to: dcql-main-interaction-eeb8ef1f-main-interaction-022-reject-claim-sets-without-claims-issue-pid-session
@@ -8204,7 +8204,7 @@ steps:
       with:
         expected_status: 200
         method: GET
-        url: https://capture-wallet.credimi.io/sessions/${{ dcql-main-interaction-eeb8ef1f-main-interaction-022-reject-claim-sets-without-claims-issue-pid-session.outputs.body.session_id }}
+        url: https://test-issuer-verifier.credimi.io/sessions/${{ dcql-main-interaction-eeb8ef1f-main-interaction-022-reject-claim-sets-without-claims-issue-pid-session.outputs.body.session_id }}
     - continue_on_error: true
       id: dcql-main-interaction-eeb8ef1f-main-interaction-022-fetch-result
       use: http-request
@@ -8258,7 +8258,7 @@ steps:
         headers:
             Content-Type: application/json
         method: POST
-        url: https://capture-wallet.credimi.io/sessions
+        url: https://test-issuer-verifier.credimi.io/sessions
     - continue_on_error: true
       id: dcql-main-interaction-eeb8ef1f-main-interaction-025-present-partial-fallback
       linked_to: dcql-main-interaction-eeb8ef1f-main-interaction-025-present-partial-fallback-issue-pid-session
@@ -8278,7 +8278,7 @@ steps:
       with:
         expected_status: 200
         method: GET
-        url: https://capture-wallet.credimi.io/sessions/${{ dcql-main-interaction-eeb8ef1f-main-interaction-025-present-partial-fallback-issue-pid-session.outputs.body.session_id }}
+        url: https://test-issuer-verifier.credimi.io/sessions/${{ dcql-main-interaction-eeb8ef1f-main-interaction-025-present-partial-fallback-issue-pid-session.outputs.body.session_id }}
     - continue_on_error: true
       id: dcql-main-interaction-eeb8ef1f-main-interaction-025-fetch-result
       use: http-request
@@ -8322,7 +8322,7 @@ steps:
         headers:
             Content-Type: application/json
         method: POST
-        url: https://capture-wallet.credimi.io/sessions
+        url: https://test-issuer-verifier.credimi.io/sessions
     - continue_on_error: true
       id: dcql-main-interaction-eeb8ef1f-main-interaction-026-exercise-no-match
       linked_to: dcql-main-interaction-eeb8ef1f-main-interaction-026-exercise-no-match-issue-pid-session
@@ -8342,7 +8342,7 @@ steps:
       with:
         expected_status: 200
         method: GET
-        url: https://capture-wallet.credimi.io/sessions/${{ dcql-main-interaction-eeb8ef1f-main-interaction-026-exercise-no-match-issue-pid-session.outputs.body.session_id }}
+        url: https://test-issuer-verifier.credimi.io/sessions/${{ dcql-main-interaction-eeb8ef1f-main-interaction-026-exercise-no-match-issue-pid-session.outputs.body.session_id }}
     - continue_on_error: true
       id: dcql-main-interaction-eeb8ef1f-main-interaction-026-fetch-result
       use: http-request
@@ -8386,7 +8386,7 @@ steps:
         headers:
             Content-Type: application/json
         method: POST
-        url: https://capture-wallet.credimi.io/sessions
+        url: https://test-issuer-verifier.credimi.io/sessions
     - continue_on_error: true
       id: dcql-main-interaction-eeb8ef1f-main-interaction-027-present-possession
       linked_to: dcql-main-interaction-eeb8ef1f-main-interaction-027-present-possession-issue-pid-session
@@ -8406,7 +8406,7 @@ steps:
       with:
         expected_status: 200
         method: GET
-        url: https://capture-wallet.credimi.io/sessions/${{ dcql-main-interaction-eeb8ef1f-main-interaction-027-present-possession-issue-pid-session.outputs.body.session_id }}
+        url: https://test-issuer-verifier.credimi.io/sessions/${{ dcql-main-interaction-eeb8ef1f-main-interaction-027-present-possession-issue-pid-session.outputs.body.session_id }}
     - continue_on_error: true
       id: dcql-main-interaction-eeb8ef1f-main-interaction-027-fetch-possession
       use: http-request
@@ -8454,7 +8454,7 @@ steps:
         headers:
             Content-Type: application/json
         method: POST
-        url: https://capture-wallet.credimi.io/sessions
+        url: https://test-issuer-verifier.credimi.io/sessions
     - continue_on_error: true
       id: dcql-main-interaction-eeb8ef1f-main-interaction-027-exercise-no-match
       linked_to: dcql-main-interaction-eeb8ef1f-main-interaction-027-exercise-no-match-issue-pid-session
@@ -8474,7 +8474,7 @@ steps:
       with:
         expected_status: 200
         method: GET
-        url: https://capture-wallet.credimi.io/sessions/${{ dcql-main-interaction-eeb8ef1f-main-interaction-027-exercise-no-match-issue-pid-session.outputs.body.session_id }}
+        url: https://test-issuer-verifier.credimi.io/sessions/${{ dcql-main-interaction-eeb8ef1f-main-interaction-027-exercise-no-match-issue-pid-session.outputs.body.session_id }}
     - continue_on_error: true
       id: dcql-main-interaction-eeb8ef1f-main-interaction-027-fetch-result
       use: http-request
@@ -8632,7 +8632,7 @@ steps:
         headers:
             Content-Type: application/json
         method: POST
-        url: https://capture-wallet.credimi.io/sessions
+        url: https://test-issuer-verifier.credimi.io/sessions
     - continue_on_error: true
       id: dcql-main-interaction-eeb8ef1f-main-interaction-043-present-optional-no-match
       linked_to: dcql-main-interaction-eeb8ef1f-main-interaction-043-present-optional-no-match-issue-pid-session
@@ -8652,7 +8652,7 @@ steps:
       with:
         expected_status: 200
         method: GET
-        url: https://capture-wallet.credimi.io/sessions/${{ dcql-main-interaction-eeb8ef1f-main-interaction-043-present-optional-no-match-issue-pid-session.outputs.body.session_id }}
+        url: https://test-issuer-verifier.credimi.io/sessions/${{ dcql-main-interaction-eeb8ef1f-main-interaction-043-present-optional-no-match-issue-pid-session.outputs.body.session_id }}
     - continue_on_error: true
       id: dcql-main-interaction-eeb8ef1f-main-interaction-043-fetch-optional-no-match-result
       use: http-request
@@ -8815,7 +8815,7 @@ steps:
         headers:
             Content-Type: application/json
         method: POST
-        url: https://capture-wallet.credimi.io/sessions
+        url: https://test-issuer-verifier.credimi.io/sessions
     - continue_on_error: true
       id: dcql-main-interaction-eeb8ef1f-main-interaction-031-present-combined-option
       linked_to: dcql-main-interaction-eeb8ef1f-main-interaction-031-present-combined-option-issue-pid-session
@@ -8835,7 +8835,7 @@ steps:
       with:
         expected_status: 200
         method: GET
-        url: https://capture-wallet.credimi.io/sessions/${{ dcql-main-interaction-eeb8ef1f-main-interaction-031-present-combined-option-issue-pid-session.outputs.body.session_id }}
+        url: https://test-issuer-verifier.credimi.io/sessions/${{ dcql-main-interaction-eeb8ef1f-main-interaction-031-present-combined-option-issue-pid-session.outputs.body.session_id }}
     - continue_on_error: true
       id: dcql-main-interaction-eeb8ef1f-main-interaction-031-fetch-result
       use: http-request
@@ -8890,7 +8890,7 @@ steps:
         headers:
             Content-Type: application/json
         method: POST
-        url: https://capture-wallet.credimi.io/sessions
+        url: https://test-issuer-verifier.credimi.io/sessions
     - continue_on_error: true
       id: dcql-main-interaction-eeb8ef1f-main-interaction-039-present-two-credentials-issue-pid-2-session
       linked_to: dcql-main-interaction-eeb8ef1f-main-interaction-039-present-two-credentials-issue-pid-session
@@ -8903,7 +8903,7 @@ steps:
         headers:
             Content-Type: application/json
         method: POST
-        url: https://capture-wallet.credimi.io/sessions
+        url: https://test-issuer-verifier.credimi.io/sessions
     - continue_on_error: true
       id: dcql-main-interaction-eeb8ef1f-main-interaction-039-present-two-credentials
       linked_to: dcql-main-interaction-eeb8ef1f-main-interaction-039-present-two-credentials-issue-pid-2-session
@@ -8926,14 +8926,14 @@ steps:
       with:
         expected_status: 200
         method: GET
-        url: https://capture-wallet.credimi.io/sessions/${{ dcql-main-interaction-eeb8ef1f-main-interaction-039-present-two-credentials-issue-pid-session.outputs.body.session_id }}
+        url: https://test-issuer-verifier.credimi.io/sessions/${{ dcql-main-interaction-eeb8ef1f-main-interaction-039-present-two-credentials-issue-pid-session.outputs.body.session_id }}
     - continue_on_error: true
       id: dcql-main-interaction-eeb8ef1f-main-interaction-039-present-two-credentials-issue-pid-2-fetch
       use: http-request
       with:
         expected_status: 200
         method: GET
-        url: https://capture-wallet.credimi.io/sessions/${{ dcql-main-interaction-eeb8ef1f-main-interaction-039-present-two-credentials-issue-pid-2-session.outputs.body.session_id }}
+        url: https://test-issuer-verifier.credimi.io/sessions/${{ dcql-main-interaction-eeb8ef1f-main-interaction-039-present-two-credentials-issue-pid-2-session.outputs.body.session_id }}
     - continue_on_error: true
       id: dcql-main-interaction-eeb8ef1f-main-interaction-039-fetch-two-credentials-result
       use: http-request
@@ -9432,7 +9432,7 @@ steps:
         headers:
             Content-Type: application/json
         method: POST
-        url: https://capture-wallet.credimi.io/sessions
+        url: https://test-issuer-verifier.credimi.io/sessions
     - continue_on_error: true
       id: dcql-multiple-true-ad438f05-obtain-first-matching-credential
       linked_to: dcql-multiple-true-ad438f05-create-first-matching-issuance
@@ -9450,7 +9450,7 @@ steps:
       with:
         expected_status: 200
         method: GET
-        url: https://capture-wallet.credimi.io/sessions/${{ dcql-multiple-true-ad438f05-create-first-matching-issuance.outputs.body.session_id }}
+        url: https://test-issuer-verifier.credimi.io/sessions/${{ dcql-multiple-true-ad438f05-create-first-matching-issuance.outputs.body.session_id }}
     - continue_on_error: true
       id: dcql-multiple-true-ad438f05-create-second-matching-issuance
       use: http-request
@@ -9463,7 +9463,7 @@ steps:
         headers:
             Content-Type: application/json
         method: POST
-        url: https://capture-wallet.credimi.io/sessions
+        url: https://test-issuer-verifier.credimi.io/sessions
     - continue_on_error: true
       id: dcql-multiple-true-ad438f05-obtain-second-matching-credential
       linked_to: dcql-multiple-true-ad438f05-create-second-matching-issuance
@@ -9479,7 +9479,7 @@ steps:
       with:
         expected_status: 200
         method: GET
-        url: https://capture-wallet.credimi.io/sessions/${{ dcql-multiple-true-ad438f05-create-second-matching-issuance.outputs.body.session_id }}
+        url: https://test-issuer-verifier.credimi.io/sessions/${{ dcql-multiple-true-ad438f05-create-second-matching-issuance.outputs.body.session_id }}
     - continue_on_error: true
       id: dcql-multiple-true-ad438f05-create-presentation
       use: http-request
@@ -11318,7 +11318,7 @@ steps:
         headers:
             Content-Type: application/json
         method: POST
-        url: https://capture-wallet.credimi.io/sessions
+        url: https://test-issuer-verifier.credimi.io/sessions
     - continue_on_error: true
       id: dcql-protocol-messages-a25772b2-reject-transaction-data
       linked_to: dcql-protocol-messages-a25772b2-reject-transaction-data-issue-pid-session
@@ -11339,7 +11339,7 @@ steps:
       with:
         expected_status: 200
         method: GET
-        url: https://capture-wallet.credimi.io/sessions/${{ dcql-protocol-messages-a25772b2-reject-transaction-data-issue-pid-session.outputs.body.session_id }}
+        url: https://test-issuer-verifier.credimi.io/sessions/${{ dcql-protocol-messages-a25772b2-reject-transaction-data-issue-pid-session.outputs.body.session_id }}
     - continue_on_error: true
       id: dcql-protocol-messages-a25772b2-fetch-transaction-data-session
       use: http-request
@@ -11395,7 +11395,7 @@ steps:
         headers:
             Content-Type: application/json
         method: POST
-        url: https://capture-wallet.credimi.io/sessions
+        url: https://test-issuer-verifier.credimi.io/sessions
     - continue_on_error: true
       id: dcql-required-credentials-no-partial-c6dd8f09-reject-partial-presentation
       linked_to: dcql-required-credentials-no-partial-c6dd8f09-reject-partial-presentation-issue-pid-session
@@ -11416,7 +11416,7 @@ steps:
       with:
         expected_status: 200
         method: GET
-        url: https://capture-wallet.credimi.io/sessions/${{ dcql-required-credentials-no-partial-c6dd8f09-reject-partial-presentation-issue-pid-session.outputs.body.session_id }}
+        url: https://test-issuer-verifier.credimi.io/sessions/${{ dcql-required-credentials-no-partial-c6dd8f09-reject-partial-presentation-issue-pid-session.outputs.body.session_id }}
     - continue_on_error: true
       id: dcql-required-credentials-no-partial-c6dd8f09-fetch-capture-session
       use: http-request
@@ -11464,7 +11464,7 @@ steps:
         headers:
             Content-Type: application/json
         method: POST
-        url: https://capture-wallet.credimi.io/sessions
+        url: https://test-issuer-verifier.credimi.io/sessions
     - continue_on_error: true
       id: dcql-rp-integrity-3576cc79-reject-did-session
       linked_to: dcql-rp-integrity-3576cc79-reject-did-session-issue-pid-session
@@ -11485,7 +11485,7 @@ steps:
       with:
         expected_status: 200
         method: GET
-        url: https://capture-wallet.credimi.io/sessions/${{ dcql-rp-integrity-3576cc79-reject-did-session-issue-pid-session.outputs.body.session_id }}
+        url: https://test-issuer-verifier.credimi.io/sessions/${{ dcql-rp-integrity-3576cc79-reject-did-session-issue-pid-session.outputs.body.session_id }}
     - continue_on_error: true
       id: dcql-rp-integrity-3576cc79-fetch-did-session
       use: http-request
@@ -11620,7 +11620,7 @@ steps:
         headers:
             Content-Type: application/json
         method: POST
-        url: https://capture-wallet.credimi.io/sessions
+        url: https://test-issuer-verifier.credimi.io/sessions
     - continue_on_error: true
       id: dcql-session-encryption-210827bd-exercise-wallet
       linked_to: dcql-session-encryption-210827bd-exercise-wallet-issue-pid-session
@@ -11641,7 +11641,7 @@ steps:
       with:
         expected_status: 200
         method: GET
-        url: https://capture-wallet.credimi.io/sessions/${{ dcql-session-encryption-210827bd-exercise-wallet-issue-pid-session.outputs.body.session_id }}
+        url: https://test-issuer-verifier.credimi.io/sessions/${{ dcql-session-encryption-210827bd-exercise-wallet-issue-pid-session.outputs.body.session_id }}
     - continue_on_error: true
       id: dcql-session-encryption-210827bd-fetch-capture-session
       use: http-request
@@ -11765,7 +11765,7 @@ steps:
         headers:
             Content-Type: application/json
         method: POST
-        url: https://capture-wallet.credimi.io/sessions
+        url: https://test-issuer-verifier.credimi.io/sessions
     - continue_on_error: true
       id: dcql-standard-all-28f43ce6-exercise-claim-sets
       linked_to: dcql-standard-all-28f43ce6-exercise-claim-sets-issue-pid-session
@@ -11785,7 +11785,7 @@ steps:
       with:
         expected_status: 200
         method: GET
-        url: https://capture-wallet.credimi.io/sessions/${{ dcql-standard-all-28f43ce6-exercise-claim-sets-issue-pid-session.outputs.body.session_id }}
+        url: https://test-issuer-verifier.credimi.io/sessions/${{ dcql-standard-all-28f43ce6-exercise-claim-sets-issue-pid-session.outputs.body.session_id }}
     - continue_on_error: true
       id: dcql-standard-all-28f43ce6-fetch-claim-sets-session
       use: http-request
@@ -12040,7 +12040,7 @@ steps:
         headers:
             Content-Type: application/json
         method: POST
-        url: https://capture-wallet.credimi.io/sessions
+        url: https://test-issuer-verifier.credimi.io/sessions
     - continue_on_error: true
       id: dcql-trust-mechanisms-157d0f39-exercise-wallet
       linked_to: dcql-trust-mechanisms-157d0f39-exercise-wallet-issue-pid-session
@@ -12061,7 +12061,7 @@ steps:
       with:
         expected_status: 200
         method: GET
-        url: https://capture-wallet.credimi.io/sessions/${{ dcql-trust-mechanisms-157d0f39-exercise-wallet-issue-pid-session.outputs.body.session_id }}
+        url: https://test-issuer-verifier.credimi.io/sessions/${{ dcql-trust-mechanisms-157d0f39-exercise-wallet-issue-pid-session.outputs.body.session_id }}
     - continue_on_error: true
       id: dcql-trust-mechanisms-157d0f39-fetch-capture-session
       use: http-request
@@ -12112,7 +12112,7 @@ steps:
         headers:
             Content-Type: application/json
         method: POST
-        url: https://capture-wallet.credimi.io/sessions
+        url: https://test-issuer-verifier.credimi.io/sessions
     - continue_on_error: true
       id: dcql-trust-mechanisms-157d0f39-expect-no-matching-credential
       linked_to: dcql-trust-mechanisms-157d0f39-expect-no-matching-credential-issue-pid-session
@@ -12132,7 +12132,7 @@ steps:
       with:
         expected_status: 200
         method: GET
-        url: https://capture-wallet.credimi.io/sessions/${{ dcql-trust-mechanisms-157d0f39-expect-no-matching-credential-issue-pid-session.outputs.body.session_id }}
+        url: https://test-issuer-verifier.credimi.io/sessions/${{ dcql-trust-mechanisms-157d0f39-expect-no-matching-credential-issue-pid-session.outputs.body.session_id }}
     - continue_on_error: true
       id: dcql-trust-mechanisms-157d0f39-fetch-no-match-session
       use: http-request
@@ -15366,7 +15366,7 @@ steps:
         headers:
             Content-Type: application/json
         method: POST
-        url: https://capture-wallet.credimi.io/sessions
+        url: https://test-issuer-verifier.credimi.io/sessions
     - continue_on_error: true
       id: direct-post-jwt-response-transport-57ec17f1-exercise-wallet
       linked_to: direct-post-jwt-response-transport-57ec17f1-exercise-wallet-issue-pid-session
@@ -15387,7 +15387,7 @@ steps:
       with:
         expected_status: 200
         method: GET
-        url: https://capture-wallet.credimi.io/sessions/${{ direct-post-jwt-response-transport-57ec17f1-exercise-wallet-issue-pid-session.outputs.body.session_id }}
+        url: https://test-issuer-verifier.credimi.io/sessions/${{ direct-post-jwt-response-transport-57ec17f1-exercise-wallet-issue-pid-session.outputs.body.session_id }}
     - continue_on_error: true
       id: direct-post-jwt-response-transport-57ec17f1-fetch-capture-session
       use: http-request
@@ -15434,7 +15434,7 @@ steps:
         headers:
             Content-Type: application/json
         method: POST
-        url: https://capture-wallet.credimi.io/sessions
+        url: https://test-issuer-verifier.credimi.io/sessions
     - continue_on_error: true
       id: engagement-eu-eaap-6cbe4a87-invoke-wallet
       linked_to: engagement-eu-eaap-6cbe4a87-invoke-wallet-issue-pid-session
@@ -15455,7 +15455,7 @@ steps:
       with:
         expected_status: 200
         method: GET
-        url: https://capture-wallet.credimi.io/sessions/${{ engagement-eu-eaap-6cbe4a87-invoke-wallet-issue-pid-session.outputs.body.session_id }}
+        url: https://test-issuer-verifier.credimi.io/sessions/${{ engagement-eu-eaap-6cbe4a87-invoke-wallet-issue-pid-session.outputs.body.session_id }}
     - continue_on_error: true
       id: engagement-eu-eaap-6cbe4a87-fetch-capture-session
       use: http-request
@@ -15588,7 +15588,7 @@ steps:
         headers:
             Content-Type: application/json
         method: POST
-        url: https://capture-wallet.credimi.io/sessions
+        url: https://test-issuer-verifier.credimi.io/sessions
     - continue_on_error: true
       id: interaction-degree-sdjwt-d51c1dad-obtain-degree-credential
       linked_to: interaction-degree-sdjwt-d51c1dad-create-degree-issuance-session
@@ -15606,7 +15606,7 @@ steps:
       with:
         expected_status: 200
         method: GET
-        url: https://capture-wallet.credimi.io/sessions/${{ interaction-degree-sdjwt-d51c1dad-create-degree-issuance-session.outputs.body.session_id }}
+        url: https://test-issuer-verifier.credimi.io/sessions/${{ interaction-degree-sdjwt-d51c1dad-create-degree-issuance-session.outputs.body.session_id }}
     - continue_on_error: true
       id: interaction-degree-sdjwt-d51c1dad-create-middle-degree-presentation
       use: http-request
@@ -15665,7 +15665,7 @@ steps:
         headers:
             Content-Type: application/json
         method: POST
-        url: https://capture-wallet.credimi.io/sessions
+        url: https://test-issuer-verifier.credimi.io/sessions
     - continue_on_error: true
       id: interaction-degree-sdjwt-d51c1dad-obtain-degree-for-all-degrees
       linked_to: interaction-degree-sdjwt-d51c1dad-create-degree-issuance-for-all-degrees
@@ -15681,7 +15681,7 @@ steps:
       with:
         expected_status: 200
         method: GET
-        url: https://capture-wallet.credimi.io/sessions/${{ interaction-degree-sdjwt-d51c1dad-create-degree-issuance-for-all-degrees.outputs.body.session_id }}
+        url: https://test-issuer-verifier.credimi.io/sessions/${{ interaction-degree-sdjwt-d51c1dad-create-degree-issuance-for-all-degrees.outputs.body.session_id }}
     - continue_on_error: true
       id: interaction-degree-sdjwt-d51c1dad-create-all-degrees-presentation
       use: http-request
@@ -15740,7 +15740,7 @@ steps:
         headers:
             Content-Type: application/json
         method: POST
-        url: https://capture-wallet.credimi.io/sessions
+        url: https://test-issuer-verifier.credimi.io/sessions
     - continue_on_error: true
       id: interaction-degree-sdjwt-d51c1dad-obtain-degree-for-first-degree
       linked_to: interaction-degree-sdjwt-d51c1dad-create-degree-issuance-for-first-degree
@@ -15756,7 +15756,7 @@ steps:
       with:
         expected_status: 200
         method: GET
-        url: https://capture-wallet.credimi.io/sessions/${{ interaction-degree-sdjwt-d51c1dad-create-degree-issuance-for-first-degree.outputs.body.session_id }}
+        url: https://test-issuer-verifier.credimi.io/sessions/${{ interaction-degree-sdjwt-d51c1dad-create-degree-issuance-for-first-degree.outputs.body.session_id }}
     - continue_on_error: true
       id: interaction-degree-sdjwt-d51c1dad-create-first-degree-presentation
       use: http-request
@@ -15815,7 +15815,7 @@ steps:
         headers:
             Content-Type: application/json
         method: POST
-        url: https://capture-wallet.credimi.io/sessions
+        url: https://test-issuer-verifier.credimi.io/sessions
     - continue_on_error: true
       id: interaction-degree-sdjwt-d51c1dad-obtain-degree-for-last-degree
       linked_to: interaction-degree-sdjwt-d51c1dad-create-degree-issuance-for-last-degree
@@ -15831,7 +15831,7 @@ steps:
       with:
         expected_status: 200
         method: GET
-        url: https://capture-wallet.credimi.io/sessions/${{ interaction-degree-sdjwt-d51c1dad-create-degree-issuance-for-last-degree.outputs.body.session_id }}
+        url: https://test-issuer-verifier.credimi.io/sessions/${{ interaction-degree-sdjwt-d51c1dad-create-degree-issuance-for-last-degree.outputs.body.session_id }}
     - continue_on_error: true
       id: interaction-degree-sdjwt-d51c1dad-create-last-degree-presentation
       use: http-request
@@ -15890,7 +15890,7 @@ steps:
         headers:
             Content-Type: application/json
         method: POST
-        url: https://capture-wallet.credimi.io/sessions
+        url: https://test-issuer-verifier.credimi.io/sessions
     - continue_on_error: true
       id: interaction-degree-sdjwt-d51c1dad-obtain-degree-for-address-property
       linked_to: interaction-degree-sdjwt-d51c1dad-create-degree-issuance-for-address-property
@@ -15906,7 +15906,7 @@ steps:
       with:
         expected_status: 200
         method: GET
-        url: https://capture-wallet.credimi.io/sessions/${{ interaction-degree-sdjwt-d51c1dad-create-degree-issuance-for-address-property.outputs.body.session_id }}
+        url: https://test-issuer-verifier.credimi.io/sessions/${{ interaction-degree-sdjwt-d51c1dad-create-degree-issuance-for-address-property.outputs.body.session_id }}
     - continue_on_error: true
       id: interaction-degree-sdjwt-d51c1dad-create-address-property-presentation
       use: http-request
@@ -16055,7 +16055,7 @@ steps:
         headers:
             Content-Type: application/json
         method: POST
-        url: https://capture-wallet.credimi.io/sessions
+        url: https://test-issuer-verifier.credimi.io/sessions
     - continue_on_error: true
       id: interaction-pid-mdoc-6b049464-present-two-element-presentation
       linked_to: interaction-pid-mdoc-6b049464-present-two-element-presentation-issue-pid-session
@@ -16075,7 +16075,7 @@ steps:
       with:
         expected_status: 200
         method: GET
-        url: https://capture-wallet.credimi.io/sessions/${{ interaction-pid-mdoc-6b049464-present-two-element-presentation-issue-pid-session.outputs.body.session_id }}
+        url: https://test-issuer-verifier.credimi.io/sessions/${{ interaction-pid-mdoc-6b049464-present-two-element-presentation-issue-pid-session.outputs.body.session_id }}
     - continue_on_error: true
       id: interaction-pid-mdoc-6b049464-fetch-two-element-presentation
       use: http-request
@@ -16125,7 +16125,7 @@ steps:
         headers:
             Content-Type: application/json
         method: POST
-        url: https://capture-wallet.credimi.io/sessions
+        url: https://test-issuer-verifier.credimi.io/sessions
     - continue_on_error: true
       id: interaction-pid-mdoc-6b049464-present-element-and-missing
       linked_to: interaction-pid-mdoc-6b049464-present-element-and-missing-issue-pid-session
@@ -16145,7 +16145,7 @@ steps:
       with:
         expected_status: 200
         method: GET
-        url: https://capture-wallet.credimi.io/sessions/${{ interaction-pid-mdoc-6b049464-present-element-and-missing-issue-pid-session.outputs.body.session_id }}
+        url: https://test-issuer-verifier.credimi.io/sessions/${{ interaction-pid-mdoc-6b049464-present-element-and-missing-issue-pid-session.outputs.body.session_id }}
     - continue_on_error: true
       id: interaction-pid-mdoc-6b049464-fetch-element-and-missing-presentation
       use: http-request
@@ -16163,7 +16163,7 @@ steps:
         headers:
             Content-Type: application/json
         method: POST
-        url: https://capture-wallet.credimi.io/sessions
+        url: https://test-issuer-verifier.credimi.io/sessions
     - continue_on_error: true
       id: interaction-pid-sdjwt-ec048f5c-obtain-pid-credential
       linked_to: interaction-pid-sdjwt-ec048f5c-create-pid-issuance-session
@@ -16181,7 +16181,7 @@ steps:
       with:
         expected_status: 200
         method: GET
-        url: https://capture-wallet.credimi.io/sessions/${{ interaction-pid-sdjwt-ec048f5c-create-pid-issuance-session.outputs.body.session_id }}
+        url: https://test-issuer-verifier.credimi.io/sessions/${{ interaction-pid-sdjwt-ec048f5c-create-pid-issuance-session.outputs.body.session_id }}
     - continue_on_error: true
       id: interaction-pid-sdjwt-ec048f5c-create-missing-claim-presentation
       use: http-request
@@ -16274,7 +16274,7 @@ steps:
         headers:
             Content-Type: application/json
         method: POST
-        url: https://capture-wallet.credimi.io/sessions
+        url: https://test-issuer-verifier.credimi.io/sessions
     - continue_on_error: true
       id: interaction-pid-sdjwt-ec048f5c-present-two-claim-presentation
       linked_to: interaction-pid-sdjwt-ec048f5c-present-two-claim-presentation-issue-pid-session
@@ -16294,7 +16294,7 @@ steps:
       with:
         expected_status: 200
         method: GET
-        url: https://capture-wallet.credimi.io/sessions/${{ interaction-pid-sdjwt-ec048f5c-present-two-claim-presentation-issue-pid-session.outputs.body.session_id }}
+        url: https://test-issuer-verifier.credimi.io/sessions/${{ interaction-pid-sdjwt-ec048f5c-present-two-claim-presentation-issue-pid-session.outputs.body.session_id }}
     - continue_on_error: true
       id: interaction-pid-sdjwt-ec048f5c-fetch-two-claim-presentation
       use: http-request
@@ -16348,7 +16348,7 @@ steps:
         headers:
             Content-Type: application/json
         method: POST
-        url: https://capture-wallet.credimi.io/sessions
+        url: https://test-issuer-verifier.credimi.io/sessions
     - continue_on_error: true
       id: interaction-pid-sdjwt-ec048f5c-present-claim-and-missing
       linked_to: interaction-pid-sdjwt-ec048f5c-present-claim-and-missing-issue-pid-session
@@ -16368,7 +16368,7 @@ steps:
       with:
         expected_status: 200
         method: GET
-        url: https://capture-wallet.credimi.io/sessions/${{ interaction-pid-sdjwt-ec048f5c-present-claim-and-missing-issue-pid-session.outputs.body.session_id }}
+        url: https://test-issuer-verifier.credimi.io/sessions/${{ interaction-pid-sdjwt-ec048f5c-present-claim-and-missing-issue-pid-session.outputs.body.session_id }}
     - continue_on_error: true
       id: interaction-pid-sdjwt-ec048f5c-fetch-claim-and-missing-presentation
       use: http-request
@@ -16795,7 +16795,7 @@ steps:
         headers:
             Content-Type: application/json
         method: POST
-        url: https://capture-wallet.credimi.io/sessions
+        url: https://test-issuer-verifier.credimi.io/sessions
     - continue_on_error: true
       id: mdoc-multiple-device-responses-78e404d8-obtain-baseline-mdoc
       linked_to: mdoc-multiple-device-responses-78e404d8-create-baseline-mdoc-issuance
@@ -16813,7 +16813,7 @@ steps:
       with:
         expected_status: 200
         method: GET
-        url: https://capture-wallet.credimi.io/sessions/${{ mdoc-multiple-device-responses-78e404d8-create-baseline-mdoc-issuance.outputs.body.session_id }}
+        url: https://test-issuer-verifier.credimi.io/sessions/${{ mdoc-multiple-device-responses-78e404d8-create-baseline-mdoc-issuance.outputs.body.session_id }}
     - continue_on_error: true
       id: mdoc-multiple-device-responses-78e404d8-create-second-identity-mdoc-issuance
       use: http-request
@@ -16826,7 +16826,7 @@ steps:
         headers:
             Content-Type: application/json
         method: POST
-        url: https://capture-wallet.credimi.io/sessions
+        url: https://test-issuer-verifier.credimi.io/sessions
     - continue_on_error: true
       id: mdoc-multiple-device-responses-78e404d8-obtain-second-identity-mdoc
       linked_to: mdoc-multiple-device-responses-78e404d8-create-second-identity-mdoc-issuance
@@ -16842,7 +16842,7 @@ steps:
       with:
         expected_status: 200
         method: GET
-        url: https://capture-wallet.credimi.io/sessions/${{ mdoc-multiple-device-responses-78e404d8-create-second-identity-mdoc-issuance.outputs.body.session_id }}
+        url: https://test-issuer-verifier.credimi.io/sessions/${{ mdoc-multiple-device-responses-78e404d8-create-second-identity-mdoc-issuance.outputs.body.session_id }}
     - continue_on_error: true
       id: mdoc-multiple-device-responses-78e404d8-create-under-18-mdoc-issuance
       use: http-request
@@ -16855,7 +16855,7 @@ steps:
         headers:
             Content-Type: application/json
         method: POST
-        url: https://capture-wallet.credimi.io/sessions
+        url: https://test-issuer-verifier.credimi.io/sessions
     - continue_on_error: true
       id: mdoc-multiple-device-responses-78e404d8-obtain-under-18-mdoc
       linked_to: mdoc-multiple-device-responses-78e404d8-create-under-18-mdoc-issuance
@@ -16871,7 +16871,7 @@ steps:
       with:
         expected_status: 200
         method: GET
-        url: https://capture-wallet.credimi.io/sessions/${{ mdoc-multiple-device-responses-78e404d8-create-under-18-mdoc-issuance.outputs.body.session_id }}
+        url: https://test-issuer-verifier.credimi.io/sessions/${{ mdoc-multiple-device-responses-78e404d8-create-under-18-mdoc-issuance.outputs.body.session_id }}
     - continue_on_error: true
       id: mdoc-multiple-device-responses-78e404d8-create-three-mdoc-request
       use: http-request
@@ -16950,7 +16950,7 @@ steps:
         headers:
             Content-Type: application/json
         method: POST
-        url: https://capture-wallet.credimi.io/sessions
+        url: https://test-issuer-verifier.credimi.io/sessions
     - continue_on_error: true
       id: mdoc-status-reference-rejection-46c13b7f-offer-mdoc-status-without-status-list-credential
       linked_to: mdoc-status-reference-rejection-46c13b7f-create-mdoc-status-without-status-list-issuance
@@ -16968,7 +16968,7 @@ steps:
       with:
         expected_status: 200
         method: GET
-        url: https://capture-wallet.credimi.io/sessions/${{ mdoc-status-reference-rejection-46c13b7f-create-mdoc-status-without-status-list-issuance.outputs.body.session_id }}
+        url: https://test-issuer-verifier.credimi.io/sessions/${{ mdoc-status-reference-rejection-46c13b7f-create-mdoc-status-without-status-list-issuance.outputs.body.session_id }}
     - continue_on_error: true
       id: mdoc-status-reference-rejection-46c13b7f-create-mdoc-status-without-status-list-probe
       use: http-request
@@ -17025,7 +17025,7 @@ steps:
         headers:
             Content-Type: application/json
         method: POST
-        url: https://capture-wallet.credimi.io/sessions
+        url: https://test-issuer-verifier.credimi.io/sessions
     - continue_on_error: true
       id: mdoc-status-reference-rejection-46c13b7f-offer-mdoc-negative-index-credential
       linked_to: mdoc-status-reference-rejection-46c13b7f-create-mdoc-negative-index-issuance
@@ -17041,7 +17041,7 @@ steps:
       with:
         expected_status: 200
         method: GET
-        url: https://capture-wallet.credimi.io/sessions/${{ mdoc-status-reference-rejection-46c13b7f-create-mdoc-negative-index-issuance.outputs.body.session_id }}
+        url: https://test-issuer-verifier.credimi.io/sessions/${{ mdoc-status-reference-rejection-46c13b7f-create-mdoc-negative-index-issuance.outputs.body.session_id }}
     - continue_on_error: true
       id: mdoc-status-reference-rejection-46c13b7f-create-mdoc-negative-index-probe
       use: http-request
@@ -17098,7 +17098,7 @@ steps:
         headers:
             Content-Type: application/json
         method: POST
-        url: https://capture-wallet.credimi.io/sessions
+        url: https://test-issuer-verifier.credimi.io/sessions
     - continue_on_error: true
       id: mdoc-status-reference-rejection-46c13b7f-offer-mdoc-missing-index-credential
       linked_to: mdoc-status-reference-rejection-46c13b7f-create-mdoc-missing-index-issuance
@@ -17114,7 +17114,7 @@ steps:
       with:
         expected_status: 200
         method: GET
-        url: https://capture-wallet.credimi.io/sessions/${{ mdoc-status-reference-rejection-46c13b7f-create-mdoc-missing-index-issuance.outputs.body.session_id }}
+        url: https://test-issuer-verifier.credimi.io/sessions/${{ mdoc-status-reference-rejection-46c13b7f-create-mdoc-missing-index-issuance.outputs.body.session_id }}
     - continue_on_error: true
       id: mdoc-status-reference-rejection-46c13b7f-create-mdoc-missing-index-probe
       use: http-request
@@ -17171,7 +17171,7 @@ steps:
         headers:
             Content-Type: application/json
         method: POST
-        url: https://capture-wallet.credimi.io/sessions
+        url: https://test-issuer-verifier.credimi.io/sessions
     - continue_on_error: true
       id: mdoc-status-reference-rejection-46c13b7f-offer-mdoc-malformed-uri-credential
       linked_to: mdoc-status-reference-rejection-46c13b7f-create-mdoc-malformed-uri-issuance
@@ -17187,7 +17187,7 @@ steps:
       with:
         expected_status: 200
         method: GET
-        url: https://capture-wallet.credimi.io/sessions/${{ mdoc-status-reference-rejection-46c13b7f-create-mdoc-malformed-uri-issuance.outputs.body.session_id }}
+        url: https://test-issuer-verifier.credimi.io/sessions/${{ mdoc-status-reference-rejection-46c13b7f-create-mdoc-malformed-uri-issuance.outputs.body.session_id }}
     - continue_on_error: true
       id: mdoc-status-reference-rejection-46c13b7f-create-mdoc-malformed-uri-probe
       use: http-request
@@ -17244,7 +17244,7 @@ steps:
         headers:
             Content-Type: application/json
         method: POST
-        url: https://capture-wallet.credimi.io/sessions
+        url: https://test-issuer-verifier.credimi.io/sessions
     - continue_on_error: true
       id: mdoc-status-reference-rejection-46c13b7f-offer-mdoc-missing-uri-credential
       linked_to: mdoc-status-reference-rejection-46c13b7f-create-mdoc-missing-uri-issuance
@@ -17260,7 +17260,7 @@ steps:
       with:
         expected_status: 200
         method: GET
-        url: https://capture-wallet.credimi.io/sessions/${{ mdoc-status-reference-rejection-46c13b7f-create-mdoc-missing-uri-issuance.outputs.body.session_id }}
+        url: https://test-issuer-verifier.credimi.io/sessions/${{ mdoc-status-reference-rejection-46c13b7f-create-mdoc-missing-uri-issuance.outputs.body.session_id }}
     - continue_on_error: true
       id: mdoc-status-reference-rejection-46c13b7f-create-mdoc-missing-uri-probe
       use: http-request
@@ -17317,7 +17317,7 @@ steps:
         headers:
             Content-Type: application/json
         method: POST
-        url: https://capture-wallet.credimi.io/sessions
+        url: https://test-issuer-verifier.credimi.io/sessions
     - continue_on_error: true
       id: mdoc-status-reference-rejection-46c13b7f-offer-mdoc-uri-missing-scheme-credential
       linked_to: mdoc-status-reference-rejection-46c13b7f-create-mdoc-uri-missing-scheme-issuance
@@ -17333,7 +17333,7 @@ steps:
       with:
         expected_status: 200
         method: GET
-        url: https://capture-wallet.credimi.io/sessions/${{ mdoc-status-reference-rejection-46c13b7f-create-mdoc-uri-missing-scheme-issuance.outputs.body.session_id }}
+        url: https://test-issuer-verifier.credimi.io/sessions/${{ mdoc-status-reference-rejection-46c13b7f-create-mdoc-uri-missing-scheme-issuance.outputs.body.session_id }}
     - continue_on_error: true
       id: mdoc-status-reference-rejection-46c13b7f-create-mdoc-uri-missing-scheme-probe
       use: http-request
@@ -17390,7 +17390,7 @@ steps:
         headers:
             Content-Type: application/json
         method: POST
-        url: https://capture-wallet.credimi.io/sessions
+        url: https://test-issuer-verifier.credimi.io/sessions
     - continue_on_error: true
       id: mdoc-status-reference-rejection-46c13b7f-offer-mdoc-uri-space-in-host-credential
       linked_to: mdoc-status-reference-rejection-46c13b7f-create-mdoc-uri-space-in-host-issuance
@@ -17406,7 +17406,7 @@ steps:
       with:
         expected_status: 200
         method: GET
-        url: https://capture-wallet.credimi.io/sessions/${{ mdoc-status-reference-rejection-46c13b7f-create-mdoc-uri-space-in-host-issuance.outputs.body.session_id }}
+        url: https://test-issuer-verifier.credimi.io/sessions/${{ mdoc-status-reference-rejection-46c13b7f-create-mdoc-uri-space-in-host-issuance.outputs.body.session_id }}
     - continue_on_error: true
       id: mdoc-status-reference-rejection-46c13b7f-create-mdoc-uri-space-in-host-probe
       use: http-request
@@ -17463,7 +17463,7 @@ steps:
         headers:
             Content-Type: application/json
         method: POST
-        url: https://capture-wallet.credimi.io/sessions
+        url: https://test-issuer-verifier.credimi.io/sessions
     - continue_on_error: true
       id: mdoc-status-reference-rejection-46c13b7f-offer-mdoc-uri-invalid-percent-encoding-credential
       linked_to: mdoc-status-reference-rejection-46c13b7f-create-mdoc-uri-invalid-percent-encoding-issuance
@@ -17479,7 +17479,7 @@ steps:
       with:
         expected_status: 200
         method: GET
-        url: https://capture-wallet.credimi.io/sessions/${{ mdoc-status-reference-rejection-46c13b7f-create-mdoc-uri-invalid-percent-encoding-issuance.outputs.body.session_id }}
+        url: https://test-issuer-verifier.credimi.io/sessions/${{ mdoc-status-reference-rejection-46c13b7f-create-mdoc-uri-invalid-percent-encoding-issuance.outputs.body.session_id }}
     - continue_on_error: true
       id: mdoc-status-reference-rejection-46c13b7f-create-mdoc-uri-invalid-percent-encoding-probe
       use: http-request
@@ -17536,7 +17536,7 @@ steps:
         headers:
             Content-Type: application/json
         method: POST
-        url: https://capture-wallet.credimi.io/sessions
+        url: https://test-issuer-verifier.credimi.io/sessions
     - continue_on_error: true
       id: mdoc-status-reference-rejection-46c13b7f-offer-mdoc-uri-illegal-characters-credential
       linked_to: mdoc-status-reference-rejection-46c13b7f-create-mdoc-uri-illegal-characters-issuance
@@ -17552,7 +17552,7 @@ steps:
       with:
         expected_status: 200
         method: GET
-        url: https://capture-wallet.credimi.io/sessions/${{ mdoc-status-reference-rejection-46c13b7f-create-mdoc-uri-illegal-characters-issuance.outputs.body.session_id }}
+        url: https://test-issuer-verifier.credimi.io/sessions/${{ mdoc-status-reference-rejection-46c13b7f-create-mdoc-uri-illegal-characters-issuance.outputs.body.session_id }}
     - continue_on_error: true
       id: mdoc-status-reference-rejection-46c13b7f-create-mdoc-uri-illegal-characters-probe
       use: http-request
@@ -17609,7 +17609,7 @@ steps:
         headers:
             Content-Type: application/json
         method: POST
-        url: https://capture-wallet.credimi.io/sessions
+        url: https://test-issuer-verifier.credimi.io/sessions
     - continue_on_error: true
       id: mdoc-status-reference-rejection-46c13b7f-offer-mdoc-uri-empty-credential
       linked_to: mdoc-status-reference-rejection-46c13b7f-create-mdoc-uri-empty-issuance
@@ -17625,7 +17625,7 @@ steps:
       with:
         expected_status: 200
         method: GET
-        url: https://capture-wallet.credimi.io/sessions/${{ mdoc-status-reference-rejection-46c13b7f-create-mdoc-uri-empty-issuance.outputs.body.session_id }}
+        url: https://test-issuer-verifier.credimi.io/sessions/${{ mdoc-status-reference-rejection-46c13b7f-create-mdoc-uri-empty-issuance.outputs.body.session_id }}
     - continue_on_error: true
       id: mdoc-status-reference-rejection-46c13b7f-create-mdoc-uri-empty-probe
       use: http-request
@@ -17776,7 +17776,7 @@ steps:
         headers:
             Content-Type: application/json
         method: POST
-        url: https://capture-wallet.credimi.io/sessions
+        url: https://test-issuer-verifier.credimi.io/sessions
     - continue_on_error: true
       id: metadata-request-controls-913fbdc1-exercise-default-post-retrieval
       linked_to: metadata-request-controls-913fbdc1-exercise-default-post-retrieval-issue-pid-session
@@ -17797,7 +17797,7 @@ steps:
       with:
         expected_status: 200
         method: GET
-        url: https://capture-wallet.credimi.io/sessions/${{ metadata-request-controls-913fbdc1-exercise-default-post-retrieval-issue-pid-session.outputs.body.session_id }}
+        url: https://test-issuer-verifier.credimi.io/sessions/${{ metadata-request-controls-913fbdc1-exercise-default-post-retrieval-issue-pid-session.outputs.body.session_id }}
     - continue_on_error: true
       id: metadata-request-controls-913fbdc1-fetch-default-post-retrieval
       use: http-request
@@ -17848,7 +17848,7 @@ steps:
         headers:
             Content-Type: application/json
         method: POST
-        url: https://capture-wallet.credimi.io/sessions
+        url: https://test-issuer-verifier.credimi.io/sessions
     - continue_on_error: true
       id: metadata-request-controls-913fbdc1-exercise-unrecognised-client-metadata
       linked_to: metadata-request-controls-913fbdc1-exercise-unrecognised-client-metadata-issue-pid-session
@@ -17868,7 +17868,7 @@ steps:
       with:
         expected_status: 200
         method: GET
-        url: https://capture-wallet.credimi.io/sessions/${{ metadata-request-controls-913fbdc1-exercise-unrecognised-client-metadata-issue-pid-session.outputs.body.session_id }}
+        url: https://test-issuer-verifier.credimi.io/sessions/${{ metadata-request-controls-913fbdc1-exercise-unrecognised-client-metadata-issue-pid-session.outputs.body.session_id }}
     - continue_on_error: true
       id: metadata-request-controls-913fbdc1-fetch-unrecognised-client-metadata
       use: http-request
@@ -17919,7 +17919,7 @@ steps:
         headers:
             Content-Type: application/json
         method: POST
-        url: https://capture-wallet.credimi.io/sessions
+        url: https://test-issuer-verifier.credimi.io/sessions
     - continue_on_error: true
       id: metadata-request-controls-913fbdc1-reject-non-object-client-metadata
       linked_to: metadata-request-controls-913fbdc1-reject-non-object-client-metadata-issue-pid-session
@@ -17939,7 +17939,7 @@ steps:
       with:
         expected_status: 200
         method: GET
-        url: https://capture-wallet.credimi.io/sessions/${{ metadata-request-controls-913fbdc1-reject-non-object-client-metadata-issue-pid-session.outputs.body.session_id }}
+        url: https://test-issuer-verifier.credimi.io/sessions/${{ metadata-request-controls-913fbdc1-reject-non-object-client-metadata-issue-pid-session.outputs.body.session_id }}
     - continue_on_error: true
       id: metadata-request-controls-913fbdc1-fetch-non-object-client-metadata
       use: http-request
@@ -17991,7 +17991,7 @@ steps:
         headers:
             Content-Type: application/json
         method: POST
-        url: https://capture-wallet.credimi.io/sessions
+        url: https://test-issuer-verifier.credimi.io/sessions
     - continue_on_error: true
       id: metadata-request-controls-913fbdc1-exercise-metadata-outside-client-metadata
       linked_to: metadata-request-controls-913fbdc1-exercise-metadata-outside-client-metadata-issue-pid-session
@@ -18011,7 +18011,7 @@ steps:
       with:
         expected_status: 200
         method: GET
-        url: https://capture-wallet.credimi.io/sessions/${{ metadata-request-controls-913fbdc1-exercise-metadata-outside-client-metadata-issue-pid-session.outputs.body.session_id }}
+        url: https://test-issuer-verifier.credimi.io/sessions/${{ metadata-request-controls-913fbdc1-exercise-metadata-outside-client-metadata-issue-pid-session.outputs.body.session_id }}
     - continue_on_error: true
       id: metadata-request-controls-913fbdc1-fetch-metadata-outside-client-metadata
       use: http-request
@@ -18059,7 +18059,7 @@ steps:
         headers:
             Content-Type: application/json
         method: POST
-        url: https://capture-wallet.credimi.io/sessions
+        url: https://test-issuer-verifier.credimi.io/sessions
     - continue_on_error: true
       id: metadata-request-object-delivery-8ca4f941-exercise-unencrypted-request-object
       linked_to: metadata-request-object-delivery-8ca4f941-exercise-unencrypted-request-object-issue-pid-session
@@ -18080,7 +18080,7 @@ steps:
       with:
         expected_status: 200
         method: GET
-        url: https://capture-wallet.credimi.io/sessions/${{ metadata-request-object-delivery-8ca4f941-exercise-unencrypted-request-object-issue-pid-session.outputs.body.session_id }}
+        url: https://test-issuer-verifier.credimi.io/sessions/${{ metadata-request-object-delivery-8ca4f941-exercise-unencrypted-request-object-issue-pid-session.outputs.body.session_id }}
     - continue_on_error: true
       id: metadata-request-object-delivery-8ca4f941-fetch-unencrypted-request-object
       use: http-request
@@ -18127,7 +18127,7 @@ steps:
         headers:
             Content-Type: application/json
         method: POST
-        url: https://capture-wallet.credimi.io/sessions
+        url: https://test-issuer-verifier.credimi.io/sessions
     - continue_on_error: true
       id: metadata-request-object-delivery-8ca4f941-exercise-absent-client-metadata
       linked_to: metadata-request-object-delivery-8ca4f941-exercise-absent-client-metadata-issue-pid-session
@@ -18147,7 +18147,7 @@ steps:
       with:
         expected_status: 200
         method: GET
-        url: https://capture-wallet.credimi.io/sessions/${{ metadata-request-object-delivery-8ca4f941-exercise-absent-client-metadata-issue-pid-session.outputs.body.session_id }}
+        url: https://test-issuer-verifier.credimi.io/sessions/${{ metadata-request-object-delivery-8ca4f941-exercise-absent-client-metadata-issue-pid-session.outputs.body.session_id }}
     - continue_on_error: true
       id: metadata-request-object-delivery-8ca4f941-fetch-absent-client-metadata
       use: http-request
@@ -18167,7 +18167,7 @@ steps:
         headers:
             Content-Type: application/json
         method: POST
-        url: https://capture-wallet.credimi.io/sessions
+        url: https://test-issuer-verifier.credimi.io/sessions
     - continue_on_error: true
       id: pid-candidate-selection-e35c6cf5-obtain-baseline-credential
       linked_to: pid-candidate-selection-e35c6cf5-create-baseline-issuance
@@ -18185,7 +18185,7 @@ steps:
       with:
         expected_status: 200
         method: GET
-        url: https://capture-wallet.credimi.io/sessions/${{ pid-candidate-selection-e35c6cf5-create-baseline-issuance.outputs.body.session_id }}
+        url: https://test-issuer-verifier.credimi.io/sessions/${{ pid-candidate-selection-e35c6cf5-create-baseline-issuance.outputs.body.session_id }}
     - continue_on_error: true
       id: pid-candidate-selection-e35c6cf5-create-second-identity-issuance
       use: http-request
@@ -18198,7 +18198,7 @@ steps:
         headers:
             Content-Type: application/json
         method: POST
-        url: https://capture-wallet.credimi.io/sessions
+        url: https://test-issuer-verifier.credimi.io/sessions
     - continue_on_error: true
       id: pid-candidate-selection-e35c6cf5-obtain-second-identity-credential
       linked_to: pid-candidate-selection-e35c6cf5-create-second-identity-issuance
@@ -18214,7 +18214,7 @@ steps:
       with:
         expected_status: 200
         method: GET
-        url: https://capture-wallet.credimi.io/sessions/${{ pid-candidate-selection-e35c6cf5-create-second-identity-issuance.outputs.body.session_id }}
+        url: https://test-issuer-verifier.credimi.io/sessions/${{ pid-candidate-selection-e35c6cf5-create-second-identity-issuance.outputs.body.session_id }}
     - continue_on_error: true
       id: pid-candidate-selection-e35c6cf5-create-candidate-request
       use: http-request
@@ -18273,7 +18273,7 @@ steps:
         headers:
             Content-Type: application/json
         method: POST
-        url: https://capture-wallet.credimi.io/sessions
+        url: https://test-issuer-verifier.credimi.io/sessions
     - continue_on_error: true
       id: pid-domestic-7fac1fb7-obtain-domestic-sdjwt
       linked_to: pid-domestic-7fac1fb7-create-domestic-sdjwt-issuance
@@ -18291,7 +18291,7 @@ steps:
       with:
         expected_status: 200
         method: GET
-        url: https://capture-wallet.credimi.io/sessions/${{ pid-domestic-7fac1fb7-create-domestic-sdjwt-issuance.outputs.body.session_id }}
+        url: https://test-issuer-verifier.credimi.io/sessions/${{ pid-domestic-7fac1fb7-create-domestic-sdjwt-issuance.outputs.body.session_id }}
     - continue_on_error: true
       id: pid-domestic-7fac1fb7-create-domestic-sdjwt-presentation
       use: http-request
@@ -18362,7 +18362,7 @@ steps:
         headers:
             Content-Type: application/json
         method: POST
-        url: https://capture-wallet.credimi.io/sessions
+        url: https://test-issuer-verifier.credimi.io/sessions
     - continue_on_error: true
       id: pid-domestic-7fac1fb7-obtain-domestic-mdoc
       linked_to: pid-domestic-7fac1fb7-create-domestic-mdoc-issuance
@@ -18378,7 +18378,7 @@ steps:
       with:
         expected_status: 200
         method: GET
-        url: https://capture-wallet.credimi.io/sessions/${{ pid-domestic-7fac1fb7-create-domestic-mdoc-issuance.outputs.body.session_id }}
+        url: https://test-issuer-verifier.credimi.io/sessions/${{ pid-domestic-7fac1fb7-create-domestic-mdoc-issuance.outputs.body.session_id }}
     - continue_on_error: true
       id: pid-domestic-7fac1fb7-create-domestic-mdoc-presentation
       use: http-request
@@ -18589,7 +18589,7 @@ steps:
         headers:
             Content-Type: application/json
         method: POST
-        url: https://capture-wallet.credimi.io/sessions
+        url: https://test-issuer-verifier.credimi.io/sessions
     - continue_on_error: true
       id: pid-multiple-credentials-3e946b72-obtain-baseline-credential
       linked_to: pid-multiple-credentials-3e946b72-create-baseline-issuance
@@ -18607,7 +18607,7 @@ steps:
       with:
         expected_status: 200
         method: GET
-        url: https://capture-wallet.credimi.io/sessions/${{ pid-multiple-credentials-3e946b72-create-baseline-issuance.outputs.body.session_id }}
+        url: https://test-issuer-verifier.credimi.io/sessions/${{ pid-multiple-credentials-3e946b72-create-baseline-issuance.outputs.body.session_id }}
     - continue_on_error: true
       id: pid-multiple-credentials-3e946b72-create-second-identity-issuance
       use: http-request
@@ -18620,7 +18620,7 @@ steps:
         headers:
             Content-Type: application/json
         method: POST
-        url: https://capture-wallet.credimi.io/sessions
+        url: https://test-issuer-verifier.credimi.io/sessions
     - continue_on_error: true
       id: pid-multiple-credentials-3e946b72-obtain-second-identity-credential
       linked_to: pid-multiple-credentials-3e946b72-create-second-identity-issuance
@@ -18636,7 +18636,7 @@ steps:
       with:
         expected_status: 200
         method: GET
-        url: https://capture-wallet.credimi.io/sessions/${{ pid-multiple-credentials-3e946b72-create-second-identity-issuance.outputs.body.session_id }}
+        url: https://test-issuer-verifier.credimi.io/sessions/${{ pid-multiple-credentials-3e946b72-create-second-identity-issuance.outputs.body.session_id }}
     - continue_on_error: true
       id: pid-multiple-credentials-3e946b72-create-multiple-omitted
       use: http-request
@@ -18694,7 +18694,7 @@ steps:
         headers:
             Content-Type: application/json
         method: POST
-        url: https://capture-wallet.credimi.io/sessions
+        url: https://test-issuer-verifier.credimi.io/sessions
     - continue_on_error: true
       id: pid-multiple-credentials-3e946b72-obtain-replacement-baseline-credential
       linked_to: pid-multiple-credentials-3e946b72-create-replacement-baseline-issuance
@@ -18710,7 +18710,7 @@ steps:
       with:
         expected_status: 200
         method: GET
-        url: https://capture-wallet.credimi.io/sessions/${{ pid-multiple-credentials-3e946b72-create-replacement-baseline-issuance.outputs.body.session_id }}
+        url: https://test-issuer-verifier.credimi.io/sessions/${{ pid-multiple-credentials-3e946b72-create-replacement-baseline-issuance.outputs.body.session_id }}
     - continue_on_error: true
       id: pid-multiple-credentials-3e946b72-create-replacement-second-identity-issuance
       use: http-request
@@ -18723,7 +18723,7 @@ steps:
         headers:
             Content-Type: application/json
         method: POST
-        url: https://capture-wallet.credimi.io/sessions
+        url: https://test-issuer-verifier.credimi.io/sessions
     - continue_on_error: true
       id: pid-multiple-credentials-3e946b72-obtain-replacement-second-identity-credential
       linked_to: pid-multiple-credentials-3e946b72-create-replacement-second-identity-issuance
@@ -18739,7 +18739,7 @@ steps:
       with:
         expected_status: 200
         method: GET
-        url: https://capture-wallet.credimi.io/sessions/${{ pid-multiple-credentials-3e946b72-create-replacement-second-identity-issuance.outputs.body.session_id }}
+        url: https://test-issuer-verifier.credimi.io/sessions/${{ pid-multiple-credentials-3e946b72-create-replacement-second-identity-issuance.outputs.body.session_id }}
     - continue_on_error: true
       id: pid-multiple-credentials-3e946b72-create-multiple-false
       use: http-request
@@ -18798,7 +18798,7 @@ steps:
         headers:
             Content-Type: application/json
         method: POST
-        url: https://capture-wallet.credimi.io/sessions
+        url: https://test-issuer-verifier.credimi.io/sessions
     - continue_on_error: true
       id: pid-under-18-constraint-e7f0d444-obtain-under-18-credential
       linked_to: pid-under-18-constraint-e7f0d444-create-under-18-issuance
@@ -18816,7 +18816,7 @@ steps:
       with:
         expected_status: 200
         method: GET
-        url: https://capture-wallet.credimi.io/sessions/${{ pid-under-18-constraint-e7f0d444-create-under-18-issuance.outputs.body.session_id }}
+        url: https://test-issuer-verifier.credimi.io/sessions/${{ pid-under-18-constraint-e7f0d444-create-under-18-issuance.outputs.body.session_id }}
     - continue_on_error: true
       id: pid-under-18-constraint-e7f0d444-create-over-18-constraint
       use: http-request
@@ -19094,7 +19094,7 @@ steps:
         headers:
             Content-Type: application/json
         method: POST
-        url: https://capture-wallet.credimi.io/sessions
+        url: https://test-issuer-verifier.credimi.io/sessions
     - continue_on_error: true
       id: request-object-header-controls-ed82443e-reject-invalid-typ
       linked_to: request-object-header-controls-ed82443e-reject-invalid-typ-issue-pid-session
@@ -19115,7 +19115,7 @@ steps:
       with:
         expected_status: 200
         method: GET
-        url: https://capture-wallet.credimi.io/sessions/${{ request-object-header-controls-ed82443e-reject-invalid-typ-issue-pid-session.outputs.body.session_id }}
+        url: https://test-issuer-verifier.credimi.io/sessions/${{ request-object-header-controls-ed82443e-reject-invalid-typ-issue-pid-session.outputs.body.session_id }}
     - continue_on_error: true
       id: request-object-header-controls-ed82443e-fetch-invalid-typ
       use: http-request
@@ -19166,7 +19166,7 @@ steps:
         headers:
             Content-Type: application/json
         method: POST
-        url: https://capture-wallet.credimi.io/sessions
+        url: https://test-issuer-verifier.credimi.io/sessions
     - continue_on_error: true
       id: request-object-header-controls-ed82443e-reject-missing-typ
       linked_to: request-object-header-controls-ed82443e-reject-missing-typ-issue-pid-session
@@ -19186,7 +19186,7 @@ steps:
       with:
         expected_status: 200
         method: GET
-        url: https://capture-wallet.credimi.io/sessions/${{ request-object-header-controls-ed82443e-reject-missing-typ-issue-pid-session.outputs.body.session_id }}
+        url: https://test-issuer-verifier.credimi.io/sessions/${{ request-object-header-controls-ed82443e-reject-missing-typ-issue-pid-session.outputs.body.session_id }}
     - continue_on_error: true
       id: request-object-header-controls-ed82443e-fetch-missing-typ
       use: http-request
@@ -19237,7 +19237,7 @@ steps:
         headers:
             Content-Type: application/json
         method: POST
-        url: https://capture-wallet.credimi.io/sessions
+        url: https://test-issuer-verifier.credimi.io/sessions
     - continue_on_error: true
       id: request-object-header-controls-ed82443e-reject-wrong-typ
       linked_to: request-object-header-controls-ed82443e-reject-wrong-typ-issue-pid-session
@@ -19257,7 +19257,7 @@ steps:
       with:
         expected_status: 200
         method: GET
-        url: https://capture-wallet.credimi.io/sessions/${{ request-object-header-controls-ed82443e-reject-wrong-typ-issue-pid-session.outputs.body.session_id }}
+        url: https://test-issuer-verifier.credimi.io/sessions/${{ request-object-header-controls-ed82443e-reject-wrong-typ-issue-pid-session.outputs.body.session_id }}
     - continue_on_error: true
       id: request-object-header-controls-ed82443e-fetch-wrong-typ
       use: http-request
@@ -19308,7 +19308,7 @@ steps:
         headers:
             Content-Type: application/json
         method: POST
-        url: https://capture-wallet.credimi.io/sessions
+        url: https://test-issuer-verifier.credimi.io/sessions
     - continue_on_error: true
       id: request-object-outer-controls-84cfd8b2-exercise-conflicting-nonce
       linked_to: request-object-outer-controls-84cfd8b2-exercise-conflicting-nonce-issue-pid-session
@@ -19329,7 +19329,7 @@ steps:
       with:
         expected_status: 200
         method: GET
-        url: https://capture-wallet.credimi.io/sessions/${{ request-object-outer-controls-84cfd8b2-exercise-conflicting-nonce-issue-pid-session.outputs.body.session_id }}
+        url: https://test-issuer-verifier.credimi.io/sessions/${{ request-object-outer-controls-84cfd8b2-exercise-conflicting-nonce-issue-pid-session.outputs.body.session_id }}
     - continue_on_error: true
       id: request-object-outer-controls-84cfd8b2-fetch-conflicting-nonce
       use: http-request
@@ -19380,7 +19380,7 @@ steps:
         headers:
             Content-Type: application/json
         method: POST
-        url: https://capture-wallet.credimi.io/sessions
+        url: https://test-issuer-verifier.credimi.io/sessions
     - continue_on_error: true
       id: request-object-outer-controls-84cfd8b2-reject-conflicting-client-id
       linked_to: request-object-outer-controls-84cfd8b2-reject-conflicting-client-id-issue-pid-session
@@ -19400,7 +19400,7 @@ steps:
       with:
         expected_status: 200
         method: GET
-        url: https://capture-wallet.credimi.io/sessions/${{ request-object-outer-controls-84cfd8b2-reject-conflicting-client-id-issue-pid-session.outputs.body.session_id }}
+        url: https://test-issuer-verifier.credimi.io/sessions/${{ request-object-outer-controls-84cfd8b2-reject-conflicting-client-id-issue-pid-session.outputs.body.session_id }}
     - continue_on_error: true
       id: request-object-outer-controls-84cfd8b2-fetch-conflicting-client-id
       use: http-request
@@ -19451,7 +19451,7 @@ steps:
         headers:
             Content-Type: application/json
         method: POST
-        url: https://capture-wallet.credimi.io/sessions
+        url: https://test-issuer-verifier.credimi.io/sessions
     - continue_on_error: true
       id: request-object-payload-controls-aefde1c6-exercise-different-iss
       linked_to: request-object-payload-controls-aefde1c6-exercise-different-iss-issue-pid-session
@@ -19472,7 +19472,7 @@ steps:
       with:
         expected_status: 200
         method: GET
-        url: https://capture-wallet.credimi.io/sessions/${{ request-object-payload-controls-aefde1c6-exercise-different-iss-issue-pid-session.outputs.body.session_id }}
+        url: https://test-issuer-verifier.credimi.io/sessions/${{ request-object-payload-controls-aefde1c6-exercise-different-iss-issue-pid-session.outputs.body.session_id }}
     - continue_on_error: true
       id: request-object-payload-controls-aefde1c6-fetch-different-iss
       use: http-request
@@ -19523,7 +19523,7 @@ steps:
         headers:
             Content-Type: application/json
         method: POST
-        url: https://capture-wallet.credimi.io/sessions
+        url: https://test-issuer-verifier.credimi.io/sessions
     - continue_on_error: true
       id: request-object-payload-controls-aefde1c6-exercise-missing-client-id
       linked_to: request-object-payload-controls-aefde1c6-exercise-missing-client-id-issue-pid-session
@@ -19543,7 +19543,7 @@ steps:
       with:
         expected_status: 200
         method: GET
-        url: https://capture-wallet.credimi.io/sessions/${{ request-object-payload-controls-aefde1c6-exercise-missing-client-id-issue-pid-session.outputs.body.session_id }}
+        url: https://test-issuer-verifier.credimi.io/sessions/${{ request-object-payload-controls-aefde1c6-exercise-missing-client-id-issue-pid-session.outputs.body.session_id }}
     - continue_on_error: true
       id: request-object-payload-controls-aefde1c6-fetch-missing-client-id
       use: http-request
@@ -19594,7 +19594,7 @@ steps:
         headers:
             Content-Type: application/json
         method: POST
-        url: https://capture-wallet.credimi.io/sessions
+        url: https://test-issuer-verifier.credimi.io/sessions
     - continue_on_error: true
       id: request-object-payload-controls-aefde1c6-exercise-unknown-parameter
       linked_to: request-object-payload-controls-aefde1c6-exercise-unknown-parameter-issue-pid-session
@@ -19614,7 +19614,7 @@ steps:
       with:
         expected_status: 200
         method: GET
-        url: https://capture-wallet.credimi.io/sessions/${{ request-object-payload-controls-aefde1c6-exercise-unknown-parameter-issue-pid-session.outputs.body.session_id }}
+        url: https://test-issuer-verifier.credimi.io/sessions/${{ request-object-payload-controls-aefde1c6-exercise-unknown-parameter-issue-pid-session.outputs.body.session_id }}
     - continue_on_error: true
       id: request-object-payload-controls-aefde1c6-fetch-unknown-parameter
       use: http-request
@@ -19665,7 +19665,7 @@ steps:
         headers:
             Content-Type: application/json
         method: POST
-        url: https://capture-wallet.credimi.io/sessions
+        url: https://test-issuer-verifier.credimi.io/sessions
     - continue_on_error: true
       id: request-object-payload-controls-aefde1c6-exercise-invalid-state
       linked_to: request-object-payload-controls-aefde1c6-exercise-invalid-state-issue-pid-session
@@ -19685,7 +19685,7 @@ steps:
       with:
         expected_status: 200
         method: GET
-        url: https://capture-wallet.credimi.io/sessions/${{ request-object-payload-controls-aefde1c6-exercise-invalid-state-issue-pid-session.outputs.body.session_id }}
+        url: https://test-issuer-verifier.credimi.io/sessions/${{ request-object-payload-controls-aefde1c6-exercise-invalid-state-issue-pid-session.outputs.body.session_id }}
     - continue_on_error: true
       id: request-object-payload-controls-aefde1c6-fetch-invalid-state
       use: http-request
@@ -19738,7 +19738,7 @@ steps:
         headers:
             Content-Type: application/json
         method: POST
-        url: https://capture-wallet.credimi.io/sessions
+        url: https://test-issuer-verifier.credimi.io/sessions
     - continue_on_error: true
       id: request-object-payload-controls-aefde1c6-exercise-no-state-without-holder-binding
       linked_to: request-object-payload-controls-aefde1c6-exercise-no-state-without-holder-binding-issue-pid-session
@@ -19758,7 +19758,7 @@ steps:
       with:
         expected_status: 200
         method: GET
-        url: https://capture-wallet.credimi.io/sessions/${{ request-object-payload-controls-aefde1c6-exercise-no-state-without-holder-binding-issue-pid-session.outputs.body.session_id }}
+        url: https://test-issuer-verifier.credimi.io/sessions/${{ request-object-payload-controls-aefde1c6-exercise-no-state-without-holder-binding-issue-pid-session.outputs.body.session_id }}
     - continue_on_error: true
       id: request-object-payload-controls-aefde1c6-fetch-no-state-without-holder-binding
       use: http-request
@@ -20019,7 +20019,7 @@ steps:
         headers:
             Content-Type: application/json
         method: POST
-        url: https://capture-wallet.credimi.io/sessions
+        url: https://test-issuer-verifier.credimi.io/sessions
     - continue_on_error: true
       id: request-uri-response-controls-77a90e75-reject-wrong-content-type
       linked_to: request-uri-response-controls-77a90e75-reject-wrong-content-type-issue-pid-session
@@ -20040,7 +20040,7 @@ steps:
       with:
         expected_status: 200
         method: GET
-        url: https://capture-wallet.credimi.io/sessions/${{ request-uri-response-controls-77a90e75-reject-wrong-content-type-issue-pid-session.outputs.body.session_id }}
+        url: https://test-issuer-verifier.credimi.io/sessions/${{ request-uri-response-controls-77a90e75-reject-wrong-content-type-issue-pid-session.outputs.body.session_id }}
     - continue_on_error: true
       id: request-uri-response-controls-77a90e75-fetch-wrong-content-type
       use: http-request
@@ -20089,7 +20089,7 @@ steps:
         headers:
             Content-Type: application/json
         method: POST
-        url: https://capture-wallet.credimi.io/sessions
+        url: https://test-issuer-verifier.credimi.io/sessions
     - continue_on_error: true
       id: request-uri-response-controls-77a90e75-reject-unadvertised-content-type
       linked_to: request-uri-response-controls-77a90e75-reject-unadvertised-content-type-issue-pid-session
@@ -20109,7 +20109,7 @@ steps:
       with:
         expected_status: 200
         method: GET
-        url: https://capture-wallet.credimi.io/sessions/${{ request-uri-response-controls-77a90e75-reject-unadvertised-content-type-issue-pid-session.outputs.body.session_id }}
+        url: https://test-issuer-verifier.credimi.io/sessions/${{ request-uri-response-controls-77a90e75-reject-unadvertised-content-type-issue-pid-session.outputs.body.session_id }}
     - continue_on_error: true
       id: request-uri-response-controls-77a90e75-fetch-unadvertised-content-type
       use: http-request
@@ -20158,7 +20158,7 @@ steps:
         headers:
             Content-Type: application/json
         method: POST
-        url: https://capture-wallet.credimi.io/sessions
+        url: https://test-issuer-verifier.credimi.io/sessions
     - continue_on_error: true
       id: request-uri-response-controls-77a90e75-reject-http-error
       linked_to: request-uri-response-controls-77a90e75-reject-http-error-issue-pid-session
@@ -20178,7 +20178,7 @@ steps:
       with:
         expected_status: 200
         method: GET
-        url: https://capture-wallet.credimi.io/sessions/${{ request-uri-response-controls-77a90e75-reject-http-error-issue-pid-session.outputs.body.session_id }}
+        url: https://test-issuer-verifier.credimi.io/sessions/${{ request-uri-response-controls-77a90e75-reject-http-error-issue-pid-session.outputs.body.session_id }}
     - continue_on_error: true
       id: request-uri-response-controls-77a90e75-fetch-http-error
       use: http-request
@@ -20228,7 +20228,7 @@ steps:
         headers:
             Content-Type: application/json
         method: POST
-        url: https://capture-wallet.credimi.io/sessions
+        url: https://test-issuer-verifier.credimi.io/sessions
     - continue_on_error: true
       id: response-encryption-a128gcm-57bacf6d-exercise-wallet
       linked_to: response-encryption-a128gcm-57bacf6d-exercise-wallet-issue-pid-session
@@ -20249,7 +20249,7 @@ steps:
       with:
         expected_status: 200
         method: GET
-        url: https://capture-wallet.credimi.io/sessions/${{ response-encryption-a128gcm-57bacf6d-exercise-wallet-issue-pid-session.outputs.body.session_id }}
+        url: https://test-issuer-verifier.credimi.io/sessions/${{ response-encryption-a128gcm-57bacf6d-exercise-wallet-issue-pid-session.outputs.body.session_id }}
     - continue_on_error: true
       id: response-encryption-a128gcm-57bacf6d-fetch-capture-session
       use: http-request
@@ -20299,7 +20299,7 @@ steps:
         headers:
             Content-Type: application/json
         method: POST
-        url: https://capture-wallet.credimi.io/sessions
+        url: https://test-issuer-verifier.credimi.io/sessions
     - continue_on_error: true
       id: response-encryption-a256gcm-a9a43850-exercise-wallet
       linked_to: response-encryption-a256gcm-a9a43850-exercise-wallet-issue-pid-session
@@ -20320,7 +20320,7 @@ steps:
       with:
         expected_status: 200
         method: GET
-        url: https://capture-wallet.credimi.io/sessions/${{ response-encryption-a256gcm-a9a43850-exercise-wallet-issue-pid-session.outputs.body.session_id }}
+        url: https://test-issuer-verifier.credimi.io/sessions/${{ response-encryption-a256gcm-a9a43850-exercise-wallet-issue-pid-session.outputs.body.session_id }}
     - continue_on_error: true
       id: response-encryption-a256gcm-a9a43850-fetch-capture-session
       use: http-request
@@ -20371,7 +20371,7 @@ steps:
         headers:
             Content-Type: application/json
         method: POST
-        url: https://capture-wallet.credimi.io/sessions
+        url: https://test-issuer-verifier.credimi.io/sessions
     - continue_on_error: true
       id: response-encryption-both-gcm-76a19a08-exercise-wallet
       linked_to: response-encryption-both-gcm-76a19a08-exercise-wallet-issue-pid-session
@@ -20392,7 +20392,7 @@ steps:
       with:
         expected_status: 200
         method: GET
-        url: https://capture-wallet.credimi.io/sessions/${{ response-encryption-both-gcm-76a19a08-exercise-wallet-issue-pid-session.outputs.body.session_id }}
+        url: https://test-issuer-verifier.credimi.io/sessions/${{ response-encryption-both-gcm-76a19a08-exercise-wallet-issue-pid-session.outputs.body.session_id }}
     - continue_on_error: true
       id: response-encryption-both-gcm-76a19a08-fetch-capture-session
       use: http-request
@@ -20450,7 +20450,7 @@ steps:
         headers:
             Content-Type: application/json
         method: POST
-        url: https://capture-wallet.credimi.io/sessions
+        url: https://test-issuer-verifier.credimi.io/sessions
     - continue_on_error: true
       id: response-encryption-jwk-alg-mismatch-72932517-exercise-wallet
       linked_to: response-encryption-jwk-alg-mismatch-72932517-exercise-wallet-issue-pid-session
@@ -20471,7 +20471,7 @@ steps:
       with:
         expected_status: 200
         method: GET
-        url: https://capture-wallet.credimi.io/sessions/${{ response-encryption-jwk-alg-mismatch-72932517-exercise-wallet-issue-pid-session.outputs.body.session_id }}
+        url: https://test-issuer-verifier.credimi.io/sessions/${{ response-encryption-jwk-alg-mismatch-72932517-exercise-wallet-issue-pid-session.outputs.body.session_id }}
     - continue_on_error: true
       id: response-encryption-jwk-alg-mismatch-72932517-fetch-capture-session
       use: http-request
@@ -20528,7 +20528,7 @@ steps:
         headers:
             Content-Type: application/json
         method: POST
-        url: https://capture-wallet.credimi.io/sessions
+        url: https://test-issuer-verifier.credimi.io/sessions
     - continue_on_error: true
       id: response-encryption-jwk-without-alg-3e14f10a-exercise-wallet
       linked_to: response-encryption-jwk-without-alg-3e14f10a-exercise-wallet-issue-pid-session
@@ -20549,7 +20549,7 @@ steps:
       with:
         expected_status: 200
         method: GET
-        url: https://capture-wallet.credimi.io/sessions/${{ response-encryption-jwk-without-alg-3e14f10a-exercise-wallet-issue-pid-session.outputs.body.session_id }}
+        url: https://test-issuer-verifier.credimi.io/sessions/${{ response-encryption-jwk-without-alg-3e14f10a-exercise-wallet-issue-pid-session.outputs.body.session_id }}
     - continue_on_error: true
       id: response-encryption-jwk-without-alg-3e14f10a-fetch-capture-session
       use: http-request
@@ -20599,7 +20599,7 @@ steps:
         headers:
             Content-Type: application/json
         method: POST
-        url: https://capture-wallet.credimi.io/sessions
+        url: https://test-issuer-verifier.credimi.io/sessions
     - continue_on_error: true
       id: response-encryption-metadata-7d34f50e-exercise-wallet
       linked_to: response-encryption-metadata-7d34f50e-exercise-wallet-issue-pid-session
@@ -20620,7 +20620,7 @@ steps:
       with:
         expected_status: 200
         method: GET
-        url: https://capture-wallet.credimi.io/sessions/${{ response-encryption-metadata-7d34f50e-exercise-wallet-issue-pid-session.outputs.body.session_id }}
+        url: https://test-issuer-verifier.credimi.io/sessions/${{ response-encryption-metadata-7d34f50e-exercise-wallet-issue-pid-session.outputs.body.session_id }}
     - continue_on_error: true
       id: response-encryption-metadata-7d34f50e-fetch-capture-session
       use: http-request
@@ -20678,7 +20678,7 @@ steps:
         headers:
             Content-Type: application/json
         method: POST
-        url: https://capture-wallet.credimi.io/sessions
+        url: https://test-issuer-verifier.credimi.io/sessions
     - continue_on_error: true
       id: response-encryption-no-ecdh-es-jwk-00b10ba8-exercise-wallet
       linked_to: response-encryption-no-ecdh-es-jwk-00b10ba8-exercise-wallet-issue-pid-session
@@ -20699,7 +20699,7 @@ steps:
       with:
         expected_status: 200
         method: GET
-        url: https://capture-wallet.credimi.io/sessions/${{ response-encryption-no-ecdh-es-jwk-00b10ba8-exercise-wallet-issue-pid-session.outputs.body.session_id }}
+        url: https://test-issuer-verifier.credimi.io/sessions/${{ response-encryption-no-ecdh-es-jwk-00b10ba8-exercise-wallet-issue-pid-session.outputs.body.session_id }}
     - continue_on_error: true
       id: response-encryption-no-ecdh-es-jwk-00b10ba8-fetch-capture-session
       use: http-request
@@ -20746,7 +20746,7 @@ steps:
         headers:
             Content-Type: application/json
         method: POST
-        url: https://capture-wallet.credimi.io/sessions
+        url: https://test-issuer-verifier.credimi.io/sessions
     - continue_on_error: true
       id: response-encryption-per-request-keys-4f12992b-exercise-wallet-for-first-request
       linked_to: response-encryption-per-request-keys-4f12992b-exercise-wallet-for-first-request-issue-pid-session
@@ -20767,7 +20767,7 @@ steps:
       with:
         expected_status: 200
         method: GET
-        url: https://capture-wallet.credimi.io/sessions/${{ response-encryption-per-request-keys-4f12992b-exercise-wallet-for-first-request-issue-pid-session.outputs.body.session_id }}
+        url: https://test-issuer-verifier.credimi.io/sessions/${{ response-encryption-per-request-keys-4f12992b-exercise-wallet-for-first-request-issue-pid-session.outputs.body.session_id }}
     - continue_on_error: true
       id: response-encryption-per-request-keys-4f12992b-fetch-first-capture-session
       use: http-request
@@ -20814,7 +20814,7 @@ steps:
         headers:
             Content-Type: application/json
         method: POST
-        url: https://capture-wallet.credimi.io/sessions
+        url: https://test-issuer-verifier.credimi.io/sessions
     - continue_on_error: true
       id: response-encryption-per-request-keys-4f12992b-exercise-wallet-for-second-request
       linked_to: response-encryption-per-request-keys-4f12992b-exercise-wallet-for-second-request-issue-pid-session
@@ -20834,7 +20834,7 @@ steps:
       with:
         expected_status: 200
         method: GET
-        url: https://capture-wallet.credimi.io/sessions/${{ response-encryption-per-request-keys-4f12992b-exercise-wallet-for-second-request-issue-pid-session.outputs.body.session_id }}
+        url: https://test-issuer-verifier.credimi.io/sessions/${{ response-encryption-per-request-keys-4f12992b-exercise-wallet-for-second-request-issue-pid-session.outputs.body.session_id }}
     - continue_on_error: true
       id: response-encryption-per-request-keys-4f12992b-fetch-second-capture-session
       use: http-request
@@ -20892,7 +20892,7 @@ steps:
         headers:
             Content-Type: application/json
         method: POST
-        url: https://capture-wallet.credimi.io/sessions
+        url: https://test-issuer-verifier.credimi.io/sessions
     - continue_on_error: true
       id: response-encryption-reused-jwk-183059b7-exercise-first-wallet
       linked_to: response-encryption-reused-jwk-183059b7-exercise-first-wallet-issue-pid-session
@@ -20913,7 +20913,7 @@ steps:
       with:
         expected_status: 200
         method: GET
-        url: https://capture-wallet.credimi.io/sessions/${{ response-encryption-reused-jwk-183059b7-exercise-first-wallet-issue-pid-session.outputs.body.session_id }}
+        url: https://test-issuer-verifier.credimi.io/sessions/${{ response-encryption-reused-jwk-183059b7-exercise-first-wallet-issue-pid-session.outputs.body.session_id }}
     - continue_on_error: true
       id: response-encryption-reused-jwk-183059b7-create-second-capture-session
       use: http-request
@@ -20964,7 +20964,7 @@ steps:
         headers:
             Content-Type: application/json
         method: POST
-        url: https://capture-wallet.credimi.io/sessions
+        url: https://test-issuer-verifier.credimi.io/sessions
     - continue_on_error: true
       id: response-encryption-reused-jwk-183059b7-exercise-second-wallet
       linked_to: response-encryption-reused-jwk-183059b7-exercise-second-wallet-issue-pid-session
@@ -20984,7 +20984,7 @@ steps:
       with:
         expected_status: 200
         method: GET
-        url: https://capture-wallet.credimi.io/sessions/${{ response-encryption-reused-jwk-183059b7-exercise-second-wallet-issue-pid-session.outputs.body.session_id }}
+        url: https://test-issuer-verifier.credimi.io/sessions/${{ response-encryption-reused-jwk-183059b7-exercise-second-wallet-issue-pid-session.outputs.body.session_id }}
     - continue_on_error: true
       id: response-encryption-reused-jwk-183059b7-fetch-first-capture-session
       use: http-request
@@ -21041,7 +21041,7 @@ steps:
         headers:
             Content-Type: application/json
         method: POST
-        url: https://capture-wallet.credimi.io/sessions
+        url: https://test-issuer-verifier.credimi.io/sessions
     - continue_on_error: true
       id: response-uri-controls-48310ca6-reject-missing-response-uri
       linked_to: response-uri-controls-48310ca6-reject-missing-response-uri-issue-pid-session
@@ -21062,7 +21062,7 @@ steps:
       with:
         expected_status: 200
         method: GET
-        url: https://capture-wallet.credimi.io/sessions/${{ response-uri-controls-48310ca6-reject-missing-response-uri-issue-pid-session.outputs.body.session_id }}
+        url: https://test-issuer-verifier.credimi.io/sessions/${{ response-uri-controls-48310ca6-reject-missing-response-uri-issue-pid-session.outputs.body.session_id }}
     - continue_on_error: true
       id: response-uri-controls-48310ca6-fetch-missing-response-uri
       use: http-request
@@ -21091,7 +21091,7 @@ steps:
             request_mutation:
                 request_object:
                     set:
-                        /redirect_uri: https://capture-wallet.credimi.io/openid4vp/redirect
+                        /redirect_uri: https://test-issuer-verifier.credimi.io/openid4vp/redirect
                 verification_applies: false
             response_mode: direct_post.jwt
             response_type: vp_token
@@ -21112,7 +21112,7 @@ steps:
         headers:
             Content-Type: application/json
         method: POST
-        url: https://capture-wallet.credimi.io/sessions
+        url: https://test-issuer-verifier.credimi.io/sessions
     - continue_on_error: true
       id: response-uri-controls-48310ca6-reject-redirect-uri-present
       linked_to: response-uri-controls-48310ca6-reject-redirect-uri-present-issue-pid-session
@@ -21132,7 +21132,7 @@ steps:
       with:
         expected_status: 200
         method: GET
-        url: https://capture-wallet.credimi.io/sessions/${{ response-uri-controls-48310ca6-reject-redirect-uri-present-issue-pid-session.outputs.body.session_id }}
+        url: https://test-issuer-verifier.credimi.io/sessions/${{ response-uri-controls-48310ca6-reject-redirect-uri-present-issue-pid-session.outputs.body.session_id }}
     - continue_on_error: true
       id: response-uri-controls-48310ca6-fetch-redirect-uri-present
       use: http-request
@@ -21153,7 +21153,7 @@ steps:
         headers:
             Content-Type: application/json
         method: POST
-        url: https://capture-wallet.credimi.io/sessions
+        url: https://test-issuer-verifier.credimi.io/sessions
     - continue_on_error: true
       id: revoked-mdoc-3d32a2d9-obtain-revoked-mdoc
       linked_to: revoked-mdoc-3d32a2d9-create-revoked-mdoc-issuance
@@ -21171,7 +21171,7 @@ steps:
       with:
         expected_status: 200
         method: GET
-        url: https://capture-wallet.credimi.io/sessions/${{ revoked-mdoc-3d32a2d9-create-revoked-mdoc-issuance.outputs.body.session_id }}
+        url: https://test-issuer-verifier.credimi.io/sessions/${{ revoked-mdoc-3d32a2d9-create-revoked-mdoc-issuance.outputs.body.session_id }}
     - continue_on_error: true
       id: revoked-mdoc-3d32a2d9-revoke-mdoc
       use: http-request
@@ -21182,7 +21182,7 @@ steps:
         headers:
             Content-Type: application/json
         method: POST
-        url: https://capture-wallet.credimi.io/sessions/${{ revoked-mdoc-3d32a2d9-create-revoked-mdoc-issuance.outputs.body.session_id }}/status
+        url: https://test-issuer-verifier.credimi.io/sessions/${{ revoked-mdoc-3d32a2d9-create-revoked-mdoc-issuance.outputs.body.session_id }}/status
     - continue_on_error: true
       id: revoked-mdoc-3d32a2d9-wait-past-status-list-exp
       use: mobile-automation
@@ -21274,7 +21274,7 @@ steps:
         headers:
             Content-Type: application/json
         method: POST
-        url: https://capture-wallet.credimi.io/sessions
+        url: https://test-issuer-verifier.credimi.io/sessions
     - continue_on_error: true
       id: rp-integrity-certificate-chain-ed1def1e-reject-incomplete-chain
       linked_to: rp-integrity-certificate-chain-ed1def1e-reject-incomplete-chain-issue-pid-session
@@ -21295,7 +21295,7 @@ steps:
       with:
         expected_status: 200
         method: GET
-        url: https://capture-wallet.credimi.io/sessions/${{ rp-integrity-certificate-chain-ed1def1e-reject-incomplete-chain-issue-pid-session.outputs.body.session_id }}
+        url: https://test-issuer-verifier.credimi.io/sessions/${{ rp-integrity-certificate-chain-ed1def1e-reject-incomplete-chain-issue-pid-session.outputs.body.session_id }}
     - continue_on_error: true
       id: rp-integrity-certificate-chain-ed1def1e-fetch-incomplete-chain
       use: http-request
@@ -21343,7 +21343,7 @@ steps:
         headers:
             Content-Type: application/json
         method: POST
-        url: https://capture-wallet.credimi.io/sessions
+        url: https://test-issuer-verifier.credimi.io/sessions
     - continue_on_error: true
       id: rp-integrity-certificate-chain-ed1def1e-reject-untrusted-root
       linked_to: rp-integrity-certificate-chain-ed1def1e-reject-untrusted-root-issue-pid-session
@@ -21363,7 +21363,7 @@ steps:
       with:
         expected_status: 200
         method: GET
-        url: https://capture-wallet.credimi.io/sessions/${{ rp-integrity-certificate-chain-ed1def1e-reject-untrusted-root-issue-pid-session.outputs.body.session_id }}
+        url: https://test-issuer-verifier.credimi.io/sessions/${{ rp-integrity-certificate-chain-ed1def1e-reject-untrusted-root-issue-pid-session.outputs.body.session_id }}
     - continue_on_error: true
       id: rp-integrity-certificate-chain-ed1def1e-fetch-untrusted-root
       use: http-request
@@ -21411,7 +21411,7 @@ steps:
         headers:
             Content-Type: application/json
         method: POST
-        url: https://capture-wallet.credimi.io/sessions
+        url: https://test-issuer-verifier.credimi.io/sessions
     - continue_on_error: true
       id: rp-integrity-certificate-chain-ed1def1e-reject-self-signed-leaf
       linked_to: rp-integrity-certificate-chain-ed1def1e-reject-self-signed-leaf-issue-pid-session
@@ -21431,7 +21431,7 @@ steps:
       with:
         expected_status: 200
         method: GET
-        url: https://capture-wallet.credimi.io/sessions/${{ rp-integrity-certificate-chain-ed1def1e-reject-self-signed-leaf-issue-pid-session.outputs.body.session_id }}
+        url: https://test-issuer-verifier.credimi.io/sessions/${{ rp-integrity-certificate-chain-ed1def1e-reject-self-signed-leaf-issue-pid-session.outputs.body.session_id }}
     - continue_on_error: true
       id: rp-integrity-certificate-chain-ed1def1e-fetch-self-signed-leaf
       use: http-request
@@ -21479,7 +21479,7 @@ steps:
         headers:
             Content-Type: application/json
         method: POST
-        url: https://capture-wallet.credimi.io/sessions
+        url: https://test-issuer-verifier.credimi.io/sessions
     - continue_on_error: true
       id: rp-integrity-certificate-chain-ed1def1e-reject-trust-anchor-in-chain
       linked_to: rp-integrity-certificate-chain-ed1def1e-reject-trust-anchor-in-chain-issue-pid-session
@@ -21499,7 +21499,7 @@ steps:
       with:
         expected_status: 200
         method: GET
-        url: https://capture-wallet.credimi.io/sessions/${{ rp-integrity-certificate-chain-ed1def1e-reject-trust-anchor-in-chain-issue-pid-session.outputs.body.session_id }}
+        url: https://test-issuer-verifier.credimi.io/sessions/${{ rp-integrity-certificate-chain-ed1def1e-reject-trust-anchor-in-chain-issue-pid-session.outputs.body.session_id }}
     - continue_on_error: true
       id: rp-integrity-certificate-chain-ed1def1e-fetch-trust-anchor-in-chain
       use: http-request
@@ -21547,7 +21547,7 @@ steps:
         headers:
             Content-Type: application/json
         method: POST
-        url: https://capture-wallet.credimi.io/sessions
+        url: https://test-issuer-verifier.credimi.io/sessions
     - continue_on_error: true
       id: rp-integrity-invalid-signature-4f1ab386-reject-corrupt-signature
       linked_to: rp-integrity-invalid-signature-4f1ab386-reject-corrupt-signature-issue-pid-session
@@ -21568,7 +21568,7 @@ steps:
       with:
         expected_status: 200
         method: GET
-        url: https://capture-wallet.credimi.io/sessions/${{ rp-integrity-invalid-signature-4f1ab386-reject-corrupt-signature-issue-pid-session.outputs.body.session_id }}
+        url: https://test-issuer-verifier.credimi.io/sessions/${{ rp-integrity-invalid-signature-4f1ab386-reject-corrupt-signature-issue-pid-session.outputs.body.session_id }}
     - continue_on_error: true
       id: rp-integrity-invalid-signature-4f1ab386-fetch-corrupt-signature
       use: http-request
@@ -21616,7 +21616,7 @@ steps:
         headers:
             Content-Type: application/json
         method: POST
-        url: https://capture-wallet.credimi.io/sessions
+        url: https://test-issuer-verifier.credimi.io/sessions
     - continue_on_error: true
       id: rp-integrity-unrelated-signing-key-d22d08bc-reject-unrelated-signing-key
       linked_to: rp-integrity-unrelated-signing-key-d22d08bc-reject-unrelated-signing-key-issue-pid-session
@@ -21637,7 +21637,7 @@ steps:
       with:
         expected_status: 200
         method: GET
-        url: https://capture-wallet.credimi.io/sessions/${{ rp-integrity-unrelated-signing-key-d22d08bc-reject-unrelated-signing-key-issue-pid-session.outputs.body.session_id }}
+        url: https://test-issuer-verifier.credimi.io/sessions/${{ rp-integrity-unrelated-signing-key-d22d08bc-reject-unrelated-signing-key-issue-pid-session.outputs.body.session_id }}
     - continue_on_error: true
       id: rp-integrity-unrelated-signing-key-d22d08bc-fetch-unrelated-signing-key
       use: http-request
@@ -21684,7 +21684,7 @@ steps:
         headers:
             Content-Type: application/json
         method: POST
-        url: https://capture-wallet.credimi.io/sessions
+        url: https://test-issuer-verifier.credimi.io/sessions
     - continue_on_error: true
       id: session-binding-invalid-nonce-0c3e8d16-exercise-wallet
       linked_to: session-binding-invalid-nonce-0c3e8d16-exercise-wallet-issue-pid-session
@@ -21705,7 +21705,7 @@ steps:
       with:
         expected_status: 200
         method: GET
-        url: https://capture-wallet.credimi.io/sessions/${{ session-binding-invalid-nonce-0c3e8d16-exercise-wallet-issue-pid-session.outputs.body.session_id }}
+        url: https://test-issuer-verifier.credimi.io/sessions/${{ session-binding-invalid-nonce-0c3e8d16-exercise-wallet-issue-pid-session.outputs.body.session_id }}
     - continue_on_error: true
       id: session-binding-invalid-nonce-0c3e8d16-fetch-capture-session
       use: http-request
@@ -21756,7 +21756,7 @@ steps:
         headers:
             Content-Type: application/json
         method: POST
-        url: https://capture-wallet.credimi.io/sessions
+        url: https://test-issuer-verifier.credimi.io/sessions
     - continue_on_error: true
       id: session-binding-missing-nonce-2d9d51e7-exercise-wallet
       linked_to: session-binding-missing-nonce-2d9d51e7-exercise-wallet-issue-pid-session
@@ -21777,7 +21777,7 @@ steps:
       with:
         expected_status: 200
         method: GET
-        url: https://capture-wallet.credimi.io/sessions/${{ session-binding-missing-nonce-2d9d51e7-exercise-wallet-issue-pid-session.outputs.body.session_id }}
+        url: https://test-issuer-verifier.credimi.io/sessions/${{ session-binding-missing-nonce-2d9d51e7-exercise-wallet-issue-pid-session.outputs.body.session_id }}
     - continue_on_error: true
       id: session-binding-missing-nonce-2d9d51e7-fetch-capture-session
       use: http-request
@@ -21946,7 +21946,7 @@ steps:
         headers:
             Content-Type: application/json
         method: POST
-        url: https://capture-wallet.credimi.io/sessions
+        url: https://test-issuer-verifier.credimi.io/sessions
     - continue_on_error: true
       id: status-reference-rejection-0adf5c5d-offer-status-without-status-list-credential
       linked_to: status-reference-rejection-0adf5c5d-create-status-without-status-list-issuance
@@ -21964,7 +21964,7 @@ steps:
       with:
         expected_status: 200
         method: GET
-        url: https://capture-wallet.credimi.io/sessions/${{ status-reference-rejection-0adf5c5d-create-status-without-status-list-issuance.outputs.body.session_id }}
+        url: https://test-issuer-verifier.credimi.io/sessions/${{ status-reference-rejection-0adf5c5d-create-status-without-status-list-issuance.outputs.body.session_id }}
     - continue_on_error: true
       id: status-reference-rejection-0adf5c5d-create-status-without-status-list-probe
       use: http-request
@@ -22021,7 +22021,7 @@ steps:
         headers:
             Content-Type: application/json
         method: POST
-        url: https://capture-wallet.credimi.io/sessions
+        url: https://test-issuer-verifier.credimi.io/sessions
     - continue_on_error: true
       id: status-reference-rejection-0adf5c5d-offer-negative-index-credential
       linked_to: status-reference-rejection-0adf5c5d-create-negative-index-issuance
@@ -22037,7 +22037,7 @@ steps:
       with:
         expected_status: 200
         method: GET
-        url: https://capture-wallet.credimi.io/sessions/${{ status-reference-rejection-0adf5c5d-create-negative-index-issuance.outputs.body.session_id }}
+        url: https://test-issuer-verifier.credimi.io/sessions/${{ status-reference-rejection-0adf5c5d-create-negative-index-issuance.outputs.body.session_id }}
     - continue_on_error: true
       id: status-reference-rejection-0adf5c5d-create-negative-index-probe
       use: http-request
@@ -22094,7 +22094,7 @@ steps:
         headers:
             Content-Type: application/json
         method: POST
-        url: https://capture-wallet.credimi.io/sessions
+        url: https://test-issuer-verifier.credimi.io/sessions
     - continue_on_error: true
       id: status-reference-rejection-0adf5c5d-offer-missing-index-credential
       linked_to: status-reference-rejection-0adf5c5d-create-missing-index-issuance
@@ -22110,7 +22110,7 @@ steps:
       with:
         expected_status: 200
         method: GET
-        url: https://capture-wallet.credimi.io/sessions/${{ status-reference-rejection-0adf5c5d-create-missing-index-issuance.outputs.body.session_id }}
+        url: https://test-issuer-verifier.credimi.io/sessions/${{ status-reference-rejection-0adf5c5d-create-missing-index-issuance.outputs.body.session_id }}
     - continue_on_error: true
       id: status-reference-rejection-0adf5c5d-create-missing-index-probe
       use: http-request
@@ -22167,7 +22167,7 @@ steps:
         headers:
             Content-Type: application/json
         method: POST
-        url: https://capture-wallet.credimi.io/sessions
+        url: https://test-issuer-verifier.credimi.io/sessions
     - continue_on_error: true
       id: status-reference-rejection-0adf5c5d-offer-malformed-uri-credential
       linked_to: status-reference-rejection-0adf5c5d-create-malformed-uri-issuance
@@ -22183,7 +22183,7 @@ steps:
       with:
         expected_status: 200
         method: GET
-        url: https://capture-wallet.credimi.io/sessions/${{ status-reference-rejection-0adf5c5d-create-malformed-uri-issuance.outputs.body.session_id }}
+        url: https://test-issuer-verifier.credimi.io/sessions/${{ status-reference-rejection-0adf5c5d-create-malformed-uri-issuance.outputs.body.session_id }}
     - continue_on_error: true
       id: status-reference-rejection-0adf5c5d-create-malformed-uri-probe
       use: http-request
@@ -22240,7 +22240,7 @@ steps:
         headers:
             Content-Type: application/json
         method: POST
-        url: https://capture-wallet.credimi.io/sessions
+        url: https://test-issuer-verifier.credimi.io/sessions
     - continue_on_error: true
       id: status-reference-rejection-0adf5c5d-offer-missing-uri-credential
       linked_to: status-reference-rejection-0adf5c5d-create-missing-uri-issuance
@@ -22256,7 +22256,7 @@ steps:
       with:
         expected_status: 200
         method: GET
-        url: https://capture-wallet.credimi.io/sessions/${{ status-reference-rejection-0adf5c5d-create-missing-uri-issuance.outputs.body.session_id }}
+        url: https://test-issuer-verifier.credimi.io/sessions/${{ status-reference-rejection-0adf5c5d-create-missing-uri-issuance.outputs.body.session_id }}
     - continue_on_error: true
       id: status-reference-rejection-0adf5c5d-create-missing-uri-probe
       use: http-request
@@ -22313,7 +22313,7 @@ steps:
         headers:
             Content-Type: application/json
         method: POST
-        url: https://capture-wallet.credimi.io/sessions
+        url: https://test-issuer-verifier.credimi.io/sessions
     - continue_on_error: true
       id: status-reference-rejection-0adf5c5d-offer-uri-missing-scheme-credential
       linked_to: status-reference-rejection-0adf5c5d-create-uri-missing-scheme-issuance
@@ -22329,7 +22329,7 @@ steps:
       with:
         expected_status: 200
         method: GET
-        url: https://capture-wallet.credimi.io/sessions/${{ status-reference-rejection-0adf5c5d-create-uri-missing-scheme-issuance.outputs.body.session_id }}
+        url: https://test-issuer-verifier.credimi.io/sessions/${{ status-reference-rejection-0adf5c5d-create-uri-missing-scheme-issuance.outputs.body.session_id }}
     - continue_on_error: true
       id: status-reference-rejection-0adf5c5d-create-uri-missing-scheme-probe
       use: http-request
@@ -22386,7 +22386,7 @@ steps:
         headers:
             Content-Type: application/json
         method: POST
-        url: https://capture-wallet.credimi.io/sessions
+        url: https://test-issuer-verifier.credimi.io/sessions
     - continue_on_error: true
       id: status-reference-rejection-0adf5c5d-offer-uri-space-in-host-credential
       linked_to: status-reference-rejection-0adf5c5d-create-uri-space-in-host-issuance
@@ -22402,7 +22402,7 @@ steps:
       with:
         expected_status: 200
         method: GET
-        url: https://capture-wallet.credimi.io/sessions/${{ status-reference-rejection-0adf5c5d-create-uri-space-in-host-issuance.outputs.body.session_id }}
+        url: https://test-issuer-verifier.credimi.io/sessions/${{ status-reference-rejection-0adf5c5d-create-uri-space-in-host-issuance.outputs.body.session_id }}
     - continue_on_error: true
       id: status-reference-rejection-0adf5c5d-create-uri-space-in-host-probe
       use: http-request
@@ -22459,7 +22459,7 @@ steps:
         headers:
             Content-Type: application/json
         method: POST
-        url: https://capture-wallet.credimi.io/sessions
+        url: https://test-issuer-verifier.credimi.io/sessions
     - continue_on_error: true
       id: status-reference-rejection-0adf5c5d-offer-uri-invalid-percent-encoding-credential
       linked_to: status-reference-rejection-0adf5c5d-create-uri-invalid-percent-encoding-issuance
@@ -22475,7 +22475,7 @@ steps:
       with:
         expected_status: 200
         method: GET
-        url: https://capture-wallet.credimi.io/sessions/${{ status-reference-rejection-0adf5c5d-create-uri-invalid-percent-encoding-issuance.outputs.body.session_id }}
+        url: https://test-issuer-verifier.credimi.io/sessions/${{ status-reference-rejection-0adf5c5d-create-uri-invalid-percent-encoding-issuance.outputs.body.session_id }}
     - continue_on_error: true
       id: status-reference-rejection-0adf5c5d-create-uri-invalid-percent-encoding-probe
       use: http-request
@@ -22532,7 +22532,7 @@ steps:
         headers:
             Content-Type: application/json
         method: POST
-        url: https://capture-wallet.credimi.io/sessions
+        url: https://test-issuer-verifier.credimi.io/sessions
     - continue_on_error: true
       id: status-reference-rejection-0adf5c5d-offer-uri-illegal-characters-credential
       linked_to: status-reference-rejection-0adf5c5d-create-uri-illegal-characters-issuance
@@ -22548,7 +22548,7 @@ steps:
       with:
         expected_status: 200
         method: GET
-        url: https://capture-wallet.credimi.io/sessions/${{ status-reference-rejection-0adf5c5d-create-uri-illegal-characters-issuance.outputs.body.session_id }}
+        url: https://test-issuer-verifier.credimi.io/sessions/${{ status-reference-rejection-0adf5c5d-create-uri-illegal-characters-issuance.outputs.body.session_id }}
     - continue_on_error: true
       id: status-reference-rejection-0adf5c5d-create-uri-illegal-characters-probe
       use: http-request
@@ -22605,7 +22605,7 @@ steps:
         headers:
             Content-Type: application/json
         method: POST
-        url: https://capture-wallet.credimi.io/sessions
+        url: https://test-issuer-verifier.credimi.io/sessions
     - continue_on_error: true
       id: status-reference-rejection-0adf5c5d-offer-uri-empty-credential
       linked_to: status-reference-rejection-0adf5c5d-create-uri-empty-issuance
@@ -22621,7 +22621,7 @@ steps:
       with:
         expected_status: 200
         method: GET
-        url: https://capture-wallet.credimi.io/sessions/${{ status-reference-rejection-0adf5c5d-create-uri-empty-issuance.outputs.body.session_id }}
+        url: https://test-issuer-verifier.credimi.io/sessions/${{ status-reference-rejection-0adf5c5d-create-uri-empty-issuance.outputs.body.session_id }}
     - continue_on_error: true
       id: status-reference-rejection-0adf5c5d-create-uri-empty-probe
       use: http-request
@@ -23076,7 +23076,7 @@ steps:
         headers:
             Content-Type: application/json
         method: POST
-        url: https://capture-wallet.credimi.io/sessions
+        url: https://test-issuer-verifier.credimi.io/sessions
     - continue_on_error: true
       id: unknown-parameter-controls-e7438d99-exercise-unknown-request-parameter
       linked_to: unknown-parameter-controls-e7438d99-exercise-unknown-request-parameter-issue-pid-session
@@ -23097,7 +23097,7 @@ steps:
       with:
         expected_status: 200
         method: GET
-        url: https://capture-wallet.credimi.io/sessions/${{ unknown-parameter-controls-e7438d99-exercise-unknown-request-parameter-issue-pid-session.outputs.body.session_id }}
+        url: https://test-issuer-verifier.credimi.io/sessions/${{ unknown-parameter-controls-e7438d99-exercise-unknown-request-parameter-issue-pid-session.outputs.body.session_id }}
     - continue_on_error: true
       id: unknown-parameter-controls-e7438d99-fetch-unknown-request-parameter
       use: http-request
@@ -23146,7 +23146,7 @@ steps:
         headers:
             Content-Type: application/json
         method: POST
-        url: https://capture-wallet.credimi.io/sessions
+        url: https://test-issuer-verifier.credimi.io/sessions
     - continue_on_error: true
       id: unknown-parameter-controls-e7438d99-exercise-unknown-response-parameter
       linked_to: unknown-parameter-controls-e7438d99-exercise-unknown-response-parameter-issue-pid-session
@@ -23166,7 +23166,7 @@ steps:
       with:
         expected_status: 200
         method: GET
-        url: https://capture-wallet.credimi.io/sessions/${{ unknown-parameter-controls-e7438d99-exercise-unknown-response-parameter-issue-pid-session.outputs.body.session_id }}
+        url: https://test-issuer-verifier.credimi.io/sessions/${{ unknown-parameter-controls-e7438d99-exercise-unknown-response-parameter-issue-pid-session.outputs.body.session_id }}
     - continue_on_error: true
       id: unknown-parameter-controls-e7438d99-fetch-unknown-response-parameter
       use: http-request
@@ -23220,7 +23220,7 @@ steps:
         headers:
             Content-Type: application/json
         method: POST
-        url: https://capture-wallet.credimi.io/sessions
+        url: https://test-issuer-verifier.credimi.io/sessions
     - continue_on_error: true
       id: unknown-parameter-controls-e7438d99-exercise-unknown-request-and-response-parameter
       linked_to: unknown-parameter-controls-e7438d99-exercise-unknown-request-and-response-parameter-issue-pid-session
@@ -23240,7 +23240,7 @@ steps:
       with:
         expected_status: 200
         method: GET
-        url: https://capture-wallet.credimi.io/sessions/${{ unknown-parameter-controls-e7438d99-exercise-unknown-request-and-response-parameter-issue-pid-session.outputs.body.session_id }}
+        url: https://test-issuer-verifier.credimi.io/sessions/${{ unknown-parameter-controls-e7438d99-exercise-unknown-request-and-response-parameter-issue-pid-session.outputs.body.session_id }}
     - continue_on_error: true
       id: unknown-parameter-controls-e7438d99-fetch-unknown-request-and-response-parameter
       use: http-request
@@ -23278,7 +23278,7 @@ steps:
         headers:
             Content-Type: application/json
         method: POST
-        url: https://capture-wallet.credimi.io/sessions
+        url: https://test-issuer-verifier.credimi.io/sessions
     - continue_on_error: true
       id: unknown-scope-f9476deb-reject-unknown-scope
       linked_to: unknown-scope-f9476deb-reject-unknown-scope-issue-pid-session
@@ -23299,7 +23299,7 @@ steps:
       with:
         expected_status: 200
         method: GET
-        url: https://capture-wallet.credimi.io/sessions/${{ unknown-scope-f9476deb-reject-unknown-scope-issue-pid-session.outputs.body.session_id }}
+        url: https://test-issuer-verifier.credimi.io/sessions/${{ unknown-scope-f9476deb-reject-unknown-scope-issue-pid-session.outputs.body.session_id }}
     - continue_on_error: true
       id: unknown-scope-f9476deb-fetch-unknown-scope
       use: http-request
@@ -23354,7 +23354,7 @@ steps:
         headers:
             Content-Type: application/json
         method: POST
-        url: https://capture-wallet.credimi.io/sessions
+        url: https://test-issuer-verifier.credimi.io/sessions
     - continue_on_error: true
       id: verifier-attestation-caa851a5-present-va-default
       linked_to: verifier-attestation-caa851a5-present-va-default-issue-pid-session
@@ -23375,7 +23375,7 @@ steps:
       with:
         expected_status: 200
         method: GET
-        url: https://capture-wallet.credimi.io/sessions/${{ verifier-attestation-caa851a5-present-va-default-issue-pid-session.outputs.body.session_id }}
+        url: https://test-issuer-verifier.credimi.io/sessions/${{ verifier-attestation-caa851a5-present-va-default-issue-pid-session.outputs.body.session_id }}
     - continue_on_error: true
       id: verifier-attestation-caa851a5-fetch-va-default
       use: http-request
@@ -23425,7 +23425,7 @@ steps:
         headers:
             Content-Type: application/json
         method: POST
-        url: https://capture-wallet.credimi.io/sessions
+        url: https://test-issuer-verifier.credimi.io/sessions
     - continue_on_error: true
       id: verifier-attestation-caa851a5-reject-va-subject
       linked_to: verifier-attestation-caa851a5-reject-va-subject-issue-pid-session
@@ -23445,7 +23445,7 @@ steps:
       with:
         expected_status: 200
         method: GET
-        url: https://capture-wallet.credimi.io/sessions/${{ verifier-attestation-caa851a5-reject-va-subject-issue-pid-session.outputs.body.session_id }}
+        url: https://test-issuer-verifier.credimi.io/sessions/${{ verifier-attestation-caa851a5-reject-va-subject-issue-pid-session.outputs.body.session_id }}
     - continue_on_error: true
       id: verifier-attestation-caa851a5-fetch-va-subject
       use: http-request
@@ -23495,7 +23495,7 @@ steps:
         headers:
             Content-Type: application/json
         method: POST
-        url: https://capture-wallet.credimi.io/sessions
+        url: https://test-issuer-verifier.credimi.io/sessions
     - continue_on_error: true
       id: verifier-attestation-caa851a5-reject-va-issuer
       linked_to: verifier-attestation-caa851a5-reject-va-issuer-issue-pid-session
@@ -23515,7 +23515,7 @@ steps:
       with:
         expected_status: 200
         method: GET
-        url: https://capture-wallet.credimi.io/sessions/${{ verifier-attestation-caa851a5-reject-va-issuer-issue-pid-session.outputs.body.session_id }}
+        url: https://test-issuer-verifier.credimi.io/sessions/${{ verifier-attestation-caa851a5-reject-va-issuer-issue-pid-session.outputs.body.session_id }}
     - continue_on_error: true
       id: verifier-attestation-caa851a5-fetch-va-issuer
       use: http-request
@@ -23566,7 +23566,7 @@ steps:
         headers:
             Content-Type: application/json
         method: POST
-        url: https://capture-wallet.credimi.io/sessions
+        url: https://test-issuer-verifier.credimi.io/sessions
     - continue_on_error: true
       id: verifier-attestation-caa851a5-present-va-redirect-match
       linked_to: verifier-attestation-caa851a5-present-va-redirect-match-issue-pid-session
@@ -23586,7 +23586,7 @@ steps:
       with:
         expected_status: 200
         method: GET
-        url: https://capture-wallet.credimi.io/sessions/${{ verifier-attestation-caa851a5-present-va-redirect-match-issue-pid-session.outputs.body.session_id }}
+        url: https://test-issuer-verifier.credimi.io/sessions/${{ verifier-attestation-caa851a5-present-va-redirect-match-issue-pid-session.outputs.body.session_id }}
     - continue_on_error: true
       id: verifier-attestation-caa851a5-fetch-va-redirect-match
       use: http-request
@@ -23637,7 +23637,7 @@ steps:
         headers:
             Content-Type: application/json
         method: POST
-        url: https://capture-wallet.credimi.io/sessions
+        url: https://test-issuer-verifier.credimi.io/sessions
     - continue_on_error: true
       id: verifier-attestation-caa851a5-reject-va-redirect-foreign
       linked_to: verifier-attestation-caa851a5-reject-va-redirect-foreign-issue-pid-session
@@ -23657,7 +23657,7 @@ steps:
       with:
         expected_status: 200
         method: GET
-        url: https://capture-wallet.credimi.io/sessions/${{ verifier-attestation-caa851a5-reject-va-redirect-foreign-issue-pid-session.outputs.body.session_id }}
+        url: https://test-issuer-verifier.credimi.io/sessions/${{ verifier-attestation-caa851a5-reject-va-redirect-foreign-issue-pid-session.outputs.body.session_id }}
     - continue_on_error: true
       id: verifier-attestation-caa851a5-fetch-va-redirect-foreign
       use: http-request
@@ -23707,7 +23707,7 @@ steps:
         headers:
             Content-Type: application/json
         method: POST
-        url: https://capture-wallet.credimi.io/sessions
+        url: https://test-issuer-verifier.credimi.io/sessions
     - continue_on_error: true
       id: verifier-attestation-caa851a5-reject-va-attestation-sig
       linked_to: verifier-attestation-caa851a5-reject-va-attestation-sig-issue-pid-session
@@ -23727,7 +23727,7 @@ steps:
       with:
         expected_status: 200
         method: GET
-        url: https://capture-wallet.credimi.io/sessions/${{ verifier-attestation-caa851a5-reject-va-attestation-sig-issue-pid-session.outputs.body.session_id }}
+        url: https://test-issuer-verifier.credimi.io/sessions/${{ verifier-attestation-caa851a5-reject-va-attestation-sig-issue-pid-session.outputs.body.session_id }}
     - continue_on_error: true
       id: verifier-attestation-caa851a5-fetch-va-attestation-sig
       use: http-request
@@ -23777,7 +23777,7 @@ steps:
         headers:
             Content-Type: application/json
         method: POST
-        url: https://capture-wallet.credimi.io/sessions
+        url: https://test-issuer-verifier.credimi.io/sessions
     - continue_on_error: true
       id: verifier-attestation-caa851a5-reject-va-signing-key
       linked_to: verifier-attestation-caa851a5-reject-va-signing-key-issue-pid-session
@@ -23797,7 +23797,7 @@ steps:
       with:
         expected_status: 200
         method: GET
-        url: https://capture-wallet.credimi.io/sessions/${{ verifier-attestation-caa851a5-reject-va-signing-key-issue-pid-session.outputs.body.session_id }}
+        url: https://test-issuer-verifier.credimi.io/sessions/${{ verifier-attestation-caa851a5-reject-va-signing-key-issue-pid-session.outputs.body.session_id }}
     - continue_on_error: true
       id: verifier-attestation-caa851a5-fetch-va-signing-key
       use: http-request
@@ -23850,7 +23850,7 @@ steps:
         headers:
             Content-Type: application/json
         method: POST
-        url: https://capture-wallet.credimi.io/sessions
+        url: https://test-issuer-verifier.credimi.io/sessions
     - continue_on_error: true
       id: verifier-attestation-caa851a5-reject-va-no-jwt
       linked_to: verifier-attestation-caa851a5-reject-va-no-jwt-issue-pid-session
@@ -23870,7 +23870,7 @@ steps:
       with:
         expected_status: 200
         method: GET
-        url: https://capture-wallet.credimi.io/sessions/${{ verifier-attestation-caa851a5-reject-va-no-jwt-issue-pid-session.outputs.body.session_id }}
+        url: https://test-issuer-verifier.credimi.io/sessions/${{ verifier-attestation-caa851a5-reject-va-no-jwt-issue-pid-session.outputs.body.session_id }}
     - continue_on_error: true
       id: verifier-attestation-caa851a5-fetch-va-no-jwt
       use: http-request
@@ -23922,7 +23922,7 @@ steps:
         headers:
             Content-Type: application/json
         method: POST
-        url: https://capture-wallet.credimi.io/sessions
+        url: https://test-issuer-verifier.credimi.io/sessions
     - continue_on_error: true
       id: verifier-attestation-caa851a5-present-va-outside-metadata
       linked_to: verifier-attestation-caa851a5-present-va-outside-metadata-issue-pid-session
@@ -23942,7 +23942,7 @@ steps:
       with:
         expected_status: 200
         method: GET
-        url: https://capture-wallet.credimi.io/sessions/${{ verifier-attestation-caa851a5-present-va-outside-metadata-issue-pid-session.outputs.body.session_id }}
+        url: https://test-issuer-verifier.credimi.io/sessions/${{ verifier-attestation-caa851a5-present-va-outside-metadata-issue-pid-session.outputs.body.session_id }}
     - continue_on_error: true
       id: verifier-attestation-caa851a5-fetch-va-outside-metadata
       use: http-request
@@ -24070,7 +24070,7 @@ steps:
         headers:
             Content-Type: application/json
         method: POST
-        url: https://capture-wallet.credimi.io/sessions
+        url: https://test-issuer-verifier.credimi.io/sessions
     - continue_on_error: true
       id: verifier-response-controls-f1d3d4c9-exercise-non-json-response
       linked_to: verifier-response-controls-f1d3d4c9-exercise-non-json-response-issue-pid-session
@@ -24091,7 +24091,7 @@ steps:
       with:
         expected_status: 200
         method: GET
-        url: https://capture-wallet.credimi.io/sessions/${{ verifier-response-controls-f1d3d4c9-exercise-non-json-response-issue-pid-session.outputs.body.session_id }}
+        url: https://test-issuer-verifier.credimi.io/sessions/${{ verifier-response-controls-f1d3d4c9-exercise-non-json-response-issue-pid-session.outputs.body.session_id }}
     - continue_on_error: true
       id: verifier-response-controls-f1d3d4c9-fetch-non-json-response
       use: http-request
@@ -24140,7 +24140,7 @@ steps:
         headers:
             Content-Type: application/json
         method: POST
-        url: https://capture-wallet.credimi.io/sessions
+        url: https://test-issuer-verifier.credimi.io/sessions
     - continue_on_error: true
       id: verifier-response-controls-f1d3d4c9-exercise-http-error-response
       linked_to: verifier-response-controls-f1d3d4c9-exercise-http-error-response-issue-pid-session
@@ -24160,7 +24160,7 @@ steps:
       with:
         expected_status: 200
         method: GET
-        url: https://capture-wallet.credimi.io/sessions/${{ verifier-response-controls-f1d3d4c9-exercise-http-error-response-issue-pid-session.outputs.body.session_id }}
+        url: https://test-issuer-verifier.credimi.io/sessions/${{ verifier-response-controls-f1d3d4c9-exercise-http-error-response-issue-pid-session.outputs.body.session_id }}
     - continue_on_error: true
       id: verifier-response-controls-f1d3d4c9-fetch-http-error-response
       use: http-request
@@ -24208,7 +24208,7 @@ steps:
         headers:
             Content-Type: application/json
         method: POST
-        url: https://capture-wallet.credimi.io/sessions
+        url: https://test-issuer-verifier.credimi.io/sessions
     - continue_on_error: true
       id: verifier-response-controls-f1d3d4c9-exercise-http-error-redirect-response
       linked_to: verifier-response-controls-f1d3d4c9-exercise-http-error-redirect-response-issue-pid-session
@@ -24228,7 +24228,7 @@ steps:
       with:
         expected_status: 200
         method: GET
-        url: https://capture-wallet.credimi.io/sessions/${{ verifier-response-controls-f1d3d4c9-exercise-http-error-redirect-response-issue-pid-session.outputs.body.session_id }}
+        url: https://test-issuer-verifier.credimi.io/sessions/${{ verifier-response-controls-f1d3d4c9-exercise-http-error-redirect-response-issue-pid-session.outputs.body.session_id }}
     - continue_on_error: true
       id: verifier-response-controls-f1d3d4c9-fetch-http-error-redirect-response
       use: http-request
@@ -24273,7 +24273,7 @@ steps:
         headers:
             Content-Type: application/json
         method: POST
-        url: https://capture-wallet.credimi.io/sessions
+        url: https://test-issuer-verifier.credimi.io/sessions
     - continue_on_error: true
       id: verifier-response-controls-f1d3d4c9-exercise-no-redirect-response
       linked_to: verifier-response-controls-f1d3d4c9-exercise-no-redirect-response-issue-pid-session
@@ -24293,7 +24293,7 @@ steps:
       with:
         expected_status: 200
         method: GET
-        url: https://capture-wallet.credimi.io/sessions/${{ verifier-response-controls-f1d3d4c9-exercise-no-redirect-response-issue-pid-session.outputs.body.session_id }}
+        url: https://test-issuer-verifier.credimi.io/sessions/${{ verifier-response-controls-f1d3d4c9-exercise-no-redirect-response-issue-pid-session.outputs.body.session_id }}
     - continue_on_error: true
       id: verifier-response-controls-f1d3d4c9-fetch-no-redirect-response
       use: http-request
@@ -24341,7 +24341,7 @@ steps:
         headers:
             Content-Type: application/json
         method: POST
-        url: https://capture-wallet.credimi.io/sessions
+        url: https://test-issuer-verifier.credimi.io/sessions
     - continue_on_error: true
       id: wallet-nonce-controls-5bb1d8ef-reject-protocol-message-nonce-mismatch
       linked_to: wallet-nonce-controls-5bb1d8ef-reject-protocol-message-nonce-mismatch-issue-pid-session
@@ -24362,7 +24362,7 @@ steps:
       with:
         expected_status: 200
         method: GET
-        url: https://capture-wallet.credimi.io/sessions/${{ wallet-nonce-controls-5bb1d8ef-reject-protocol-message-nonce-mismatch-issue-pid-session.outputs.body.session_id }}
+        url: https://test-issuer-verifier.credimi.io/sessions/${{ wallet-nonce-controls-5bb1d8ef-reject-protocol-message-nonce-mismatch-issue-pid-session.outputs.body.session_id }}
     - continue_on_error: true
       id: wallet-nonce-controls-5bb1d8ef-fetch-protocol-message-nonce-mismatch
       use: http-request
@@ -24410,7 +24410,7 @@ steps:
         headers:
             Content-Type: application/json
         method: POST
-        url: https://capture-wallet.credimi.io/sessions
+        url: https://test-issuer-verifier.credimi.io/sessions
     - continue_on_error: true
       id: wallet-nonce-controls-5bb1d8ef-reject-metadata-nonce-mismatch
       linked_to: wallet-nonce-controls-5bb1d8ef-reject-metadata-nonce-mismatch-issue-pid-session
@@ -24430,7 +24430,7 @@ steps:
       with:
         expected_status: 200
         method: GET
-        url: https://capture-wallet.credimi.io/sessions/${{ wallet-nonce-controls-5bb1d8ef-reject-metadata-nonce-mismatch-issue-pid-session.outputs.body.session_id }}
+        url: https://test-issuer-verifier.credimi.io/sessions/${{ wallet-nonce-controls-5bb1d8ef-reject-metadata-nonce-mismatch-issue-pid-session.outputs.body.session_id }}
     - continue_on_error: true
       id: wallet-nonce-controls-5bb1d8ef-fetch-metadata-nonce-mismatch
       use: http-request
@@ -24478,7 +24478,7 @@ steps:
         headers:
             Content-Type: application/json
         method: POST
-        url: https://capture-wallet.credimi.io/sessions
+        url: https://test-issuer-verifier.credimi.io/sessions
     - continue_on_error: true
       id: wallet-nonce-controls-5bb1d8ef-reject-metadata-nonce-omitted
       linked_to: wallet-nonce-controls-5bb1d8ef-reject-metadata-nonce-omitted-issue-pid-session
@@ -24498,7 +24498,7 @@ steps:
       with:
         expected_status: 200
         method: GET
-        url: https://capture-wallet.credimi.io/sessions/${{ wallet-nonce-controls-5bb1d8ef-reject-metadata-nonce-omitted-issue-pid-session.outputs.body.session_id }}
+        url: https://test-issuer-verifier.credimi.io/sessions/${{ wallet-nonce-controls-5bb1d8ef-reject-metadata-nonce-omitted-issue-pid-session.outputs.body.session_id }}
     - continue_on_error: true
       id: wallet-nonce-controls-5bb1d8ef-fetch-metadata-nonce-omitted
       use: http-request
@@ -24510,23 +24510,6 @@ steps:
       use: fcaf-validation
       with:
         pipeline_outputs:
-            fcaf-1/fcaf-wallet-solution-relying-party-pid-mdoc-data-model:
-                output:
-                    create-capture-session: ${{ pid-mdoc-data-model-8f915369-create-capture-session.outputs | optional }}
-                    create-pid-mdoc-offer: ${{ pid-mdoc-data-model-8f915369-create-pid-mdoc-offer.outputs | optional }}
-                    fetch-capture-session: ${{ pid-mdoc-data-model-8f915369-fetch-capture-session.outputs | optional }}
-                    invoke-wallet-with-haip-vp: ${{ pid-mdoc-data-model-8f915369-invoke-wallet-with-haip-vp.outputs | optional }}
-                    obtain-pid-mdoc: ${{ pid-mdoc-data-model-8f915369-obtain-pid-mdoc.outputs | optional }}
-                    visual_evidence: ${{ pid-mdoc-data-model-8f915369-invoke-wallet-with-haip-vp.outputs.flow_output.maestro_screenshot_urls | optional }}
-            fcaf-1/fcaf/device-wallet-solution-relying-party-engagement-haip-vp:
-                output:
-                    create-capture-session: ${{ engagement-haip-vp-4bb0f83a-create-capture-session.outputs | optional }}
-                    create-pid-sdjwt-offer: ${{ engagement-haip-vp-4bb0f83a-create-pid-sdjwt-offer.outputs | optional }}
-                    fetch-capture-session: ${{ engagement-haip-vp-4bb0f83a-fetch-capture-session.outputs | optional }}
-                    invoke-wallet-with-haip-vp: ${{ engagement-haip-vp-4bb0f83a-invoke-wallet-with-haip-vp.outputs | optional }}
-                    obtain-pid-sdjwt: ${{ engagement-haip-vp-4bb0f83a-obtain-pid-sdjwt.outputs | optional }}
-                    onboard-reference-wallet: ${{ onboard-reference-wallet.outputs | optional }}
-                    visual_evidence: ${{ engagement-haip-vp-4bb0f83a-invoke-wallet-with-haip-vp.outputs.flow_output.maestro_screenshot_urls | optional }}
             pipeline.callback.redirect:
                 output:
                     callback_evidence:

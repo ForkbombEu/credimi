@@ -29,7 +29,7 @@ steps:
         headers:
             Content-Type: application/json
         method: POST
-        url: https://capture-wallet.credimi.io/sessions
+        url: https://test-issuer-verifier.credimi.io/sessions
     - continue_on_error: true
       id: authorization-code-issuance-fd1aa51f-obtain-issued-credential
       linked_to: authorization-code-issuance-fd1aa51f-create-issuance-session
@@ -45,21 +45,21 @@ steps:
       with:
         expected_status: 200
         method: GET
-        url: https://capture-wallet.credimi.io/sessions/${{ authorization-code-issuance-fd1aa51f-create-issuance-session.outputs.body.session_id }}
+        url: https://test-issuer-verifier.credimi.io/sessions/${{ authorization-code-issuance-fd1aa51f-create-issuance-session.outputs.body.session_id }}
     - continue_on_error: true
       id: authorization-code-issuance-fd1aa51f-fetch-issuer-metadata
       use: http-request
       with:
         expected_status: 200
         method: GET
-        url: https://capture-wallet.credimi.io/.well-known/openid-credential-issuer/issuers/eu-pid-device-bound
+        url: https://test-issuer-verifier.credimi.io/.well-known/openid-credential-issuer/issuers/eu-pid-device-bound
     - continue_on_error: true
       id: authorization-code-issuance-fd1aa51f-fetch-authorization-server-metadata
       use: http-request
       with:
         expected_status: 200
         method: GET
-        url: https://capture-wallet.credimi.io/.well-known/oauth-authorization-server/issuers/eu-pid-device-bound
+        url: https://test-issuer-verifier.credimi.io/.well-known/oauth-authorization-server/issuers/eu-pid-device-bound
     - continue_on_error: true
       id: authorization-code-issuance-fd1aa51f-create-presentation-session
       use: http-request
@@ -90,7 +90,7 @@ steps:
         headers:
             Content-Type: application/json
         method: POST
-        url: https://capture-wallet.credimi.io/openid4vp/sessions
+        url: https://test-issuer-verifier.credimi.io/openid4vp/sessions
     - continue_on_error: true
       id: authorization-code-issuance-fd1aa51f-present-issued-credential
       linked_to: authorization-code-issuance-fd1aa51f-create-presentation-session
@@ -106,7 +106,7 @@ steps:
       with:
         expected_status: 200
         method: GET
-        url: https://capture-wallet.credimi.io/openid4vp/sessions/${{ authorization-code-issuance-fd1aa51f-create-presentation-session.outputs.body.session_id }}
+        url: https://test-issuer-verifier.credimi.io/openid4vp/sessions/${{ authorization-code-issuance-fd1aa51f-create-presentation-session.outputs.body.session_id }}
     - continue_on_error: true
       id: credential-offer-by-value-30064ee6-create-valid-offer-session
       use: http-request
@@ -121,7 +121,7 @@ steps:
         headers:
             Content-Type: application/json
         method: POST
-        url: https://capture-wallet.credimi.io/sessions
+        url: https://test-issuer-verifier.credimi.io/sessions
     - continue_on_error: true
       id: credential-offer-by-value-30064ee6-engage-valid-offer
       linked_to: credential-offer-by-value-30064ee6-create-valid-offer-session
@@ -131,7 +131,7 @@ steps:
             - id: fcaf-1/eudiw-beta-wallet/fcaf-reset-and-onboard
             - id: fcaf-1/eudiw-beta-wallet/fcaf-engage-credential-offer
               parameters:
-                engage_url: https://capture-wallet.credimi.io/ui/sessions/${{ credential-offer-by-value-30064ee6-create-valid-offer-session.outputs.body.session_id }}/engage
+                engage_url: https://test-issuer-verifier.credimi.io/ui/sessions/${{ credential-offer-by-value-30064ee6-create-valid-offer-session.outputs.body.session_id }}/engage
         version_id: installed_from_external_source
     - continue_on_error: true
       id: credential-offer-by-value-30064ee6-fetch-valid-offer-session
@@ -139,14 +139,14 @@ steps:
       with:
         expected_status: 200
         method: GET
-        url: https://capture-wallet.credimi.io/sessions/${{ credential-offer-by-value-30064ee6-create-valid-offer-session.outputs.body.session_id }}
+        url: https://test-issuer-verifier.credimi.io/sessions/${{ credential-offer-by-value-30064ee6-create-valid-offer-session.outputs.body.session_id }}
     - continue_on_error: true
       id: credential-offer-by-value-30064ee6-fetch-valid-offer-requests
       use: http-request
       with:
         expected_status: 200
         method: GET
-        url: https://capture-wallet.credimi.io/sessions/${{ credential-offer-by-value-30064ee6-create-valid-offer-session.outputs.body.session_id }}/requests
+        url: https://test-issuer-verifier.credimi.io/sessions/${{ credential-offer-by-value-30064ee6-create-valid-offer-session.outputs.body.session_id }}/requests
     - continue_on_error: true
       id: credential-offer-by-value-30064ee6-create-offer-without-issuer-session
       use: http-request
@@ -164,7 +164,7 @@ steps:
         headers:
             Content-Type: application/json
         method: POST
-        url: https://capture-wallet.credimi.io/sessions
+        url: https://test-issuer-verifier.credimi.io/sessions
     - continue_on_error: true
       id: credential-offer-by-value-30064ee6-engage-offer-without-issuer
       linked_to: credential-offer-by-value-30064ee6-create-offer-without-issuer-session
@@ -172,7 +172,7 @@ steps:
       with:
         action_id: fcaf-1/eudiw-beta-wallet/fcaf-engage-credential-offer
         parameters:
-            engage_url: https://capture-wallet.credimi.io/ui/sessions/${{ credential-offer-by-value-30064ee6-create-offer-without-issuer-session.outputs.body.session_id }}/engage
+            engage_url: https://test-issuer-verifier.credimi.io/ui/sessions/${{ credential-offer-by-value-30064ee6-create-offer-without-issuer-session.outputs.body.session_id }}/engage
         version_id: installed_from_external_source
     - continue_on_error: true
       id: credential-offer-by-value-30064ee6-fetch-offer-without-issuer-session
@@ -180,14 +180,14 @@ steps:
       with:
         expected_status: 200
         method: GET
-        url: https://capture-wallet.credimi.io/sessions/${{ credential-offer-by-value-30064ee6-create-offer-without-issuer-session.outputs.body.session_id }}
+        url: https://test-issuer-verifier.credimi.io/sessions/${{ credential-offer-by-value-30064ee6-create-offer-without-issuer-session.outputs.body.session_id }}
     - continue_on_error: true
       id: credential-offer-by-value-30064ee6-fetch-offer-without-issuer-requests
       use: http-request
       with:
         expected_status: 200
         method: GET
-        url: https://capture-wallet.credimi.io/sessions/${{ credential-offer-by-value-30064ee6-create-offer-without-issuer-session.outputs.body.session_id }}/requests
+        url: https://test-issuer-verifier.credimi.io/sessions/${{ credential-offer-by-value-30064ee6-create-offer-without-issuer-session.outputs.body.session_id }}/requests
     - continue_on_error: true
       id: credential-offer-by-value-30064ee6-create-offer-without-ids-session
       use: http-request
@@ -205,7 +205,7 @@ steps:
         headers:
             Content-Type: application/json
         method: POST
-        url: https://capture-wallet.credimi.io/sessions
+        url: https://test-issuer-verifier.credimi.io/sessions
     - continue_on_error: true
       id: credential-offer-by-value-30064ee6-engage-offer-without-ids
       linked_to: credential-offer-by-value-30064ee6-create-offer-without-ids-session
@@ -213,7 +213,7 @@ steps:
       with:
         action_id: fcaf-1/eudiw-beta-wallet/fcaf-engage-credential-offer
         parameters:
-            engage_url: https://capture-wallet.credimi.io/ui/sessions/${{ credential-offer-by-value-30064ee6-create-offer-without-ids-session.outputs.body.session_id }}/engage
+            engage_url: https://test-issuer-verifier.credimi.io/ui/sessions/${{ credential-offer-by-value-30064ee6-create-offer-without-ids-session.outputs.body.session_id }}/engage
         version_id: installed_from_external_source
     - continue_on_error: true
       id: credential-offer-by-value-30064ee6-fetch-offer-without-ids-session
@@ -221,14 +221,14 @@ steps:
       with:
         expected_status: 200
         method: GET
-        url: https://capture-wallet.credimi.io/sessions/${{ credential-offer-by-value-30064ee6-create-offer-without-ids-session.outputs.body.session_id }}
+        url: https://test-issuer-verifier.credimi.io/sessions/${{ credential-offer-by-value-30064ee6-create-offer-without-ids-session.outputs.body.session_id }}
     - continue_on_error: true
       id: credential-offer-by-value-30064ee6-fetch-offer-without-ids-requests
       use: http-request
       with:
         expected_status: 200
         method: GET
-        url: https://capture-wallet.credimi.io/sessions/${{ credential-offer-by-value-30064ee6-create-offer-without-ids-session.outputs.body.session_id }}/requests
+        url: https://test-issuer-verifier.credimi.io/sessions/${{ credential-offer-by-value-30064ee6-create-offer-without-ids-session.outputs.body.session_id }}/requests
     - continue_on_error: true
       id: credential-request-denied-2122ce7a-create-issuance-session
       use: http-request
@@ -248,7 +248,7 @@ steps:
         headers:
             Content-Type: application/json
         method: POST
-        url: https://capture-wallet.credimi.io/sessions
+        url: https://test-issuer-verifier.credimi.io/sessions
     - continue_on_error: true
       id: credential-request-denied-2122ce7a-accept-offer
       linked_to: credential-request-denied-2122ce7a-create-issuance-session
@@ -272,14 +272,14 @@ steps:
       with:
         expected_status: 200
         method: GET
-        url: https://capture-wallet.credimi.io/sessions/${{ credential-request-denied-2122ce7a-create-issuance-session.outputs.body.session_id }}
+        url: https://test-issuer-verifier.credimi.io/sessions/${{ credential-request-denied-2122ce7a-create-issuance-session.outputs.body.session_id }}
     - continue_on_error: true
       id: credential-request-denied-2122ce7a-fetch-issuance-requests
       use: http-request
       with:
         expected_status: 200
         method: GET
-        url: https://capture-wallet.credimi.io/sessions/${{ credential-request-denied-2122ce7a-create-issuance-session.outputs.body.session_id }}/requests
+        url: https://test-issuer-verifier.credimi.io/sessions/${{ credential-request-denied-2122ce7a-create-issuance-session.outputs.body.session_id }}/requests
     - continue_on_error: true
       id: credential-request-denied-2122ce7a-create-stored-credential-probe
       use: http-request
@@ -308,7 +308,7 @@ steps:
         headers:
             Content-Type: application/json
         method: POST
-        url: https://capture-wallet.credimi.io/openid4vp/sessions
+        url: https://test-issuer-verifier.credimi.io/openid4vp/sessions
     - continue_on_error: true
       id: credential-request-denied-2122ce7a-probe-stored-credential
       linked_to: credential-request-denied-2122ce7a-create-stored-credential-probe
@@ -324,7 +324,7 @@ steps:
       with:
         expected_status: 200
         method: GET
-        url: https://capture-wallet.credimi.io/openid4vp/sessions/${{ credential-request-denied-2122ce7a-create-stored-credential-probe.outputs.body.session_id }}
+        url: https://test-issuer-verifier.credimi.io/openid4vp/sessions/${{ credential-request-denied-2122ce7a-create-stored-credential-probe.outputs.body.session_id }}
     - continue_on_error: true
       id: jwt-key-attestation-issuance-d607cf80-create-jwt-key-attestation-issuance-session
       use: http-request
@@ -339,7 +339,7 @@ steps:
         headers:
             Content-Type: application/json
         method: POST
-        url: https://capture-wallet.credimi.io/sessions
+        url: https://test-issuer-verifier.credimi.io/sessions
     - continue_on_error: true
       id: jwt-key-attestation-issuance-d607cf80-obtain-jwt-key-attestation-credential
       linked_to: jwt-key-attestation-issuance-d607cf80-create-jwt-key-attestation-issuance-session
@@ -357,14 +357,14 @@ steps:
       with:
         expected_status: 200
         method: GET
-        url: https://capture-wallet.credimi.io/sessions/${{ jwt-key-attestation-issuance-d607cf80-create-jwt-key-attestation-issuance-session.outputs.body.session_id }}
+        url: https://test-issuer-verifier.credimi.io/sessions/${{ jwt-key-attestation-issuance-d607cf80-create-jwt-key-attestation-issuance-session.outputs.body.session_id }}
     - continue_on_error: true
       id: jwt-key-attestation-issuance-d607cf80-fetch-jwt-key-attestation-issuer-metadata
       use: http-request
       with:
         expected_status: 200
         method: GET
-        url: https://capture-wallet.credimi.io/.well-known/openid-credential-issuer/issuers/eu-pid-jwt-key-attestation
+        url: https://test-issuer-verifier.credimi.io/.well-known/openid-credential-issuer/issuers/eu-pid-jwt-key-attestation
     - continue_on_error: true
       id: offer-scheme-engagement-55c51c7f-create-haip-vci-session
       use: http-request
@@ -379,7 +379,7 @@ steps:
         headers:
             Content-Type: application/json
         method: POST
-        url: https://capture-wallet.credimi.io/sessions
+        url: https://test-issuer-verifier.credimi.io/sessions
     - continue_on_error: true
       id: offer-scheme-engagement-55c51c7f-engage-haip-vci-offer
       linked_to: offer-scheme-engagement-55c51c7f-create-haip-vci-session
@@ -389,7 +389,7 @@ steps:
             - id: fcaf-1/eudiw-beta-wallet/fcaf-reset-and-onboard
             - id: fcaf-1/eudiw-beta-wallet/fcaf-engage-credential-offer
               parameters:
-                engage_url: https://capture-wallet.credimi.io/ui/sessions/${{ offer-scheme-engagement-55c51c7f-create-haip-vci-session.outputs.body.session_id }}/engage
+                engage_url: https://test-issuer-verifier.credimi.io/ui/sessions/${{ offer-scheme-engagement-55c51c7f-create-haip-vci-session.outputs.body.session_id }}/engage
         version_id: installed_from_external_source
     - continue_on_error: true
       id: offer-scheme-engagement-55c51c7f-fetch-haip-vci-session
@@ -397,14 +397,14 @@ steps:
       with:
         expected_status: 200
         method: GET
-        url: https://capture-wallet.credimi.io/sessions/${{ offer-scheme-engagement-55c51c7f-create-haip-vci-session.outputs.body.session_id }}
+        url: https://test-issuer-verifier.credimi.io/sessions/${{ offer-scheme-engagement-55c51c7f-create-haip-vci-session.outputs.body.session_id }}
     - continue_on_error: true
       id: offer-scheme-engagement-55c51c7f-fetch-haip-vci-requests
       use: http-request
       with:
         expected_status: 200
         method: GET
-        url: https://capture-wallet.credimi.io/sessions/${{ offer-scheme-engagement-55c51c7f-create-haip-vci-session.outputs.body.session_id }}/requests
+        url: https://test-issuer-verifier.credimi.io/sessions/${{ offer-scheme-engagement-55c51c7f-create-haip-vci-session.outputs.body.session_id }}/requests
     - continue_on_error: true
       id: offer-scheme-engagement-55c51c7f-create-eu-eaa-offer-session
       use: http-request
@@ -419,7 +419,7 @@ steps:
         headers:
             Content-Type: application/json
         method: POST
-        url: https://capture-wallet.credimi.io/sessions
+        url: https://test-issuer-verifier.credimi.io/sessions
     - continue_on_error: true
       id: offer-scheme-engagement-55c51c7f-engage-eu-eaa-offer
       linked_to: offer-scheme-engagement-55c51c7f-create-eu-eaa-offer-session
@@ -427,7 +427,7 @@ steps:
       with:
         action_id: fcaf-1/eudiw-beta-wallet/fcaf-engage-credential-offer
         parameters:
-            engage_url: https://capture-wallet.credimi.io/ui/sessions/${{ offer-scheme-engagement-55c51c7f-create-eu-eaa-offer-session.outputs.body.session_id }}/engage
+            engage_url: https://test-issuer-verifier.credimi.io/ui/sessions/${{ offer-scheme-engagement-55c51c7f-create-eu-eaa-offer-session.outputs.body.session_id }}/engage
         version_id: installed_from_external_source
     - continue_on_error: true
       id: offer-scheme-engagement-55c51c7f-fetch-eu-eaa-offer-session
@@ -435,14 +435,14 @@ steps:
       with:
         expected_status: 200
         method: GET
-        url: https://capture-wallet.credimi.io/sessions/${{ offer-scheme-engagement-55c51c7f-create-eu-eaa-offer-session.outputs.body.session_id }}
+        url: https://test-issuer-verifier.credimi.io/sessions/${{ offer-scheme-engagement-55c51c7f-create-eu-eaa-offer-session.outputs.body.session_id }}
     - continue_on_error: true
       id: offer-scheme-engagement-55c51c7f-fetch-eu-eaa-offer-requests
       use: http-request
       with:
         expected_status: 200
         method: GET
-        url: https://capture-wallet.credimi.io/sessions/${{ offer-scheme-engagement-55c51c7f-create-eu-eaa-offer-session.outputs.body.session_id }}/requests
+        url: https://test-issuer-verifier.credimi.io/sessions/${{ offer-scheme-engagement-55c51c7f-create-eu-eaa-offer-session.outputs.body.session_id }}/requests
     - continue_on_error: true
       id: par-response-without-request-uri-5f3c4ae9-create-issuance-session
       use: http-request
@@ -460,7 +460,7 @@ steps:
         headers:
             Content-Type: application/json
         method: POST
-        url: https://capture-wallet.credimi.io/sessions
+        url: https://test-issuer-verifier.credimi.io/sessions
     - continue_on_error: true
       id: par-response-without-request-uri-5f3c4ae9-accept-offer
       linked_to: par-response-without-request-uri-5f3c4ae9-create-issuance-session
@@ -484,14 +484,14 @@ steps:
       with:
         expected_status: 200
         method: GET
-        url: https://capture-wallet.credimi.io/sessions/${{ par-response-without-request-uri-5f3c4ae9-create-issuance-session.outputs.body.session_id }}
+        url: https://test-issuer-verifier.credimi.io/sessions/${{ par-response-without-request-uri-5f3c4ae9-create-issuance-session.outputs.body.session_id }}
     - continue_on_error: true
       id: par-response-without-request-uri-5f3c4ae9-fetch-issuance-requests
       use: http-request
       with:
         expected_status: 200
         method: GET
-        url: https://capture-wallet.credimi.io/sessions/${{ par-response-without-request-uri-5f3c4ae9-create-issuance-session.outputs.body.session_id }}/requests
+        url: https://test-issuer-verifier.credimi.io/sessions/${{ par-response-without-request-uri-5f3c4ae9-create-issuance-session.outputs.body.session_id }}/requests
     - id: run-complete-fcaf-validation
       use: fcaf-validation
       with:

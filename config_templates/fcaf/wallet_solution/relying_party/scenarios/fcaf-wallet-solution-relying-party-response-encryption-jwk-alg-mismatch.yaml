@@ -5,7 +5,7 @@
 name: FCAF verifier encryption JWK with mismatched alg
 runtime:
   fixture:
-    issuer_url: https://capture-wallet.credimi.io
+    issuer_url: https://test-issuer-verifier.credimi.io
     log_checker: capture-wallet
   global_device_id: fcaf-1/usb/device
   temporal:
@@ -31,6 +31,7 @@ steps:
       response_mode: direct_post.jwt
       allow_undecryptable_response: true
       client_metadata:
+        # Static key: see the on-curve note in response-encryption-jwk-without-alg.
         jwks:
           keys:
           - kty: EC

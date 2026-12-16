@@ -872,10 +872,8 @@ type ActionAuthorPendingReview struct {
 	// Profile is the FCAF profile the agent saves with every action of an
 	// FCAF review (wallet UI notes, never secrets); an accept binds it.
 	Profile map[string]any `json:"profile,omitempty"`
-	// Warnings are the agent's FCAF findings about the wallet itself (such
-	// as actionauthor.FCAFKeyAttestationFinding), shown above the actions:
-	// at most actionAuthorWarningCount of actionAuthorWarningRunes runes
-	// each, never nil.
+	// Warnings are the FCAF findings about the wallet itself that Profile
+	// shows (actionauthor.FCAFWarnings), shown above the actions; never nil.
 	Warnings []string                   `json:"warnings"`
 	Actions  []ActionAuthorReviewAction `json:"actions"`
 }
@@ -1336,7 +1334,7 @@ func actionAuthorPendingReview(
 	review := &ActionAuthorPendingReview{
 		ToolID:   toolID,
 		Profile:  profile,
-		Warnings: actionAuthorWarnings(input["warnings"]),
+		Warnings: actionauthor.FCAFWarnings(profile),
 		Actions:  []ActionAuthorReviewAction{},
 	}
 	names := map[string]string{}
@@ -1424,30 +1422,6 @@ func fcafReviewReplays(value any) []actionauthor.FCAFReplay {
 
 // actionAuthorNoteRunes bounds the agent's note on a review action.
 const actionAuthorNoteRunes = 2000
-
-// Bounds of the agent's review warnings: at most actionAuthorWarningCount
-// warnings of actionAuthorWarningRunes runes each.
-const (
-	actionAuthorWarningCount = 10
-	actionAuthorWarningRunes = 1000
-)
-
-// actionAuthorWarnings returns the string items of a review's warnings, at
-// most actionAuthorWarningCount, each cut at actionAuthorWarningRunes runes;
-// empty, never nil.
-func actionAuthorWarnings(value any) []string {
-	items, _ := value.([]any)
-	warnings := []string{}
-	for _, item := range items {
-		if len(warnings) == actionAuthorWarningCount {
-			break
-		}
-		if text, ok := item.(string); ok {
-			warnings = append(warnings, truncateRunes(text, actionAuthorWarningRunes))
-		}
-	}
-	return warnings
-}
 
 // truncateRunes keeps the first limit runes of text.
 func truncateRunes(text string, limit int) string {

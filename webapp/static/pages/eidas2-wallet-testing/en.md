@@ -27,7 +27,7 @@ cta:
   href: '/hub'
   label: 'Explore the Hub'
 date: 2026-10-23
-updatedOn: 2026-10-24
+updatedOn: 2026-12-16
 socialCard: /og/eidas2-wallet-testing.png
 socialCardAlt: 'Turn eIDAS 2 obligations into checks you can run: from eIDAS 2 and the EUDI ARF to FCAF test cases and hashed evidence.'
 tags:
@@ -97,6 +97,14 @@ Trust in the EUDI ecosystem rests on trusted lists: who may issue, who may verif
 <img src="/pages/eidas2-wallet-testing/three-tools.svg" alt="Three companion tools: EUDI Atlas maps the rulebook, Credimi runs the checks, Trust Inspector audits trusted lists" width="1200" height="400" loading="lazy" />
 <figcaption>Map what applies, run what can be run, audit the trust layer separately.</figcaption>
 </figure>
+
+### Try it with Extras: spot a broken signature
+
+1. In the [Trusted list manager (LoTE)](https://lote.credimi.io/), find the Italian **QEAA Providers** list marked **tampered after signing**. Copy its XML link.
+2. In the [Trusted list inspector](https://trust-inspector.credimi.io/#audit), select **TrustedList XML/JSON**, paste the URL and choose **Run audit**.
+3. Find the XAdES signature failure. Repeat with the unmodified Italian QEAA Providers list and compare the same rule in both reports. Save the rule ID and both results with your review notes.
+
+A valid signature tells you the signed content is intact. You still need to decide whether to trust the signer.
 
 ## Evidence for assessors
 

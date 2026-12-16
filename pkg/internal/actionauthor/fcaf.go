@@ -164,7 +164,9 @@ type FCAFRoleCoverage struct {
 	Outcome    string   `json:"outcome"`
 	Category   string   `json:"category"`
 	StartsFrom []string `json:"starts_from"`
-	// Status is "missing", "current", "incomplete", "stale" or "unmanaged".
+	// Status is "missing", "current", "incomplete", "stale" (saved under
+	// another fcaf_role_sha256, or without the IDs of its starting actions)
+	// or "unmanaged".
 	Status string `json:"status"`
 	Action string `json:"action"` // canonified path of the wallet's record, "" when missing
 	// Result is the agent's verdict on the saved FCAF action, "passed",
@@ -546,9 +548,10 @@ const (
 // first, the injected issuance second, then in contract order, with the
 // state of the caller organization's action of the same name for the
 // selected wallet, without reading any run (every Run is nil; see
-// FCAFCoverageWithRun). The second value is the FCAF profile of the newest
-// reviewed FCAF action that saved one, nil when none did: an automatically
-// saved profile counts once an owner keeps its action.
+// FCAFCoverageWithRun). The second value is the FCAF profile of the reviewed
+// FCAF action whose provenance's saved_at is newest (ties: the latest
+// created) and that saved a valid one (CheckFCAFProfile), nil when none did:
+// an automatically saved profile counts once an owner keeps its action.
 func FCAFCoverage(
 	app core.App,
 	selection Selection,
@@ -558,33 +561,39 @@ func FCAFCoverage(
 	return coverage, profile, err
 }
 
-// fcafCoverage is FCAFCoverage with, per action path, when its record was
-// last saved.
+// fcafCoverage is FCAFCoverage with, per action path, its provenance's
+// saved_at.
 func fcafCoverage(
 	app core.App,
 	selection Selection,
 	scope *FCAFScope,
-) ([]FCAFRoleCoverage, map[string]types.DateTime, map[string]any, error) {
-	records, err := app.FindAllRecords("wallet_actions", dbx.HashExp{
-		"owner":  selection.Organization.Id,
-		"wallet": selection.Wallet.Id,
-	})
+) ([]FCAFRoleCoverage, map[string]time.Time, map[string]any, error) {
+	records, err := app.FindRecordsByFilter(
+		"wallet_actions",
+		"owner = {:owner} && wallet = {:wallet}",
+		"created,id",
+		0,
+		0,
+		dbx.Params{"owner": selection.Organization.Id, "wallet": selection.Wallet.Id},
+	)
 	if err != nil {
 		return nil, nil, nil, fmt.Errorf("list wallet actions: %w", err)
 	}
-	updated := map[string]types.DateTime{}
+	savedAt := map[string]time.Time{}
 	byName := make(map[string]*core.Record, len(records))
 	var profile map[string]any
 	var newest *core.Record
+	var newestSaved time.Time
 	for _, record := range records {
 		byName[record.GetString("name")] = record
 		provenance := savedProvenance(record)
-		if provenance.FCAFRole == "" || provenance.FCAFProfile == nil || provenance.Unreviewed {
+		if provenance.FCAFRole == "" || provenance.FCAFProfile == nil || provenance.Unreviewed ||
+			CheckFCAFProfile(provenance.FCAFProfile, provenance.FCAFRole) != nil {
 			continue
 		}
-		if newest == nil ||
-			record.GetDateTime("updated").After(newest.GetDateTime("updated")) {
-			newest, profile = record, provenance.FCAFProfile
+		// Records come oldest first, so on equal saves the latest created wins.
+		if saved := provenance.savedTime(); newest == nil || !saved.Before(newestSaved) {
+			newest, newestSaved, profile = record, saved, provenance.FCAFProfile
 		}
 	}
 	coverage := []FCAFRoleCoverage{}
@@ -606,16 +615,20 @@ func fcafCoverage(
 			if err != nil {
 				return nil, nil, nil, err
 			}
-			updated[entry.Action] = record.GetDateTime("updated")
 			provenance := savedProvenance(record)
+			savedAt[entry.Action] = provenance.savedTime()
 			entry.Unreviewed = provenance.Unreviewed
 			entry.DiscardRestores = provenance.Previous != nil
 			entry.DiscardBlocked = provenance.Unreviewed && provenance.Previous == nil &&
 				provenance.ReplacedCodeSHA256 != ""
+			// An action saved without the IDs of its starting actions can't
+			// start a plan (resolvePrerequisiteRecords), so it is stale like
+			// one of an older contract: a campaign writes it again.
+			_, startsKnown := savedStarts(provenance)
 			switch {
 			case provenance.FCAFRole != role.Name:
 				entry.Status = FCAFUnmanaged
-			case provenance.FCAFRoleSHA256 == entry.RoleSHA256:
+			case provenance.FCAFRoleSHA256 == entry.RoleSHA256 && startsKnown:
 				entry.Status = FCAFCurrent
 				var classes map[string]string
 				entry.MissingFixtures, classes, entry.kinds, err = fcafMissingFixtures(
@@ -647,7 +660,7 @@ func fcafCoverage(
 		SetFCAFAgentReadiness(&entry)
 		coverage = append(coverage, entry)
 	}
-	return coverage, updated, profile, nil
+	return coverage, savedAt, profile, nil
 }
 
 // fcafNoteVerdictPrefix is a verdict an agent's note starts with, which the
@@ -694,15 +707,15 @@ func FCAFCoverageWithRun(
 	return coverage, profile, lastRun, err
 }
 
-// fcafCoverageWithRun is FCAFCoverageWithRun with, per action path, when its
-// record was last saved.
+// fcafCoverageWithRun is FCAFCoverageWithRun with, per action path, its
+// provenance's saved_at.
 func fcafCoverageWithRun(
 	app core.App,
 	selection Selection,
 	scope *FCAFScope,
 	state FCAFRunStateFunc,
-) ([]FCAFRoleCoverage, map[string]types.DateTime, map[string]any, *FCAFLastRun, error) {
-	coverage, updated, profile, err := fcafCoverage(app, selection, scope)
+) ([]FCAFRoleCoverage, map[string]time.Time, map[string]any, *FCAFLastRun, error) {
+	coverage, savedAt, profile, err := fcafCoverage(app, selection, scope)
 	if err != nil {
 		return nil, nil, nil, nil, err
 	}
@@ -722,9 +735,7 @@ func fcafCoverageWithRun(
 		return nil, nil, nil, nil, err
 	}
 	scenarioName := fcafScenarioNames(names, scope.Suite)
-	lastRun, err := ReadFCAFLastRun(
-		app, selection, resetAction, scope.Contract, roleTests, names, state,
-	)
+	lastRun, err := ReadFCAFLastRun(app, selection, resetAction, roleTests, names, state)
 	if err != nil {
 		return nil, nil, nil, nil, err
 	}
@@ -733,16 +744,16 @@ func fcafCoverageWithRun(
 		entry.Run = lastRun.Run(entry.Action)
 		if entry.Run != nil && entry.Run.Verdict != FCAFRunNotRun &&
 			(entry.Status == FCAFCurrent || entry.Status == FCAFIncomplete) &&
-			lastRun.RanAfter(entry.Action, updated[entry.Action]) {
+			lastRun.RanAfter(entry.Action, savedAt[entry.Action]) {
 			entry.Verdict, entry.VerdictSource = entry.Run.Verdict, FCAFVerdictFromPipeline
 		}
 		entry.Readiness, entry.ReadinessDetail = fcafReadiness(
 			*entry,
-			lastRun.evidence(entry.Action, updated[entry.Action]),
+			lastRun.evidence(entry.Action, savedAt[entry.Action]),
 			scenarioName,
 		)
 	}
-	return coverage, updated, profile, lastRun, nil
+	return coverage, savedAt, profile, lastRun, nil
 }
 
 // FCAFFixCoverage is FCAFCoverageWithRun for a fix session that started at
@@ -761,7 +772,7 @@ func FCAFFixCoverage(
 	state FCAFRunStateFunc,
 	since time.Time,
 ) ([]FCAFRoleCoverage, map[string]any, error) {
-	coverage, updated, profile, _, err := fcafCoverageWithRun(app, selection, scope, state)
+	coverage, savedAt, profile, _, err := fcafCoverageWithRun(app, selection, scope, state)
 	if err != nil {
 		return nil, nil, err
 	}
@@ -772,7 +783,7 @@ func FCAFFixCoverage(
 			continue
 		}
 		if entry.VerdictSource != FCAFVerdictFromPipeline &&
-			updated[entry.Action].Time().Before(since) {
+			savedAt[entry.Action].Before(since) {
 			continue
 		}
 		entry.Fix = true
@@ -826,7 +837,7 @@ func FCAFFixFixtures(scope *FCAFScope, role string) ([]walletroles.Fixture, erro
 }
 
 // FCAFKeyAttestationFinding is the FCAF finding about a wallet whose profile
-// says credential_issuer jwt-proof (the agent's fcaf.FCAF_KEY_ATTESTATION_FINDING).
+// says credential_issuer jwt-proof.
 const FCAFKeyAttestationFinding = "FCAF requirement not met: the wallet does not support key " +
 	"attestation. Its FCAF pipelines issue every credential with JWT proof instead (Capture's " +
 	"jwt-proof twins), so the tests that require key attestation fail or are blocked."

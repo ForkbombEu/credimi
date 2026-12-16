@@ -27,7 +27,7 @@ cta:
   href: 'https://atlas.credimi.io'
   label: 'Open the Atlas'
 date: 2026-10-27
-updatedOn: 2026-10-27
+updatedOn: 2026-12-16
 socialCard: /og/eudi-atlas.png
 socialCardAlt: 'How much do you know about the EUDI rulebook? 211 documents mapped, 69 glossary terms and 28 drafts, beside three stat cards, in the EUDI Trust & Conformance Atlas.'
 tags:
@@ -62,7 +62,7 @@ No public resource maps the full stack this way: every document placed on a laye
 - **Home and Radar** — the rulebook stack at a glance, the regulatory radar (every document as a dot placed by layer and status), and the momentum of change: 55 documents in force, 83 published, 28 in draft and 23 in development today.
 - **Map** — browse the ecosystem by task, and filter by role, to see which document governs which actor.
 - **Reference** — filter all documents by layer, status, type, ARF-essential, or free text. Preselect with `?q=`, `?stack=` and `?role=`.
-- **Tests** — the conformance inventory and the evidence that backs it.
+- **FCAF** — test cases by wallet role, with their objectives and normative references.
 - **Glossary** — the rulebook by topic.
 - **Data** — direct access to the source data for anyone who wants to build on it.
 
@@ -77,15 +77,19 @@ For example, **EUDI Wallet** is defined as the electronic identification means u
 The Atlas is built for four different kinds of reader:
 
 - **Building a wallet, issuer or verifier** — start in Map and Reference, filtered by your role, to see every document that constrains your component.
-- **Writing conformance evidence** — use Tests and the pinned versions to see exactly which revision of FCAF, the ARF and HAIP your evidence must cite.
+- **Writing conformance evidence** — use the FCAF view and the pinned versions to see which revision of FCAF, the ARF and HAIP your evidence must cite.
 - **Tracking change** — the Radar's momentum chart and the dated changelog show what moved each review. The October 2026 review alone added the mDL implementing regulation, the digital euro and digital-travel proposals, the ISO/IEC 27566 age-assurance series, EN 18037, the SD-CWT, JSON Web Proof and BBS drafts, HAIP 1.1 and seven ETSI work items.
 - **Researching or citing** — the Glossary and Data views give you stable links to definitions and to the raw source data.
 
-Filter URLs stay readable, so a query is itself a citation:
+## Extras: trace a test back to its source
 
-```
-atlas.credimi.io/reference?stack=legal&q=wallet
-```
+Suppose your wallet opens one credential offer but ignores another. Does the link scheme matter?
+
+1. Open the [FCAF view in Atlas](https://atlas.credimi.io/fcaf/) and find **Interaction · Engagement** under **Attestation Provider**.
+2. Compare `WS_AP_IA_Engagement_007a` with `WS_AP_IA_Engagement_007b`. The first uses `haip-vci://`, the second `eu-eaa-offer://`.
+3. Look up [HAIP in Reference](https://atlas.credimi.io/reference/?q=HAIP) and follow the specification link. Record the version and clause cited by the case alongside the scheme you tested.
+
+Now the wallet team can reproduce the exact link that failed and check the requirement behind it.
 
 ## FAQ
 

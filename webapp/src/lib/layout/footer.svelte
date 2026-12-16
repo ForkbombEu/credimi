@@ -6,11 +6,11 @@ SPDX-License-Identifier: AGPL-3.0-or-later
 
 <script lang="ts">
 	import { version } from '$app/environment';
+	import { resolve } from '$app/paths';
 	import { onMount } from 'svelte';
 
 	import { AppLogo } from '@/brand';
 	import Button from '@/components/ui-custom/button.svelte';
-	import T from '@/components/ui-custom/t.svelte';
 	import { m } from '@/i18n';
 	import LanguageSelect from '@/i18n/languageSelect.svelte';
 	import { currentUser } from '@/pocketbase';
@@ -44,101 +44,112 @@ SPDX-License-Identifier: AGPL-3.0-or-later
 		};
 	});
 
-	// One link per destination: product, guides, companion tools, company.
-	const footer_data = [
-		{
-			label: m.Platform(),
-			links: [
-				{ label: m.Hub(), url: '/hub' },
-				{ label: m.Scoreboard(), url: '/scoreboard' },
-				{ label: 'Why Credimi', url: '/pages/why-credimi' },
-				{ label: m.Documentation(), url: 'https://docs.credimi.io/' },
-				{ label: m.api_documentation(), url: 'https://docs.credimi.io/API/index.html' }
-			]
-		},
-		{
-			label: 'Guides',
-			links: [
-				{ label: 'EUDIW conformance', url: '/pages/eudiw-conformance' },
-				{ label: 'FCAF conformance', url: '/pages/fcaf-conformance' },
-				{ label: 'EUDI wallet testing', url: '/pages/eudi-wallet-testing' },
-				{
-					label: 'EUDI interoperability testing',
-					url: '/pages/eudi-wallet-interoperability-testing'
-				},
-				{ label: 'OpenID4VCI and OpenID4VP', url: '/pages/openid4vc-conformance' },
-				{ label: 'EUDI Atlas', url: '/pages/eudi-atlas' },
-				{ label: 'All guides ↗', url: '/pages/guides' }
-			]
-		},
-		{
-			label: m.Extras(),
-			links: extras.map(({ title, href }) => ({ label: title, url: href }))
-		},
-		{
-			label: m.Company(),
-			links: [
-				{ label: m.about_credimi(), url: 'https://forkbomb.solutions/about-us/' },
-				{ label: m.contact_us(), url: 'mailto:credimi@forkbomb.eu' },
-				{ label: 'GitHub', url: 'https://github.com/forkbombeu/credimi' },
-				{ label: m.legal_privacy(), url: 'https://docs.credimi.io/legal/privacy-policy/' },
-				{
-					label: m.terms_and_conditions(),
-					url: 'https://docs.credimi.io/legal/terms-and-conditions/'
-				}
-			]
-		}
-	];
+	const linkClass = 'inline-flex items-center gap-3 py-1 underline-offset-4 hover:underline';
+	const sectionClass =
+		'flex flex-col items-start gap-1 underline-offset-4 [&_a]:py-1 [&_a:hover]:underline';
+	const headingClass = 'mb-2 text-lg font-bold text-primary';
 </script>
 
-<div class="bg-primary text-muted">
-	<div class="mx-auto max-w-site">
-		<div class="px-8 py-12">
-			<div class="flex flex-col justify-between gap-6 sm:flex-row">
-				<div class="flex flex-col items-start gap-2">
-					<div class="flex flex-row items-center gap-2">
-						<AppLogo version="full" />
-						<span class="pl-1 font-mono text-sm text-primary-foreground/70"
-							>{version}</span
+<nav aria-label={m.navigation()} class="border-t bg-muted">
+	<div class="mx-auto grid max-w-site gap-10 px-4 py-12 md:grid-cols-3 md:px-8 md:py-16">
+		<div class="space-y-8">
+			<section class={sectionClass}>
+				<h2 class={headingClass}>{m.Platform()}</h2>
+				<a href={resolve('/pages/why-credimi')}>Why Credimi</a>
+				<a href={resolve('/hub')}>{m.Hub()}</a>
+				<a href={resolve('/scoreboard')}>{m.Scoreboard()}</a>
+				<a href={resolve('/organizations')}>{m.Organizations()}</a>
+			</section>
+			<section class={sectionClass}>
+				<h2 class={headingClass}>{m.Company()}</h2>
+				<a href="https://forkbomb.solutions/about-us/">{m.about_credimi()}</a>
+				<a href="mailto:credimi@forkbomb.eu">{m.contact_us()}</a>
+				<a href="https://github.com/forkbombeu/credimi">GitHub</a>
+				<a href={resolve('/news')}>{m.News()}</a>
+			</section>
+		</div>
+		<div class="space-y-8">
+			<section class={sectionClass}>
+				<h2 class={headingClass}>{m.tag_resources()}</h2>
+				<a href="https://docs.credimi.io/">{m.Documentation()}</a>
+				<a href="https://docs.credimi.io/API/index.html">{m.api_documentation()}</a>
+			</section>
+			<section class={sectionClass}>
+				<h2 class={headingClass}>{m.nav_guides()}</h2>
+				<a href={resolve('/pages/eudiw-conformance')}>EUDIW conformance</a>
+				<a href={resolve('/pages/fcaf-conformance')}>FCAF conformance</a>
+				<a href={resolve('/pages/eudi-wallet-testing')}>EUDI wallet testing</a>
+				<a href={resolve('/pages/eudi-wallet-interoperability-testing')}
+					>EUDI interoperability testing</a
+				>
+				<a href={resolve('/pages/openid4vc-conformance')}>OpenID4VCI and OpenID4VP</a>
+				<a href={resolve('/pages/eudi-atlas')}>EUDI Atlas</a>
+				<a href={resolve('/pages/guides')}>All guides ↗</a>
+			</section>
+		</div>
+		<section id="extras">
+			<h2 class="mb-3 text-lg font-bold text-primary">{m.Extras()}</h2>
+			<ul class="space-y-2">
+				{#each extras as tool (tool.href)}
+					<li>
+						<a
+							class={linkClass}
+							href={tool.href}
+							target="_blank"
+							rel="external noopener noreferrer"
 						>
-					</div>
-					<p class="max-w-md text-primary-foreground/85">{m.footer_tagline()}</p>
-				</div>
-				<div class="flex flex-col gap-2 sm:flex-row">
-					<LanguageSelect />
-					{#if !$currentUser}
-						<Button variant="ghost" class="grow basis-1 border sm:grow-0" href="/login">
-							{m.Login()}
-						</Button>
-					{/if}
-				</div>
-			</div>
-			<div class="grid grid-cols-1 gap-12 pt-12 sm:grid-cols-2 md:grid-cols-4">
-				{#each footer_data as category (category.label)}
-					<div class="flex flex-row gap-2">
-						<div class="flex flex-col gap-2">
-							<T tag="small">{category.label}</T>
-							{#each category.links as item (item.label)}
-								<a
-									href={item.url}
-									class="text-sm text-primary-foreground/75 transition-colors duration-150 hover:text-primary-foreground"
-								>
-									{item.label}
-								</a>
-							{/each}
-						</div>
-					</div>
+							<span
+								class="grid size-8 shrink-0 place-items-center rounded-sm text-primary {tool.iconClass}"
+							>
+								<tool.icon class="size-5" strokeWidth={1.5} aria-hidden="true" />
+							</span>
+							{tool.title()}
+						</a>
+					</li>
 				{/each}
+			</ul>
+		</section>
+	</div>
+</nav>
+
+<footer class="bg-primary text-primary-foreground">
+	<div class="mx-auto max-w-site px-4 md:px-8">
+		<div class="flex flex-wrap items-center justify-between gap-6 py-8">
+			<div class="space-y-3">
+				<div class="flex items-center gap-3">
+					<AppLogo version="full" />
+					<span class="font-mono text-sm text-primary-foreground/75">{version}</span>
+				</div>
+				<p class="max-w-prose text-sm text-primary-foreground/85">{m.footer_tagline()}</p>
+			</div>
+			<div class="flex flex-wrap items-center gap-3">
+				<LanguageSelect />
+				{#if !$currentUser}
+					<Button variant="ghost" class="border" href="/login">{m.Login()}</Button>
+				{/if}
 			</div>
 		</div>
-	</div>
-	<div class="flex flex-wrap items-center justify-center gap-x-8 gap-y-1 bg-black/30 p-2 px-8">
-		<small>
-			<a href="https://forkbomb.solutions/" class="underline hover:no-underline">
-				{m.Proudly_developed_by_ForkBomb_BV()}
+		<div
+			class="flex flex-wrap items-center justify-between gap-x-8 gap-y-3 border-t border-primary-foreground/25 py-5 text-sm"
+		>
+			<a
+				href="https://forkbomb.solutions/"
+				class="flex items-center gap-3 underline-offset-4 hover:underline"
+			>
+				<small>{m.Proudly_developed_by()}</small>
+				<img
+					src="/logos/forkbomb_logo_white.svg"
+					width="92"
+					height="32"
+					alt="Forkbomb BV"
+				/>
 			</a>
-		</small>
-		<small>
+			<div class="flex flex-wrap gap-x-6 gap-y-2">
+				<a class={linkClass} href={resolve('/legal/privacy-policy')}>{m.legal_privacy()}</a>
+				<a class={linkClass} href={resolve('/legal/terms-and-conditions')}
+					>{m.terms_and_conditions()}</a
+				>
+			</div>
 			<a
 				href="https://status.credimi.io/"
 				class="flex items-center gap-2 underline-offset-4 hover:underline"
@@ -158,6 +169,6 @@ SPDX-License-Identifier: AGPL-3.0-or-later
 					unknown: m.status_unknown()
 				}[status]}
 			</a>
-		</small>
+		</div>
 	</div>
-</div>
+</footer>

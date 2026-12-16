@@ -3,91 +3,95 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
 import {
-	BookCheck,
-	FileSearch,
-	ListChecks,
-	ListPlus,
-	Map,
+	BookOpenCheck,
+	Earth,
 	Network,
-	ScanQrCode,
-	ShieldBan
+	QrCode,
+	Search,
+	ShieldCheck,
+	TicketX,
+	WalletCards
 } from '@lucide/svelte';
-
-import type { Link } from '@/components/types';
 
 import { m } from '@/i18n';
 
-export const leftItems: Link[] = [
+export const extraGroups = [
 	{
-		href: '/hub',
-		title: m.Hub()
+		label: m.extras_debugging,
+		tools: [
+			{
+				title: m.extra_test_issuer_verifier,
+				description: m.extras_test_exchange,
+				href: 'https://test-issuer-verifier.credimi.io/',
+				icon: QrCode,
+				iconClass: 'bg-blue-100 [&_rect]:fill-current'
+			},
+			{
+				title: m.extra_headless_wallet,
+				description: m.extras_headless_exchange,
+				href: 'https://headless-wallet.credimi.io/',
+				icon: WalletCards,
+				iconClass: 'bg-purple-100'
+			}
+		]
 	},
 	{
-		href: '/scoreboard',
-		title: m.Scoreboard()
+		label: m.extras_analysis,
+		tools: [
+			{
+				title: m.extra_issuer_verifier_inspector,
+				description: m.extras_inspect_request,
+				href: 'https://capture-issuer-verifier.credimi.io/',
+				icon: Search,
+				iconClass: 'bg-green-100'
+			},
+			{
+				title: m.extra_trust_inspector,
+				description: m.extras_check_lists,
+				href: 'https://trust-inspector.credimi.io/',
+				icon: ShieldCheck,
+				iconClass: 'bg-amber-100'
+			}
+		]
 	},
 	{
-		href: '/pages/extras',
-		title: m.Extras()
+		label: m.extras_infrastructure,
+		tools: [
+			{
+				title: m.extra_lote,
+				description: m.extras_publish_lists,
+				href: 'https://lote.credimi.io/',
+				icon: Network,
+				iconClass: 'bg-orange-100'
+			},
+			{
+				title: m.extra_token_status_list,
+				description: m.extras_revoke,
+				href: 'https://tsl.credimi.io/',
+				icon: TicketX,
+				iconClass: 'bg-red-100'
+			},
+			{
+				title: m.extra_attestation_rulebook,
+				description: m.extras_rules,
+				href: 'https://attestbook.credimi.io/',
+				icon: BookOpenCheck,
+				iconClass: 'bg-teal-100'
+			}
+		]
+	},
+	{
+		label: m.extras_standards,
+		tools: [
+			{
+				title: m.extra_eudi_atlas,
+				description: m.extras_trace_sources,
+				href: 'https://atlas.credimi.io/',
+				icon: Earth,
+				iconClass: 'bg-secondary'
+			}
+		]
 	}
 ];
 
-// The Extras: one icon per tool, shared by the Extras page and the dashboard sidebar.
-export const extras = [
-	{
-		id: 'capture-wallet',
-		icon: ScanQrCode,
-		href: 'https://capture-wallet.credimi.io/',
-		repo: 'https://github.com/ForkbombEu/credimi-capture-wallet',
-		title: m.extra_wallet_metadata_extractor()
-	},
-	{
-		id: 'capture-issuer-verifier',
-		icon: FileSearch,
-		href: 'https://capture-issuer-verifier.credimi.io/',
-		repo: 'https://github.com/ForkbombEu/eudi-conformance-evidence',
-		title: m.extra_issuer_verifier_metadata_extractor()
-	},
-	{
-		id: 'trust-inspector',
-		icon: ListChecks,
-		href: 'https://trust-inspector.credimi.io/',
-		repo: 'https://github.com/ForkbombEu/eudi-trusted-lists-inspector',
-		title: m.extra_trust_inspector()
-	},
-	{
-		id: 'lote',
-		icon: ListPlus,
-		href: 'https://lote.credimi.io/',
-		repo: 'https://github.com/ForkbombEu/eudi-trusted-list-publisher',
-		title: m.extra_tl_lote_onboarding_catalogue()
-	},
-	{
-		id: 'tsl',
-		icon: ShieldBan,
-		href: 'https://tsl.credimi.io/',
-		repo: 'https://github.com/ForkbombEu/capture-status-list',
-		title: m.extra_token_status_list_console()
-	},
-	{
-		id: 'federation',
-		icon: Network,
-		href: 'https://federation.credimi.io/',
-		repo: 'https://github.com/ForkbombEu/credimi-federation',
-		title: m.extra_openid_federation_trust_anchor()
-	},
-	{
-		id: 'attestbook',
-		icon: BookCheck,
-		href: 'https://attestbook.credimi.io/',
-		repo: 'https://github.com/ForkbombEu/credimi-attestbook',
-		title: m.extra_attestation_rulebooks_catalogue()
-	},
-	{
-		id: 'atlas',
-		icon: Map,
-		href: 'https://atlas.credimi.io/',
-		repo: 'https://github.com/ForkbombEu/eudi-conformance-atlas',
-		title: m.extra_eudi_atlas()
-	}
-] as const;
+export const extras = extraGroups.flatMap((group) => group.tools);

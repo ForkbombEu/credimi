@@ -8,7 +8,6 @@ import type {
 	AuthorDevice,
 	FcafCoverageStatus,
 	FcafPipelineRun,
-	FcafPipelineVerdict,
 	FcafReadiness,
 	FcafReadinessDetail,
 	FcafRoleCoverage,
@@ -23,7 +22,6 @@ import {
 	brokenScenarios,
 	fcafDeviceRecords,
 	fcafPreferredDevice,
-	fixableRoles,
 	modePlatforms,
 	pipelineRunLink,
 	progressDone,
@@ -52,7 +50,6 @@ function detail(fields: Partial<FcafReadinessDetail> = {}): FcafReadinessDetail 
 		broken_steps: 0,
 		false_pass_steps: 0,
 		finding_steps: 0,
-		unjudged_steps: 0,
 		steps_run: 0,
 		scenarios: [],
 		run_url: '',
@@ -86,19 +83,13 @@ function coverage(
 	return {
 		role,
 		summary: '',
-		fails_when: '',
-		outcome: '',
-		category: '',
-		starts_from: [],
 		status,
 		action: '',
-		role_sha256: '',
 		result,
 		note: '',
 		missing_fixtures: [],
 		fcaf_replays: [],
 		run,
-		verdict: verified ? (run.verdict as FcafPipelineVerdict) : written ? result : '',
 		verdict_source: verified ? 'pipeline' : written && result ? 'authoring' : '',
 		unreviewed: false,
 		discard_restores: false,
@@ -206,7 +197,6 @@ describe('readiness', () => {
 			],
 			[
 				inState('a', 'cannot_judge', {
-					unjudged_steps: 2,
 					steps_run: 5,
 					scenarios: ['Alpha', 'Beta'],
 					run_url: url
@@ -216,7 +206,7 @@ describe('readiness', () => {
 				"The last pipeline couldn't show whether the wallet received the request, in: Alpha · Beta"
 			],
 			[
-				inState('a', 'cannot_judge', { unjudged_steps: 1, steps_run: 1 }),
+				inState('a', 'cannot_judge', { steps_run: 1 }),
 				"Can't be judged",
 				'outline',
 				"The last pipeline couldn't show whether the wallet received the request"
@@ -518,31 +508,11 @@ function savedAfterRun(role: FcafRoleCoverage): FcafRoleCoverage {
 	const readiness = role.status === 'incomplete' ? 'partly_checked' : 'not_run';
 	return {
 		...role,
-		verdict: role.result,
 		verdict_source: role.result ? 'authoring' : '',
 		readiness:
 			role.status === 'current' || role.status === 'incomplete' ? readiness : role.readiness
 	};
 }
-
-describe('fixableRoles', () => {
-	it('keeps the written roles the last pipeline run found failing', () => {
-		const roles = [
-			coverage('a', 'current', 'passed', roleRun('failing')),
-			coverage('b', 'incomplete', '', roleRun('failing')),
-			coverage('c', 'current', 'passed', roleRun('ok', 'finding')),
-			savedAfterRun(coverage('d', 'current', 'passed', roleRun('failing'))),
-			coverage('e', 'stale', 'passed', roleRun('failing')),
-			coverage('f', 'missing')
-		];
-		expect(fixableRoles(roles).map((r) => r.role)).toEqual(['a', 'b']);
-	});
-
-	it('leaves out a role whose run is a wallet finding', () => {
-		const finding = { ...roleRun('finding'), finding_steps: 1, finding_fixtures: ['x#s1'] };
-		expect(fixableRoles([coverage('a', 'current', 'finding', finding)])).toEqual([]);
-	});
-});
 
 describe('affectedScenarios', () => {
 	it('lists the unique, sorted scenarios where fixed roles failed', () => {
@@ -576,17 +546,6 @@ describe('affectedScenarios', () => {
 			savedAfterRun(coverage('d', 'current', 'passed'))
 		];
 		expect(affectedScenarios(roles)).toEqual([]);
-	});
-
-	it('leaves out roles saved with a wallet finding', () => {
-		const failing = { ...roleRun('failing'), failed_steps: 1, failed_fixtures: ['x#s1'] };
-		const roles = [
-			savedAfterRun(coverage('a', 'current', 'finding', failing)),
-			savedAfterRun(
-				coverage('b', 'current', 'passed', { ...failing, failed_fixtures: ['y#s1'] })
-			)
-		];
-		expect(affectedScenarios(roles)).toEqual(['y']);
 	});
 
 	it('leaves out roles whose run is a wallet finding', () => {

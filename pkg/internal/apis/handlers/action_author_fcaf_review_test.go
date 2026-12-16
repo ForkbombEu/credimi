@@ -11,6 +11,7 @@ import (
 	"path"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/forkbombeu/credimi/pkg/internal/actionauthor"
 	"github.com/pocketbase/pocketbase/core"
@@ -24,6 +25,9 @@ const (
 	autoSavedRole    = "fcaf-reset-and-onboard"
 	autoSavedOldCode = "appId: eu.wallet\n---\n- launchApp\n- tapOn: Reset\n"
 )
+
+// autoSavedAt is the saved_at of the action saved automatically.
+const autoSavedAt = "2026-12-01T10:00:00Z"
 
 // autoSaveSessionBody starts an FCAF session with auto-save on the admin
 // runner's emulator.
@@ -51,6 +55,7 @@ func setupAutoSavedApp(t testing.TB, replaced bool) *tests.TestApp {
 	provenance.YAMLSHA256 = actionauthor.CodeSHA256(action.GetString("code"))
 	provenance.Unreviewed = true
 	provenance.ApproverID = "session-actor"
+	provenance.SavedAt = autoSavedAt
 	if replaced {
 		old, err := json.Marshal(actionauthor.Provenance{
 			FCAFRole:   autoSavedRole,
@@ -248,6 +253,7 @@ func TestActionAuthorKeepFCAFAction(t *testing.T) {
 			require.Equal(t, keeper.Id, provenance.ApproverID)
 			require.NotEmpty(t, provenance.ApprovedAt)
 			require.Equal(t, autoSavedRole, provenance.FCAFRole)
+			require.Equal(t, autoSavedAt, provenance.SavedAt, "keeping is no save")
 			require.Equal(t, "appId: eu.wallet\n---\n- launchApp\n", record.GetString("code"))
 		},
 	)
@@ -318,6 +324,9 @@ func TestActionAuthorDiscardFCAFAction(t *testing.T) {
 			))
 			require.Equal(t, actionauthor.CodeSHA256(autoSavedOldCode), provenance.YAMLSHA256)
 			require.False(t, provenance.Unreviewed)
+			savedAt, err := time.Parse(time.RFC3339Nano, provenance.SavedAt)
+			require.NoError(t, err)
+			require.WithinDuration(t, time.Now(), savedAt, time.Minute)
 		},
 	)
 	fcafReviewScenario(t, "the previous name is taken", "discard", "userA", autoSavedActionBody,

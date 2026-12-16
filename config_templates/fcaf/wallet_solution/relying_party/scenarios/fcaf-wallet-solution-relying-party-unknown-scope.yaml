@@ -1,7 +1,7 @@
 name: FCAF scope-only request carrying an unknown scope
 runtime:
   fixture:
-    issuer_url: https://capture-wallet.credimi.io
+    issuer_url: https://test-issuer-verifier.credimi.io
   global_device_id: fcaf-1/usb/device
   temporal:
     activity_options:
@@ -59,5 +59,7 @@ steps:
       pipeline.protocol.unknown-scope:
         output:
           session: ${{ fetch-unknown-scope.outputs.body }}
+          # The delivered JWT, not authorization_request (which keeps the
+          # generated query): it is what the Wallet received and verified.
           request_object: ${{ fetch-unknown-scope.outputs.body.raw.authorization_request_jwt }}
           visual_evidence: ${{ reject-unknown-scope.outputs.flow_output.maestro_screenshot_urls }}

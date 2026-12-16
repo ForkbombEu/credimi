@@ -50,22 +50,6 @@ func LoadTests(root string) (map[string]dsl.TestDefinition, error) {
 	return tests, err
 }
 
-func LoadTestsByID(root string, ids []string) (map[string]dsl.TestDefinition, error) {
-	tests, err := LoadTests(root)
-	if err != nil {
-		return nil, err
-	}
-	selected := map[string]dsl.TestDefinition{}
-	for _, id := range ids {
-		def, ok := tests[id]
-		if !ok {
-			return nil, fmt.Errorf("fcaf test id %q not found", id)
-		}
-		selected[id] = def
-	}
-	return selected, nil
-}
-
 func (c *Catalog) ResolveSelectedTests(
 	testIDs []string,
 	suite string,

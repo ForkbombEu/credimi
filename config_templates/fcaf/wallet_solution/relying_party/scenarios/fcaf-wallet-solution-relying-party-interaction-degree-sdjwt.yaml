@@ -2,14 +2,16 @@
 #
 # SPDX-License-Identifier: AGPL-3.0-or-later
 
-# Capture issues a single-use degree instance (no batch issuance), and the
-# Wallet spends it on its first presentation, so every presentation below gets
-# its own degree issuance. cmd/fcaf-pipeline-gen can only issue PIDs, which can
-# never answer a degree query.
+# Capture issues one degree instance per issuance (no batch issuance). Whether
+# a presentation spends it is the Wallet's own reuse policy (the reference
+# Wallet's is in pkg/fcaf/REFERENCE-WALLET-ISSUES.md), so every presentation
+# below gets its own degree issuance and 034c-034g stay independent of that
+# policy. cmd/fcaf-pipeline-gen can only issue PIDs, which can never answer a
+# degree query.
 name: FCAF main-interaction degree SD-JWT VC
 runtime:
   fixture:
-    issuer_url: https://capture-wallet.credimi.io
+    issuer_url: https://test-issuer-verifier.credimi.io
     log_checker: capture-wallet
   global_device_id: fcaf-1/usb/device
   temporal:

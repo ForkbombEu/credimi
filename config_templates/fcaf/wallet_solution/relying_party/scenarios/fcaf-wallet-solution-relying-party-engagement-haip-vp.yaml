@@ -1,7 +1,7 @@
 name: FCAF wallet solution relying-party engagement HAIP VP
 runtime:
     fixture:
-        issuer_url: https://capture-wallet.credimi.io
+        issuer_url: https://test-issuer-verifier.credimi.io
         log_checker: capture-wallet
     global_device_id: ""
 steps:
@@ -114,15 +114,6 @@ steps:
       use: fcaf-validation
       with:
         pipeline_outputs:
-            fcaf-1/fcaf/device-wallet-solution-relying-party-engagement-haip-vp:
-                output:
-                    create-capture-session: ${{ create-capture-session.outputs }}
-                    create-pid-sdjwt-offer: ${{ create-pid-sdjwt-offer.outputs }}
-                    fetch-capture-session: ${{ fetch-capture-session.outputs }}
-                    invoke-wallet-with-haip-vp: ${{ invoke-wallet-with-haip-vp.outputs }}
-                    obtain-pid-sdjwt: ${{ obtain-pid-sdjwt.outputs }}
-                    onboard-reference-wallet: ${{ onboard-reference-wallet.outputs }}
-                    visual_evidence: ${{ invoke-wallet-with-haip-vp.outputs.flow_output.maestro_screenshot_urls }}
             pipeline.pid.presentation.sdjwt.all-claims:
                 output:
                     create-capture-session: ${{ create-capture-session.outputs }}

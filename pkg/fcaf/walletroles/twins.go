@@ -18,8 +18,12 @@ import (
 	"github.com/forkbombeu/credimi/pkg/internal/pipelineexpr"
 )
 
+// CaptureURL is the base URL of Capture, the FCAF scenarios' issuer and
+// verifier, for packages outside pkg/ that can't import pipelineexpr.
+const CaptureURL = pipelineexpr.DefaultVerifierURL
+
 // CredentialTwinsURL is Capture's list of key-attestation credentials and their jwt-proof twins.
-var CredentialTwinsURL = pipelineexpr.DefaultVerifierURL + "/fcaf"
+var CredentialTwinsURL = CaptureURL + "/fcaf"
 
 // NewCredentialTwinsClient is the client to read CredentialTwinsURL with: a
 // 10 s timeout and no redirect followed, so a redirect answers its own

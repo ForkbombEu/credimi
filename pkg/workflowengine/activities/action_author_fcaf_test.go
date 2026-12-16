@@ -180,7 +180,7 @@ func TestListActionAuthorFCAFRoles(t *testing.T) {
 		walletroles.CredentialIssuerJWTProof:       {actionauthor.FCAFKeyAttestationFinding},
 		walletroles.CredentialIssuerKeyAttestation: {},
 	} {
-		profile := map[string]any{"pin": "123456", "pid_issuer": issuer}
+		profile := map[string]any{"pin": "123456", "credential_issuer": issuer}
 		recordProvenance(t, app, action, actionauthor.Provenance{
 			FCAFRole:    reset,
 			FCAFProfile: profile,
@@ -191,6 +191,17 @@ func TestListActionAuthorFCAFRoles(t *testing.T) {
 		require.Equal(t, profile, output.Profile, issuer)
 		require.Equal(t, warnings, output.Warnings, issuer)
 	}
+
+	// A profile stored under the former pid_issuer key is not the wallet's profile.
+	recordProvenance(t, app, action, actionauthor.Provenance{
+		FCAFRole:    reset,
+		FCAFProfile: map[string]any{"pid_issuer": walletroles.CredentialIssuerJWTProof},
+	})
+	a.authorSessionLookup = fcafSessionLookup(t, app, session).lookup()
+	output, err = a.list(t.Context(), authorTestCaller())
+	require.NoError(t, err)
+	require.Nil(t, output.Profile)
+	require.Equal(t, []string{}, output.Warnings)
 }
 
 func TestDescribeActionAuthorFCAFRole(t *testing.T) {
@@ -229,7 +240,11 @@ func TestDescribeActionAuthorFCAFRole(t *testing.T) {
 	source := first.Plan.Parameters[0].Source
 	require.Equal(t, actionauthor.SourceHTTP, source.Kind)
 	require.Equal(t, http.MethodPost, source.Request.Method)
-	require.Equal(t, "https://capture-wallet.credimi.io/openid4vp/sessions", source.Request.URL)
+	require.Equal(
+		t,
+		"https://test-issuer-verifier.credimi.io/openid4vp/sessions",
+		source.Request.URL,
+	)
 	require.Equal(t, map[string]string{"session_id": "session_id"}, source.Captures)
 	require.Equal(t, actionauthor.SourceSpec{
 		Kind: actionauthor.SourceHTTP,
@@ -678,7 +693,6 @@ func TestSaveAuthoredWalletActionBindsTheFCAFProfileAndResult(t *testing.T) {
 		CandidateSHA256: actionauthor.CodeSHA256(code),
 		InstallerSHA256: build.InstallerSHA256,
 		PackageID:       "eu.wallet",
-		ReplayCount:     1,
 		Spec:            plan,
 		BatchKey:        "a1",
 		FCAFProfile:     profile,

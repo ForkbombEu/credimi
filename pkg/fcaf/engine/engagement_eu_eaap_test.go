@@ -30,8 +30,8 @@ func TestEngagementEUEAAPVerdict(t *testing.T) {
 	session := map[string]any{
 		"session_id":  "s1",
 		"status":      "created",
-		"deeplink":    "eu-eaap://?client_id=x509_hash%3Aabc&request_uri=https%3A%2F%2Fcapture-wallet.credimi.io%2Fr",
-		"request_uri": "https://capture-wallet.credimi.io/openid4vp/sessions/s1/request",
+		"deeplink":    "eu-eaap://?client_id=x509_hash%3Aabc&request_uri=https%3A%2F%2Ftest-issuer-verifier.credimi.io%2Fr",
+		"request_uri": "https://test-issuer-verifier.credimi.io/openid4vp/sessions/s1/request",
 		"raw":         map[string]any{},
 	}
 	unresolved := "Open eu-eaap://?client_id=x509_hash%3Aabc... FAILED\n" +

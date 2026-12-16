@@ -1,7 +1,7 @@
 name: FCAF verifier metadata request controls
 runtime:
   fixture:
-    issuer_url: https://capture-wallet.credimi.io
+    issuer_url: https://test-issuer-verifier.credimi.io
   global_device_id: fcaf-1/usb/device
   temporal:
     activity_options:
@@ -25,6 +25,8 @@ steps:
         nonce: default-post-retrieval
         dcql_query:
           credentials: [{ id: pid, format: dc+sd-jwt, meta: { vct_values: ["urn:eudi:pid:1"] }, claims: [{ path: [given_name] }] }]
+# fcaf-engagement-haip-vp rather than fcaf-observe-request for Metadata 136,
+# for the reason given for 135 in metadata-request-object-delivery.
 - id: exercise-default-post-retrieval
   use: mobile-automation
   with:
@@ -34,6 +36,9 @@ steps:
 - id: fetch-default-post-retrieval
   use: http-request
   with: { method: GET, url: "${fixture.verifier_url}/openid4vp/sessions/${{ create-default-post-retrieval.outputs.body.session_id }}", expected_status: 200 }
+# 105 and 109 change the request through request_mutation rather than a
+# client_metadata override, so raw.authorization_request_delivered records
+# exactly what was signed.
 - id: create-unrecognised-client-metadata
   use: http-request
   with:

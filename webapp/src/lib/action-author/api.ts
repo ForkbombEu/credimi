@@ -102,14 +102,8 @@ export type FcafCoverageStatus = 'missing' | 'current' | 'incomplete' | 'stale' 
 export type FcafRoleCoverage = {
 	role: string;
 	summary: string;
-	/** What the wallet does when the role's wallet check trips (the role's fails_when). */
-	fails_when: string;
-	outcome: string;
-	category: string;
-	starts_from: string[];
 	status: FcafCoverageStatus;
 	action: string;
-	role_sha256: string;
 	/** The agent's verdict on the saved FCAF action, empty when not recorded or no action. */
 	result: '' | 'passed' | 'unsupported' | 'finding';
 	/** The agent's note on the saved action, without a leading verdict. */
@@ -120,11 +114,6 @@ export type FcafRoleCoverage = {
 	fcaf_replays: FcafReplay[];
 	/** How the role's action did in the wallet's last FCAF run; null when that run did not include it, or no run. */
 	run: FcafRoleRun | null;
-	/**
-	 * The role's verdict: the pipeline's when the last run covered the role's current or
-	 * incomplete action, else the agent's recorded verdict (not verified yet); empty otherwise.
-	 */
-	verdict: '' | FcafPipelineVerdict | 'unsupported';
 	/** Where the verdict comes from; empty without one. */
 	verdict_source: '' | 'pipeline' | 'authoring';
 	/** Whether an FCAF session saved the role's action without a review; an owner keeps or discards it. */
@@ -166,8 +155,6 @@ export type FcafReadinessDetail = {
 	false_pass_steps: number;
 	/** ready: how many requests the wallet failed (wallet findings). */
 	finding_steps: number;
-	/** cannot_judge: how many requests the action stopped on that the wallet may never have received. */
-	unjudged_steps: number;
 	/** broken, cannot_judge, ready: how many requests the action ran. */
 	steps_run: number;
 	/** broken, cannot_judge: the readable names of the scenarios it stopped in. */
@@ -260,7 +247,6 @@ export type FcafRunStatus =
 
 /** FCAF relying-party coverage of a wallet (GET /api/action-author/fcaf-coverage). */
 export type FcafCoverage = {
-	suite: string;
 	roles: FcafRoleCoverage[];
 	warnings: string[];
 	/** The counts of the wallet's last finished FCAF run, null when none. */

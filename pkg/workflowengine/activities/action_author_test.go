@@ -607,7 +607,6 @@ func TestSaveAuthoredWalletActionSavesForTheSessionActor(t *testing.T) {
 		CandidateSHA256: actionauthor.CodeSHA256(code),
 		InstallerSHA256: build.InstallerSHA256,
 		PackageID:       "eu.wallet",
-		ReplayCount:     1,
 		Approval:        approval(nil),
 		Spec:            actionauthor.Spec{Slot: "other"},
 		BatchKey:        "a1",
@@ -637,13 +636,6 @@ func TestSaveAuthoredWalletActionSavesForTheSessionActor(t *testing.T) {
 	_, err = a().save(t.Context(), caller, another)
 	requireActivityError(t, err, errorcodes.RecordNotAccessible, true)
 	require.ErrorContains(t, err, "approval is for another action")
-
-	// An approval signed before approvals named their action asks for a new one.
-	keyless := payload
-	keyless.Approval = approval(func(a *actionauthor.Approval) { a.Key = "" })
-	_, err = a().save(t.Context(), caller, keyless)
-	requireActivityError(t, err, errorcodes.RecordNotAccessible, true)
-	require.ErrorContains(t, err, "the approval predates this release; accept the action again")
 
 	disallowed := payload
 	disallowed.Code = "appId: eu.wallet\n---\n- runScript: x.js\n- assertVisible: Home\n- takeScreenshot: home\n"

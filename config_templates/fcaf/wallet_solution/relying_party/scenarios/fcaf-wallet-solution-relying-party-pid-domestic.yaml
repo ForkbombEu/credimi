@@ -1,7 +1,7 @@
 name: FCAF PID domestic namespace
 runtime:
   fixture:
-    issuer_url: https://capture-wallet.credimi.io
+    issuer_url: https://test-issuer-verifier.credimi.io
     log_checker: capture-wallet
   global_device_id: fcaf-1/usb/device
   temporal:
@@ -11,6 +11,10 @@ runtime:
       retry_policy:
         maximum_attempts: 1
 steps:
+# Residual risk: the Wallet must accept the domestic vct, which has no
+# published SD-JWT VC Type Metadata, and must pick the domestic mdoc over the
+# PID mdoc that shares its doctype; only the domestic mdoc carries the
+# requested credimi_domestic_claim element.
 - id: create-domestic-sdjwt-issuance
   use: http-request
   with:

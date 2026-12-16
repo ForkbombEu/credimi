@@ -29,7 +29,7 @@ assertions:
   params:
     jwt_header: present
     subject: client_id
-    issuer: https://capture-wallet.credimi.io/openid4vp/verifier-attestation-issuer
+    issuer: https://test-issuer-verifier.credimi.io/openid4vp/verifier-attestation-issuer
     request_signature: valid
     attestation_signature: valid
     redirect_uris: absent
