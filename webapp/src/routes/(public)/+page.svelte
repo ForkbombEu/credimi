@@ -99,9 +99,9 @@ SPDX-License-Identifier: AGPL-3.0-or-later
 			title: m.home_tour_judge_title(),
 			text: m.home_tour_judge_text(),
 			alt: m.home_tour_judge_alt(),
-			// A full complete-validation run, failures included, as a buyer would receive it.
+			// An FCAF run, failures included, as a buyer would receive it.
 			link: {
-				href: 'https://credimi.io/api/files/pipeline_results/lm9cvfbiltat7mp/fcaf_assessment_hiyu281nr4.pdf',
+				href: 'https://credimi.io/api/files/pipeline_results/chdyauinravnda5/fcaf_assessment_301ybn7ozw.pdf',
 				label: m.home_tour_judge_pdf()
 			}
 		}

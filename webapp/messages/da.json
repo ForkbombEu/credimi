@@ -998,7 +998,7 @@
 	"home_tour_judge_title": "Læs FCAF-rapporten med dokumentation",
 	"home_tour_judge_text": "Testcases er grupperet efter FCAF-kategori. Åbn en for at se hver kontrol og de skærmbilleder, den blev vurderet ud fra, og download rapporten som JSON eller PDF.",
 	"home_tour_judge_alt": "FCAF-vurdering med 46 af 46 beståede tests, grupperet i datamodel, interaktion og sikkerhedsmekanismer",
-	"home_tour_judge_pdf": "Åbn en komplet FCAF-rapport: 617 testcases (PDF, 21 MB)",
+	"home_tour_judge_pdf": "Åbn en FCAF-rapport (PDF)",
 	"home_hub_lead": "Credential issuers, verifiers og wallets udgivet af deres organisationer. Åbn en for at prøve den med din wallet eller tilføje den til en pipeline.",
 	"home_scoreboard_lead": "Udgivne pipelines og andelen af deres beståede kørsler. Åbn en for at se, hvad den testede, og dokumentationen fra dens seneste kørsel.",
 	"home_oss_title": "Open source og kan selv-hostes:",
