@@ -40,7 +40,7 @@ SPDX-License-Identifier: AGPL-3.0-or-later
 		walletBuilds,
 		walletPath
 	} from './builds';
-	import { fcafGuidance, fixableRoles, modePlatforms } from './fcaf';
+	import { fcafGuidance, modePlatforms } from './fcaf';
 
 	//
 
@@ -76,7 +76,7 @@ SPDX-License-Identifier: AGPL-3.0-or-later
 	async function loadFixable() {
 		const id = ++coverageId;
 		const res = await getFcafCoverage(walletPath(walletOwner, wallet));
-		if (id === coverageId && res.isOk) fixableCount = fixableRoles(res.value.roles).length;
+		if (id === coverageId && res.isOk) fixableCount = res.value.readiness_counts.broken;
 	}
 
 	// A slower earlier load (after a quick close and reopen) must not overwrite the selection.

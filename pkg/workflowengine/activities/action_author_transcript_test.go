@@ -221,13 +221,12 @@ func TestParseActionAuthorTranscriptCapsEntries(t *testing.T) {
 	require.Equal(t, TranscriptUnavailable, entries[TranscriptMaxEntries].Kind)
 }
 
-func TestParseActionAuthorTranscriptReadsTheOldSaveReview(t *testing.T) {
+func TestParseActionAuthorTranscriptMarksAReviewWithoutDecisionsUnavailable(t *testing.T) {
 	setFCAFTestEnv(t)
 	h := &chatHistory{t: t}
 	for _, result := range []map[string]any{
 		{"accepted": true, "approval": "signed"},
-		{"accepted": false},
-		{},
+		{"decisions": []any{}},
 	} {
 		h.update(actionAuthorCallbackUpdate, h.payloads(map[string]any{
 			"tool_id": "save-review-1",
@@ -237,12 +236,10 @@ func TestParseActionAuthorTranscriptReadsTheOldSaveReview(t *testing.T) {
 	}
 	entries, err := ParseActionAuthorTranscript(h.iterator())
 	require.NoError(t, err)
-	require.Len(t, entries, 3)
-	require.Equal(t, TranscriptEntry{Kind: TranscriptReview, Time: entries[0].Time,
-		Decision: "accept"}, entries[0])
-	require.Equal(t, TranscriptEntry{Kind: TranscriptReview, Time: entries[1].Time,
-		Decision: "refuse"}, entries[1])
-	require.Equal(t, TranscriptUnavailable, entries[2].Kind)
+	require.Len(t, entries, 2)
+	for _, entry := range entries {
+		require.Equal(t, TranscriptEntry{Kind: TranscriptUnavailable, Time: entry.Time}, entry)
+	}
 }
 
 func TestTranscriptArguments(t *testing.T) {

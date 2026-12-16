@@ -31,6 +31,8 @@ steps:
       response_mode: direct_post.jwt
       allow_undecryptable_response: true
       client_metadata:
+        # A genuine on-curve P-256 point: an off-curve key would let a Wallet
+        # refuse for the wrong reason. The other static-key scenarios reuse it.
         jwks:
           keys:
           - kty: EC

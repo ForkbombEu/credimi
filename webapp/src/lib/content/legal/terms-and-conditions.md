@@ -1,6 +1,6 @@
 ---
-title: "📄 Terms and Conditions (and EULA)"
-description: ""
+title: Terms and conditions (and EULA)
+description: The End-User License Agreement between you and Forkbomb B.V. for the Credimi platform, hosted services and related software.
 ---
 
 **Effective Date:** May 07, 2026  
@@ -63,7 +63,7 @@ Hosted credimi.io deployments and self-hosted/on-premise deployments may operate
 
 Users may upload, create, store, publish, or share content, data, configurations, automation flows, scripts, applications, binaries, graphics, metadata, and other materials ("User Content") through Credimi.
 
-Users retain ownership of their User Content **unless otherwise stated in this Agreement** (see paragraph about *Automation and Integration Content Licensing*.)
+Users retain ownership of their User Content **unless otherwise stated in this Agreement** (see paragraph about _Automation and Integration Content Licensing_.)
 
 Forkbomb B.V. reserves the right to remove, disable, restrict, or delete User Content that it deems inappropriate, abusive, unlawful, malicious, harmful, or operationally risky, with or without prior notice.
 

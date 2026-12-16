@@ -257,10 +257,14 @@ describe('reviewDecisions', () => {
 });
 
 describe('fcafReplays', () => {
-	const replays = [{ fixture: 's#a', class: 'mso_mdoc, openid4vp://', status: 'passed' as const }];
+	const replays = [
+		{ fixture: 's#a', class: 'mso_mdoc, openid4vp://', status: 'passed' as const }
+	];
 
 	it('lists the replays of an FCAF action', () => {
-		expect(fcafReplays({ plan: { fcaf_role: 'fcaf-x' }, fcaf_replays: replays })).toEqual(replays);
+		expect(fcafReplays({ plan: { fcaf_role: 'fcaf-x' }, fcaf_replays: replays })).toEqual(
+			replays
+		);
 		expect(fcafReplays({ plan: { fcaf_role: 'fcaf-x' } })).toEqual([]);
 	});
 

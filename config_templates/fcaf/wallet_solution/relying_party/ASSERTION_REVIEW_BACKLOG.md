@@ -7,7 +7,7 @@ SPDX-License-Identifier: AGPL-3.0-or-later
 # FCAF assertion review backlog
 
 Open work only. A completed item is removed from this file; its reasoning stays
-in git history and in `pkg/fcaf/MEMORY.md`. Everything below waits on a
+in git history. Everything below waits on a
 maintainer decision, on the test environment, or on a missing Capture feature,
 and each entry names what is missing.
 
@@ -41,6 +41,31 @@ Undated observations below are from 14/10/2026, before the hostname change.
 - `mdoc_without_claim_disclosures` (`WS_RP_IA_MainInteraction__017`): the
   `credentials_match` family now consults `checks.dcql_query_matched`; add the
   same verifier-verdict check to this mode or leave it deliberately out.
+- `WS_RP_MS_CredentialFormats__032`: decide which
+  `applicability.credential_format` it should declare; it keeps `iso_mdoc`
+  although its source names a CWT Referenced Token (see the test's comment).
+- Three optional validators were deliberately left out (14/10/2026), so no
+  test can use them: `oid4vp.transaction_data_support`,
+  `oid4vp.request_uri_method_fallback`, `mdoc.mso_status_member_absent`.
+
+## Pending a reference Wallet run
+
+- The five positive presentation flows `fcaf-present-all-credentials`,
+  `fcaf-present-allowed-claim-path-components`, `fcaf-present-claims-union`,
+  `fcaf-present-two-credentials` and
+  `fcaf-present-same-credential-multiple-queries` may be replaceable by the
+  generic share action `fcaf-engagement-haip-vp`, once a run shows their card
+  taps are not needed for Share.
+- `WS_RP_IA_MainInteraction__043` runs on `fcaf-expect-no-matching-document`
+  as a stopgap (reference Wallet behaviour: RI-WALLET-032). Replace it with a
+  flow that follows the UI of a Wallet that sends the source's empty answer,
+  once one is available.
+
+## Review
+
+- The section numbers in `normative_references` were not re-checked against
+  the sources. Check them against the mirror under
+  `config_templates/fcaf_sources/wallet_solution/relying_party/`.
 
 ## Not buildable by the harness (environment), maintainer decision
 

@@ -159,6 +159,18 @@ must resolve the organization and wallet on the target Credimi instance, create
 or update one `wallet_actions` record per manifest entry, and then use the
 record's canonical path as `action_id`.
 
+`fcaf sync` only creates or updates the records of the manifest entries; it
+never deletes a record whose flow was removed from the bundle, so such records
+must be deleted by hand. On 15/12/2026 credimi.io still held `fcaf-1`
+`wallet_actions` records for flows no longer in the bundle:
+`fcaf-engagement-haip-vp-test`, `fcaf-exercise-non-array-claim-sets`,
+`fcaf-exercise-non-array-claims`,
+`fcaf-exercise-trusted-authorities-type-non-string`,
+`fcaf-exercise-trusted-authorities-values-item-non-string`,
+`fcaf-exercise-trusted-authorities-values-non-array`,
+`fcaf-exercise-wallet-generic` and
+`getcredential-generic-credential-without-authentication-test`.
+
 `runFlow.file` is a Maestro filesystem reference, not a Wallet action
 reference. A pipeline submitted to a remote runner must either sequence the
 referenced helper as a separate `mobile-automation` step or use a standalone

@@ -21,6 +21,10 @@ evidence:
   outer_request: { from: pipeline.protocol.client-id-prefix-controls.outputs.unsigned_https_outer_request }
   visual_evidence: { from: pipeline.protocol.client-id-prefix-controls.outputs.unsigned_https_visual_evidence }
 assertions:
+# OpenID4VP 1.0 no longer defines an https Client Identifier Prefix, but
+# Section 8.5 still names "an unsigned request was sent with Client Identifier
+# Prefix https" as an invalid_request case, and the source asks for exactly
+# that shape.
 - id: request_uses_https_client_identifier
   validator: json.field_string_prefix
   input: evidence.outer_request

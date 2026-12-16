@@ -49,7 +49,18 @@ func seedAuthorAction(
 // action was saved to start from prerequisites, in order.
 func recordStartsFrom(t *testing.T, app core.App, action string, prerequisites ...string) {
 	t.Helper()
-	recordProvenance(t, app, action, actionauthor.Provenance{Prerequisites: prerequisites})
+	ids := make([]string, len(prerequisites))
+	for i, prerequisite := range prerequisites {
+		record, err := app.FindFirstRecordByData(
+			"wallet_actions", "canonified_name", path.Base(prerequisite),
+		)
+		require.NoError(t, err)
+		ids[i] = record.Id
+	}
+	recordProvenance(t, app, action, actionauthor.Provenance{
+		Prerequisites:   prerequisites,
+		PrerequisiteIDs: ids,
+	})
 }
 
 // recordProvenance stores provenance as the authoring provenance of the
@@ -233,7 +244,6 @@ func TestSaveAuthoredWalletActionChecksTheSentPlan(t *testing.T) {
 			CandidateSHA256: actionauthor.CodeSHA256(code),
 			InstallerSHA256: build.InstallerSHA256,
 			PackageID:       "eu.wallet",
-			ReplayCount:     1,
 			Approval:        approvalToken,
 			Spec:            plan,
 			BatchKey:        "a1",
@@ -305,7 +315,6 @@ func TestSaveAuthoredWalletActionReplacesInPlace(t *testing.T) {
 			CandidateSHA256: actionauthor.CodeSHA256(code),
 			InstallerSHA256: build.InstallerSHA256,
 			PackageID:       "eu.wallet",
-			ReplayCount:     1,
 			Approval:        token,
 			Spec:            plan,
 			BatchKey:        "a1",
@@ -370,7 +379,6 @@ func TestSaveAuthoredWalletActionResolvesCandidatePrerequisites(t *testing.T) {
 				CandidateSHA256: actionauthor.CodeSHA256(code),
 				InstallerSHA256: build.InstallerSHA256,
 				PackageID:       "eu.wallet",
-				ReplayCount:     1,
 				Approval:        token,
 				Spec:            plan,
 				BatchKey:        key,

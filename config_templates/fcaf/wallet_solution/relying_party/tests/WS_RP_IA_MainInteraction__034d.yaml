@@ -21,6 +21,9 @@ evidence:
   visual_evidence:
     from: pipeline.interaction.degree-address-property.outputs.visual_evidence
 assertions:
+# Bound to the degree credential, not the PID: credimi-capture-wallet commit
+# dc24580 made the degree address disclosable per property, while the PID
+# SD-JWT address stays one atomic disclosure.
 - id: wallet_discloses_only_the_requested_address_property
   validator: oid4vp.dcql_object_property_filter
   input: evidence.dcql_exchange

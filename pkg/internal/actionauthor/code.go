@@ -1102,7 +1102,7 @@ func fcafTapAnchorProblem(text string) string {
 // whose strict anchors since the previous interaction (assertVisible,
 // extendedWaitUntil visible, scrollUntilVisible) all list the text. Commands
 // are read in run order with every runFlow, retry and repeat body inlined; an
-// anchor on a `checked` control or not on a text is another anchor.
+// anchor not on a text is another anchor.
 func (v *codeValidator) fcafTapAnchors(commands *yaml.Node, role walletroles.Role) {
 	if role.IssuesCredential ||
 		(role.Presents == 0 && role.Outcome != walletroles.OutcomeRejection) {
@@ -1128,8 +1128,7 @@ func (v *codeValidator) fcafTapAnchors(commands *yaml.Node, role walletroles.Rol
 			}
 			if selector := codeAnchor(before, beforeArg); selector != nil {
 				anchored, isText := codeSelectorText(selector)
-				if !isText || !codeAlternates(anchored, text) ||
-					(selector.Kind == yaml.MappingNode && codeLookup(selector, "checked") != nil) {
+				if !isText || !codeAlternates(anchored, text) {
 					only = false
 					break
 				}

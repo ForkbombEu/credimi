@@ -23,6 +23,8 @@ evidence:
   visual_evidence:
     from: pipeline.wallet.metadata.did-empty.outputs.visual_evidence
 assertions:
+  # The DID key is verified first, so a signature failure is never read as the
+  # empty-client-metadata rejection the later assertions require.
   - id: did_key_verifies_request_object
     validator: oid4vp.did_signed_request
     input: evidence.request_evidence

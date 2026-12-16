@@ -20,6 +20,9 @@ evidence:
   visual_evidence:
     from: pipeline.pid.presentation.sdjwt.all-claims.outputs.visual_evidence
 assertions:
+# SUT boundary: the issuer chooses the x5c content and the Wallet only forwards
+# the credential as issued, so a pass proves the Wallet forwarded the issued
+# chain unchanged rather than appending the trust anchor.
 - id: ws_rp_sm_issuerintegrity__014_x5c_carries_the_issuer_signing_certificate
   validator: sdjwt.issuer_x509_header
   input: evidence.pid_sdjwt
