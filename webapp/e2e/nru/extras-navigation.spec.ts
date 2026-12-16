@@ -5,74 +5,117 @@
 import { expect, test } from '@playwright/test';
 
 const tools = [
-	['Wallet metadata extractor', 'test-issuer-verifier', 'credimi-capture-wallet'],
-	['Issuer and verifier inspector', 'capture-issuer-verifier', 'eudi-conformance-evidence'],
-	['Trusted list inspector', 'trust-inspector', 'eudi-trusted-lists-inspector'],
-	['Trusted lists manager', 'lote', 'eudi-trusted-list-publisher'],
-	['Status list server', 'tsl', 'capture-status-list'],
-	['Federation trust anchor', 'federation', 'credimi-federation'],
-	['Attestation rulebooks catalogue', 'attestbook', 'credimi-attestbook'],
-	['Atlas', 'atlas', 'eudi-conformance-atlas']
+	['EUDI test issuer/verifier', 'test-issuer-verifier'],
+	['EUDI headless wallet', 'headless-wallet'],
+	['Issuer and verifier inspector', 'capture-issuer-verifier'],
+	['Trusted list inspector', 'trust-inspector'],
+	['Trusted list manager (LoTE)', 'lote'],
+	['Token status list', 'tsl'],
+	['Attestation rulebook', 'attestbook'],
+	['Atlas', 'atlas']
 ];
 
-for (const width of [1440, 390]) {
-	test(`reaches every Extra from the header link at ${width}px`, async ({ page }) => {
+for (const width of [1440, 768, 390]) {
+	test(`opens every Extra directly from the menu at ${width}px`, async ({ page }) => {
 		await page.setViewportSize({ width, height: 844 });
-		// Wait for hydration: the mobile menu does nothing before it.
 		await page.goto('/pages/guides', { waitUntil: 'networkidle' });
-		if (width === 390) await page.getByRole('button', { name: 'Menu', exact: true }).click();
-
-		// One entry point, named Extras: no menu of bare tool names in the header.
-		await page.getByRole('link', { name: 'Extras', exact: true }).click();
-		await expect(page).toHaveURL(/\/pages\/extras$/);
-		await expect(page.getByRole('heading', { level: 1 })).toHaveText(
-			'See what your identity stack is doing.'
+		await expect(page.getByText('Credimi', { exact: true })).toBeVisible();
+		if (width < 1024) await page.getByRole('button', { name: 'Menu', exact: true }).click();
+		await expect(page.getByRole('link', { name: 'Guides', exact: true })).toHaveAttribute(
+			'aria-current',
+			'page'
 		);
-
-		// The top of the page is the shortcut list: all eight, each explained, each one click
-		// from its hosted app.
-		const shortcuts = page.getByRole('navigation', { name: 'Open an Extra' }).getByRole('link');
-		await expect(shortcuts).toHaveCount(tools.length);
+		const trigger =
+			width < 1024
+				? page.getByRole('dialog').getByText('Extras', { exact: true })
+				: page.getByRole('button', { name: 'Extras', exact: true });
+		await trigger.click();
+		const menu = page.getByTestId('extras-menu');
+		await expect(menu.getByRole('heading')).toHaveText([
+			'EUDI component debugging',
+			'EUDI component analysis',
+			'EUDI test infrastructure',
+			'EUDI standards and directives'
+		]);
+		const links = menu.getByRole('link');
+		await expect(links).toHaveCount(tools.length);
 		for (const [i, [name, host]] of tools.entries()) {
-			const shortcut = shortcuts.nth(i);
-			await expect(shortcut).toContainText(name);
-			await expect(shortcut).toContainText('?');
-			await expect(shortcut).toHaveAttribute('href', `https://${host}.credimi.io/`);
+			const link = links.nth(i);
+			await expect(link).toContainText(name);
+			await expect(link).toHaveAccessibleName(/\.$/);
+			await expect(link).toHaveAttribute('href', `https://${host}.credimi.io/`);
+			await expect(link).toHaveAttribute('target', '_blank');
+		}
+		await links.last().scrollIntoViewIfNeeded();
+		await expect(links.last()).toBeInViewport();
+		expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(width);
+		if (width === 1440) {
+			await trigger.press('ArrowDown');
+			await expect(links.first()).toBeFocused();
+			await page.keyboard.press('Escape');
+			await expect(menu).toBeHidden();
+			await expect(trigger).toBeFocused();
+			await page.getByRole('link', { name: 'Help', exact: true }).hover();
+			await trigger.hover();
+			await expect(menu).toBeVisible();
 		}
 
-		// Keyboard: a focused shortcut launches its tool in a new tab.
 		const toolUrl = 'https://test-issuer-verifier.credimi.io/';
-		await page.context().route(toolUrl, (route) => route.fulfill({ body: 'Wallet Capture' }));
-		await shortcuts.first().focus();
-		const newTab = page.waitForEvent('popup');
-		await page.keyboard.press('Enter');
-		const tool = await newTab;
+		await page.context().route(toolUrl, (route) => route.fulfill({ body: 'Test issuer' }));
+		const popup = page.waitForEvent('popup');
+		await links.first().press('Enter');
+		const tool = await popup;
 		await expect(tool).toHaveURL(toolUrl);
 		await tool.close();
-		await expect(page).toHaveURL(/\/pages\/extras$/);
-
-		// Each tool's own section launches it too, and links its source.
-		for (const [name, host, repo] of tools) {
-			await expect(
-				page.getByRole('link', { name: `Open tool: ${name}`, exact: true })
-			).toHaveAttribute('href', `https://${host}.credimi.io/`);
-			await expect(
-				page.getByRole('link', { name: `${name} on GitHub`, exact: true })
-			).toHaveAttribute('href', `https://github.com/ForkbombEu/${repo}`);
-		}
-
-		const overflows = await page.evaluate(
-			() => document.documentElement.scrollWidth > document.documentElement.clientWidth
-		);
-		expect(overflows).toBe(false);
+		await expect(page).toHaveURL(/\/pages\/guides$/);
 	});
 }
+
+test('keeps existing Extras bookmarks on the functional links, separate from legal links', async ({
+	page
+}) => {
+	await page.goto('/pages/extras');
+	await expect(page).toHaveURL(/\/pages\/guides#extras$/);
+	const extras = page.locator('#extras');
+	await expect(extras).toBeInViewport();
+	for (const [name, host] of tools) {
+		await expect(extras.getByRole('link', { name, exact: true })).toHaveAttribute(
+			'href',
+			`https://${host}.credimi.io/`
+		);
+	}
+	const legal = page.getByRole('contentinfo');
+	await expect(
+		legal.getByRole('link', { name: 'Proudly developed by Forkbomb BV' })
+	).toHaveAttribute('href', 'https://forkbomb.solutions/');
+	await expect(legal.getByRole('link', { name: 'Terms and conditions' })).toHaveAttribute(
+		'href',
+		'/legal/terms-and-conditions'
+	);
+	await expect(legal.getByRole('link', { name: 'Legal & privacy' })).toHaveAttribute(
+		'href',
+		'/legal/privacy-policy'
+	);
+});
+
+test('opens editorial news without the external digest and returns to the archive', async ({
+	page
+}) => {
+	await page.goto('/pages/guides', { waitUntil: 'networkidle' });
+	await page.getByRole('link', { name: 'News', exact: true }).first().click();
+	await expect(page).toHaveURL(/\/news$/);
+	const title = 'How Credimi implements FCAF conformance testing';
+	await page.getByRole('link', { name: title }).click();
+	await expect(page.getByRole('heading', { level: 1 })).toHaveText(title);
+	await page.getByRole('main').getByRole('link', { name: 'News', exact: true }).click();
+	await expect(page).toHaveURL(/\/news$/);
+});
 
 test('refreshes service status without reloading the page', async ({ page }) => {
 	await page.clock.install();
 	let status = 'up';
 	await page.route('**/status.json', (route) => route.fulfill({ json: status }));
-	await page.goto('/pages/extras');
+	await page.goto('/pages/guides');
 	await expect(page.getByRole('link', { name: 'All systems operational' })).toBeVisible();
 
 	status = 'degraded';

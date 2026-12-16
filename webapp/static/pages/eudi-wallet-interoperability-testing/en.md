@@ -27,7 +27,7 @@ cta:
   href: '/hub'
   label: 'Explore the Hub'
 date: 2026-10-23
-updatedOn: 2026-10-24
+updatedOn: 2026-12-16
 socialCard: /og/eudi-wallet-interoperability-testing.png
 socialCardAlt: 'Find out which EUDI wallets, issuers and verifiers work together: wallets on Android and iOS, issuers over OpenID4VCI with SD-JWT VC and mDoc, verifiers over OpenID4VP and DCQL.'
 tags:
@@ -73,6 +73,16 @@ A manual interoperability check takes four steps:
 4. Compare the outcomes across the components involved.
 
 This is the quickest way to see whether two components work together at all. The documentation page [Try interop flows](https://docs.credimi.io/manual/conformance/try-interop-flows/) walks through it.
+
+## Extras: test one issuer with two wallets
+
+Your phone rejects an offer. Is the issuer sending something unexpected, or does the wallet handle it differently?
+
+1. Ask your test issuer for a pre-authorized offer. In the [EUDI headless wallet](https://headless-wallet.credimi.io/), choose **Receive a credential** and paste the offer link. Use synthetic data only: this wallet keeps the exchange in your browser in plain text.
+2. Generate a **fresh** offer with the same configuration for the phone. Reusing the first code would test whether it has expired or been consumed.
+3. Compare the browser exchange log with the requests your issuer received from the phone. If both wallets get a token but only one receives a credential, compare the proof types in their credential requests.
+
+Keep the first difference, the issuer configuration and both wallet versions. That gives the two teams a specific request to investigate.
 
 ## Move the flow to automation
 

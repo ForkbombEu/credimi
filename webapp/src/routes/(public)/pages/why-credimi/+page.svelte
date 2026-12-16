@@ -606,6 +606,20 @@ SPDX-License-Identifier: AGPL-3.0-or-later
 					comes with a live integration. The Hub is an interoperability network, not a test
 					lab.
 				</p>
+				<h3 class="mt-8 text-xl font-bold text-primary">
+					Extras: try a verifier before you integrate it
+				</h3>
+				<p class="mt-3 {body} text-slate-700">
+					Copy a verification link from the Hub. In the
+					<a
+						href="https://capture-issuer-verifier.credimi.io/#extractors"
+						class="font-medium text-primary underline underline-offset-4"
+						>Issuer and verifier inspector</a
+					>, choose <strong>Verifier</strong>, paste the link and select
+					<strong>Extract DCQL</strong>. Compare the requested claims with the ones your
+					test credential contains. If they match, generate a fresh link on the Hub and
+					try it with your wallet.
+				</p>
 			</div>
 			<ul class="space-y-3">
 				{#each hubFeatures as feature (feature.text)}

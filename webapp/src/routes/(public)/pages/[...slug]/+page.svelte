@@ -14,6 +14,7 @@ SPDX-License-Identifier: AGPL-3.0-or-later
 	const { data } = $props();
 	const { attributes, body, headings } = $derived(data);
 	const lead = $derived(attributes.lead ?? attributes.description);
+	const news = $derived(attributes.tags.includes('news'));
 
 	// Same frame as /pages/why-credimi: indigo hero, then full-width sections with alternating washes.
 	const container = 'mx-auto max-w-site px-4 md:px-8';
@@ -42,14 +43,16 @@ SPDX-License-Identifier: AGPL-3.0-or-later
 <section class="fold-motif bg-primary text-primary-foreground">
 	<div class="{container} relative pt-16 pb-12 md:pt-24 md:pb-16">
 		<div
-			class="grid grid-cols-[minmax(0,1fr)] items-center gap-14 lg:grid-cols-[minmax(0,7fr)_minmax(0,5fr)] lg:gap-16"
+			class={news
+				? 'max-w-5xl'
+				: 'grid grid-cols-[minmax(0,1fr)] items-center gap-14 lg:grid-cols-[minmax(0,7fr)_minmax(0,5fr)] lg:gap-16'}
 		>
 			<div>
 				<a
-					href={resolve('/pages/guides')}
+					href={news ? resolve('/news') : resolve('/pages/guides')}
 					class="text-xs font-medium tracking-[0.14em] text-primary-foreground/70 uppercase transition-colors duration-150 hover:text-primary-foreground"
 				>
-					Guides
+					{news ? 'News' : 'Guides'}
 				</a>
 				<h1
 					class="mt-4 text-[clamp(2.5rem,5.2vw,4.5rem)] leading-[1.04] font-bold tracking-[-0.03em] text-balance"
@@ -63,20 +66,26 @@ SPDX-License-Identifier: AGPL-3.0-or-later
 						{lead}
 					</p>
 				{/if}
-				<div class="mt-9 flex flex-wrap gap-3">
-					<Button href="/hub" size="lg" variant="secondary">Explore the Hub</Button>
-					<Button
-						href="/my/tests/new"
-						size="lg"
-						variant="outline"
-						class="border-primary-foreground/40 bg-transparent text-primary-foreground hover:bg-primary-foreground/10 hover:text-primary-foreground"
-					>
-						Start a new test
-					</Button>
-				</div>
+				{#if !news}
+					<div class="mt-9 flex flex-wrap gap-3">
+						<Button href="/hub" size="lg" variant="secondary">Explore the Hub</Button>
+						<Button
+							href="/my/tests/new"
+							size="lg"
+							variant="outline"
+							class="border-primary-foreground/40 bg-transparent text-primary-foreground hover:bg-primary-foreground/10 hover:text-primary-foreground"
+						>
+							Start a new test
+						</Button>
+					</div>
+				{/if}
 				<p class="mt-8 text-sm text-primary-foreground/70">
-					By the Credimi team at Forkbomb BV · Updated
-					<span class="font-mono">{attributes.updatedOn.toLocaleDateString('en-GB')}</span
+					By the Credimi team at Forkbomb BV · {news ? 'Published' : 'Updated'}
+					<span class="font-mono"
+						>{(news ? attributes.date : attributes.updatedOn).toLocaleDateString(
+							'en-GB',
+							{ timeZone: 'UTC' }
+						)}</span
 					>
 				</p>
 			</div>
