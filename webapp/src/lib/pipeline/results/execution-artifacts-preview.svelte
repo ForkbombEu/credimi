@@ -86,7 +86,8 @@ SPDX-License-Identifier: AGPL-3.0-or-later
 			(artifacts.maestro_screenshots?.length ?? 0) > 0 ||
 			Boolean(artifacts.report) ||
 			Boolean(artifacts.fcafReport) ||
-			Boolean(artifacts.fcafReportPdf)
+			Boolean(artifacts.fcafReportPdf) ||
+			(!hideLogs && Boolean(artifacts.headlessWalletLog))
 	);
 
 	function resultButtons(
@@ -138,6 +139,15 @@ SPDX-License-Identifier: AGPL-3.0-or-later
 				{/each}
 			</div>
 		{/each}
+		{#if !hideLogs && artifacts.headlessWalletLog}
+			{@render artifactButton({
+				tooltip: m.pipeline_artifact_headless_wallet_log_tooltip(),
+				previewIcon: 'file',
+				icon: FileCogIcon,
+				href: artifacts.headlessWalletLog,
+				target: '_blank'
+			})}
+		{/if}
 		<PipelineReportSheet reportUrl={artifacts.report}>
 			{#snippet sheetTrigger({ props })}
 				{@render artifactButton({

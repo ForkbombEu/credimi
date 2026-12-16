@@ -277,15 +277,19 @@ func sortedKeys[V any](m map[string]V) []string {
 // on the pipeline run's wallet.
 type HeadlessWalletActivity struct {
 	workflowengine.BaseActivity
+	headlessWallets
+}
+
+// headlessWallets locates the runs' wallets and derives their store keys.
+type headlessWallets struct {
 	root      func() string
 	walletKey func(ctx context.Context, walletID string) (string, error)
 }
 
-// NewHeadlessWalletActivity returns the activity; app is read only when it runs.
-func NewHeadlessWalletActivity(app core.App) *HeadlessWalletActivity {
-	return &HeadlessWalletActivity{
-		BaseActivity: workflowengine.BaseActivity{Name: HeadlessWalletActivityName},
-		root:         func() string { return headlessWalletRoot(app) },
+func newHeadlessWallets(app core.App) headlessWallets {
+	return headlessWallets{
+		root: func() string { return headlessWalletRoot(app) },
+		// The key binds the worker's namespace, which a pipeline cannot choose.
 		walletKey: func(ctx context.Context, walletID string) (string, error) {
 			key, err := signedtoken.Key(app, HeadlessWalletKeyLabel)
 			if err != nil {
@@ -293,6 +297,14 @@ func NewHeadlessWalletActivity(app core.App) *HeadlessWalletActivity {
 			}
 			return headlessWalletKey(key, activity.GetInfo(ctx).Namespace, walletID), nil
 		},
+	}
+}
+
+// NewHeadlessWalletActivity returns the activity; app is read only when it runs.
+func NewHeadlessWalletActivity(app core.App) *HeadlessWalletActivity {
+	return &HeadlessWalletActivity{
+		BaseActivity:    workflowengine.BaseActivity{Name: HeadlessWalletActivityName},
+		headlessWallets: newHeadlessWallets(app),
 	}
 }
 
@@ -446,28 +458,13 @@ func (a *HeadlessWalletActivity) checkInput(
 	return payload, walletID, nil
 }
 
-// prepareCLI finds the installed CLI, prepares the wallet directory and its
-// strict-mode config, and builds the CLI's environment.
+// prepareCLI prepares the wallet directory and its strict-mode config, and
+// opens the CLI on it.
 func (a *HeadlessWalletActivity) prepareCLI(
 	ctx context.Context,
 	payload HeadlessWalletActivityPayload,
 	walletID string,
 ) (*medusaCLI, error) {
-	binDir, err := filepath.Abs(utils.GetEnvironmentVariable("BIN", ".bin"))
-	if err != nil {
-		return nil, a.NewActivityError(commandFailure(err.Error(), nil))
-	}
-	binPath := filepath.Join(binDir, "medusa-wallet")
-	libDir := filepath.Join(binDir, "medusa-wallet-lib")
-	libs, _ := filepath.Glob(filepath.Join(libDir, "libaries_askar.*"))
-	if info, statErr := os.Stat(binPath); statErr != nil || !info.Mode().IsRegular() ||
-		info.Mode().Perm()&0o111 == 0 || len(libs) == 0 {
-		return nil, a.NewNonRetryableActivityError(commandFailure(
-			fmt.Sprintf("medusa-wallet is not installed in %s: run make tools", binDir),
-			nil,
-		))
-	}
-
 	dir := filepath.Join(a.root(), walletID)
 	if err := os.MkdirAll(dir, 0o700); err != nil {
 		errCode := errorcodes.Codes[errorcodes.MkdirFailed]
@@ -481,7 +478,8 @@ func (a *HeadlessWalletActivity) prepareCLI(
 	if err != nil {
 		return nil, a.NewActivityError(commandFailure(err.Error(), nil))
 	}
-	// Written by every step, since each sets its own strict areas; touching the directory keeps the wallet from looking stale.
+	// Written by every step, since each sets its own strict areas; touching
+	// the directory keeps the wallet from looking stale.
 	now := time.Now()
 	if err := errors.Join(
 		os.WriteFile(filepath.Join(dir, "config.json"), walletConfig, 0o600),
@@ -494,10 +492,33 @@ func (a *HeadlessWalletActivity) prepareCLI(
 			Message: err.Error(),
 		})
 	}
+	return a.openCLI(ctx, &a.BaseActivity, walletID)
+}
 
-	key, err := a.walletKey(ctx, walletID)
+// openCLI finds the installed CLI and builds its environment for a wallet;
+// failures are reported as act's errors.
+func (w headlessWallets) openCLI(
+	ctx context.Context,
+	act *workflowengine.BaseActivity,
+	walletID string,
+) (*medusaCLI, error) {
+	binDir, err := filepath.Abs(utils.GetEnvironmentVariable("BIN", ".bin"))
 	if err != nil {
-		return nil, a.NewActivityError(
+		return nil, act.NewActivityError(commandFailure(err.Error(), nil))
+	}
+	binPath := filepath.Join(binDir, "medusa-wallet")
+	libDir := filepath.Join(binDir, "medusa-wallet-lib")
+	libs, _ := filepath.Glob(filepath.Join(libDir, "libaries_askar.*"))
+	if info, statErr := os.Stat(binPath); statErr != nil || !info.Mode().IsRegular() ||
+		info.Mode().Perm()&0o111 == 0 || len(libs) == 0 {
+		return nil, act.NewNonRetryableActivityError(commandFailure(
+			fmt.Sprintf("medusa-wallet is not installed in %s: run make tools", binDir),
+			nil,
+		))
+	}
+	key, err := w.walletKey(ctx, walletID)
+	if err != nil {
+		return nil, act.NewActivityError(
 			commandFailure("cannot derive the wallet key: "+err.Error(), nil),
 		)
 	}
@@ -507,7 +528,7 @@ func (a *HeadlessWalletActivity) prepareCLI(
 			env = append(env, name+"="+value)
 		}
 	}
-	return &medusaCLI{binPath: binPath, dir: dir, env: env}, nil
+	return &medusaCLI{binPath: binPath, dir: filepath.Join(w.root(), walletID), env: env}, nil
 }
 
 // medusaCLI runs CLI commands on one wallet.

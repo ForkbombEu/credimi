@@ -150,6 +150,12 @@ func StepActivityOutputKind(use string) (workflowengine.OutputKind, bool) {
 }
 
 var PipelineInternalRegistry = map[string]TaskFactory{
+	"headless-wallet-log": {
+		Kind:        TaskActivity,
+		NewFunc:     func(app core.App) any { return activities.NewStoreHeadlessWalletLogActivity(app) },
+		PayloadType: reflect.TypeOf(activities.StoreHeadlessWalletLogInput{}),
+		OutputKind:  workflowengine.OutputMap,
+	},
 	"headless-wallet-cleanup": {
 		Kind:        TaskActivity,
 		NewFunc:     func(app core.App) any { return activities.NewDeleteHeadlessWalletActivity(app) },

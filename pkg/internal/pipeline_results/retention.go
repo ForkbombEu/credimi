@@ -24,6 +24,7 @@ var retentionFileFields = []string{
 	"report",
 	"fcaf_report",
 	"fcaf_report_pdf",
+	"headless_wallet_log",
 }
 
 var retentionEvidenceFields = []string{
@@ -49,6 +50,7 @@ type FileCounts struct {
 	Report             int `json:"report"`
 	FCAFReport         int `json:"fcaf_report"`
 	FCAFReportPDF      int `json:"fcaf_report_pdf"`
+	HeadlessWalletLog  int `json:"headless_wallet_log"`
 	Total              int `json:"total"`
 }
 
@@ -186,10 +188,11 @@ func countFiles(record *core.Record) FileCounts {
 		Report:             len(record.GetStringSlice("report")),
 		FCAFReport:         len(record.GetStringSlice("fcaf_report")),
 		FCAFReportPDF:      len(record.GetStringSlice("fcaf_report_pdf")),
+		HeadlessWalletLog:  len(record.GetStringSlice("headless_wallet_log")),
 	}
 	counts.Total = counts.VideoResults + counts.Screenshots + counts.MaestroScreenshots +
 		counts.MaestroTimelines + counts.Logcats + counts.IOSLogstreams + counts.Report +
-		counts.FCAFReport + counts.FCAFReportPDF
+		counts.FCAFReport + counts.FCAFReportPDF + counts.HeadlessWalletLog
 
 	return counts
 }
@@ -204,6 +207,7 @@ func addFileCounts(left FileCounts, right FileCounts) FileCounts {
 	left.Report += right.Report
 	left.FCAFReport += right.FCAFReport
 	left.FCAFReportPDF += right.FCAFReportPDF
+	left.HeadlessWalletLog += right.HeadlessWalletLog
 	left.Total += right.Total
 
 	return left

@@ -64,8 +64,8 @@ func HeadlessWalletSetupHook(
 	})
 }
 
-// HeadlessWalletCleanupHook deletes the run's wallet when the run has a
-// credimi-headless-wallet step.
+// HeadlessWalletCleanupHook stores the run's wallet log on its pipeline result
+// and deletes the wallet, when the run has a credimi-headless-wallet step.
 func HeadlessWalletCleanupHook(
 	ctx workflow.Context,
 	wfDef *pipeline.WorkflowDefinition,
@@ -88,15 +88,33 @@ func HeadlessWalletCleanupHook(
 	}
 
 	cleanupCtx, _ := workflow.NewDisconnectedContext(ctx)
-	cleanupCtx = workflow.WithActivityOptions(cleanupCtx, workflow.ActivityOptions{
-		StartToCloseTimeout: time.Minute,
-		RetryPolicy:         &temporal.RetryPolicy{MaximumAttempts: 3},
-	})
-	return workflow.ExecuteActivity(
-		cleanupCtx,
+	retry := &temporal.RetryPolicy{MaximumAttempts: 3}
+	// The log is read from the wallet, so it is stored before the wallet goes;
+	// the wallet is deleted even when storing fails.
+	run := workflow.GetInfo(ctx).WorkflowExecution
+	storeErr := workflow.ExecuteActivity(
+		workflow.WithActivityOptions(cleanupCtx, workflow.ActivityOptions{
+			StartToCloseTimeout: 5 * time.Minute,
+			RetryPolicy:         retry,
+		}),
+		activities.StoreHeadlessWalletLogActivityName,
+		workflowengine.ActivityInput{
+			Payload: activities.StoreHeadlessWalletLogInput{
+				WalletID:   walletID,
+				WorkflowID: run.ID,
+				RunID:      run.RunID,
+			},
+		},
+	).Get(cleanupCtx, nil)
+	deleteErr := workflow.ExecuteActivity(
+		workflow.WithActivityOptions(cleanupCtx, workflow.ActivityOptions{
+			StartToCloseTimeout: time.Minute,
+			RetryPolicy:         retry,
+		}),
 		activities.DeleteHeadlessWalletActivityName,
 		workflowengine.ActivityInput{
 			Payload: activities.DeleteHeadlessWalletInput{WalletID: walletID},
 		},
 	).Get(cleanupCtx, nil)
+	return errors.Join(storeErr, deleteErr)
 }

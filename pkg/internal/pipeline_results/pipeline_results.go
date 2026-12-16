@@ -28,6 +28,7 @@ type PipelineExecutionArtifacts struct {
 	Report             string            `json:"report,omitempty"`
 	FCAFReport         string            `json:"fcaf_report,omitempty"`
 	FCAFReportPDF      string            `json:"fcaf_report_pdf,omitempty"`
+	HeadlessWalletLog  string            `json:"headless_wallet_log,omitempty"`
 }
 
 func RegisterPipelineResultsHooks(app core.App) {
@@ -53,6 +54,7 @@ func BuildPipelineExecutionArtifacts(app core.App, record *core.Record) Pipeline
 		Report:             ComputePipelineReportURLFromRecord(app, record),
 		FCAFReport:         ComputePipelineFCAFReportURLFromRecord(app, record),
 		FCAFReportPDF:      ComputePipelineFCAFReportPDFURLFromRecord(app, record),
+		HeadlessWalletLog:  computePipelineResultFileURL(app, record, "headless_wallet_log"),
 	}
 }
 

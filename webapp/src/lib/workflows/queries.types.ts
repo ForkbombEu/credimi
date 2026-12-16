@@ -57,6 +57,7 @@ export interface WorkflowExecutionSummary {
 	report?: string;
 	fcaf_report?: string;
 	fcaf_report_pdf?: string;
+	headless_wallet_log?: string;
 	failure_reason?: string;
 	has_logs?: boolean;
 	has_qr?: boolean;
