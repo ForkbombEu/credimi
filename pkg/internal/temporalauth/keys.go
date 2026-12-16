@@ -44,7 +44,7 @@ const (
 )
 
 // ErrKeysMissing is returned when no signing key is configured.
-var ErrKeysMissing = errors.New(KeysEnvVar + " is not set")
+var ErrKeysMissing = errors.New("signing key is not set")
 
 // Signer signs Temporal tokens with the first key and publishes all keys.
 type Signer struct {
@@ -75,6 +75,12 @@ func JWKSDir() string {
 
 // ParseKeys parses a comma-separated list of base64-encoded PEM P-256 private keys.
 func ParseKeys(value string) (*Signer, error) {
+	return ParseKeysNamed(KeysEnvVar, value)
+}
+
+// ParseKeysNamed parses a comma-separated list of base64-encoded PEM P-256
+// private keys read from envName, which names the variable in its errors.
+func ParseKeysNamed(envName, value string) (*Signer, error) {
 	signer := &Signer{}
 	seen := map[string]struct{}{}
 	for i, entry := range strings.Split(value, ",") {
@@ -84,16 +90,16 @@ func ParseKeys(value string) (*Signer, error) {
 		}
 		key, err := parseKey(entry)
 		if err != nil {
-			return nil, fmt.Errorf("%s entry %d: %w", KeysEnvVar, i+1, err)
+			return nil, fmt.Errorf("%s entry %d: %w", envName, i+1, err)
 		}
 		if _, dup := seen[key.kid]; dup {
-			return nil, fmt.Errorf("%s entry %d: duplicate key", KeysEnvVar, i+1)
+			return nil, fmt.Errorf("%s entry %d: duplicate key", envName, i+1)
 		}
 		seen[key.kid] = struct{}{}
 		signer.keys = append(signer.keys, key)
 	}
 	if len(signer.keys) == 0 {
-		return nil, ErrKeysMissing
+		return nil, fmt.Errorf("%s: %w", envName, ErrKeysMissing)
 	}
 	return signer, nil
 }
@@ -126,19 +132,29 @@ func (s *Signer) Sign(
 	now time.Time,
 ) (string, time.Time, error) {
 	expiresAt := now.Add(TokenTTL)
-	token := jwt.NewWithClaims(jwt.SigningMethodES256, jwt.MapClaims{
+	signed, err := s.SignClaims(jwt.MapClaims{
 		"iss":         issuer,
 		"sub":         subject,
 		"permissions": permissions,
 		"iat":         now.Unix(),
 		"exp":         expiresAt.Unix(),
 	})
+	if err != nil {
+		return "", time.Time{}, err
+	}
+	return signed, expiresAt, nil
+}
+
+// SignClaims returns an ES256 token with claims, signed with the first key
+// and carrying its kid.
+func (s *Signer) SignClaims(claims jwt.MapClaims) (string, error) {
+	token := jwt.NewWithClaims(jwt.SigningMethodES256, claims)
 	token.Header["kid"] = s.keys[0].kid
 	signed, err := token.SignedString(s.keys[0].priv)
 	if err != nil {
-		return "", time.Time{}, fmt.Errorf("sign token: %w", err)
+		return "", fmt.Errorf("sign token: %w", err)
 	}
-	return signed, expiresAt, nil
+	return signed, nil
 }
 
 type jwk struct {

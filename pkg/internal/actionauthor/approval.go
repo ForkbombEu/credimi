@@ -142,6 +142,9 @@ type SessionGrant struct {
 	// FCAFAutoSave is set for an FCAF session that saves its actions without
 	// a review, marked not reviewed.
 	FCAFAutoSave bool `json:"fcaf_auto_save,omitempty"`
+	// Billing is BillingLinked for a session paid by the organization's
+	// linked Claude organization, empty for the runner's key.
+	Billing string `json:"billing,omitempty"`
 }
 
 // SignSession returns the token base64url(json).base64url(hmac) of g.

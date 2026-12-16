@@ -5,8 +5,20 @@ SPDX-License-Identifier: AGPL-3.0-or-later
 -->
 
 <script lang="ts">
-	import { ArrowUpRight, CheckIcon, CopyIcon, InfoIcon, XIcon } from '@lucide/svelte';
+	import {
+		ArrowUpRight,
+		CheckIcon,
+		CircleAlertIcon,
+		CopyIcon,
+		InfoIcon,
+		XIcon
+	} from '@lucide/svelte';
+	import { replaceState } from '$app/navigation';
+	import { resolve } from '$app/paths';
+	import { page } from '$app/state';
+	import ClaudeBillingCard from '$lib/claude-billing/claude-billing-card.svelte';
 	import PublishedStatus from '$lib/layout/published-status.svelte';
+	import { onMount } from 'svelte';
 
 	import { CollectionForm } from '@/collections-components/index.js';
 	import Alert from '@/components/ui-custom/alert.svelte';
@@ -40,6 +52,40 @@ SPDX-License-Identifier: AGPL-3.0-or-later
 	const publishReason = $derived(
 		isPublic ? m.organization_is_public_reason() : m.organization_is_not_public_reason()
 	);
+
+	/** The result of a Claude link, when Claude redirected the owner back here. */
+	let claudeLinkResult = $state<{ result: string; reason: string } | null>(null);
+
+	onMount(() => {
+		const params = page.url.searchParams;
+		const result = params.get('claude_link');
+		if (result === null) return;
+		claudeLinkResult = { result, reason: params.get('reason') ?? '' };
+		const rest = new URLSearchParams(
+			[...params].filter(([key]) => key !== 'claude_link' && key !== 'reason')
+		).toString();
+		const search = rest ? `?${rest}` : '';
+		// Before the router has started, replaceState throws; a macrotask runs after it.
+		setTimeout(
+			() => replaceState(resolve(`${page.url.pathname}${search}` as '/'), page.state),
+			0
+		);
+	});
+
+	function claudeLinkErrorText(reason: string): string {
+		switch (reason) {
+			case 'denied':
+				return m.Claude_link_denied();
+			case 'expired':
+				return m.Claude_link_expired();
+			case 'already_linked_elsewhere':
+				return m.Claude_link_already_linked_elsewhere();
+			case 'invalid_callback':
+				return m.Claude_link_invalid_callback();
+			default:
+				return m.Claude_link_anthropic_error();
+		}
+	}
 </script>
 
 {#snippet navbarRight()}
@@ -73,6 +119,16 @@ SPDX-License-Identifier: AGPL-3.0-or-later
 		<T>
 			{m.Edit_your_organization_information_to_better_represent_your_services_and_products_on_the_hub()}
 		</T>
+	</Alert>
+{/if}
+
+{#if claudeLinkResult?.result === 'linked'}
+	<Alert variant="success" icon={CheckIcon} class="mb-4">
+		<T>{m.Claude_link_linked()}</T>
+	</Alert>
+{:else if claudeLinkResult?.result === 'error'}
+	<Alert variant="destructive" icon={CircleAlertIcon} class="mb-4">
+		<T>{claudeLinkErrorText(claudeLinkResult.reason)}</T>
 	</Alert>
 {/if}
 
@@ -124,6 +180,8 @@ SPDX-License-Identifier: AGPL-3.0-or-later
 		{/snippet}
 	</CollectionForm>
 {/key}
+
+<ClaudeBillingCard {organization} />
 
 <!-- 
 {#if !showOrganizationForm}

@@ -29,6 +29,7 @@ SPDX-License-Identifier: AGPL-3.0-or-later
 		startSession,
 		type AuthorDevice,
 		type AuthoringMode,
+		type Billing,
 		type BuildOption
 	} from './api';
 	import {
@@ -60,6 +61,8 @@ SPDX-License-Identifier: AGPL-3.0-or-later
 	let options = $state<Promise<Options>>();
 	let mode = $state<AuthoringMode>('chat');
 	let selectedDevice = $state<AuthorDevice>();
+	/** Who pays the session's model calls; the selected device's default until the user picks. */
+	let billing = $state<Billing>();
 	let selectedBuild = $state('');
 	let starting = $state(false);
 	/** FCAF mode: save the campaign's actions without a review, marked not reviewed. */
@@ -92,6 +95,7 @@ SPDX-License-Identifier: AGPL-3.0-or-later
 			// The mode is always chat when the options load.
 			const preferred = preferredDevice(devices.value, buildPlatforms(walletBuildList));
 			selectedDevice = preferred;
+			billing = preferred?.billing_options[0];
 			selectedBuild = preferred
 				? (buildsForPlatform(walletBuildList, preferred.platform)[0]?.identifier ?? '')
 				: '';
@@ -122,6 +126,7 @@ SPDX-License-Identifier: AGPL-3.0-or-later
 			opts.devices,
 			modePlatforms(buildPlatforms(opts.builds), next)
 		);
+		billing = selectedDevice?.billing_options[0];
 		selectedBuild = selectedDevice
 			? (buildsForPlatform(opts.builds, selectedDevice.platform)[0]?.identifier ?? '')
 			: '';
@@ -129,6 +134,7 @@ SPDX-License-Identifier: AGPL-3.0-or-later
 
 	function selectDevice(record: DeviceRecord, opts: Options) {
 		selectedDevice = opts.devices.find((d) => d.path === record.path);
+		billing = selectedDevice?.billing_options[0];
 		if (!selectedDevice) return;
 		selectedBuild =
 			buildsForPlatform(opts.builds, selectedDevice.platform)[0]?.identifier ?? '';
@@ -143,7 +149,8 @@ SPDX-License-Identifier: AGPL-3.0-or-later
 			selectedBuild,
 			mode,
 			fcafFix && fixableCount > 0,
-			fcafAutoSave
+			fcafAutoSave,
+			billing
 		);
 		starting = false;
 		if (res.isErr) {
@@ -305,6 +312,41 @@ SPDX-License-Identifier: AGPL-3.0-or-later
 										{/each}
 									</select>
 								</label>
+							{/if}
+
+							{#if selectedDevice?.billing_options.length === 2}
+								<div class="space-y-2">
+									<Label>{m.Billing_who_pays()}</Label>
+									<RadioGroup.Root
+										bind:value={
+											() => billing ?? '', (v) => (billing = v as Billing)
+										}
+										aria-label={m.Billing_who_pays()}
+									>
+										<div class="flex items-center gap-2">
+											<RadioGroup.Item
+												value="linked"
+												id="{wallet.id}-billing-linked"
+											/>
+											<Label for="{wallet.id}-billing-linked"
+												>{m.Billing_linked()}</Label
+											>
+										</div>
+										<div class="flex items-center gap-2">
+											<RadioGroup.Item
+												value="runner"
+												id="{wallet.id}-billing-runner"
+											/>
+											<Label for="{wallet.id}-billing-runner"
+												>{m.Billing_runner()}</Label
+											>
+										</div>
+									</RadioGroup.Root>
+								</div>
+							{:else if selectedDevice?.billing_options.length === 1 && selectedDevice.billing_options[0] === 'linked'}
+								<p class="text-sm text-muted-foreground">
+									{m.Billing_linked_only()}
+								</p>
 							{/if}
 
 							{#if startError}

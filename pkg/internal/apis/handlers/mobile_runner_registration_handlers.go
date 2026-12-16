@@ -72,6 +72,19 @@ var MobileRunnerRegistrationRoutes = routing.RouteGroup{
 		},
 		{
 			Method:         http.MethodPost,
+			Path:           "/claude-token",
+			Handler:        HandleMobileRunnerClaudeToken,
+			RequestSchema:  MobileRunnerClaudeTokenRequest{},
+			ResponseSchema: MobileRunnerClaudeTokenResponse{},
+			// The runner's model proxy asks before each token expires:
+			// same key handling as /temporal-token.
+			Middlewares: []*hook.Handler[*core.RequestEvent]{
+				{Func: observability.RunnerPreAuthLimit()},
+				middlewares.RequireCachedAPIKey(),
+			},
+		},
+		{
+			Method:         http.MethodPost,
 			Path:           "/dashboard-code/redeem",
 			Handler:        HandleMobileRunnerDashboardRedeem,
 			RequestSchema:  MobileRunnerDashboardRedeemRequest{},

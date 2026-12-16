@@ -434,6 +434,9 @@ type ActionAuthorSessionRef struct {
 	FCAFSuite    string
 	FCAFFix      bool
 	FCAFAutoSave bool
+	// Billing is actionauthor.BillingLinked for a session paid by the
+	// organization's linked Claude organization, empty for the runner's key.
+	Billing string
 	// Started is when the session's run started.
 	Started time.Time
 }
@@ -491,6 +494,7 @@ type sessionStart struct {
 	FCAFSuite               string `json:"fcaf_suite"`
 	FCAFFix                 bool   `json:"fcaf_fix"`
 	FCAFAutoSave            bool   `json:"fcaf_auto_save"`
+	Billing                 string `json:"billing"`
 }
 
 // grant is what Credimi signs for the session workflowID in namespace that
@@ -508,6 +512,7 @@ func (s sessionStart) grant(namespace, workflowID string) actionauthor.SessionGr
 		FCAFSuite:               s.FCAFSuite,
 		FCAFFix:                 s.FCAFFix,
 		FCAFAutoSave:            s.FCAFAutoSave,
+		Billing:                 s.Billing,
 	}
 }
 
@@ -817,6 +822,7 @@ func readSessionStart(
 		FCAFSuite:         start.FCAFSuite,
 		FCAFFix:           start.FCAFFix,
 		FCAFAutoSave:      start.FCAFAutoSave,
+		Billing:           start.Billing,
 	}, nil
 }
 

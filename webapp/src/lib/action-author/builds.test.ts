@@ -35,7 +35,8 @@ function device(path: string, platform: string, agentAvailable = true): AuthorDe
 		type: platform === 'ios' ? 'ios_simulator' : 'android_phone',
 		platform,
 		is_online: true,
-		agent_available: agentAvailable
+		agent_available: agentAvailable,
+		billing_options: ['runner']
 	};
 }
 
