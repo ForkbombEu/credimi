@@ -13,6 +13,7 @@ import (
 	"time"
 
 	"github.com/forkbombeu/credimi/pkg/internal/errorcodes"
+	pipelineinternal "github.com/forkbombeu/credimi/pkg/internal/pipeline"
 	"github.com/forkbombeu/credimi/pkg/internal/signedtoken"
 	"github.com/forkbombeu/credimi/pkg/workflowengine"
 	"github.com/stretchr/testify/assert"
@@ -151,7 +152,7 @@ func TestHeadlessWalletReceive(t *testing.T) {
 			Operation:                "receive",
 			Deeplink:                 "openid-credential-offer://dl",
 			TxCode:                   "1",
-			ProofType:                "jwt",
+			HeadlessWalletOptions:    pipelineinternal.HeadlessWalletOptions{ProofType: "jwt"},
 			CredentialConfigurations: []string{"a", "b"},
 		},
 	))
@@ -198,7 +199,7 @@ func TestHeadlessWalletReceive(t *testing.T) {
 }
 
 func TestHeadlessWalletOperationArgs(t *testing.T) {
-	noFederation := false
+	noFederation, notify := false, true
 	tests := []struct {
 		name    string
 		payload HeadlessWalletActivityPayload
@@ -207,20 +208,24 @@ func TestHeadlessWalletOperationArgs(t *testing.T) {
 		{
 			name: "receive without federation",
 			payload: HeadlessWalletActivityPayload{
-				Operation:  "receive",
-				Deeplink:   "dl",
-				Federation: &noFederation,
+				Operation: "receive",
+				Deeplink:  "dl",
+				HeadlessWalletOptions: pipelineinternal.HeadlessWalletOptions{
+					Federation: &noFederation,
+				},
 			},
 			want: "--no-federation receive -- dl",
 		},
 		{
 			name: "present",
 			payload: HeadlessWalletActivityPayload{
-				Operation:      "present",
-				Deeplink:       "dl",
-				Credentials:    map[string]string{"z": "c2", "a": "c1"},
-				Disclose:       map[string][]string{"z": {"p1", "p2"}, "a": {"p0"}},
-				NotifyVerifier: true,
+				Operation:   "present",
+				Deeplink:    "dl",
+				Credentials: map[string]string{"z": "c2", "a": "c1"},
+				Disclose:    map[string][]string{"z": {"p1", "p2"}, "a": {"p0"}},
+				HeadlessWalletOptions: pipelineinternal.HeadlessWalletOptions{
+					NotifyVerifier: &notify,
+				},
 			},
 			want: "present --credential a=c1 --credential z=c2 --disclose a=p0 --disclose z=p1 --disclose z=p2 --notify-verifier -- dl",
 		},
@@ -461,4 +466,87 @@ func TestHeadlessWalletKeyBindsTheNamespace(t *testing.T) {
 	require.NoError(t, err)
 	assert.Equal(t, headlessWalletKey(appKey, got.Namespace, testHeadlessWalletID), got.Key)
 	assert.NotEqual(t, headlessWalletKey(appKey, "another-org", testHeadlessWalletID), got.Key)
+}
+
+func TestHeadlessWalletStrictAreas(t *testing.T) {
+	none, trust := []string{}, []string{"trust"}
+	tests := []struct {
+		name  string
+		areas *[]string
+		want  string
+	}{
+		{
+			"all areas by default",
+			nil,
+			`{"strict":{"enabled":true,"areas":["status","trust","issuance","presentation"]}}`,
+		},
+		{"chosen areas", &trust, `{"strict":{"enabled":true,"areas":["trust"]}}`},
+		{"strict mode off", &none, `{"strict":{"enabled":false,"areas":[]}}`},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			f := setupMedusaFake(t)
+			f.setOperation(t, `{"ok":true}`, "", "0")
+			_, err := f.activity().Execute(context.Background(), walletInput(
+				HeadlessWalletActivityPayload{
+					Operation: "present",
+					Deeplink:  "dl",
+					HeadlessWalletOptions: pipelineinternal.HeadlessWalletOptions{
+						StrictAreas: tt.areas,
+					},
+				},
+			))
+			require.NoError(t, err)
+			config, err := os.ReadFile(filepath.Join(f.runs, testHeadlessWalletID, "config.json"))
+			require.NoError(t, err)
+			assert.JSONEq(t, tt.want, string(config))
+		})
+	}
+
+	t.Run("unknown area", func(t *testing.T) {
+		f := setupMedusaFake(t)
+		areas := []string{"turst"}
+		_, err := f.activity().Execute(context.Background(), walletInput(
+			HeadlessWalletActivityPayload{
+				Operation: "present",
+				Deeplink:  "dl",
+				HeadlessWalletOptions: pipelineinternal.HeadlessWalletOptions{
+					StrictAreas: &areas,
+				},
+			},
+		))
+		appErr, _ := walletFailure(t, err)
+		assert.True(t, appErr.NonRetryable())
+		assert.NoFileExists(t, f.runsLog)
+	})
+}
+
+func TestApplyHeadlessWalletDefaults(t *testing.T) {
+	jwt, encrypt, notify := "jwt", true, true
+	areas := []string{"trust"}
+	defaults := pipelineinternal.HeadlessWalletOptions{
+		ProofType:      jwt,
+		Encrypt:        &encrypt,
+		NotifyVerifier: &notify,
+		StrictAreas:    &areas,
+	}
+
+	receive := map[string]any{"operation": "receive", "deeplink": "dl", "proof_type": "attestation"}
+	require.NoError(t, ApplyHeadlessWalletDefaults(receive, defaults))
+	assert.Equal(t, map[string]any{
+		"operation":    "receive",
+		"deeplink":     "dl",
+		"proof_type":   "attestation",
+		"encrypt":      true,
+		"strict_areas": []any{"trust"},
+	}, receive)
+
+	present := map[string]any{"operation": "present", "deeplink": "dl", "strict_areas": []any{}}
+	require.NoError(t, ApplyHeadlessWalletDefaults(present, defaults))
+	assert.Equal(t, map[string]any{
+		"operation":       "present",
+		"deeplink":        "dl",
+		"notify_verifier": true,
+		"strict_areas":    []any{},
+	}, present)
 }

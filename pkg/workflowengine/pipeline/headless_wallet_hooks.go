@@ -6,6 +6,7 @@ package pipeline
 
 import (
 	"errors"
+	"fmt"
 	"time"
 
 	"github.com/forkbombeu/credimi/pkg/internal/pipeline"
@@ -27,7 +28,8 @@ func headlessWalletIDOf(runData map[string]any) (string, error) {
 }
 
 // HeadlessWalletSetupHook gives every credimi-headless-wallet step the run's wallet ID,
-// overwriting any value of the YAML, so a run opens only its own wallet.
+// overwriting any value of the YAML, so a run opens only its own wallet, and
+// the pipeline's runtime.credimi_headless_wallet options the step leaves unset.
 func HeadlessWalletSetupHook(
 	_ workflow.Context,
 	wfDef *pipeline.WorkflowDefinition,
@@ -49,6 +51,15 @@ func HeadlessWalletSetupHook(
 			walletID = id
 		}
 		SetConfigValue(&step.With.Config, activities.HeadlessWalletIDConfigKey, walletID)
+		if step.With.Payload == nil {
+			step.With.Payload = map[string]any{}
+		}
+		if err := activities.ApplyHeadlessWalletDefaults(
+			step.With.Payload,
+			wfDef.Runtime.CredimiHeadlessWallet,
+		); err != nil {
+			return fmt.Errorf("step %s: %w", step.ID, err)
+		}
 		return nil
 	})
 }

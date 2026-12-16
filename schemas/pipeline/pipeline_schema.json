@@ -120,6 +120,33 @@
     "runtime": {
       "additionalProperties": false,
       "properties": {
+        "credimi_headless_wallet": {
+          "additionalProperties": false,
+          "properties": {
+            "authorization_details": {
+              "type": "boolean"
+            },
+            "encrypt": {
+              "type": "boolean"
+            },
+            "federation": {
+              "type": "boolean"
+            },
+            "notify_verifier": {
+              "type": "boolean"
+            },
+            "proof_type": {
+              "type": "string"
+            },
+            "strict_areas": {
+              "items": {
+                "type": "string"
+              },
+              "type": "array"
+            }
+          },
+          "type": "object"
+        },
         "debug": {
           "type": "boolean"
         },
@@ -461,6 +488,12 @@
                   },
                   "proof_type": {
                     "type": "string"
+                  },
+                  "strict_areas": {
+                    "items": {
+                      "type": "string"
+                    },
+                    "type": "array"
                   },
                   "tx_code": {
                     "type": "string"

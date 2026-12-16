@@ -24,6 +24,7 @@ import (
 	"unicode/utf8"
 
 	"github.com/forkbombeu/credimi/pkg/internal/errorcodes"
+	pipelineinternal "github.com/forkbombeu/credimi/pkg/internal/pipeline"
 	"github.com/forkbombeu/credimi/pkg/internal/signedtoken"
 	"github.com/forkbombeu/credimi/pkg/utils"
 	"github.com/forkbombeu/credimi/pkg/workflowengine"
@@ -97,20 +98,36 @@ func headlessWalletRoot(app core.App) string {
 }
 
 // HeadlessWalletActivityPayload is the input of the credimi-headless-wallet step.
+// HeadlessWalletOptions holds the options a pipeline can also set for all its
+// wallet steps (runtime.credimi_headless_wallet); the setup hook fills the ones
+// a step leaves unset.
 type HeadlessWalletActivityPayload struct {
 	Operation                string              `json:"operation"                           yaml:"operation"                           validate:"required,oneof=receive present decline"`
 	Deeplink                 string              `json:"deeplink"                            yaml:"deeplink"                            validate:"required"`
 	TxCode                   string              `json:"tx_code,omitempty"                   yaml:"tx_code,omitempty"`
-	ProofType                string              `json:"proof_type,omitempty"                yaml:"proof_type,omitempty"                validate:"omitempty,oneof=jwt attestation"`
-	Encrypt                  bool                `json:"encrypt,omitempty"                   yaml:"encrypt,omitempty"`
-	AuthorizationDetails     bool                `json:"authorization_details,omitempty"     yaml:"authorization_details,omitempty"`
 	CredentialConfigurations []string            `json:"credential_configurations,omitempty" yaml:"credential_configurations,omitempty"`
-	Federation               *bool               `json:"federation,omitempty"                yaml:"federation,omitempty"`
 	Credentials              map[string]string   `json:"credentials,omitempty"               yaml:"credentials,omitempty"`
 	Disclose                 map[string][]string `json:"disclose,omitempty"                  yaml:"disclose,omitempty"`
-	NotifyVerifier           bool                `json:"notify_verifier,omitempty"           yaml:"notify_verifier,omitempty"`
 	Error                    string              `json:"error,omitempty"                     yaml:"error,omitempty"`
 	ErrorDescription         string              `json:"error_description,omitempty"         yaml:"error_description,omitempty"`
+
+	pipelineinternal.HeadlessWalletOptions `yaml:",inline"`
+}
+
+// headlessWalletFieldOperations names the operation that uses each
+// operation-specific field; the others (strict_areas) apply to every operation.
+var headlessWalletFieldOperations = map[string]string{
+	"tx_code":                   "receive",
+	"proof_type":                "receive",
+	"encrypt":                   "receive",
+	"authorization_details":     "receive",
+	"credential_configurations": "receive",
+	"federation":                "receive",
+	"credentials":               "present",
+	"disclose":                  "present",
+	"notify_verifier":           "present",
+	"error":                     "decline",
+	"error_description":         "decline",
 }
 
 // fieldProblem returns the first set field, in struct order, that the
@@ -119,26 +136,64 @@ func (p HeadlessWalletActivityPayload) fieldProblem() string {
 	fields := []struct {
 		name string
 		set  bool
-		op   string
 	}{
-		{"tx_code", p.TxCode != "", "receive"},
-		{"proof_type", p.ProofType != "", "receive"},
-		{"encrypt", p.Encrypt, "receive"},
-		{"authorization_details", p.AuthorizationDetails, "receive"},
-		{"credential_configurations", len(p.CredentialConfigurations) > 0, "receive"},
-		{"federation", p.Federation != nil, "receive"},
-		{"credentials", len(p.Credentials) > 0, "present"},
-		{"disclose", len(p.Disclose) > 0, "present"},
-		{"notify_verifier", p.NotifyVerifier, "present"},
-		{"error", p.Error != "", "decline"},
-		{"error_description", p.ErrorDescription != "", "decline"},
+		{"tx_code", p.TxCode != ""},
+		{"credential_configurations", len(p.CredentialConfigurations) > 0},
+		{"credentials", len(p.Credentials) > 0},
+		{"disclose", len(p.Disclose) > 0},
+		{"error", p.Error != ""},
+		{"error_description", p.ErrorDescription != ""},
+		{"federation", p.Federation != nil},
+		{"proof_type", p.ProofType != ""},
+		{"encrypt", p.Encrypt != nil},
+		{"authorization_details", p.AuthorizationDetails != nil},
+		{"notify_verifier", p.NotifyVerifier != nil},
 	}
 	for _, f := range fields {
-		if f.set && f.op != p.Operation {
+		if f.set && headlessWalletFieldOperations[f.name] != p.Operation {
 			return fmt.Sprintf("%s is not used by operation %s", f.name, p.Operation)
 		}
 	}
 	return ""
+}
+
+// ApplyHeadlessWalletDefaults sets in a step's payload each pipeline-wide option
+// the step leaves unset and its operation uses, so the step's own values win
+// and its activity input shows the options it runs with.
+func ApplyHeadlessWalletDefaults(
+	payload map[string]any,
+	defaults pipelineinternal.HeadlessWalletOptions,
+) error {
+	raw, err := json.Marshal(defaults)
+	if err != nil {
+		return err
+	}
+	var fields map[string]any
+	if err := json.Unmarshal(raw, &fields); err != nil {
+		return err
+	}
+	operation, _ := payload["operation"].(string)
+	for name, value := range fields {
+		if op, ok := headlessWalletFieldOperations[name]; ok && op != operation {
+			continue
+		}
+		if _, set := payload[name]; !set {
+			payload[name] = value
+		}
+	}
+	return nil
+}
+
+// strictConfig returns the wallet's config.json: strict mode on the payload's
+// areas, all of them when it names none.
+func (p HeadlessWalletActivityPayload) strictConfig() ([]byte, error) {
+	areas := headlessWalletStrictAreas
+	if p.StrictAreas != nil {
+		areas = *p.StrictAreas
+	}
+	return json.Marshal(map[string]any{
+		"strict": map[string]any{"enabled": len(areas) > 0, "areas": areas},
+	})
 }
 
 // optionProblem refuses a credential configuration the CLI would read as an
@@ -170,10 +225,10 @@ func (p HeadlessWalletActivityPayload) args() []string {
 		if p.ProofType != "" {
 			args = append(args, "--proof-type", p.ProofType)
 		}
-		if p.Encrypt {
+		if isTrue(p.Encrypt) {
 			args = append(args, "--encrypt")
 		}
-		if p.AuthorizationDetails {
+		if isTrue(p.AuthorizationDetails) {
 			args = append(args, "--authorization-details")
 		}
 		if len(p.CredentialConfigurations) > 0 {
@@ -190,7 +245,7 @@ func (p HeadlessWalletActivityPayload) args() []string {
 				args = append(args, "--disclose", key+"="+path)
 			}
 		}
-		if p.NotifyVerifier {
+		if isTrue(p.NotifyVerifier) {
 			args = append(args, "--notify-verifier")
 		}
 	case "decline":
@@ -203,6 +258,10 @@ func (p HeadlessWalletActivityPayload) args() []string {
 		}
 	}
 	return append(args, "--", p.Deeplink)
+}
+
+func isTrue(b *bool) bool {
+	return b != nil && *b
 }
 
 func sortedKeys[V any](m map[string]V) []string {
@@ -275,7 +334,7 @@ func (a *HeadlessWalletActivity) Execute(
 	if err != nil {
 		return result, err
 	}
-	cli, err := a.prepareCLI(ctx, walletID)
+	cli, err := a.prepareCLI(ctx, payload, walletID)
 	if err != nil {
 		return result, err
 	}
@@ -391,6 +450,7 @@ func (a *HeadlessWalletActivity) checkInput(
 // strict-mode config, and builds the CLI's environment.
 func (a *HeadlessWalletActivity) prepareCLI(
 	ctx context.Context,
+	payload HeadlessWalletActivityPayload,
 	walletID string,
 ) (*medusaCLI, error) {
 	binDir, err := filepath.Abs(utils.GetEnvironmentVariable("BIN", ".bin"))
@@ -417,14 +477,11 @@ func (a *HeadlessWalletActivity) prepareCLI(
 			Message: err.Error(),
 		})
 	}
-	walletConfig, err := json.Marshal(map[string]any{
-		"strict": map[string]any{"enabled": true, "areas": headlessWalletStrictAreas},
-	})
+	walletConfig, err := payload.strictConfig()
 	if err != nil {
 		return nil, a.NewActivityError(commandFailure(err.Error(), nil))
 	}
-	// Written on every run, so a changed strict setting reaches existing
-	// wallets; touching the directory keeps the wallet from looking stale.
+	// Written by every step, since each sets its own strict areas; touching the directory keeps the wallet from looking stale.
 	now := time.Now()
 	if err := errors.Join(
 		os.WriteFile(filepath.Join(dir, "config.json"), walletConfig, 0o600),

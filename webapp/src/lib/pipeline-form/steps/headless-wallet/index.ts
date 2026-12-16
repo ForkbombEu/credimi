@@ -50,24 +50,30 @@ function serializeHeadlessWallet(d: HeadlessWalletFormData): HeadlessWalletStepD
 		operation: d.operation,
 		deeplink: d.deeplink.trim() || HEADLESS_WALLET_DEEPLINK_PLACEHOLDER
 	};
+	const overrides = d.advanced.overrides ?? {};
+	if (d.advanced.strict_areas) w.strict_areas = d.advanced.strict_areas;
 	if (d.operation === 'receive') {
 		if (d.tx_code) w.tx_code = d.tx_code;
 		if (d.proof_type) w.proof_type = d.proof_type;
-		if (d.encrypt) w.encrypt = true;
-		if (d.authorization_details) w.authorization_details = true;
-		if (!d.federation) w.federation = false;
+		w.encrypt = d.encrypt || overrides.encrypt;
+		w.authorization_details = d.authorization_details || overrides.authorization_details;
+		w.federation = d.federation ? overrides.federation : false;
 		if (d.advanced.credential_configurations) {
 			w.credential_configurations = d.advanced.credential_configurations;
 		}
 	} else if (d.operation === 'present') {
-		if (d.notify_verifier) w.notify_verifier = true;
+		w.notify_verifier = d.notify_verifier || overrides.notify_verifier;
 		if (d.advanced.credentials) w.credentials = d.advanced.credentials;
 		if (d.advanced.disclose) w.disclose = d.advanced.disclose;
 	} else {
 		if (d.error) w.error = d.error;
 		if (d.error_description) w.error_description = d.error_description;
 	}
-	return w;
+	return omitUndefined(w);
+}
+
+function omitUndefined<T extends object>(value: T): T {
+	return Object.fromEntries(Object.entries(value).filter(([, v]) => v !== undefined)) as T;
 }
 
 function deserializeHeadlessWallet(w: HeadlessWalletStepData): HeadlessWalletFormData {
@@ -105,6 +111,14 @@ function deserializeHeadlessWallet(w: HeadlessWalletStepData): HeadlessWalletFor
 	}
 	if (w.credentials) d.advanced.credentials = w.credentials;
 	if (w.disclose) d.advanced.disclose = w.disclose;
+	if (w.strict_areas) d.advanced.strict_areas = w.strict_areas;
+	const overrides = {
+		encrypt: w.encrypt === false ? (false as const) : undefined,
+		authorization_details: w.authorization_details === false ? (false as const) : undefined,
+		notify_verifier: w.notify_verifier === false ? (false as const) : undefined,
+		federation: w.federation === true ? (true as const) : undefined
+	};
+	if (Object.values(overrides).some((v) => v !== undefined)) d.advanced.overrides = overrides;
 	return d;
 }
 

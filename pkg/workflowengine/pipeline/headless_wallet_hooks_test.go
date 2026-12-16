@@ -49,3 +49,34 @@ func TestHeadlessWalletSetupHook(t *testing.T) {
 	)
 	require.Equal(t, map[string]any{"keep": "me"}, wfDef.Steps[1].With.Config)
 }
+
+func TestHeadlessWalletSetupHookAppliesRuntimeOptions(t *testing.T) {
+	wfDef, err := pipeline.ParseWorkflow(`
+name: wallet defaults
+runtime:
+  credimi_headless_wallet:
+    proof_type: attestation
+    federation: false
+steps:
+  - id: receive
+    use: credimi-headless-wallet
+    with: {operation: receive, deeplink: dl}
+  - id: receive-jwt
+    use: credimi-headless-wallet
+    with: {operation: receive, deeplink: dl, proof_type: jwt}
+  - id: present
+    use: credimi-headless-wallet
+    with: {operation: present, deeplink: dl}
+`)
+	require.NoError(t, err)
+	runData := map[string]any{"run_identifier": "ns/run"}
+
+	require.NoError(t, HeadlessWalletSetupHook(nil, wfDef, nil, &runData, nil, nil))
+
+	payload := func(i int) map[string]any { return wfDef.Steps[i].With.Payload }
+	require.Equal(t, "attestation", payload(0)["proof_type"])
+	require.Equal(t, false, payload(0)["federation"])
+	require.Equal(t, "jwt", payload(1)["proof_type"], "the step's own value wins")
+	require.NotContains(t, payload(2), "proof_type", "receive options stay out of present")
+	require.NotContains(t, payload(2), "federation")
+}

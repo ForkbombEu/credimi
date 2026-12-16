@@ -46,6 +46,20 @@ describe('credimi-headless-wallet step config', () => {
 			deeplink: 'openid4vp://?request_uri=x',
 			error: 'invalid_request',
 			error_description: 'no'
+		},
+		{
+			operation: 'receive',
+			deeplink: 'openid-credential-offer://?x=2',
+			encrypt: false,
+			authorization_details: false,
+			federation: true,
+			strict_areas: ['trust']
+		},
+		{
+			operation: 'present',
+			deeplink: 'openid4vp://?request_uri=y',
+			notify_verifier: false,
+			strict_areas: []
 		}
 	])('round-trips a $operation step', async (data) => {
 		const formData = await headlessWalletStepConfig.deserialize(data);
