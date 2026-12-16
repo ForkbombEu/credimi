@@ -102,7 +102,7 @@ func (f medusaFixture) runLines(t *testing.T) []string {
 	return strings.Split(strings.TrimSpace(string(data)), "\n")
 }
 
-func (f medusaFixture) directory(_ context.Context, id string) string {
+func (f medusaFixture) directory(id string) string {
 	return filepath.Join(f.runs, id)
 }
 
@@ -431,13 +431,6 @@ func TestDeleteHeadlessWalletSweepsStaleWallets(t *testing.T) {
 	assert.NoDirExists(t, stale)
 	assert.DirExists(t, fresh)
 	assert.DirExists(t, other)
-}
-
-func TestHeadlessWalletDirectoryBindsTheNamespace(t *testing.T) {
-	first := walletDirectoryName("one", testHeadlessWalletID)
-	second := walletDirectoryName("two", testHeadlessWalletID)
-	assert.NotEqual(t, first, second)
-	assert.Regexp(t, headlessWalletIDPattern, first)
 }
 
 func TestHeadlessWalletStrictAreas(t *testing.T) {

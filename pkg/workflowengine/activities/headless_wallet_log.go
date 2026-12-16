@@ -40,7 +40,7 @@ type StoreHeadlessWalletLogInput struct {
 // the run's pipeline result: the wallet's counterpart of a device log.
 type StoreHeadlessWalletLogActivity struct {
 	workflowengine.BaseActivity
-	dir func(context.Context, string) string
+	dir func(string) string
 	app core.App
 }
 
@@ -75,7 +75,7 @@ func (a *StoreHeadlessWalletLogActivity) Execute(
 		return result, a.NewCodedError(errorcodes.MissingOrInvalidPayload, false, err)
 	}
 
-	dir := a.dir(ctx, payload.WalletID)
+	dir := a.dir(payload.WalletID)
 	if _, err := os.Stat(dir); errors.Is(err, os.ErrNotExist) {
 		result.Output = map[string]any{"stored": false, "reason": "no wallet step ran"}
 		return result, nil
