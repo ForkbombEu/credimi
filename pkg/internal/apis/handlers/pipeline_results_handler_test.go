@@ -496,7 +496,7 @@ func TestPipelineExecutionSummaryBuilderIncludesArtifacts(t *testing.T) {
 	record.Id = "result-1"
 	record.Set("video_results", []string{"sample_result_video_1.mp4"})
 	record.Set("screenshots", []string{"sample_screenshot_1.png"})
-	record.Set("logcats", []string{"sample_logfile_1.zip"})
+	record.Set("logs", []string{"sample_logfile_1.zip"})
 	record.Set("report", []string{"run_report.md"})
 
 	pipelineWf := pipeline.PipelineWorkflow{}
@@ -790,7 +790,7 @@ func TestComputePipelineResultsFromRecordPipelineResultsHandler(t *testing.T) {
 	record.Id = "result-1"
 	record.Set("video_results", []string{"sample_result_video_1.mp4", "orphan.mp4"})
 	record.Set("screenshots", []string{"sample_screenshot_1.png", "extra.png"})
-	record.Set("ios_logstreams", []string{"sample_logfile_1.zip"})
+	record.Set("logs", []string{"sample_logfile_1.zip"})
 
 	results := pipelineresults.ComputePipelineResultsFromRecord(app, record)
 	require.Len(t, results, 1)

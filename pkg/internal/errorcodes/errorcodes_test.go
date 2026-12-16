@@ -60,6 +60,8 @@ var allCodes = []string{
 	ActionAuthorAgentNotStarted,
 	MobileAutomationStepError,
 	MobileDeviceDisconnected,
+	HeadlessWalletOperationFailed,
+	HeadlessWalletUsageError,
 	ReadFromReaderFailed,
 	CopyFromReaderFailed,
 	MkdirFailed,

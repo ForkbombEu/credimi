@@ -210,7 +210,7 @@ func TestComputePipelineResultsFromRecord(t *testing.T) {
 	record := core.NewRecord(coll)
 	record.Set("video_results", []string{"abc_result_video_main.mp4"})
 	record.Set("screenshots", []string{"abc_screenshot_main.png"})
-	record.Set("logcats", []string{"abc_logfile_main.zip"})
+	record.Set("logs", []string{"abc_logfile_main.zip"})
 
 	got := pipelineresults.ComputePipelineResultsFromRecord(app, record)
 	require.Len(t, got, 1)
@@ -235,7 +235,7 @@ func TestComputePipelineResultsFromRecordWithoutVideo(t *testing.T) {
 	record := core.NewRecord(coll)
 	record.Set("video_results", []string{"abc_result_video_main.mp4"})
 	record.Set("screenshots", []string{"abc_screenshot_main.png", "nov_screenshot_x.png"})
-	record.Set("logcats", []string{"abc_logfile_main.zip", "nov_logfile_x.zip"})
+	record.Set("logs", []string{"abc_logfile_main.zip", "nov_logfile_x.zip"})
 	record.Set("maestro_timelines", []string{"nov_timeline_x.jsonl"})
 
 	got := pipelineresults.ComputePipelineResultsFromRecord(app, record)
@@ -284,7 +284,7 @@ func TestBuildPipelineExecutionArtifacts(t *testing.T) {
 	record.Id = "rec123"
 	record.Set("video_results", []string{"abc_result_video_main.mp4"})
 	record.Set("screenshots", []string{"abc_screenshot_main.png"})
-	record.Set("logcats", []string{"abc_logfile_main.zip"})
+	record.Set("logs", []string{"abc_logfile_main.zip"})
 	record.Set("report", []string{"run_report.md"})
 	record.Set("fcaf_report", []string{"fcaf_assessment.json"})
 	record.Set("fcaf_report_pdf", []string{"fcaf_assessment.pdf"})

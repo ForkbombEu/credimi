@@ -28,9 +28,9 @@ var tokenEncoding = base64.RawURLEncoding
 // ErrUnsigned rejects a token Credimi did not sign with the expected key.
 var ErrUnsigned = errors.New("token not signed by Credimi")
 
-// signingKey derives the signing key of label from the users collection's
-// auth token secret.
-func signingKey(app core.App, label string) ([]byte, error) {
+// Key derives the key of label from the users collection's auth token
+// secret.
+func Key(app core.App, label string) ([]byte, error) {
 	users, err := app.FindCollectionByNameOrId("users")
 	if err != nil {
 		return nil, fmt.Errorf("find users collection: %w", err)
@@ -53,7 +53,7 @@ func tokenMAC(key []byte, payload string) []byte {
 // Sign returns the token base64url(json).base64url(hmac) of v, signed with
 // the key of label.
 func Sign(app core.App, label string, v any) (string, error) {
-	key, err := signingKey(app, label)
+	key, err := Key(app, label)
 	if err != nil {
 		return "", err
 	}
@@ -69,7 +69,7 @@ func Sign(app core.App, label string, v any) (string, error) {
 // ErrUnsigned for a token that is malformed or signed otherwise, and other
 // errors when the key cannot be derived.
 func Verify(app core.App, label, token string, v any) error {
-	key, err := signingKey(app, label)
+	key, err := Key(app, label)
 	if err != nil {
 		return err
 	}

@@ -11,6 +11,7 @@ import type { AnyConfig } from './types';
 import { conformanceCheckStepConfig } from './conformance-check';
 import { customCheckStepConfig } from './custom-integration';
 import { fcafValidationStepConfig } from './fcaf-validation';
+import { headlessWalletStepConfig } from './headless-wallet';
 import * as hubSteps from './hub-item';
 import * as utilsSteps from './utils-steps';
 import { walletActionStepConfig } from './wallet-action';
@@ -25,6 +26,7 @@ export const utilsConfigs: AnyConfig[] = [
 
 export const coreConfigs: AnyConfig[] = [
 	walletActionStepConfig,
+	headlessWalletStepConfig,
 	hubSteps.credentialsStepConfig,
 	hubSteps.useCaseVerificationStepConfig,
 	conformanceCheckStepConfig,

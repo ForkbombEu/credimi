@@ -554,7 +554,7 @@ func TestWalletStorePipelineResult(t *testing.T) {
 	requireStoredLog := func(t testing.TB, app *tests.TestApp) {
 		record, err := canonify.Resolve(app, "usera-s-organization/workflow123-run123")
 		require.NoError(t, err)
-		logs := record.GetStringSlice("logcats")
+		logs := record.GetStringSlice("logs")
 		require.Len(t, logs, 1)
 
 		fsys, err := app.NewFilesystem()

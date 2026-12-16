@@ -125,6 +125,29 @@ type RuntimeConfig struct {
 		ExecutionTimeout string                `yaml:"execution_timeout,omitempty" json:"execution_timeout,omitempty"`
 		ActivityOptions  ActivityOptionsConfig `yaml:"activity_options,omitempty" json:"activity_options,omitempty,omitzero"`
 	} `yaml:"temporal,omitempty" json:"temporal,omitempty,omitzero"`
+	// CredimiHeadlessWallet configures every credimi-headless-wallet step of the
+	// pipeline; a step's own value overrides it.
+	CredimiHeadlessWallet HeadlessWalletOptions `yaml:"credimi_headless_wallet,omitempty" json:"credimi_headless_wallet,omitempty,omitzero"`
+}
+
+// HeadlessWalletOptions are the Credimi Headless Wallet options a pipeline can
+// set for all its wallet steps and a step can set for itself. Unset fields
+// keep the wallet's default.
+type HeadlessWalletOptions struct {
+	// Federation false skips the issuer trust check (receive).
+	Federation *bool `yaml:"federation,omitempty" json:"federation,omitempty"`
+	// ProofType is jwt or attestation (receive).
+	ProofType string `yaml:"proof_type,omitempty" json:"proof_type,omitempty" validate:"omitempty,oneof=jwt attestation"`
+	// Encrypt encrypts the credential request and response (receive).
+	Encrypt *bool `yaml:"encrypt,omitempty" json:"encrypt,omitempty"`
+	// AuthorizationDetails requests credentials by identifier (receive).
+	AuthorizationDetails *bool `yaml:"authorization_details,omitempty" json:"authorization_details,omitempty"`
+	// NotifyVerifier tells the verifier when presenting fails (present).
+	NotifyVerifier *bool `yaml:"notify_verifier,omitempty" json:"notify_verifier,omitempty"`
+	// StrictAreas are the areas whose error findings fail the step: status,
+	// trust, issuance, presentation. Unset means all four; an empty list turns
+	// strict mode off.
+	StrictAreas *[]string `yaml:"strict_areas,omitempty" json:"strict_areas,omitempty" validate:"omitempty,dive,oneof=status trust issuance presentation"`
 }
 
 type ActivityOptionsConfig struct {

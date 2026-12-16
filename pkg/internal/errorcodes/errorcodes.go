@@ -61,6 +61,8 @@ var Codes = map[string]Code{
 	ActionAuthorAgentNotStarted:    {"CRE314", "Action author agent did not start"},
 	MobileAutomationStepError:      {"CRE315", "Mobile automation step failed"},
 	MobileDeviceDisconnected:       {"CRE316", "Mobile device disconnected"},
+	HeadlessWalletOperationFailed:  {"CRE317", "Wallet operation failed"},
+	HeadlessWalletUsageError:       {"CRE318", "Wallet command rejected its arguments"},
 	ReadFromReaderFailed:           {"CRE901", "Failed to read from reader"},
 	CopyFromReaderFailed:           {"CRE902", "Failed to copy from reader"},
 	MkdirFailed:                    {"CRE903", "Failed to create a new folder"},
@@ -119,6 +121,8 @@ const (
 	ActionAuthorAgentNotStarted    = "CRE314"
 	MobileAutomationStepError      = "CRE315"
 	MobileDeviceDisconnected       = "CRE316"
+	HeadlessWalletOperationFailed  = "CRE317"
+	HeadlessWalletUsageError       = "CRE318"
 	ReadFromReaderFailed           = "CRE901"
 	CopyFromReaderFailed           = "CRE902"
 	MkdirFailed                    = "CRE903"

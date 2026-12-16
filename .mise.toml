@@ -19,3 +19,9 @@ golangci-lint = "latest"
 [tools."github:temporalio/cli"]
 version = "1.10.1"
 
+[tools."github:forkbombeu/medusa-wallet"]
+version = "1.0.0"
+bin = "medusa-wallet"
+os = ["linux"]
+platforms.linux-x64 = { asset_pattern = "medusa-wallet-linux-x64", checksum = "sha256:ef08ccbea21a0e8f71f5dddeae3d4691be75f77e5c6e6f65c561886056eb03d7" }
+platforms.linux-arm64 = { asset_pattern = "medusa-wallet-linux-arm64", checksum = "sha256:347610433169802242bcd594a2cf29d297d7c7032162cdde8b814dbd300b8eae" }

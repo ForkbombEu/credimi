@@ -1263,5 +1263,20 @@
 	"Signed_in_as": "Connecté en tant que",
 	"Runner_dashboard_sign_in": "Se connecter au tableau de bord d'un runner",
 	"Runner_dashboard_sign_in_description": "Le tableau de bord d'un runner demande à Credimi de vous connecter. Ne continuez que si vous l'avez ouvert vous-même.",
-	"Runner_dashboard_sign_in_invalid": "Ce lien de connexion est incomplet. Choisissez à nouveau Sign in with Credimi dans le tableau de bord du runner."
+	"Runner_dashboard_sign_in_invalid": "Ce lien de connexion est incomplet. Choisissez à nouveau Sign in with Credimi dans le tableau de bord du runner.",
+	"Headless_wallet": "Credimi Headless Wallet",
+	"Headless_wallet_operation": "Opération",
+	"Headless_wallet_receive": "Recevoir une credential",
+	"Headless_wallet_present": "Présenter des credentials",
+	"Headless_wallet_decline": "Refuser une demande de présentation",
+	"Headless_wallet_tx_code": "Code de transaction",
+	"Headless_wallet_proof_type": "Type de proof",
+	"Headless_wallet_default": "Par défaut",
+	"Headless_wallet_encrypt": "Chiffrer la requête et la réponse de la credential",
+	"Headless_wallet_authorization_details": "Demander par identifiant de credential (authorization_details)",
+	"Headless_wallet_federation": "Vérifier la confiance envers l'émetteur (OpenID Federation)",
+	"Headless_wallet_notify_verifier": "Prévenir le verifier en cas d'échec",
+	"Headless_wallet_error": "Code d'erreur",
+	"Headless_wallet_error_description": "Description de l'erreur",
+	"Headless_wallet_invalid_value": "{field} non valide : {value}"
 }

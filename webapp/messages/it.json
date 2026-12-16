@@ -1270,5 +1270,20 @@
 	"Signed_in_as": "Accesso come",
 	"Runner_dashboard_sign_in": "Accedi alla dashboard di un runner",
 	"Runner_dashboard_sign_in_description": "Una dashboard di un runner chiede a Credimi di farti accedere. Continua solo se l'hai aperta tu.",
-	"Runner_dashboard_sign_in_invalid": "Questo link di accesso è incompleto. Scegli di nuovo Sign in with Credimi nella dashboard del runner."
+	"Runner_dashboard_sign_in_invalid": "Questo link di accesso è incompleto. Scegli di nuovo Sign in with Credimi nella dashboard del runner.",
+	"Headless_wallet": "Credimi Headless Wallet",
+	"Headless_wallet_operation": "Operazione",
+	"Headless_wallet_receive": "Ricevi una credenziale",
+	"Headless_wallet_present": "Presenta credenziali",
+	"Headless_wallet_decline": "Rifiuta una richiesta di presentazione",
+	"Headless_wallet_tx_code": "Codice di transazione",
+	"Headless_wallet_proof_type": "Tipo di proof",
+	"Headless_wallet_default": "Predefinito",
+	"Headless_wallet_encrypt": "Cifra la richiesta e la risposta della credenziale",
+	"Headless_wallet_authorization_details": "Richiedi per identificativo di credenziale (authorization_details)",
+	"Headless_wallet_federation": "Verifica la fiducia nell'issuer (OpenID Federation)",
+	"Headless_wallet_notify_verifier": "Avvisa il verifier quando qualcosa non va",
+	"Headless_wallet_error": "Codice di errore",
+	"Headless_wallet_error_description": "Descrizione dell'errore",
+	"Headless_wallet_invalid_value": "{field} non valido: {value}"
 }

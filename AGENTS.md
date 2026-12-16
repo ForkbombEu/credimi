@@ -112,6 +112,7 @@ Important related dependencies:
 - `github.com/forkbombeu/eudi-conformance-evidence`: evidence generation and parsing for EUDI conformance artifacts.
 - `github.com/forkbombeu/avdctl`: Android virtual device support used through the mobile automation stack.
 - `github.com/ForkbombEu/stepci-captured-runner`: external binary downloaded into `.bin/` by `make tools`.
+- `github.com/ForkbombEu/medusa-wallet`: headless holder wallet CLI, installed from a pinned GitHub release by mise and linked into `.bin/medusa-wallet` by `make tools` and the Dockerfile (Linux x64 and ARM64).
 - `github.com/forkbombeu/credimi_plugins`: ecosystem plugins/resources referenced by the product.
 
 Rules:
@@ -277,6 +278,7 @@ Pipeline contract:
 - Other keys under `step.with` are merged into `payload`.
 - `mobile-automation` steps must provide `with.payload.device_id`, or the pipeline must set `runtime.global_device_id`.
 - A `mobile-automation` step runs one wallet action (`with.action_id` or inline `with.action_code`) or several in one Maestro flow: `with.actions: [{ id | code, parameters? }]`, each entry a stored action (`id`) or inline Maestro code (`code`). `actions` excludes `action_id` and `action_code`; `version_id` and `device_id` stay step-level. The setup hook (`composeStepActions` in `pkg/workflowengine/pipeline/mobile_actions.go`) writes each entry as a `runFlow` block of one flow, so runners see one ordinary flow. Step-level `parameters` reach every action; an entry's own `parameters` take precedence (passed as step parameters `action_<n>_<name>` and mapped back in the block's `env`), and both override defaults in the action's own `env`. Every action keeps its screenshots. All entries must share one `appId`, and an entry's flow header may only carry `appId`, `name`, `tags` and `env`.
+- A `credimi-headless-wallet` step (`pkg/workflowengine/activities/headless_wallet.go`) runs the medusa CLI (`receive`, `present` or `decline` on `with.deeplink`) on one wallet per run (`HeadlessWalletSetupHook`, deleted by `HeadlessWalletCleanupHook`). `runtime.credimi_headless_wallet` sets options for every such step; a step's own value wins. The cleanup stores the wallet's exchange log on the run's `pipeline_results` (`logs`, alongside Android and iOS logs) before deleting the wallet. Link it to the step that creates its deeplink (`linked_to`), as the composer does, so a retry gets a fresh deeplink.
 
 Step outputs live in Temporal history, recorded once:
 

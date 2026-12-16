@@ -1263,5 +1263,20 @@
 	"Signed_in_as": "Logget ind som",
 	"Runner_dashboard_sign_in": "Log ind på et runner-dashboard",
 	"Runner_dashboard_sign_in_description": "Et runner-dashboard beder Credimi om at logge dig ind. Fortsæt kun, hvis du selv har åbnet det.",
-	"Runner_dashboard_sign_in_invalid": "Dette login-link er ufuldstændigt. Vælg Sign in with Credimi i runner-dashboardet igen."
+	"Runner_dashboard_sign_in_invalid": "Dette login-link er ufuldstændigt. Vælg Sign in with Credimi i runner-dashboardet igen.",
+	"Headless_wallet": "Credimi Headless Wallet",
+	"Headless_wallet_operation": "Handling",
+	"Headless_wallet_receive": "Modtag et credential",
+	"Headless_wallet_present": "Præsenter credentials",
+	"Headless_wallet_decline": "Afvis en præsentationsanmodning",
+	"Headless_wallet_tx_code": "Transaktionskode",
+	"Headless_wallet_proof_type": "Proof-type",
+	"Headless_wallet_default": "Standard",
+	"Headless_wallet_encrypt": "Kryptér credential-anmodningen og -svaret",
+	"Headless_wallet_authorization_details": "Anmod via credential-id (authorization_details)",
+	"Headless_wallet_federation": "Kontrollér tillid til issueren (OpenID Federation)",
+	"Headless_wallet_notify_verifier": "Giv verifieren besked, når noget fejler",
+	"Headless_wallet_error": "Fejlkode",
+	"Headless_wallet_error_description": "Fejlbeskrivelse",
+	"Headless_wallet_invalid_value": "Ugyldig {field}: {value}"
 }
