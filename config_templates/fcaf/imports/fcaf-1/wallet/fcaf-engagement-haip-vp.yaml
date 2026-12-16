@@ -1,0 +1,74 @@
+appId: eu.europa.ec.euidi
+name: FCAF engagement - HAIP VP
+tags:
+  - fcaf
+  - ws_rp
+  - ws_ap
+  - engagement
+  - haip-vp
+---
+- openLink:
+    link: ${deeplink}
+    autoVerify: false
+    browser: false
+- waitForAnimationToEnd: { timeout: 3000 }
+- runFlow:
+    when:
+      visible: "Welcome back"
+    commands:
+      - inputText: "12345"
+      - tapOn: "6"
+- waitForAnimationToEnd: { timeout: 3000 }
+# This flow succeeds only on a completed presentation, so its screenshots reach
+# a test's visual evidence only then. A Wallet that refuses the request shows
+# no usable Share button and fails the step; the screenshot below is taken
+# first so the refusal screen is still stored on the pipeline result for
+# review, without counting as evidence of a presentation.
+- extendedWaitUntil:
+    visible: "Share|Oups! Something went wrong|The requested document is not available.*|invalid request"
+    timeout: 30000
+    optional: true
+- takeScreenshot: fcaf-engagement-haip-vp-request
+# The consent screen is proven by the requested data it lists, never by the
+# Share control the flow taps; the scroll then brings Share on screen.
+- assertVisible: "Requested data"
+- scrollUntilVisible:
+    element: "Share"
+# Taken only while the consent screen is up: tests use it as evidence that the
+# Wallet asked for consent.
+- takeScreenshot: fcaf-engagement-haip-vp-invoked
+- tapOn:
+    text: "Share"
+    waitToSettleTimeoutMs: 1000
+# A Wallet may ask for a second PIN after Share or skip it; only the success
+# screen is required.
+- extendedWaitUntil:
+    visible: "PIN|.*successfully shared.*"
+    timeout: 30000
+    optional: true
+- runFlow:
+    when:
+      visible: "PIN"
+    commands:
+      - inputText: "12345"
+      - tapOn: "6"
+# The screen after Share, or the error screen a Wallet that refused shows instead:
+# the optional wait and the screenshot come before the strict wait, so a step that
+# fails on the outcome still stores the screen it stopped on. `post-share` is 10
+# characters, the budget of the longest step id that binds this action.
+- extendedWaitUntil:
+    visible: ".*successfully shared.*|Oups! Something went wrong|The requested document is not available.*|invalid request|Presentation blocked"
+    timeout: 30000
+    optional: true
+- takeScreenshot: post-share
+- extendedWaitUntil:
+    visible: ".*successfully shared.*"
+    timeout: 30000
+- runFlow:
+    when:
+      visible: "View details"
+    commands:
+      - tapOn: "View details"
+- waitForAnimationToEnd:
+    timeout: 1000
+- takeScreenshot: fcaf-engagement-haip-vp-shared

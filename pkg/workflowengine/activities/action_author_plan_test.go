@@ -14,6 +14,7 @@ import (
 	"time"
 
 	"github.com/forkbombeu/credimi/pkg/internal/actionauthor"
+	"github.com/forkbombeu/credimi/pkg/internal/canonify"
 	"github.com/forkbombeu/credimi/pkg/internal/errorcodes"
 	"github.com/forkbombeu/credimi/pkg/workflowengine"
 	"github.com/pocketbase/pocketbase/core"
@@ -48,15 +49,36 @@ func seedAuthorAction(
 // action was saved to start from prerequisites, in order.
 func recordStartsFrom(t *testing.T, app core.App, action string, prerequisites ...string) {
 	t.Helper()
+	ids := make([]string, len(prerequisites))
+	for i, prerequisite := range prerequisites {
+		record, err := app.FindFirstRecordByData(
+			"wallet_actions", "canonified_name", path.Base(prerequisite),
+		)
+		require.NoError(t, err)
+		ids[i] = record.Id
+	}
+	recordProvenance(t, app, action, actionauthor.Provenance{
+		Prerequisites:   prerequisites,
+		PrerequisiteIDs: ids,
+	})
+}
+
+// recordProvenance stores provenance as the authoring provenance of the
+// action at path action, as saved by an authoring workflow.
+func recordProvenance(
+	t *testing.T,
+	app core.App,
+	action string,
+	provenance actionauthor.Provenance,
+) {
+	t.Helper()
 	record, err := app.FindFirstRecordByData("wallet_actions", "canonified_name", path.Base(action))
 	require.NoError(t, err)
-	provenance, err := json.Marshal(actionauthor.Provenance{
-		WorkflowID:    "authored",
-		YAMLSHA256:    actionauthor.CodeSHA256(record.GetString("code")),
-		Prerequisites: prerequisites,
-	})
+	provenance.WorkflowID = "authored"
+	provenance.YAMLSHA256 = actionauthor.CodeSHA256(record.GetString("code"))
+	encoded, err := json.Marshal(provenance)
 	require.NoError(t, err)
-	record.Set("authoring_provenance", string(provenance))
+	record.Set("authoring_provenance", string(encoded))
 	require.NoError(t, app.Save(record))
 }
 
@@ -210,6 +232,7 @@ func TestSaveAuthoredWalletActionChecksTheSentPlan(t *testing.T) {
 			ApproverID:       session.ActorID,
 			ApprovedAt:       time.Now().Unix(),
 			PlanSHA256:       planSHA256,
+			Key:              "a1",
 		})
 		require.NoError(t, err)
 		return token
@@ -221,9 +244,9 @@ func TestSaveAuthoredWalletActionChecksTheSentPlan(t *testing.T) {
 			CandidateSHA256: actionauthor.CodeSHA256(code),
 			InstallerSHA256: build.InstallerSHA256,
 			PackageID:       "eu.wallet",
-			ReplayCount:     1,
 			Approval:        approvalToken,
 			Spec:            plan,
+			BatchKey:        "a1",
 		}
 	}
 	save := func(payload actionauthor.SaveRequest) (actionauthor.Receipt, error) {
@@ -282,6 +305,7 @@ func TestSaveAuthoredWalletActionReplacesInPlace(t *testing.T) {
 		ApproverID:       session.ActorID,
 		ApprovedAt:       time.Now().Unix(),
 		PlanSHA256:       actionauthor.PlanSHA256(normalized),
+		Key:              "a1",
 	})
 	require.NoError(t, err)
 	request := func(plan actionauthor.Spec) actionauthor.SaveRequest {
@@ -291,9 +315,9 @@ func TestSaveAuthoredWalletActionReplacesInPlace(t *testing.T) {
 			CandidateSHA256: actionauthor.CodeSHA256(code),
 			InstallerSHA256: build.InstallerSHA256,
 			PackageID:       "eu.wallet",
-			ReplayCount:     1,
 			Approval:        token,
 			Spec:            plan,
+			BatchKey:        "a1",
 		}
 	}
 	save := func(payload actionauthor.SaveRequest) (actionauthor.Receipt, error) {
@@ -325,6 +349,62 @@ func TestSaveAuthoredWalletActionReplacesInPlace(t *testing.T) {
 	require.Equal(t, receipt, retried)
 }
 
+func TestSaveAuthoredWalletActionResolvesCandidatePrerequisites(t *testing.T) {
+	setFCAFTestEnv(t)
+	app, session, namespace := authorSaveFixture(t)
+	build, err := actionauthor.Resolve(app, namespace, session)
+	require.NoError(t, err)
+	caller := authorTestCaller()
+	code := "appId: eu.wallet\n---\n- launchApp\n- assertVisible: Home\n- takeScreenshot: home\n"
+	save := func(
+		key, name string,
+		plan actionauthor.Spec,
+		candidates map[string]string,
+	) (actionauthor.Receipt, error) {
+		normalized := plan
+		require.NoError(t, normalized.Normalize())
+		token, err := actionauthor.SignApproval(app, actionauthor.Approval{
+			AuthorWorkflowID: caller.WorkflowID,
+			CandidateSHA256:  actionauthor.CodeSHA256(code),
+			ApproverID:       session.ActorID,
+			ApprovedAt:       time.Now().Unix(),
+			PlanSHA256:       actionauthor.PlanSHA256(normalized),
+			Key:              key,
+		})
+		require.NoError(t, err)
+		return buildSessionLookup(t, app, session).activity(t, app).
+			save(t.Context(), caller, actionauthor.SaveRequest{
+				Name:            name,
+				Code:            code,
+				CandidateSHA256: actionauthor.CodeSHA256(code),
+				InstallerSHA256: build.InstallerSHA256,
+				PackageID:       "eu.wallet",
+				Approval:        token,
+				Spec:            plan,
+				BatchKey:        key,
+				Candidates:      candidates,
+			})
+	}
+	onboarding, err := save("a1", "Batch onboarding", actionauthor.Spec{Slot: "onboarding"}, nil)
+	require.NoError(t, err)
+	record, err := app.FindRecordById("wallet_actions", onboarding.RecordID)
+	require.NoError(t, err)
+	selection, err := actionauthor.Select(app, namespace, session)
+	require.NoError(t, err)
+	onboardingPath := selection.Organization.GetString("canonified_name") + "/" +
+		selection.Wallet.GetString("canonified_name") + "/" + record.GetString("canonified_name")
+
+	// The approval binds the plan as reviewed, with the candidate unresolved.
+	receipt, err := save("a2", "Batch other", actionauthor.Spec{
+		Slot:          "other",
+		Prerequisites: []actionauthor.PrerequisiteSpec{{Candidate: "a1"}},
+	}, map[string]string{"a1": onboarding.RecordID})
+	require.NoError(t, err)
+	require.True(t, receipt.Created)
+	require.Equal(t, []string{onboardingPath}, receipt.Provenance.Prerequisites)
+	require.Equal(t, "a2", receipt.Provenance.BatchKey)
+}
+
 func TestListActionAuthorWalletActions(t *testing.T) {
 	setFCAFTestEnv(t)
 	app, session, _ := authorSaveFixture(t)
@@ -337,9 +417,18 @@ func TestListActionAuthorWalletActions(t *testing.T) {
 		"appId: eu.wallet\n---\n- launchApp\n",
 	)
 	getPID := seedAuthorAction(t, app, session, "Get PID", "appId: eu.wallet\n---\n- back\n")
-	recordStartsFrom(t, app, getPID, onboarding)
 	selection, err := actionauthor.Select(app, "", session)
 	require.NoError(t, err)
+	credentialPath := seedOwnCredential(t, app, selection.Organization.Id)
+	recordProvenance(t, app, getPID, actionauthor.Provenance{
+		Prerequisites: []string{onboarding},
+		Parameters: []actionauthor.ProvenanceParameter{
+			{Name: "deeplink", Kind: actionauthor.SourceCredentialOffer, Source: credentialPath},
+			{Name: "pin", Kind: actionauthor.SourceLiteral},
+			// A missing source is left out.
+			{Name: "request", Kind: actionauthor.SourceUseCaseVerification, Source: "org/v/age"},
+		},
+	})
 	other, err := app.FindFirstRecordByData("organizations", "name", "userB's organization")
 	require.NoError(t, err)
 	collection, err := app.FindCollectionByNameOrId("wallet_actions")
@@ -367,24 +456,37 @@ func TestListActionAuthorWalletActions(t *testing.T) {
 		Owned:      true,
 		Parameters: []string{},
 		StartsFrom: []string{onboarding},
+		ParameterSources: []actionauthor.ParameterSource{
+			{Name: "deeplink", Kind: actionauthor.SourceCredentialOffer, Source: credentialPath},
+		},
 	}, {
-		Path:       onboarding,
-		Name:       "Onboarding",
-		Category:   "onboarding",
-		Owned:      true,
-		Parameters: []string{},
-		StartsFrom: []string{},
+		Path:             onboarding,
+		Name:             "Onboarding",
+		Category:         "onboarding",
+		Owned:            true,
+		Parameters:       []string{},
+		StartsFrom:       []string{},
+		ParameterSources: []actionauthor.ParameterSource{},
 	}, {
-		Path:       path.Dir(onboarding) + "/" + published.GetString("canonified_name"),
-		Name:       "Published PID",
-		Category:   "onboarding",
-		Published:  true,
-		Parameters: []string{},
-		StartsFrom: []string{},
+		Path:             path.Dir(onboarding) + "/" + published.GetString("canonified_name"),
+		Name:             "Published PID",
+		Category:         "onboarding",
+		Published:        true,
+		Parameters:       []string{},
+		StartsFrom:       []string{},
+		ParameterSources: []actionauthor.ParameterSource{},
 	}}, output.Actions)
-	encoded, err := json.Marshal(output.Actions[1])
+	encoded, err := json.Marshal(output.Actions[0])
+	require.NoError(t, err)
+	require.Contains(
+		t,
+		string(encoded),
+		`"parameter_sources":[{"name":"deeplink","kind":"credential_offer","source":"`+credentialPath+`"}]`,
+	)
+	encoded, err = json.Marshal(output.Actions[1])
 	require.NoError(t, err)
 	require.Contains(t, string(encoded), `"starts_from":[]`)
+	require.Contains(t, string(encoded), `"parameter_sources":[]`)
 	require.Contains(t, string(encoded), `"owned":true`)
 
 	output, err = list("onboarding")
@@ -394,6 +496,40 @@ func TestListActionAuthorWalletActions(t *testing.T) {
 	output, err = list("verify-credential")
 	require.NoError(t, err)
 	require.Equal(t, []actionauthor.WalletAction{}, output.Actions)
+}
+
+// seedOwnCredential saves an unpublished credential of the organization
+// orgID and returns its canonified path.
+func seedOwnCredential(t *testing.T, app core.App, orgID string) string {
+	t.Helper()
+	save := func(collection string, fields map[string]any) *core.Record {
+		c, err := app.FindCollectionByNameOrId(collection)
+		require.NoError(t, err)
+		record := core.NewRecord(c)
+		for key, value := range fields {
+			record.Set(key, value)
+		}
+		require.NoError(t, app.SaveNoValidate(record))
+		return record
+	}
+	issuer := save("credential_issuers", map[string]any{
+		"owner": orgID,
+		"name":  "Listed source issuer",
+		"url":   "https://issuer.listed-source.test/",
+	})
+	credential := save("credentials", map[string]any{
+		"owner":             orgID,
+		"credential_issuer": issuer.Id,
+		"name":              "listed-pid",
+	})
+	credentialPath, err := canonify.BuildPath(
+		app,
+		credential,
+		canonify.CanonifyPaths["credentials"],
+		credential.GetString("canonified_name"),
+	)
+	require.NoError(t, err)
+	return credentialPath
 }
 
 func TestCheckActionAuthorPlan(t *testing.T) {

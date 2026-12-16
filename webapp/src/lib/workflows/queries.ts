@@ -8,7 +8,12 @@ import { pb } from '@/pocketbase';
 import { warn } from '@/utils/other';
 
 import type { FetchWorkflowsResponse, WorkflowExecutionSummary } from './queries.types';
-import type { WorkflowExecutionInfo, WorkflowResponse, WorkflowStatus } from './types';
+import type {
+	RunStepFailure,
+	WorkflowExecutionInfo,
+	WorkflowResponse,
+	WorkflowStatus
+} from './types';
 
 import { toReadableWorkflowStatus } from './status';
 import { workflowResponseSchema } from './types';
@@ -20,8 +25,10 @@ export const WORKFLOW_STATUS_QUERY_PARAM = 'status';
 const WORKFLOW_LIST_API = '/api/list-workflows';
 const WORKFLOW_DETAILS_API = '/api/my/workflows';
 
-const workflowApi = (workflowId: string, runId: string) =>
-	`${WORKFLOW_DETAILS_API}/${workflowId}/runs/${runId}`;
+/** `namespace` names the runner namespace of a pipeline's device work. */
+const workflowApi = (workflowId: string, runId: string, namespace?: string | null) =>
+	`${WORKFLOW_DETAILS_API}/${workflowId}/runs/${runId}` +
+	(namespace ? `?${new URLSearchParams({ namespace })}` : '');
 
 //
 
@@ -35,6 +42,9 @@ export type WorkflowRunDetails = {
 	info: WorkflowExecutionInfo;
 	status: WorkflowStatus;
 	failure_reason?: string;
+	failed_steps?: RunStepFailure[];
+	/** Number of failed steps; failed_steps lists at most the first fifty. */
+	failed_steps_total?: number;
 	devices: NonNullable<WorkflowResponse['devices']>;
 };
 
@@ -63,10 +73,10 @@ export async function fetchWorkflows(
 export async function fetchWorkflowExecution(
 	workflowId: string,
 	runId: string,
-	options = { fetch }
+	options: { fetch?: typeof fetch; namespace?: string | null } = {}
 ): Promise<WorkflowRunDetails | Error> {
 	return tryPromise(async () => {
-		const data = await pb.send(workflowApi(workflowId, runId), {
+		const data = await pb.send(workflowApi(workflowId, runId, options.namespace), {
 			method: 'GET',
 			fetch: options.fetch
 		});
@@ -75,6 +85,8 @@ export async function fetchWorkflowExecution(
 			info: parsed.workflowExecutionInfo,
 			status: toReadableWorkflowStatus(parsed.workflowExecutionInfo.status),
 			failure_reason: parsed.failure_reason,
+			failed_steps: parsed.failed_steps,
+			failed_steps_total: parsed.failed_steps_total,
 			devices: parsed.devices ?? []
 		};
 	}, 'Failed to fetch workflow');

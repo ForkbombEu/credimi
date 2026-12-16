@@ -58,6 +58,8 @@ var allCodes = []string{
 	MobileRunnerBusy,
 	OpenID4VCIIssuerCheckFailed,
 	ActionAuthorAgentNotStarted,
+	MobileAutomationStepError,
+	MobileDeviceDisconnected,
 	ReadFromReaderFailed,
 	CopyFromReaderFailed,
 	MkdirFailed,

@@ -18,6 +18,7 @@ import (
 	pipelineinternal "github.com/forkbombeu/credimi/pkg/internal/pipeline"
 	"github.com/forkbombeu/credimi/pkg/workflowengine"
 	"github.com/forkbombeu/credimi/pkg/workflowengine/activities"
+	"github.com/forkbombeu/credimi/pkg/workflowengine/mobiledevice"
 	"github.com/forkbombeu/credimi/pkg/workflowengine/pipeline"
 	enumspb "go.temporal.io/api/enums/v1"
 	"go.temporal.io/sdk/log"
@@ -32,27 +33,33 @@ const (
 	AuthorWorkflowType = activities.ActionAuthorWorkflowType
 	// AuthorTaskQueueSuffix follows the runner ID in the Python agent's task queue.
 	AuthorTaskQueueSuffix = "-ActionAuthor"
-	// ReleaseDeviceActivityName is the Python agent's activity that deletes
-	// the session's iOS simulator clones.
+	// ReleaseDeviceActivityName is the Python agent's activity that frees the
+	// session's device: it deletes the iOS simulator clones, or stops the
+	// Android device's Maestro process.
 	ReleaseDeviceActivityName = "action_author.release_device"
 	// StepID labels the prepared device in errors and run data.
 	StepID = "action-author"
+	// ReleaseDeviceSignal asks the session to clean and release its device
+	// while the agent keeps running (e.g. while the user reviews). A second
+	// signal is a no-op.
+	ReleaseDeviceSignal = "action_author_release_device"
 
-	authorWorkflowIDSuffix  = activities.ActionAuthorWorkflowIDSuffix
-	authorExecutionTimeout  = 2 * time.Hour
-	deviceTypeIOSSimulator  = "ios_simulator"
-	resultSuccess           = "success"
-	resultFailed            = "failed"
-	resultCanceled          = "canceled"
-	releaseStartToClose     = 2 * time.Minute
-	releaseScheduleToStart  = 30 * time.Second
-	releaseMaximumAttempts  = 3
-	cleanupStartToClose     = 10 * time.Minute
-	cleanupScheduleToClose  = 20 * time.Minute
-	cleanupHeartbeatTimeout = 30 * time.Second
-	cleanupMaximumAttempts  = 3
-	sessionOutputAuthorKey  = "author_workflow_id"
-	sessionOutputDeviceKey  = "device"
+	authorWorkflowIDSuffix     = activities.ActionAuthorWorkflowIDSuffix
+	authorExecutionTimeout     = 2 * time.Hour
+	fcafAuthorExecutionTimeout = 8 * time.Hour
+	deviceTypeIOSSimulator     = "ios_simulator"
+	resultSuccess              = "success"
+	resultFailed               = "failed"
+	resultCanceled             = "canceled"
+	releaseStartToClose        = 2 * time.Minute
+	releaseScheduleToStart     = 30 * time.Second
+	releaseMaximumAttempts     = 3
+	cleanupStartToClose        = 10 * time.Minute
+	cleanupScheduleToClose     = 20 * time.Minute
+	cleanupHeartbeatTimeout    = 30 * time.Second
+	cleanupMaximumAttempts     = 3
+	sessionOutputAuthorKey     = "author_workflow_id"
+	sessionOutputDeviceKey     = "device"
 	// authorReadySignal is sent by the Python agent once its workflow runs.
 	authorReadySignal = "action_author_ready"
 	// agentReadyTimeout bounds the wait for authorReadySignal.
@@ -82,6 +89,15 @@ type SessionInput struct {
 	// ticket) and checked by every Credimi activity the session and its
 	// agent call. The workflow never reads it.
 	Grant string `json:"grant,omitempty"`
+	// Mode is actionauthor.SessionModeFCAF for an FCAF authoring session,
+	// empty for chat; FCAFSuite is the suite an FCAF session authors;
+	// FCAFFix is set for an FCAF session that fixes the roles failing in the
+	// wallet's last FCAF pipeline run; FCAFAutoSave is set for an FCAF
+	// session that saves its actions without a review.
+	Mode         string `json:"mode,omitempty"`
+	FCAFSuite    string `json:"fcaf_suite,omitempty"`
+	FCAFFix      bool   `json:"fcaf_fix,omitempty"`
+	FCAFAutoSave bool   `json:"fcaf_auto_save,omitempty"`
 }
 
 // AuthoringBuild is the resolved build the agent authors against. Store
@@ -118,6 +134,10 @@ type AuthoringContext struct {
 	Platform                string          `json:"platform"`
 	Build                   AuthoringBuild  `json:"build"`
 	Device                  AuthoringDevice `json:"device"`
+	Mode                    string          `json:"mode,omitempty"`
+	FCAFSuite               string          `json:"fcaf_suite,omitempty"`
+	FCAFFix                 bool            `json:"fcaf_fix,omitempty"`
+	FCAFAutoSave            bool            `json:"fcaf_auto_save,omitempty"`
 }
 
 // Workflow is the "Action author session" workflow.
@@ -169,8 +189,12 @@ func (w *Workflow) ExecuteWorkflow(
 		"run_identifier": execution.ID,
 		"setted_devices": settedDevices,
 	}
-	var prepared pipeline.PreparedMobileDevice
+	var prepared mobiledevice.PreparedMobileDevice
+	released := false
 	defer func() {
+		if released {
+			return
+		}
 		releaseSessionDevice(releaseSessionDeviceInput{
 			ctx:       ctx,
 			logger:    logger,
@@ -204,13 +228,31 @@ func (w *Workflow) ExecuteWorkflow(
 			"device_id, platform and wallet_version_identifier are required",
 		)
 	}
+	switch session.Mode {
+	case "":
+		if session.FCAFFix {
+			return result, invalidSessionError("fcaf_fix needs mode fcaf")
+		}
+		if session.FCAFAutoSave {
+			return result, invalidSessionError("fcaf_auto_save needs mode fcaf")
+		}
+	case actionauthor.SessionModeFCAF:
+		if session.FCAFSuite != actionauthor.FCAFRelyingPartySuite ||
+			session.Platform != actionauthor.PlatformAndroid {
+			return result, invalidSessionError(
+				"FCAF sessions run the relying-party suite on Android",
+			)
+		}
+	default:
+		return result, invalidSessionError("mode must be fcaf or empty")
+	}
 
 	build, err := resolveBuild(ctx, session)
 	if err != nil {
 		return result, err
 	}
 
-	deviceRequest := pipeline.MobileDeviceRequest{
+	deviceRequest := mobiledevice.MobileDeviceRequest{
 		DeviceID:          session.DeviceID,
 		VersionIdentifier: build.VersionIdentifier,
 		StepID:            StepID,
@@ -227,14 +269,41 @@ func (w *Workflow) ExecuteWorkflow(
 		return result, err
 	}
 	prepared = device
+	// onRelease frees the device while the agent keeps running; the deferred
+	// release then has nothing left to do. Clearing settedDevices ends the
+	// session's live view (the device query reports no device). Only an FCAF
+	// session releases early: a chat session drains and ignores the signal.
+	onRelease := func() {
+		if released || session.Mode != actionauthor.SessionModeFCAF {
+			return
+		}
+		released = true
+		// The release reports success because the device work ended
+		// normally; a later failure of the agent is not a device outcome.
+		releaseSessionDevice(releaseSessionDeviceInput{
+			ctx:       ctx,
+			logger:    logger,
+			ao:        ao,
+			config:    input.Config,
+			runData:   runData,
+			prepared:  prepared,
+			execution: execution,
+			result:    resultSuccess,
+		})
+		clear(settedDevices)
+	}
 
 	authorWorkflowID := execution.ID + authorWorkflowIDSuffix
 	authorTaskQueue := prepared.RunnerID + AuthorTaskQueueSuffix
+	childTimeout := authorExecutionTimeout
+	if session.Mode == actionauthor.SessionModeFCAF {
+		childTimeout = fcafAuthorExecutionTimeout
+	}
 	childCtx, cancelChild := workflow.WithCancel(ctx)
 	childCtx = workflow.WithChildOptions(childCtx, workflow.ChildWorkflowOptions{
 		WorkflowID:               authorWorkflowID,
 		TaskQueue:                authorTaskQueue,
-		WorkflowExecutionTimeout: authorExecutionTimeout,
+		WorkflowExecutionTimeout: childTimeout,
 		ParentClosePolicy:        enumspb.PARENT_CLOSE_POLICY_TERMINATE,
 	})
 	child := workflow.ExecuteChildWorkflow(
@@ -244,7 +313,7 @@ func (w *Workflow) ExecuteWorkflow(
 		map[string]any{},
 		authoringContext(session, build, prepared),
 	)
-	ready, childErr := awaitAuthor(ctx, child)
+	ready, childErr := awaitAuthor(ctx, child, onRelease)
 	if !ready {
 		// Closing the session terminates the child; the deferred release
 		// frees the device now instead of after the child's timeout.
@@ -266,13 +335,15 @@ func (w *Workflow) ExecuteWorkflow(
 	return result, nil
 }
 
-// awaitAuthor waits for the agent's ready signal, then for the agent to end.
-// It reports ready false when neither the signal nor the agent's end arrives
-// within agentReadyTimeout: a runner without a polling agent worker must not
-// hold the device until the child's execution timeout.
+// awaitAuthor waits for the agent's ready signal, then for the agent to end,
+// calling onRelease when ReleaseDeviceSignal arrives meanwhile. It reports
+// ready false when neither the signal nor the agent's end arrives within
+// agentReadyTimeout: a runner without a polling agent worker must not hold
+// the device until the child's execution timeout.
 func awaitAuthor(
 	ctx workflow.Context,
 	child workflow.ChildWorkflowFuture,
+	onRelease func(),
 ) (ready bool, childErr error) {
 	timerCtx, cancelTimer := workflow.WithCancel(ctx)
 
@@ -301,8 +372,18 @@ func awaitAuthor(
 	// The agent is ready or ended: the timer must not stay pending (and fire)
 	// while the session waits up to the child's execution timeout.
 	cancelTimer()
-	if !ended {
-		childErr = child.Get(ctx, nil)
+	releaseSignal := workflow.GetSignalChannel(ctx, ReleaseDeviceSignal)
+	for !ended {
+		selector := workflow.NewSelector(ctx)
+		selector.AddFuture(child, func(f workflow.Future) {
+			ended = true
+			childErr = f.Get(ctx, nil)
+		})
+		selector.AddReceive(releaseSignal, func(c workflow.ReceiveChannel, _ bool) {
+			c.Receive(ctx, nil)
+			onRelease()
+		})
+		selector.Select(ctx)
 	}
 	return true, childErr
 }
@@ -353,12 +434,16 @@ func buildRequest(session SessionInput) actionauthor.BuildRequest {
 func authoringContext(
 	session SessionInput,
 	build actionauthor.Build,
-	prepared pipeline.PreparedMobileDevice,
+	prepared mobiledevice.PreparedMobileDevice,
 ) AuthoringContext {
 	return AuthoringContext{
 		WalletVersionIdentifier: session.WalletVersionIdentifier,
 		ActorID:                 session.ActorID,
 		Platform:                session.Platform,
+		Mode:                    session.Mode,
+		FCAFSuite:               session.FCAFSuite,
+		FCAFFix:                 session.FCAFFix,
+		FCAFAutoSave:            session.FCAFAutoSave,
 		Build: AuthoringBuild{
 			WalletID:          build.WalletID,
 			VersionID:         build.VersionID,
@@ -387,31 +472,38 @@ type releaseSessionDeviceInput struct {
 	ao        workflow.ActivityOptions
 	config    map[string]any
 	runData   map[string]any
-	prepared  pipeline.PreparedMobileDevice
+	prepared  mobiledevice.PreparedMobileDevice
 	execution workflow.Execution
 	result    string
 }
 
-// releaseSessionDevice deletes the agent's iOS clones, runs the pipeline
-// cleanup and releases the semaphore ticket, in that order, even when the
-// session was canceled. Failures are logged and never fail the session.
+// releaseSessionDevice has the agent free the device (on iOS it deletes the
+// session's clones, on Android it stops the device's Maestro process), runs
+// the pipeline cleanup and releases the semaphore ticket, in that order, even
+// when the session was canceled. Failures are logged and never fail the session.
 func releaseSessionDevice(input releaseSessionDeviceInput) {
 	dctx, _ := workflow.NewDisconnectedContext(input.ctx)
 
 	// The agent's own teardown does not run when it is terminated, so the
-	// session deletes its clones. A device that was never prepared has none.
-	// A missing agent worker times out instead of blocking cleanup and RunDone.
-	if input.prepared.Type == deviceTypeIOSSimulator && input.prepared.RunnerID != "" {
+	// session asks it to free the device. A device that was never prepared
+	// holds nothing. A missing agent worker times out instead of blocking
+	// cleanup and RunDone.
+	if input.prepared.RunnerID != "" {
+		release := map[string]any{
+			"platform": actionauthor.PlatformAndroid,
+			"template": input.prepared.Serial,
+		}
+		if input.prepared.Type == deviceTypeIOSSimulator {
+			release["platform"] = actionauthor.PlatformIOS
+		}
 		releaseCtx := workflow.WithActivityOptions(
 			dctx,
 			releaseDeviceOptions(input.prepared.RunnerID),
 		)
-		if err := workflow.ExecuteActivity(
-			releaseCtx,
-			ReleaseDeviceActivityName,
-			map[string]any{"platform": actionauthor.PlatformIOS, "template": input.prepared.Serial},
-		).Get(releaseCtx, nil); err != nil {
-			input.logger.Error("failed to release action author simulator clones", "error", err)
+		err := workflow.ExecuteActivity(releaseCtx, ReleaseDeviceActivityName, release).
+			Get(releaseCtx, nil)
+		if err != nil {
+			input.logger.Error("failed to release action author device", "error", err)
 		}
 	}
 

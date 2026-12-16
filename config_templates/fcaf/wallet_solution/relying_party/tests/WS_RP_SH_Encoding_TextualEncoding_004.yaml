@@ -20,6 +20,9 @@ evidence:
   visual_evidence:
     from: pipeline.dcql.claim-path-reversed.outputs.visual_evidence
 assertions:
+# The Capture PID carries the valid address.street_address, so the reversed
+# path fails only if the Wallet processes components left to right, not merely
+# because the claim is missing.
 - id: ws_rp_sh_encoding_textualencoding_004_path_is_reversed
   validator: dcql.response_satisfies_constraints
   input: evidence.dcql_exchange
@@ -32,7 +35,8 @@ assertions:
   params:
     mode: wallet_error_required
 - id: ws_rp_sh_encoding_textualencoding_004_visual_evidence
-  validator: evidence.non_empty
+  validator: evidence.screenshot_named
   input: evidence.visual_evidence
+  params: { name: request-refused }
 verdict:
   pass_when: all_assertions_pass

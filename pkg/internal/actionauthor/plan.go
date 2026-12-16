@@ -25,6 +25,9 @@ func PlanSummary(
 	replaces *ReplaceTarget,
 ) []string {
 	lines := []string{"Category: " + SlotCategory(s.Slot)}
+	if s.FCAFRole != "" {
+		lines = append(lines, "FCAF role: "+s.FCAFRole)
+	}
 	if replaces != nil {
 		lines = append(lines, "Replaces: "+replaces.Name+" ("+replaces.Action+")")
 	}
@@ -33,6 +36,8 @@ func PlanSummary(
 		lines = append(lines, "Outcome: the wallet rejects the flow")
 	case OutcomeWait:
 		lines = append(lines, fmt.Sprintf("Outcome: waits %d s", s.WaitSeconds))
+	case OutcomeTolerant:
+		lines = append(lines, "Outcome: tolerant; the protocol evidence decides")
 	default:
 		lines = append(lines, "Outcome: success")
 	}
@@ -43,6 +48,10 @@ func PlanSummary(
 		lines = append(lines, "Starts from: a freshly installed app")
 	}
 	for i, prerequisite := range prerequisites {
+		if prerequisite.Action == "" {
+			lines = append(lines, "Starts from: candidate "+prerequisite.Candidate)
+			continue
+		}
 		lines = append(
 			lines,
 			"Starts from: "+prerequisite.Name+" ("+prerequisite.Action+")",

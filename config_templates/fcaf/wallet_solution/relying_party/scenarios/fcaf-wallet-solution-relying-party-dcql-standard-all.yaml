@@ -1,25 +1,18 @@
 name: FCAF standard DCQL — all shareable tests
 runtime:
   fixture:
-    issuer_url: https://capture-wallet.credimi.io
+    issuer_url: https://test-issuer-verifier.credimi.io
     log_checker: capture-wallet
-  global_device_id: forkbomb-bv-andrea/usb/device
-  temporal:
-    activity_options:
-      schedule_to_close_timeout: 50m
-      start_to_close_timeout: 50m
-      heartbeat_timeout: 10m
-      retry_policy:
-        maximum_attempts: 1
+  global_device_id: fcaf-1/usb/device
 steps:
 - id: create-pid-sdjwt-offer
   use: credential-offer
   with:
-    credential_id: /forkbomb-bv-andrea/misc-issuer-integration-demo/capture-issuer-pid-dc-sd-jwt
+    credential_id: /fcaf-1/misc-issuer-integration-demo/capture-issuer-pid-dc-sd-jwt
 - id: obtain-pid-sdjwt
   use: mobile-automation
   with:
-    action_id: forkbomb-bv-andrea/eudiw-beta-wallet/getcredential-generic-credential-without-authentication
+    action_id: fcaf-1/eudiw-beta-wallet/getcredential-generic-credential-without-authentication
     version_id: installed_from_external_source
     parameters:
       deeplink: ${{ create-pid-sdjwt-offer.outputs }}
@@ -69,7 +62,7 @@ steps:
 - id: exercise-credential-sets
   use: mobile-automation
   with:
-    action_id: forkbomb-bv-andrea/eudiw-beta-wallet/fcaf-engagement-haip-vp
+    action_id: fcaf-1/eudiw-beta-wallet/fcaf-engagement-haip-vp
     version_id: installed_from_external_source
     parameters:
       deeplink: ${{ create-credential-sets-session.outputs.body.deeplink }}
@@ -117,7 +110,7 @@ steps:
 - id: exercise-claim-sets
   use: mobile-automation
   with:
-    action_id: forkbomb-bv-andrea/eudiw-beta-wallet/fcaf-exercise-wallet-generic
+    action_id: fcaf-1/eudiw-beta-wallet/fcaf-engagement-haip-vp
     version_id: installed_from_external_source
     parameters:
       deeplink: ${{ create-claim-sets-session.outputs.body.deeplink }}

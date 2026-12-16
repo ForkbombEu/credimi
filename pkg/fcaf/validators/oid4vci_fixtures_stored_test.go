@@ -50,18 +50,40 @@ func TestOID4VCIFixturesStoredValidator(t *testing.T) {
 			wantStatus: StatusFail,
 		},
 		{
-			name: "a failed issuance step stores no screenshot",
+			// The issuer delivered the credential but the mobile step stored no
+			// screenshot, so the Wallet's storage is not evidenced either way.
+			name: "a failed issuance step that stores no screenshot is blocked",
 			value: []any{
 				entry("pid_default", "credential_issued", added),
 				entry("pid_person_b", "credential_issued"),
 			},
 			params:     params,
-			wantStatus: StatusFail,
+			wantStatus: StatusBlocked,
 		},
 		{
 			name: "a fixture offered but never fetched",
 			value: []any{
 				entry("pid_default", "credential_issued", added),
+				entry("pid_person_b", "created", added),
+			},
+			params:     params,
+			wantStatus: StatusBlocked,
+		},
+		{
+			name: "not issued, then issued without the stored screenshot",
+			value: []any{
+				entry("pid_default", "credential_issued", added),
+				entry("pid_person_b", "created", added),
+				entry("pid_person_b", "credential_issued", other),
+			},
+			params:     params,
+			wantStatus: StatusFail,
+		},
+		{
+			name: "issued without the stored screenshot, then not issued",
+			value: []any{
+				entry("pid_default", "credential_issued", added),
+				entry("pid_person_b", "credential_issued", other),
 				entry("pid_person_b", "created", added),
 			},
 			params:     params,

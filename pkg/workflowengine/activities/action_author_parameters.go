@@ -149,11 +149,11 @@ func (a *GenerateActionAuthorParametersActivity) generate(
 		Values:   map[string]string{},
 		Captures: map[string]map[string]string{},
 	}
-	selection, err := a.sessionSelection(ctx, &a.BaseActivity, a.app, caller)
+	selection, scope, err := a.sessionScope(ctx, &a.BaseActivity, a.app, caller)
 	if err != nil {
 		return output, err
 	}
-	plan, err := SessionPlan(a.app, selection, payload.Plan)
+	plan, err := SessionPlan(a.app, selection, payload.Plan, scope)
 	if err != nil {
 		return output, actionAuthorError(&a.BaseActivity, err)
 	}
@@ -186,6 +186,13 @@ func scopedParameters(
 		if payload.Index < 0 || payload.Index >= len(spec.Prerequisites) {
 			return nil, fmt.Errorf(
 				"%w: the session has no prerequisite %d",
+				actionauthor.ErrInvalid,
+				payload.Index,
+			)
+		}
+		if spec.Prerequisites[payload.Index].Candidate != "" {
+			return nil, fmt.Errorf(
+				"%w: prerequisite %d is a session candidate: generate its values with its own plan",
 				actionauthor.ErrInvalid,
 				payload.Index,
 			)
@@ -373,11 +380,11 @@ func (a *CheckActionAuthorProtocolOutcomeActivity) check(
 	payload CheckActionAuthorProtocolOutcomeInput,
 ) (CheckActionAuthorProtocolOutcomeOutput, error) {
 	var output CheckActionAuthorProtocolOutcomeOutput
-	selection, err := a.sessionSelection(ctx, &a.BaseActivity, a.app, caller)
+	selection, scope, err := a.sessionScope(ctx, &a.BaseActivity, a.app, caller)
 	if err != nil {
 		return output, err
 	}
-	plan, err := SessionPlan(a.app, selection, payload.Plan)
+	plan, err := SessionPlan(a.app, selection, payload.Plan, scope)
 	if err != nil {
 		return output, actionAuthorError(&a.BaseActivity, err)
 	}

@@ -6,19 +6,25 @@ package handlers
 
 import (
 	"context"
+	"database/sql"
 	"encoding/json"
 	"fmt"
 	"io"
 	"net/http"
 	"strings"
+	"sync/atomic"
 	"testing"
 	"time"
 
+	"github.com/forkbombeu/credimi/pkg/fcaf/walletroles"
 	"github.com/forkbombeu/credimi/pkg/internal/actionauthor"
 	"github.com/forkbombeu/credimi/pkg/internal/mobilerunner"
+	"github.com/forkbombeu/credimi/pkg/internal/temporalclient"
 	"github.com/forkbombeu/credimi/pkg/internal/temporalcrypto"
 	"github.com/forkbombeu/credimi/pkg/workflowengine"
 	"github.com/forkbombeu/credimi/pkg/workflowengine/activities"
+	"github.com/forkbombeu/credimi/pkg/workflowengine/pipeline"
+	"github.com/pocketbase/dbx"
 	"github.com/pocketbase/pocketbase/core"
 	"github.com/pocketbase/pocketbase/tests"
 	"github.com/stretchr/testify/mock"
@@ -60,10 +66,12 @@ func (v jsonEncodedValue) Get(valuePtr any) error {
 
 // authoringSessionGrant is the start input of a session as the start
 // activity signs it: Credimi's grant binds it to sessionID, the namespace
-// its ID names (or namespace, when set), and the rest of the input.
+// its ID names (or namespace, when set), and the rest of the input. mode
+// actionauthor.SessionModeFCAF makes it an FCAF session.
 type authoringSessionGrant struct {
 	sessionID, organization, device, version, actorID string
 	namespace                                         string
+	mode                                              string
 }
 
 // history returns the history of the session's run: its start input, and
@@ -90,18 +98,25 @@ func (g authoringSessionGrant) history(
 		"namespace":                 namespace,
 		"organization":              g.organization,
 	}
+	grant := actionauthor.SessionGrant{
+		SessionWorkflowID:       g.sessionID,
+		Namespace:               namespace,
+		Organization:            g.organization,
+		DeviceID:                g.device,
+		Platform:                actionauthor.PlatformAndroid,
+		WalletVersionIdentifier: g.version,
+		ActorID:                 g.actorID,
+	}
+	if g.mode == actionauthor.SessionModeFCAF {
+		payload["mode"] = g.mode
+		payload["fcaf_suite"] = actionauthor.FCAFRelyingPartySuite
+		grant.Mode = g.mode
+		grant.FCAFSuite = actionauthor.FCAFRelyingPartySuite
+	}
 	if signed {
-		grant, err := actionauthor.SignSession(app, actionauthor.SessionGrant{
-			SessionWorkflowID:       g.sessionID,
-			Namespace:               namespace,
-			Organization:            g.organization,
-			DeviceID:                g.device,
-			Platform:                actionauthor.PlatformAndroid,
-			WalletVersionIdentifier: g.version,
-			ActorID:                 g.actorID,
-		})
+		token, err := actionauthor.SignSession(app, grant)
 		require.NoError(t, err)
-		payload["grant"] = grant
+		payload["grant"] = token
 	}
 	input, err := temporalcrypto.DataConverter().ToPayloads(workflowengine.WorkflowInput{
 		Payload: payload,
@@ -148,14 +163,26 @@ func runGrantSignal(
 }
 
 // startAuthoringSession fakes, as the start activity leaves it in Temporal,
-// the session authoringSessionID that userA started for organization on the
-// admin runner's emulator: its run authoringSessionRun, listed as its only
-// run, and its signed start input.
+// the chat session authoringSessionID that userA started for organization
+// on the admin runner's emulator: its run authoringSessionRun, listed as its
+// only run, and its signed start input.
 func startAuthoringSession(
 	t testing.TB,
 	app *tests.TestApp,
 	c *temporalmocks.Client,
 	organization string,
+) {
+	t.Helper()
+	startAuthoringSessionWithMode(t, app, c, organization, "")
+}
+
+// startAuthoringSessionWithMode fakes the session as startAuthoringSession
+// does, in mode (empty for chat).
+func startAuthoringSessionWithMode(
+	t testing.TB,
+	app *tests.TestApp,
+	c *temporalmocks.Client,
+	organization, mode string,
 ) {
 	t.Helper()
 	user, err := app.FindAuthRecordByEmail("users", "userA@example.org")
@@ -174,6 +201,7 @@ func startAuthoringSession(
 		device:       authoringSessionDevice,
 		version:      authoringAndroidVersion,
 		actorID:      user.Id,
+		mode:         mode,
 	}.history(t, app, authoringSessionRun, true))
 }
 
@@ -266,8 +294,8 @@ func runningAuthoringSession(
 	c *temporalmocks.Client,
 	status enumspb.WorkflowExecutionStatus,
 ) {
-	c.On("DescribeWorkflowExecution", mock.Anything, authoringSessionID, authoringSessionRun).
-		Return(authoringExecution(activities.ActionAuthorSessionWorkflowName, status, 0), nil)
+	c.On("DescribeWorkflow", mock.Anything, authoringSessionID, authoringSessionRun).
+		Return(temporalclient.Description(authoringExecution(activities.ActionAuthorSessionWorkflowName, status, 0)), nil)
 	startAuthoringSession(t, app, c, authoringNamespace)
 }
 
@@ -281,12 +309,12 @@ func decodeBody[T any](t testing.TB, res *http.Response, value *T) {
 func TestActionAuthorSessionReadsTheRunningChat(t *testing.T) {
 	c := &temporalmocks.Client{}
 	namespaces := stubAuthoringSessionTemporal(t, c)
-	c.On("DescribeWorkflowExecution", mock.Anything, authoringSessionChat, "").
-		Return(authoringExecution(
+	c.On("DescribeWorkflow", mock.Anything, authoringSessionChat, "").
+		Return(temporalclient.Description(authoringExecution(
 			activities.ActionAuthorWorkflowType,
 			enumspb.WORKFLOW_EXECUTION_STATUS_RUNNING,
 			5,
-		), nil)
+		)), nil)
 	c.On("QueryWorkflow", mock.Anything, authoringSessionChat, "", "idle_state").
 		Return(jsonEncodedValue{map[string]any{"closes_at": "2026-01-02T04:00:00Z"}}, nil)
 	c.On("QueryWorkflow", mock.Anything, authoringSessionChat, "", "agent_status").
@@ -294,19 +322,70 @@ func TestActionAuthorSessionReadsTheRunningChat(t *testing.T) {
 			{"tool_id": "other", "tool_name": "ask_user", "tool_input": map[string]any{}},
 			{
 				"tool_id":   "tool-1",
-				"tool_name": "confirm_wallet_action_save",
+				"tool_name": "review_wallet_actions",
 				"tool_input": map[string]any{
-					"name":             "install",
-					"build":            authoringAndroidVersion,
-					"code":             "appId: eu.wallet",
-					"candidate_sha256": "abc",
-					"plan":             map[string]any{"slot": "install-app"},
-					"replaces":         "usera-s-organization/authoring-handler-wallet/install",
-					"error":            "save failed: try again",
+					"author_workflow_id": authoringSessionChat,
+					// A jwt-proof credential issuer misses FCAF's key attestation.
+					"profile": map[string]any{
+						"pin":               "123456",
+						"credential_issuer": walletroles.CredentialIssuerJWTProof,
+					},
+					"actions": []any{
+						map[string]any{
+							"key":              "a1",
+							"name":             "install",
+							"build":            authoringAndroidVersion,
+							"code":             "appId: eu.wallet",
+							"candidate_sha256": "abc",
+							"plan":             map[string]any{"slot": "install-app"},
+							"replaces":         "usera-s-organization/authoring-handler-wallet/install",
+							"error":            "save failed: try again",
+							"note":             "Wallet findings: dcql-1 failed: no match",
+							"fcaf_status":      "finding",
+							// Replays whose fields are not all strings are dropped.
+							"fcaf_replays": []any{
+								map[string]any{"fixture": "s#a", "class": "c", "status": "passed"},
+								map[string]any{"fixture": "s#b", "class": 1, "status": "passed"},
+							},
+							// A per-action profile is ignored: the review carries one.
+							"profile": map[string]any{"pin": "000000"},
+							// The agent's starts_from is ignored: the plan says it.
+							"starts_from": []any{"a7"},
+						},
+						map[string]any{"key": "a9", "name": "no code"},
+						map[string]any{
+							"key":              "a2",
+							"name":             "onboarding",
+							"build":            authoringAndroidVersion,
+							"code":             "appId: eu.wallet\n---\n- launchApp\n",
+							"candidate_sha256": "def",
+							"plan": map[string]any{
+								"slot": "onboarding",
+								"prerequisites": []any{
+									map[string]any{"candidate": "a1"},
+									map[string]any{"candidate": "a3"},
+									map[string]any{"candidate": "a4"},
+									map[string]any{"candidate": "a5"},
+								},
+							},
+							"replaces":    "",
+							"error":       "",
+							"note":        strings.Repeat("é", 2001),
+							"fcaf_status": "bogus",
+							"starts_from": []any{},
+						},
+					},
 				},
 			},
 		}}}, nil)
+	// The session still holds its device, so its live view shows.
+	c.On("QueryWorkflow", mock.Anything, authoringSessionID, authoringSessionRun,
+		pipeline.PipelineMobileDevicesQuery).
+		Return(jsonEncodedValue{map[string]any{
+			authoringSessionDevice: map[string]any{"type": "android_emulator"},
+		}}, nil)
 	var response ActionAuthorSessionResponse
+	var orgLookups atomic.Int32
 	(&tests.ApiScenario{
 		Name:           "running session",
 		Method:         http.MethodGet,
@@ -336,12 +415,29 @@ func TestActionAuthorSessionReadsTheRunningChat(t *testing.T) {
 			seedUsedByPipeline(t, app, "userA's organization", "Own other", "acme/x/y", false)
 			seedUsedByPipeline(t, app, "userB's organization", "Published user", replaced, true)
 			seedUsedByPipeline(t, app, "userB's organization", "Private user", replaced, false)
+			// a3 was saved by this chat; a4 only by another chat, a5 by another organization.
+			seedSessionAction(t, app, "userA's organization", "Saved start", authoringSessionChat, "a3")
+			seedSessionAction(t, app, "userA's organization", "Other chat", "another-chat", "a4")
+			seedSessionAction(t, app, "userB's organization", "Foreign", authoringSessionChat, "a5")
 			return app
+		},
+		BeforeTestFunc: func(t testing.TB, app *tests.TestApp, _ *core.ServeEvent) {
+			db, ok := app.ConcurrentDB().(*dbx.DB)
+			require.True(t, ok)
+			db.QueryLogFunc = func(_ context.Context, _ time.Duration, query string, _ *sql.Rows, _ error) {
+				if strings.Contains(query, "FROM `orgAuthorizations`") {
+					orgLookups.Add(1)
+				}
+			}
 		},
 		AfterTestFunc: func(t testing.TB, _ *tests.TestApp, res *http.Response) {
 			decodeBody(t, res, &response)
 		},
 	}).Test(t)
+
+	// The access check and the pending review each resolve the caller's
+	// organization once, however many actions the review has.
+	require.Equal(t, int32(2), orgLookups.Load())
 
 	// The session and its chat are read in the runner namespace it runs in.
 	require.Equal(
@@ -357,6 +453,7 @@ func TestActionAuthorSessionReadsTheRunningChat(t *testing.T) {
 		StartTime:               "2026-01-02T03:04:05Z",
 		WalletVersionIdentifier: authoringAndroidVersion,
 		Platform:                actionauthor.PlatformAndroid,
+		Mode:                    "chat",
 		DeviceID:                authoringSessionDevice,
 		DeviceName:              "android-emulator",
 		RunnerName:              "admin-runner",
@@ -367,17 +464,203 @@ func TestActionAuthorSessionReadsTheRunningChat(t *testing.T) {
 		ChatRunning:             true,
 		ClosesAt:                "2026-01-02T04:00:00Z",
 		PendingReview: &ActionAuthorPendingReview{
-			ToolID:          "tool-1",
-			Name:            "install",
-			Build:           authoringAndroidVersion,
-			Code:            "appId: eu.wallet",
-			CandidateSHA256: "abc",
-			Plan:            map[string]any{"slot": "install-app"},
-			Replaces:        "usera-s-organization/authoring-handler-wallet/install",
-			Error:           "save failed: try again",
-			UsedBy:          2,
+			ToolID: "tool-1",
+			Profile: map[string]any{
+				"pin":               "123456",
+				"credential_issuer": walletroles.CredentialIssuerJWTProof,
+			},
+			Warnings: []string{actionauthor.FCAFKeyAttestationFinding},
+			Actions: []ActionAuthorReviewAction{
+				{
+					Key:             "a1",
+					Name:            "install",
+					Build:           authoringAndroidVersion,
+					Code:            "appId: eu.wallet",
+					CandidateSHA256: "abc",
+					Plan:            map[string]any{"slot": "install-app"},
+					Replaces:        "usera-s-organization/authoring-handler-wallet/install",
+					Error:           "save failed: try again",
+					Note:            "Wallet findings: dcql-1 failed: no match",
+					FCAFStatus:      actionauthor.FCAFResultFinding,
+					FCAFReplays: []actionauthor.FCAFReplay{
+						{Fixture: "s#a", Class: "c", Status: actionauthor.FCAFReplayPassed},
+					},
+					StartsFrom:      []string{},
+					StartsFromNames: map[string]string{},
+					UsedBy:          2,
+				},
+				{
+					Key:             "a2",
+					Name:            "onboarding",
+					Build:           authoringAndroidVersion,
+					Code:            "appId: eu.wallet\n---\n- launchApp\n",
+					CandidateSHA256: "def",
+					Plan: map[string]any{
+						"slot": "onboarding",
+						"prerequisites": []any{
+							map[string]any{"candidate": "a1"},
+							map[string]any{"candidate": "a3"},
+							map[string]any{"candidate": "a4"},
+							map[string]any{"candidate": "a5"},
+						},
+					},
+					Note:       strings.Repeat("é", 2000),
+					StartsFrom: []string{"a1", "a3", "a4", "a5"},
+					StartsFromNames: map[string]string{
+						"a1": "install",
+						"a3": "Saved start",
+						"a4": "a4",
+						"a5": "a5",
+					},
+				},
+			},
 		},
 	}, response)
+	c.AssertNotCalled(t, "QueryWorkflow", mock.Anything, authoringSessionChat, "", "fcaf_progress")
+}
+
+func TestActionAuthorSessionReadsTheFCAFProgress(t *testing.T) {
+	progress := map[string]any{
+		"current_role": "fcaf-issue-pid",
+		"roles": []map[string]any{
+			{"role": "fcaf-reset-and-onboard", "status": "passed", "key": "a1", "note": ""},
+			{"role": "fcaf-issue-pid", "status": "working", "key": "", "note": ""},
+			{
+				"role":   "fcaf-expect-credential-rejected",
+				"status": "finding",
+				"key":    "a2",
+				"note":   "RI-WALLET-009",
+			},
+		},
+	}
+	// A runner's answer off the contract keeps only the suite's roles, once each.
+	hostile := map[string]any{
+		"current_role": "evil",
+		"roles": []map[string]any{
+			{"role": "evil", "status": "passed", "key": "a1", "note": ""},
+			{
+				"role":   "fcaf-reset-and-onboard",
+				"status": "unsupported",
+				"key":    "../x",
+				"note":   strings.Repeat("é", 600),
+			},
+			{"role": "fcaf-reset-and-onboard", "status": "passed", "key": "a2", "note": ""},
+			{"role": "fcaf-issue-pid", "status": "done", "key": "a3", "note": ""},
+		},
+	}
+	// A role past the first actionAuthorProgressMaxRoles is not read.
+	for i := range 100 {
+		hostile["roles"] = append(
+			hostile["roles"].([]map[string]any),
+			map[string]any{"role": fmt.Sprintf("evil-%d", i), "status": "passed"},
+		)
+	}
+	hostile["roles"] = append(
+		hostile["roles"].([]map[string]any),
+		map[string]any{"role": "fcaf-issue-pid", "status": "working"},
+	)
+	for _, tc := range []struct {
+		name     string
+		progress map[string]any
+		err      error
+		want     *ActionAuthorFCAFProgress
+	}{
+		{
+			name:     "progress",
+			progress: progress,
+			want: &ActionAuthorFCAFProgress{
+				CurrentRole: "fcaf-issue-pid",
+				Roles: []ActionAuthorFCAFRole{
+					{Role: "fcaf-reset-and-onboard", Status: "passed", Key: "a1"},
+					{Role: "fcaf-issue-pid", Status: "working"},
+					{Role: "fcaf-expect-credential-rejected", Status: "finding", Key: "a2", Note: "RI-WALLET-009"},
+				},
+			},
+		},
+		{
+			name:     "hostile progress",
+			progress: hostile,
+			want: &ActionAuthorFCAFProgress{
+				Roles: []ActionAuthorFCAFRole{
+					{
+						Role:   "fcaf-reset-and-onboard",
+						Status: "unsupported",
+						Note:   strings.Repeat("é", 500),
+					},
+				},
+			},
+		},
+		// A runner without the query: no progress, the rest is read.
+		{name: "unknown query", err: fmt.Errorf("unknown queryType fcaf_progress")},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			c := &temporalmocks.Client{}
+			stubAuthoringSessionTemporal(t, c)
+			c.On("DescribeWorkflow", mock.Anything, authoringSessionChat, "").
+				Return(temporalclient.Description(authoringExecution(
+					activities.ActionAuthorWorkflowType,
+					enumspb.WORKFLOW_EXECUTION_STATUS_RUNNING,
+					5,
+				)), nil)
+			c.On("QueryWorkflow", mock.Anything, authoringSessionChat, "", "idle_state").
+				Return(jsonEncodedValue{map[string]any{"closes_at": "2026-01-02T04:00:00Z"}}, nil)
+			c.On("QueryWorkflow", mock.Anything, authoringSessionChat, "", "agent_status").
+				Return(jsonEncodedValue{map[string]any{"pending_callbacks": []any{}}}, nil)
+			if tc.err != nil {
+				c.On("QueryWorkflow", mock.Anything, authoringSessionChat, "", "fcaf_progress").
+					Return(nil, tc.err)
+			} else {
+				c.On("QueryWorkflow", mock.Anything, authoringSessionChat, "", "fcaf_progress").
+					Return(jsonEncodedValue{tc.progress}, nil)
+			}
+			var response ActionAuthorSessionResponse
+			(&tests.ApiScenario{
+				Name:           "fcaf session",
+				Method:         http.MethodGet,
+				URL:            "/api/action-author/sessions/" + authoringSessionID,
+				Headers:        map[string]string{"Authorization": "Bearer " + authoringToken(t, "userA")},
+				ExpectedStatus: http.StatusOK,
+				ExpectedContent: []string{
+					`"mode":"fcaf"`,
+				},
+				TestAppFactory: func(t testing.TB) *tests.TestApp {
+					app := setupActionAuthorApp(t)
+					c.On("DescribeWorkflow", mock.Anything, authoringSessionID, authoringSessionRun).
+						Return(temporalclient.Description(authoringExecution(
+							activities.ActionAuthorSessionWorkflowName,
+							enumspb.WORKFLOW_EXECUTION_STATUS_RUNNING,
+							0,
+						)), nil)
+					startAuthoringSessionWithMode(
+						t, app, c, authoringNamespace, actionauthor.SessionModeFCAF,
+					)
+					return app
+				},
+				AfterTestFunc: func(t testing.TB, _ *tests.TestApp, res *http.Response) {
+					decodeBody(t, res, &response)
+				},
+			}).Test(t)
+
+			require.Equal(t, ActionAuthorSessionResponse{
+				SessionID:               authoringSessionID,
+				RunID:                   authoringSessionRun,
+				ChatWorkflowID:          authoringSessionChat,
+				Status:                  "Running",
+				StartTime:               "2026-01-02T03:04:05Z",
+				WalletVersionIdentifier: authoringAndroidVersion,
+				Platform:                actionauthor.PlatformAndroid,
+				Mode:                    actionauthor.SessionModeFCAF,
+				DeviceID:                authoringSessionDevice,
+				DeviceName:              "android-emulator",
+				RunnerName:              "admin-runner",
+				RunnerOwner:             "userA's organization",
+				ChatReady:               true,
+				ChatRunning:             true,
+				ClosesAt:                "2026-01-02T04:00:00Z",
+				FCAFProgress:            tc.want,
+			}, response)
+		})
+	}
 }
 
 // seedUsedByPipeline adds a pipeline of the organization whose step runs action.
@@ -402,6 +685,37 @@ func seedUsedByPipeline(
 	require.NoError(t, app.Save(record))
 }
 
+// seedSessionAction adds an action of the organization that the chat
+// workflowID saved as key.
+func seedSessionAction(
+	t testing.TB,
+	app *tests.TestApp,
+	organization, name, workflowID, key string,
+) {
+	t.Helper()
+	org, err := app.FindFirstRecordByData("organizations", "name", organization)
+	require.NoError(t, err)
+	wallets, err := app.FindCollectionByNameOrId("wallets")
+	require.NoError(t, err)
+	wallet := core.NewRecord(wallets)
+	wallet.Set("owner", org.Id)
+	wallet.Set("name", name+" wallet")
+	require.NoError(t, app.Save(wallet))
+	actions, err := app.FindCollectionByNameOrId("wallet_actions")
+	require.NoError(t, err)
+	action := core.NewRecord(actions)
+	action.Set("owner", org.Id)
+	action.Set("wallet", wallet.Id)
+	action.Set("name", name)
+	action.Set("code", "appId: eu.wallet\n---\n- launchApp\n")
+	action.Set("category", "onboarding")
+	action.Set("authoring_provenance", actionauthor.Provenance{
+		WorkflowID: workflowID,
+		BatchKey:   key,
+	})
+	require.NoError(t, app.Save(action))
+}
+
 // A completed chat is still shown, of a running session that releases its
 // device as of a completed one, but its idle state and reviews are not read.
 func TestActionAuthorSessionReadsACompletedChat(t *testing.T) {
@@ -420,12 +734,12 @@ func TestActionAuthorSessionReadsACompletedChat(t *testing.T) {
 		t.Run(tc.name, func(t *testing.T) {
 			c := &temporalmocks.Client{}
 			stubAuthoringSessionTemporal(t, c)
-			c.On("DescribeWorkflowExecution", mock.Anything, authoringSessionChat, "").
-				Return(authoringExecution(
+			c.On("DescribeWorkflow", mock.Anything, authoringSessionChat, "").
+				Return(temporalclient.Description(authoringExecution(
 					activities.ActionAuthorWorkflowType,
 					enumspb.WORKFLOW_EXECUTION_STATUS_COMPLETED,
 					10,
-				), nil)
+				)), nil)
 			var response ActionAuthorSessionResponse
 			(&tests.ApiScenario{
 				Name:   tc.name,
@@ -468,7 +782,7 @@ func TestActionAuthorSessionReadsACompletedChat(t *testing.T) {
 func TestActionAuthorSessionReadsAClosedSessionWithoutItsChat(t *testing.T) {
 	c := &temporalmocks.Client{}
 	stubAuthoringSessionTemporal(t, c)
-	c.On("DescribeWorkflowExecution", mock.Anything, authoringSessionChat, "").
+	c.On("DescribeWorkflow", mock.Anything, authoringSessionChat, "").
 		Return(nil, serviceerror.NewNotFound("no chat"))
 	var response ActionAuthorSessionResponse
 	(&tests.ApiScenario{
@@ -495,6 +809,45 @@ func TestActionAuthorSessionReadsAClosedSessionWithoutItsChat(t *testing.T) {
 	require.Nil(t, response.PendingReview)
 }
 
+// A session that released its device (ReleaseDeviceSignal) reports no
+// devices, so its live view is gone while the chat still runs.
+func TestActionAuthorSessionHidesTheLiveViewAfterTheRelease(t *testing.T) {
+	c := &temporalmocks.Client{}
+	stubAuthoringSessionTemporal(t, c)
+	c.On("DescribeWorkflow", mock.Anything, authoringSessionChat, "").
+		Return(nil, serviceerror.NewNotFound("no chat"))
+	c.On("QueryWorkflow", mock.Anything, authoringSessionID, authoringSessionRun,
+		pipeline.PipelineMobileDevicesQuery).
+		Return(jsonEncodedValue{map[string]any{}}, nil).Once()
+	var response ActionAuthorSessionResponse
+	(&tests.ApiScenario{
+		Name:            "released session",
+		Method:          http.MethodGet,
+		URL:             "/api/action-author/sessions/" + authoringSessionID,
+		Headers:         map[string]string{"Authorization": "Bearer " + authoringToken(t, "userA")},
+		ExpectedStatus:  http.StatusOK,
+		ExpectedContent: []string{`"status":"Running"`, `"live_view":false`},
+		TestAppFactory: func(t testing.TB) *tests.TestApp {
+			app := setupActionAuthorApp(t)
+			device, err := app.FindFirstRecordByFilter(
+				"mobile_devices",
+				"name = 'android-emulator' && runner.name = 'admin-runner'",
+			)
+			require.NoError(t, err)
+			device.Set("live_stream", true)
+			require.NoError(t, app.Save(device))
+			runningAuthoringSession(app, t, c, enumspb.WORKFLOW_EXECUTION_STATUS_RUNNING)
+			return app
+		},
+		AfterTestFunc: func(t testing.TB, _ *tests.TestApp, res *http.Response) {
+			decodeBody(t, res, &response)
+		},
+	}).Test(t)
+
+	require.False(t, response.LiveView)
+	c.AssertExpectations(t)
+}
+
 // Another member of the organization gets the answer of a session that does not exist.
 func TestActionAuthorSessionIsHiddenFromAnotherMember(t *testing.T) {
 	c := &temporalmocks.Client{}
@@ -514,7 +867,7 @@ func TestActionAuthorSessionIsHiddenFromAnotherMember(t *testing.T) {
 		},
 	}).Test(t)
 
-	c.AssertNotCalled(t, "DescribeWorkflowExecution", mock.Anything, mock.Anything, mock.Anything)
+	c.AssertNotCalled(t, "DescribeWorkflow", mock.Anything, mock.Anything, mock.Anything)
 }
 
 func TestActionAuthorSessionCloseRefusesAnotherMember(t *testing.T) {
@@ -607,7 +960,7 @@ func TestActionAuthorSessionAnswersNotFound(t *testing.T) {
 		}).Test(t)
 		c.AssertNotCalled(
 			t,
-			"DescribeWorkflowExecution",
+			"DescribeWorkflow",
 			mock.Anything,
 			mock.Anything,
 			mock.Anything,
@@ -633,7 +986,7 @@ func TestActionAuthorSessionRefusesOtherWorkflows(t *testing.T) {
 		TestAppFactory:  setupActionAuthorApp,
 	}).Test(t)
 
-	c.AssertNotCalled(t, "DescribeWorkflowExecution", mock.Anything, mock.Anything, mock.Anything)
+	c.AssertNotCalled(t, "DescribeWorkflow", mock.Anything, mock.Anything, mock.Anything)
 	c.AssertNotCalled(
 		t,
 		"GetWorkflowHistory",
@@ -646,7 +999,7 @@ func TestActionAuthorSessionRefusesOtherWorkflows(t *testing.T) {
 }
 
 // listedAuthoringSession is a session the wallet sessions query lists in a
-// runner's agent namespace.
+// runner's namespace.
 type listedAuthoringSession struct {
 	authoringSessionGrant
 	run     string
@@ -681,12 +1034,12 @@ func (s listedAuthoringSession) stub(t testing.TB, app *tests.TestApp, c *tempor
 	if s.status != enumspb.WORKFLOW_EXECUTION_STATUS_UNSPECIFIED {
 		described := authoringExecution(activities.ActionAuthorSessionWorkflowName, s.status, 0)
 		described.WorkflowExecutionInfo.StartTime = timestamppb.New(s.started)
-		c.On("DescribeWorkflowExecution", mock.Anything, s.sessionID, s.run).
-			Return(described, nil)
+		c.On("DescribeWorkflow", mock.Anything, s.sessionID, s.run).
+			Return(temporalclient.Description(described), nil)
 	}
 }
 
-// The sessions of the agent namespaces of the runners offered to the caller's
+// The sessions of the runner namespaces of the runners offered to the caller's
 // organization are merged newest first; listed runs that are not trusted
 // runs of the caller's sessions are dropped.
 func TestActionAuthorSessionsListsTheWalletSessions(t *testing.T) {
@@ -713,11 +1066,11 @@ func TestActionAuthorSessionsListsTheWalletSessions(t *testing.T) {
 			require.NoError(t, err)
 			tenant, err := app.FindFirstRecordByData("mobile_runners", "name", "tenant-runner")
 			require.NoError(t, err)
-			// Only runners whose agent namespace is ready are listed.
-			require.NoError(t, mobilerunner.MarkAgentNamespaceReady(app, admin.Id))
-			require.NoError(t, mobilerunner.MarkAgentNamespaceReady(app, tenant.Id))
-			adminNamespace = mobilerunner.AgentNamespace(admin.Id)
-			tenantNamespace = mobilerunner.AgentNamespace(tenant.Id)
+			// Only runners whose namespace is ready are listed.
+			require.NoError(t, mobilerunner.MarkRunnerNamespaceReady(app, admin.Id))
+			require.NoError(t, mobilerunner.MarkRunnerNamespaceReady(app, tenant.Id))
+			adminNamespace = mobilerunner.RunnerNamespace(admin.Id)
+			tenantNamespace = mobilerunner.RunnerNamespace(tenant.Id)
 			sessionID := func(runner *core.Record, ticket string) string {
 				return actionauthor.SessionWorkflowID(runner.Id, ticket)
 			}
@@ -808,9 +1161,9 @@ func TestActionAuthorSessionsListsTheWalletSessions(t *testing.T) {
 		},
 	}).Test(t)
 
-	// Each runner's agent namespace is listed.
+	// Each runner's namespace is listed.
 	require.Subset(t, *namespaces, []string{adminNamespace, tenantNamespace})
-	c.AssertNumberOfCalls(t, "DescribeWorkflowExecution", 2)
+	c.AssertNumberOfCalls(t, "DescribeWorkflow", 2)
 	require.Equal(t, []ActionAuthorSessionListItem{
 		{
 			SessionID:               newest,
@@ -819,6 +1172,7 @@ func TestActionAuthorSessionsListsTheWalletSessions(t *testing.T) {
 			WalletVersionIdentifier: wallet + "/v2",
 			DeviceID:                authoringSessionDevice,
 			DeviceName:              "android-emulator",
+			Mode:                    "chat",
 		},
 		{
 			SessionID:               oldest,
@@ -826,11 +1180,12 @@ func TestActionAuthorSessionsListsTheWalletSessions(t *testing.T) {
 			StartTime:               "2026-01-01T00:00:00Z",
 			WalletVersionIdentifier: authoringAndroidVersion,
 			DeviceID:                "usera-s-organization/removed-runner/phone",
+			Mode:                    "chat",
 		},
 	}, response.Sessions)
 }
 
-// walletSessionsFixture is the caller userA, the agent namespaces of the
+// walletSessionsFixture is the caller userA, the runner namespaces of the
 // ready admin and tenant runners, and the sessions query of userA's sessions
 // of authoringSessionsWallet.
 type walletSessionsFixture struct {
@@ -842,7 +1197,7 @@ type walletSessionsFixture struct {
 
 const authoringSessionsWallet = "usera-s-organization/authoring-handler-wallet"
 
-// session is a signed session of the caller on runner (an agent namespace),
+// session is a signed session of the caller on runner (a runner namespace),
 // listed with run, started on day d of January 2026.
 func (f walletSessionsFixture) session(
 	runnerNamespace, ticket, run string,
@@ -929,8 +1284,8 @@ func listWalletSessions(
 			} {
 				runner, err := app.FindFirstRecordByData("mobile_runners", "name", name)
 				require.NoError(t, err)
-				require.NoError(t, mobilerunner.MarkAgentNamespaceReady(app, runner.Id))
-				*namespace = mobilerunner.AgentNamespace(runner.Id)
+				require.NoError(t, mobilerunner.MarkRunnerNamespaceReady(app, runner.Id))
+				*namespace = mobilerunner.RunnerNamespace(runner.Id)
 			}
 			setup(t, f, c)
 			return app
@@ -944,7 +1299,7 @@ func listWalletSessions(
 	return response.Sessions, *namespaces
 }
 
-// A runner whose agent namespace is not ready is not listed, a namespace
+// A runner whose namespace is not ready is not listed, a namespace
 // Temporal does not know or that fails to list is skipped, and the request
 // fails only when every listed namespace fails.
 func TestActionAuthorSessionsSkipsUnavailableNamespaces(t *testing.T) {
@@ -987,7 +1342,7 @@ func TestActionAuthorSessionsSkipsUnavailableNamespaces(t *testing.T) {
 					"unready",
 					false,
 				)
-				unready = mobilerunner.AgentNamespace(runner.Id)
+				unready = mobilerunner.RunnerNamespace(runner.Id)
 				f.list(c, f.admin, tc.adminErr)
 				if tc.tenantErr != nil {
 					f.list(c, f.tenant, tc.tenantErr)
@@ -1103,6 +1458,97 @@ func TestActionAuthorSessionsValidatesTheWallet(t *testing.T) {
 	}).Test(t)
 }
 
+func TestActionAuthorFCAFCoverage(t *testing.T) {
+	wallet := strings.Join(strings.Split(authoringAndroidVersion, "/")[:2], "/")
+	var response ActionAuthorFCAFCoverageResponse
+	(&tests.ApiScenario{
+		Name:           "own wallet",
+		Method:         http.MethodGet,
+		URL:            "/api/action-author/fcaf-coverage?wallet=" + wallet,
+		Headers:        map[string]string{"Authorization": "Bearer " + authoringToken(t, "userA")},
+		ExpectedStatus: http.StatusOK,
+		ExpectedContent: []string{
+			`"warnings":[]`,
+		},
+		NotExpectedContent: []string{`"profile"`},
+		TestAppFactory:     setupActionAuthorApp,
+		AfterTestFunc: func(t testing.TB, _ *tests.TestApp, res *http.Response) {
+			decodeBody(t, res, &response)
+		},
+	}).Test(t)
+	require.Equal(t, actionauthor.FCAFRelyingPartySuite, response.Suite)
+	require.NotEmpty(t, response.Roles)
+	require.Equal(t, "fcaf-reset-and-onboard", response.Roles[0].Role)
+	for _, role := range response.Roles {
+		require.Equal(t, actionauthor.FCAFMissing, role.Status, role.Role)
+	}
+	require.Equal(t, []string{}, response.Warnings)
+
+	for _, tc := range []struct{ wallet, user, reason string }{
+		{"bad", "userA", "invalid_request"},
+		// An unknown wallet is forbidden, as another organization's unpublished one.
+		{"org/unknown", "userA", "forbidden"},
+		{wallet, "userB", "forbidden"},
+	} {
+		status := http.StatusBadRequest
+		if tc.reason == "forbidden" {
+			status = http.StatusForbidden
+		}
+		(&tests.ApiScenario{
+			Name:            "wallet " + tc.wallet + " for " + tc.user,
+			Method:          http.MethodGet,
+			URL:             "/api/action-author/fcaf-coverage?wallet=" + tc.wallet,
+			Headers:         map[string]string{"Authorization": "Bearer " + authoringToken(t, tc.user)},
+			ExpectedStatus:  status,
+			ExpectedContent: []string{`"reason":"` + tc.reason + `"`},
+			TestAppFactory:  setupActionAuthorApp,
+		}).Test(t)
+	}
+
+	// A published wallet of another organization: the owner's actions do not
+	// count for the caller's organization.
+	var foreign ActionAuthorFCAFCoverageResponse
+	(&tests.ApiScenario{
+		Name:            "published wallet of another organization",
+		Method:          http.MethodGet,
+		URL:             "/api/action-author/fcaf-coverage?wallet=" + wallet,
+		Headers:         map[string]string{"Authorization": "Bearer " + authoringToken(t, "userB")},
+		ExpectedStatus:  http.StatusOK,
+		ExpectedContent: []string{`"status":"missing"`},
+		TestAppFactory: func(t testing.TB) *tests.TestApp {
+			app := setupActionAuthorApp(t)
+			record, err := app.FindFirstRecordByData(
+				"wallets", "canonified_name", strings.Split(wallet, "/")[1],
+			)
+			require.NoError(t, err)
+			record.Set("published", true)
+			require.NoError(t, app.Save(record))
+			actions, err := app.FindCollectionByNameOrId("wallet_actions")
+			require.NoError(t, err)
+			action := core.NewRecord(actions)
+			action.Set("owner", record.GetString("owner"))
+			action.Set("wallet", record.Id)
+			action.Set("name", "fcaf-reset-and-onboard")
+			action.Set("code", "appId: eu.wallet\n---\n- launchApp\n")
+			action.Set("category", "onboarding")
+			action.Set("authoring_provenance", actionauthor.Provenance{
+				FCAFRole:   "fcaf-reset-and-onboard",
+				FCAFResult: &actionauthor.FCAFResult{Status: actionauthor.FCAFResultPassed},
+			})
+			require.NoError(t, app.Save(action))
+			return app
+		},
+		AfterTestFunc: func(t testing.TB, _ *tests.TestApp, res *http.Response) {
+			decodeBody(t, res, &foreign)
+		},
+	}).Test(t)
+	require.Len(t, foreign.Roles, len(response.Roles))
+	for _, role := range foreign.Roles {
+		require.Equal(t, actionauthor.FCAFMissing, role.Status, role.Role)
+		require.Empty(t, role.Result, role.Role)
+	}
+}
+
 func TestActionAuthorSessionCloseSignalsTheChatOrCancelsTheSession(t *testing.T) {
 	notFound := serviceerror.NewNotFound("no chat")
 	for _, tc := range []struct {
@@ -1192,8 +1638,8 @@ func TestActionAuthorSessionCloseSignalsTheChatOrCancelsTheSession(t *testing.T)
 			}
 			chat = authoringExecution("ActionAuthor", chatStatus, 0)
 		}
-		c.On("DescribeWorkflowExecution", mock.Anything, authoringSessionChat, "").
-			Return(chat, tc.chatErr)
+		c.On("DescribeWorkflow", mock.Anything, authoringSessionChat, "").
+			Return(temporalclient.Description(chat), tc.chatErr)
 		(&tests.ApiScenario{
 			Name:            tc.name,
 			Method:          http.MethodPost,

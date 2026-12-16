@@ -417,7 +417,7 @@ Do not treat an entry here as approved policy until a human maintainer resolves 
 
 - status: resolved (agent)
 - owner: agent
-- context: `cmd/fcaf-pipeline-gen` resolves `${fixture.*}` tokens of copied scenario steps, but `pidIssuanceSteps` inserts steps after that rewrite and emitted a literal `${fixture.issuer_url}/sessions`. The aggregate has no `runtime.fixture`, so `pipeline.ApplyFixture` substituted `DefaultIssuerURL` (`https://issuer-backend.eudiw.dev`), which answers `401`; every scenario declares `issuer_url: https://capture-wallet.credimi.io` (`201`). Run `…-e1adb96d-…`: all 34 issuance sessions failed, and 20 of its 56 Maestro failures are in those same scenarios.
+- context: `cmd/fcaf-pipeline-gen` resolves `${fixture.*}` tokens of copied scenario steps, but `pidIssuanceSteps` inserts steps after that rewrite and emitted a literal `${fixture.issuer_url}/sessions`. The aggregate has no `runtime.fixture`, so `pipeline.ApplyFixture` substituted `DefaultIssuerURL` (`https://issuer-backend.eudiw.dev`), which answers `401`; the scenarios' production Capture `issuer_url` answered `201`. Run `…-e1adb96d-…`: all 34 issuance sessions failed, and 20 of its 56 Maestro failures are in those same scenarios.
 - decision: Resolve the base URL through `rewriteString` with the scenario fixture; regenerated complete (59 URLs) and happy-flow (17 URLs) aggregates; `TestGenerateCompleteFCAFPipeline` asserts no `${fixture.issuer_url}` survives.
 - follow-up: The stored pipeline record on credimi.io must be updated from the regenerated aggregate (`fcaf sync`). The remaining Maestro failures are wallet UI assertions against `eudiw-beta-wallet/2026-09-42-demo` (`"1" is visible`, `"Share" is visible`, …) and need flow triage.
 
@@ -494,7 +494,7 @@ Do not treat an entry here as approved policy until a human maintainer resolves 
 - options considered: (a) `fcaf.skipped` for both; (b) `not_applicable` for both; (c) `not_applicable` when the SUT's own capabilities refute the source's precondition, `fcaf.skipped` when the harness cannot build the precondition.
 - default risk: `skipped` for situation (1) parks a runnable test as "not run" although its premise is provably false for this SUT; `not_applicable` for situation (2) publishes as "not applicable" a test nobody has executed, and misreports a missing fixture/permission as a profile exclusion.
 - decision: (c). `WS_RP_MS_ProtocolMessages__151`'s `oid4vp.error_response_required` assertion carries `not_applicable_when_wallet_supports_format: mso_mdoc`, so it returns `not_applicable` once the wallet advertises the format the source assumed absent. Preconditions the harness cannot construct use `fcaf.skipped` with the missing fixture or permission as the reason.
-- follow-up: A `fcaf.skipped` reason must name the unbuilt precondition, never the wallet's behaviour (see "Rule: encode the source, not what the reference wallet can pass" in `pkg/fcaf/MEMORY.md`).
+- follow-up: A `fcaf.skipped` reason must name the unbuilt precondition, never the wallet's behaviour (see "Preserve assertion integrity" in `.agents/skills/fcaf-definitions/SKILL.md`).
 
 ### 2026-10-14 - FCAF: embedding the Debian iso-codes ISO 3166-2 list (LGPL-2.1-or-later) in an AGPL repository
 
@@ -562,11 +562,11 @@ Do not treat an entry here as approved policy until a human maintainer resolves 
 
 - status: resolved (user decision 26/10/2026)
 - owner: human maintainer
-- context: The ws_ap task asked for runs against `beta-capture-wallet.credimi.io`, but on 26/10/2026 beta served none of the `759bab5` issuance contract (`evidence_mode`, `offer_scheme`, `offer_mutation`, `issuance_response_scenario`, `GET /sessions/{id}/requests`), while production `capture-wallet.credimi.io` served all of it.
+- context: The ws_ap task asked for runs against `beta-capture-wallet.credimi.io`, but on 26/10/2026 beta served none of the `759bab5` issuance contract (`evidence_mode`, `offer_scheme`, `offer_mutation`, `issuance_response_scenario`, `GET /sessions/{id}/requests`), while production Capture served all of it.
 - question: Which host do the ws_ap scenarios and emulator runs use?
 - options considered: production; wait for beta.
 - default risk: on beta every ws_ap scenario is refused or silently loses its evidence.
-- decision: production `capture-wallet.credimi.io`, the existing scenario's host.
+- decision: production Capture, now `https://test-issuer-verifier.credimi.io`.
 
 ### 2026-10-26 - FCAF attestation provider: offer-by-value tests and the eu-eaa-offer scheme
 
@@ -764,7 +764,7 @@ Do not treat an entry here as approved policy until a human maintainer resolves 
 
 ### 2026-11-05 - Action author session grants until Temporal authenticates callers
 
-- status: open (item 1 superseded for the agent queue on 12/11/2026, see "Action author sessions in per-runner namespaces"; item 2 stays open)
+- status: open (item 1 superseded for the agent queue on 12/11/2026, see "Action author sessions in per-runner namespaces", and closed for `<runner_id>-TaskQueue` on 19/11/2026, see "Pipeline device work in per-runner namespaces"; item 2 stays open)
 - owner: human maintainer
 - context: Temporal is unauthenticated, so anyone who reaches it could start an `Action author session` workflow, or enqueue a semaphore ticket, and skip the start endpoint's membership, device and allowance checks. The start endpoint signs each ticket it enqueues (`actionauthor.SignTicket`, `SessionInput.TicketGrant`); the semaphore's start activity starts only a ticket signed for exactly its session, then signs the session itself (`actionauthor.SignSession`, `SessionInput.Grant`; the session grant is only in the session's own history, never in the semaphore's), records the run it started (`action_author_sessions`, `actionauthor.RecordSessionRun`), and every Credimi activity the session or its agent calls accepts only that run with a valid grant (`activities.lookupSessionStart`). A ticket enqueued without Credimi's signature, a closed session's grant replayed under the same workflow ID, a terminated session restarted with its copied input, and a workflow started under the ticket's ID before Credimi (adopted by `USE_EXISTING` but without a grant) are therefore refused. Temporal authentication is out of scope and needs its own plan.
 - questions and options considered:
@@ -776,7 +776,7 @@ Do not treat an entry here as approved policy until a human maintainer resolves 
 
 ### 2026-11-09 - Published mobile runners are superuser-only until a task-queue authorizer exists
 
-- status: resolved
+- status: resolved, superseded on 19/11/2026 by "Pipeline device work in per-runner namespaces": organization owners may publish their runners again
 - owner: human maintainer
 - context: Temporal namespace roles cannot scope a runner to its own task queue. A published tenant runner receives `<namespace>:write` on every published organization's namespace, so a tenant publishing its own runner could poll or answer other tenants' activity tasks.
 - question: Who may set `mobile_runners.published`?
@@ -787,7 +787,7 @@ Do not treat an entry here as approved policy until a human maintainer resolves 
 
 ### 2026-11-09 - Custom Temporal authorizer for runner task-queue isolation
 
-- status: open
+- status: resolved on 19/11/2026 with option (c), per-runner namespaces; see "Pipeline device work in per-runner namespaces"
 - owner: human maintainer
 - context: Runner tokens grant namespace-wide `write`. The token subject is `mobile-runner:<canonical runner path>`, so the runner's task queue is the subject without the prefix plus `-TaskQueue`.
 - question: How should Temporal limit a runner to its own task queue?
@@ -976,3 +976,104 @@ Do not treat an entry here as approved policy until a human maintainer resolves 
   - (f) the global cap of 4096 pending codes (`503 too_many_codes`) can be filled by many owner accounts.
 - default risk: as listed in the decision.
 - follow-up: revisit (a) if dashboards are shared with people who should not reconfigure the runner; (e) if runners are deployed behind proxies.
+
+### 2026-11-19 - Pipeline device work in per-runner namespaces
+
+- status: resolved (plan approved by the user 19/11/2026)
+- owner: human maintainer
+- context: Temporal authorizes only per namespace, so a runner token for an organization namespace could poll, start and answer anything there, including another runner's `<runner_id>-TaskQueue`. Resolves "Custom Temporal authorizer for runner task-queue isolation" (2026-11-09) with option (c), supersedes "Published mobile runners are superuser-only until a task-queue authorizer exists" (2026-11-09), and closes item 1 of "Action author session grants until Temporal authenticates callers" (2026-11-05).
+- question: where does the device work of a pipeline run, and what may a runner token open?
+- options considered: a custom Temporal authorizer or an authorizing proxy (both keep organization namespaces shared by runners); Credimi activities that start, wait for and cancel workflows in the runner namespace (custom bridge logic); Temporal Nexus operations served in each runner namespace (Temporal's built-in cross-namespace calls).
+- decisions:
+  - Every runner that is not disabled owns `runner-<mobile_runners record id>` and one Nexus endpoint of the same name, targeting `PipelineTaskQueue` in that namespace; it is created with the namespace and deleted with the runner record (disabling keeps it). The pipeline stays in the organization namespace and runs each device's work through three asynchronous operations of the `mobile-device` service on that endpoint: `Prepare a mobile device`, `Run a mobile automation step` (one per mobile step) and `Clean up a mobile device`, each backed by an ordinary workflow there carrying the memo `credimi_pipeline_run`.
+  - Every operation accepts only an organization pipeline as caller: the first Nexus link must name a workflow in an organization namespace (not `runner-*`) equal to the input's pipeline namespace, the link must name the input's pipeline run (a step also accepts a `Run linked steps` block of it), Prepare and Clean up must use the workflow ID Credimi computes, and the device must be hosted by the endpoint's runner; anything else fails non-retryably.
+  - Runner namespaces run one Credimi worker that registers only the device workflows, the step workflow, the action author session, the `mobile-device` service and the activities they need; the device and runner activities refuse, non-retryably, a runner other than the namespace's.
+  - Runner tokens grant exactly `runner-<record id>:write`, for every runner kind and both scopes.
+  - Users see a runner-namespace workflow in the embedded Temporal UI and the run page only when it is a Prepare, Clean up or mobile step workflow, its `credimi_pipeline_run` memo names a `pipeline_results` row of the user's organization, and one of that row's devices is hosted by the runner owning the namespace. The memo is a claim: only the runner that ran a pipeline's devices could forge one, and that runner already controls those results.
+  - Organization owners (and superusers or the internal admin key) may publish their runners again: a published runner reaches other organizations' device work only in its own namespace. `POST /api/mobile-runner` ignores the `published` value sent by members.
+  - Accepted: terminating (not cancelling) a pipeline abandons its Nexus operations. A running step workflow continues until its own execution timeout (the pipeline's) and the device is not cleaned, as on `main` for cleanup. A disabled or deleted runner no longer stalls a pipeline: its namespace worker stops, and every operation fails after its 5-minute schedule-to-start timeout (`deviceOperationScheduleToStart`, review of 19/11/2026).
+  - Accepted: the runner owner holds `runner-<id>:write`, so they can answer the Nexus and workflow tasks of their own runner namespace. They can affect only their own devices and the runs on them.
+  - Review of 19/11/2026: a workflow in a runner namespace could set its own `nexus-link` header on an operation, which Temporal 1.32 copies over the caller link it writes, and so call the operations of its own endpoint as any organization pipeline. Temporal's `component.nexusoperations.disallowedHeaders` and `nexusoperation.disallowedHeaders` (the CHASM Nexus implementation reads its own key; `deployment/dynamicconfig/development-sql.yaml`) now list the nine 1.32.2 defaults plus `nexus-link`, `nexus-request-id`, `nexus-operation-token`, `temporal-callback-token` and `nexus-callback-temporal-callback-token` (each key replaces the defaults, so a Temporal upgrade must re-check them); the server refuses them case-insensitively. The caller link must also name the input's pipeline run (or, for a step, a `Run linked steps` block whose parent is that run), and Prepare and Clean up must use the workflow ID Credimi computes.
+  - Review of 19/11/2026: `POST /api/pipeline/mobile-flow` requires `mobile_flow_token`, signed by the `Sign a mobile flow token` activity for the calling pipeline run only (label `credimi/mobile-flow/v1`, key from the users auth token secret, no expiry: the endpoint also requires the run to be running) and written by `ConformanceCheckSetupHook` into wallet conformance checks; knowing a run's IDs no longer drives its devices. The token is in the pipeline's history, which only its organization reads.
+  - Follow-up of 20/11/2026 (approved plan): `organizations.published` is removed (migration `1794900300_removed_organizations_published.js`). It existed so a published runner served only the namespaces of organizations that had published something; runners no longer serve organization namespaces. Published runners, tenant or admin-managed, are shared with every organization (`mobilerunner.SharedWith`): only an organization that chooses a runner gives it information, and the device list names the runner's owner. The result-storage guard keeps three conditions: the device is in the result's `devices`, its runner is published, and the caller's organization owns that runner. Public organizations are the ones listed in `hub_organizations`, which now includes owners of published pipelines.
+  - Review of 20/11/2026 (approved plan): CI auto-selection by `device_type` offers only ready runners the caller owns, then published admin-managed runners; another organization's tenant runner runs CI work only when the request names its device. Runner addresses, device serials and the `mobile_runners`/`mobile_devices` records (agent settings included) are visible only to their organization (`1794900400_restrict_mobile_runner_reads.js`; Credimi's lists omit `url`, device details and `serial` for other organizations). A result upload's answer lists only the files that upload stored.
+  - Approved plan, 20/11/2026: child pipelines borrow the parent's prepared devices (`PrepareInput.Device`, `parent_device`); the parent owns their cleanup. Accepted risk: a cancellation policy that skips the parent's cleanup also leaves the child's installs on the device.
+- default risk: the action author agent shares `runner-<id>` with pipeline device work, so a compromised agent can read the device-step histories of every organization that used that runner. Accepted.
+- follow-up: none.
+
+### 2026-11-30 - FCAF sessions that save actions without a human review
+
+- status: resolved
+- owner: human maintainer (decided by the user)
+- context: FCAF authoring sessions run unattended for hours, then wait up to 6 hours for a review in which nothing is discussed with the agent. The approved plan "FCAF authoring: keep correct actions when the wallet or browser fails them, and save FCAF sessions automatically" adds `fcaf_auto_save` at session start, signed by Credimi in the session grant: the `Save authored wallet action` activity then saves without an approval, the action's provenance is marked `unreviewed` (approved by the session's actor) and keeps the version it replaced (`previous`), and owners keep or discard it from the FCAF coverage (`POST /api/action-author/fcaf-actions/keep` and `/discard`).
+- question: may FCAF sessions save actions without human review, and on which runners?
+- options considered: review every FCAF session as today; allow auto-save only on runners the organization owns; allow it on every runner the user can use, shared ones included.
+- decision: yes, on by default at session start (the user can untick it), on any runner the user can use, shared ones included (default changed to on 2026-12-02).
+- default risk: a shared runner's owner controls the agent and can save valid but unwanted FCAF role actions on the wallet; they appear as "not reviewed" in the FCAF coverage for an owner of the organization to keep or discard. An automatic save never saves an action without an FCAF role nor replaces a published action, and a not-reviewed profile is not given to later sessions. An action whose replaced version is too large to keep with it (provenance over 60000 bytes) cannot be restored by discarding it; the runner can make the new provenance large enough that only the replaced version's provenance is dropped: Discard restores the code; the old provenance comes back only when it fit. An automatic save may also replace in place an unpublished FCAF role action of the organization (`replaceAction`), which the organization's FCAF pipelines use at once until an owner discards it. An unreviewed action cannot be published until an owner keeps it.
+- follow-up: none.
+
+### 2026-12-09 - Device screen lock PIN and the reserved ${CREDIMI_DEVICE_PIN}
+
+- status: resolved
+- owner: human maintainer (decided by the user)
+- context: some wallets (`nl.vidua.wallet`) refuse to run without a secure lock screen; others (`com.compellio.wallet`, "Log in with biometrics") open Android's own "Authentication required" prompt, which asks for the phone's PIN in the middle of a flow.
+- question: how do runner devices with a screen lock PIN get unlocked, and how do wallet actions type that PIN?
+- options considered: set and clear a PIN at runtime with `locksettings`; keep the PIN in the device images and give it to the runner per device.
+- decision: devices may carry a 4–16 digit screen lock PIN in the runner config (`screen_lock_pin`, read by activities as `SCREEN_LOCK_PIN`). credimi-extra unlocks Android devices with it before installs and every Maestro run, and passes it as `-e CREDIMI_DEVICE_PIN`, which `ValidateCode` and the agent's validation accept as the one reserved substitution and `ActionParameters` leaves out. Golden and redroid images carry their PIN; nothing sets or clears a lock at runtime.
+- default risk: the PIN is in Temporal history inside the Maestro failure `args` and Maestro's output, like every `-e` value; it is masked on the run page, in live progress and in telemetry. Any flow that runs on the device can read it (pipeline Maestro code is not validated, so it can type the variable and screenshot it), and the action author's model can see it in replay output. Runner owners must use a test-only PIN, never a personal one.
+- follow-up: none.
+
+### 2026-08-31 - FCAF relying-party happy-flow pipeline scope
+
+- status: resolved (maintainer decision 31/08/2026)
+- owner: human maintainer
+- context: `cmd/fcaf-pipeline-gen` generates a happy-flow pipeline besides the complete validation: the shared-evidence positive batch of the catalog, deliberately not the full assessment (`happyFlowScenarioNames`).
+- question: Which tests does the happy flow cover?
+- options considered: (a) the scenarios that own the positive test batches (at least five positive tests each; 14 scenarios and 423 test IDs on 31/08/2026); (b) a positives-only aggregate of all 75 positive scenarios (500 tests, about 86 wallet actions, "the full assessment minus the negatives"); (c) a strict single-presentation flow (72 tests, below the expected 200+ checks).
+- default risk: (a) leaves positive tests that only fragmented one-test DCQL scenarios own to the complete validation.
+- decision: (a); the maintainer rejected (b) and (c).
+- follow-up: none.
+
+### 2026-10-14 - FCAF report-level `Status` is `failed` when only `not_applicable` or skipped tests do not pass
+
+- status: open
+- owner: human maintainer
+- context: `reportStatus` (`pkg/fcaf/engine/report.go`) returns `failed` whenever a test's status is not `pass` (`HasNonPassingTests`), so a report whose only non-passing tests are `not_applicable` or `skipped` is `failed`, although the derived views (`ExecutedTest.Status`, `TestOutcome.Status`, `Presentation.SummaryFilters`) carry `not_applicable` apart.
+- question: Should `not_applicable` and `skipped` tests make the report `failed`?
+- options considered: keep it; ignore `not_applicable` only; ignore both.
+- default risk: a Wallet that fails nothing reads as failed; ignoring `skipped` reads tests nobody ran as passed.
+- decision:
+- follow-up:
+
+### 2026-10-14 - Webapp sites that stringify pipeline YAML with the default schema
+
+- status: open
+- owner: human maintainer
+- context: `serializeYaml` (`webapp/src/lib/pipeline/utils.ts`) writes YAML 1.1 with a custom `!!int` tag so date-like and octal-looking scalars survive the Go parser. Three other sites still call `stringify` from `yaml` with the default schema: `pipeline-form/runtime-options-form/runtime-options-form.svelte.ts`, `pipeline-form/steps/fcaf-validation/fcaf-validation-step-form.svelte.ts` and `pipeline-form/steps/fcaf-validation/index.ts`.
+- question: Should every site that writes pipeline YAML use `serializeYaml`?
+- options considered: migrate the three sites; leave them, since their values have not hit the problem.
+- default risk: a date-like or octal-looking value written by those forms changes type when the pipeline is parsed.
+- decision:
+- follow-up:
+
+### 2026-10-26 - Stored FCAF attestation-provider report keeps full-mode evidence in clear
+
+- status: open
+- owner: human maintainer
+- context: The attestation-provider scenarios create Capture issuance sessions with `evidence_mode: "full"`, and the stored FCAF report keeps that evidence: Client Attestations, PoPs, proofs and key attestations in clear (tokens, codes and credentials stay redacted), plus other callers' unattributed requests read from `GET /sessions/{id}/requests` by the scenarios that need them.
+- question: May the stored report hold that material, including requests of callers other than the Wallet under test?
+- options considered: keep it (the verdicts need it, and reviewers can check them); redact or drop it after validation; keep only what an assertion read.
+- default risk: anyone who can read the report sees the Wallet's attestations and proofs and other clients' requests to the same Capture deployment.
+- decision:
+- follow-up:
+
+### 2026-10-27 - FCAF report `presentation.deeplink` is the first deeplink found
+
+- status: open
+- owner: human maintainer
+- context: `evidenceMapDeeplink` (`pkg/fcaf/engine/presentation.go`) returns the first deeplink found in the report evidence, in sorted evidence-key order. On the first credimi.io attestation-provider run (27/10/2026) it was the `eu-eaa-offer://` offer of the failed engagement, not the main issuance.
+- question: Which deeplink should the report present?
+- options considered: keep the first one found; prefer the main issuance or presentation deeplink; list every deeplink.
+- default risk: the report shows a deeplink that is not the main interaction.
+- decision:
+- follow-up:

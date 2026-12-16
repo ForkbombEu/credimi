@@ -27,7 +27,7 @@ cta:
   href: '/hub/conformance-checks/fcaf/wallet_solution/relying_party'
   label: 'Explore FCAF test cases'
 date: 2026-10-24
-updatedOn: 2026-10-24
+updatedOn: 2026-12-16
 socialCard: /og/eudiw-conformance.png
 socialCardAlt: 'Prepare your EUDI wallet for certification: the rules in CIR (EU) 2024/2981, FCAF functional tests on the Wallet Solution, and evidence for every run.'
 tags:
@@ -128,6 +128,16 @@ While FCAF matures, you can already work against it:
 5. **Track the framework.** Follow the FCAF [content changelog](https://conformance.eudi.dev/latest/fcaf/CHANGELOG/) and re-run when test cases change.
 
 <div class="content-quote"><p>FCAF tells you what to test. Running it on every release tells you whether you still pass.</p></div>
+
+## Extras: check a credential before testing the wallet
+
+If your Implementation Conformance Statement lists SD-JWT VC, check the test credential against the profile you plan to use. A missing claim in the fixture can look like a wallet failure.
+
+1. Open the [Attestation rulebook playground](https://attestbook.credimi.io/playground). Select the rulebook, version and attestation type your test issuer used.
+2. Paste a compact SD-JWT VC with synthetic data and choose **Run validation**.
+3. Read the violations against the selected version. If a required claim has the wrong type, correct the issuer fixture and issue a fresh credential before repeating the wallet test.
+
+Save the rulebook version with the result. A structural check does not verify issuer trust or certify the wallet.
 
 ## How does Credimi run FCAF test cases?
 

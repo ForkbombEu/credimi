@@ -70,7 +70,7 @@ assertions:
   input: evidence.numeric_issuance
   params:
     field: credential_configuration_id
-    value: urn:credimi:numeric-claims:1.sd-jwt.key-attestation-required
+    one_of: [urn:credimi:numeric-claims:1.sd-jwt.key-attestation-required, urn:credimi:numeric-claims:1.sd-jwt.jwt-proof]
 - id: wallet_stored_the_numeric_data_type_trap_credential
   validator: evidence.screenshot_named
   input: evidence.numeric_issuance_screenshots

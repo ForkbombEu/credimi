@@ -5,7 +5,6 @@
 package pipeline
 
 import (
-	"encoding/json"
 	"errors"
 	"fmt"
 	"maps"
@@ -175,9 +174,9 @@ func linkedStepsOutput(
 }
 
 // linkedBlockRetryable decides whether a failed block attempt is retried. A failure inside
-// an activity or child workflow is retried with a fresh deeplink, even when the inner error
-// is non-retryable for the same input. Engine errors raised before a step is scheduled
-// (input resolution, failed dependencies, oversized input) are non-retryable.
+// an activity, child workflow or Nexus operation is retried with a fresh deeplink, even when
+// the inner error is non-retryable for the same input. Engine errors raised before a step is
+// scheduled (input resolution, failed dependencies, oversized input) are non-retryable.
 func linkedBlockRetryable(err error) bool {
 	var activityErr *temporal.ActivityError
 	if errors.As(err, &activityErr) {
@@ -185,6 +184,10 @@ func linkedBlockRetryable(err error) bool {
 	}
 	var childErr *temporal.ChildWorkflowExecutionError
 	if errors.As(err, &childErr) {
+		return true
+	}
+	var nexusErr *temporal.NexusOperationError
+	if errors.As(err, &nexusErr) {
 		return true
 	}
 	var appErr *temporal.ApplicationError
@@ -421,23 +424,12 @@ func linkedStepsFailure(firstStepID string, err error) pipelineStepFailure {
 	if temporal.IsTimeoutError(err) || temporal.IsTerminatedError(err) {
 		return newPipelineStepFailure(firstStepID, err)
 	}
-	errs, ok := workflowengine.ParseWorkflowError(err).Details["errors"].([]any)
-	if !ok || len(errs) == 0 {
+	failures := workflowengine.StepFailures(workflowengine.ParseWorkflowError(err))
+	if len(failures) == 0 {
 		return newPipelineStepFailure(firstStepID, err)
 	}
-	raw, marshalErr := json.Marshal(errs[0])
-	if marshalErr != nil {
-		return newPipelineStepFailure(firstStepID, err)
-	}
-	var failure workflowengine.WorkflowError
-	if json.Unmarshal(raw, &failure) != nil {
-		return newPipelineStepFailure(firstStepID, err)
-	}
-	stepID, _ := failure.Details["step_id"].(string)
-	if stepID == "" {
-		return newPipelineStepFailure(firstStepID, err)
-	}
-	return pipelineStepFailure{StepID: stepID, Failure: failure}
+	stepID, _ := failures[0].Details["step_id"].(string)
+	return pipelineStepFailure{StepID: stepID, Failure: failures[0]}
 }
 
 // handleLinkedStepsFailure records a failed block. With continue_on_error the failing

@@ -15,6 +15,7 @@ import (
 	"github.com/forkbombeu/credimi/pkg/internal/middlewares"
 	"github.com/forkbombeu/credimi/pkg/internal/mobilerunner"
 	"github.com/forkbombeu/credimi/pkg/internal/pbutils"
+	"github.com/forkbombeu/credimi/pkg/internal/temporalclient"
 	"github.com/forkbombeu/credimi/pkg/workflowengine/activities"
 	"github.com/forkbombeu/credimi/pkg/workflowengine/pipeline"
 	"github.com/pocketbase/pocketbase/core"
@@ -98,11 +99,11 @@ func stubLiveViewWorkflow(
 	description.WorkflowExecutionInfo.Type.Name = workflowType
 	mockClient := temporalmocks.NewClient(t)
 	mockClient.On(
-		"DescribeWorkflowExecution",
+		"DescribeWorkflow",
 		mock.Anything,
 		workflowID,
 		"run-1",
-	).Return(description, nil).Once()
+	).Return(temporalclient.Description(description), nil).Once()
 	if status == enums.WORKFLOW_EXECUTION_STATUS_RUNNING {
 		mockClient.On(
 			"QueryWorkflow",
@@ -195,6 +196,17 @@ func createLiveViewDevice(
 	return deviceID, runner
 }
 
+// preparedLiveViewDevice is the setted_devices entry of an emulator the
+// pipeline has prepared.
+func preparedLiveViewDevice() map[string]any {
+	return map[string]any{
+		"serial": "emulator-5554",
+		"type":   "android_emulator",
+	}
+}
+
+// The runner looks the live view up by the pipeline run, which it later asks
+// Credimi about.
 func TestPipelineLiveViewOpensAndroidDevice(t *testing.T) {
 	// Set to prove Credimi never forwards an internal admin key to a runner.
 	t.Setenv("CREDIMI_INTERNAL_ADMIN_KEY", "internal-admin-key")
@@ -203,10 +215,7 @@ func TestPipelineLiveViewOpensAndroidDevice(t *testing.T) {
 	server, calls := newLiveViewRunner(t, http.StatusOK, map[string]any{"path": "/live/tok"})
 	deviceID, runner := createLiveViewDevice(t, app, authRecord, server.URL, true)
 	stubPipelineLiveViewTemporal(t, enums.WORKFLOW_EXECUTION_STATUS_RUNNING, map[string]any{
-		deviceID: map[string]any{
-			"serial": "emulator-5554",
-			"type":   "android_emulator",
-		},
+		deviceID: preparedLiveViewDevice(),
 	})
 
 	rec := servePipelineLiveView(t, app, authRecord, PipelineLiveViewInput{
@@ -268,8 +277,8 @@ func stubLiveViewSession(t *testing.T, app *tests.TestApp, s liveViewSession) *[
 			false,
 			enums.HISTORY_EVENT_FILTER_TYPE_ALL_EVENT,
 		).Return(s.history(t, app, s.runs[0], !s.unsigned)).Maybe()
-		c.On("DescribeWorkflowExecution", mock.Anything, s.sessionID, s.runs[0]).
-			Return(authoringExecution(activities.ActionAuthorSessionWorkflowName, s.status, 0), nil).
+		c.On("DescribeWorkflow", mock.Anything, s.sessionID, s.runs[0]).
+			Return(temporalclient.Description(authoringExecution(activities.ActionAuthorSessionWorkflowName, s.status, 0)), nil).
 			Maybe()
 	}
 	namespaces := []string{}
@@ -442,7 +451,7 @@ func TestPipelineLiveViewRefusesActionAuthorSessionsOfOthers(t *testing.T) {
 			require.Empty(t, *calls)
 			workflow.AssertNotCalled(
 				t,
-				"DescribeWorkflowExecution",
+				"DescribeWorkflow",
 				mock.Anything,
 				mock.Anything,
 				mock.Anything,
@@ -550,8 +559,8 @@ func TestPipelineLiveViewChecksTheSessionOwnerBeforeItsStatus(t *testing.T) {
 			description := pipelineMobileFlowDescription(t, tc.status, []string{"tenant/runner-1"})
 			description.WorkflowExecutionInfo.Type.Name = activities.ActionAuthorSessionWorkflowName
 			mockClient := &temporalmocks.Client{}
-			mockClient.On("DescribeWorkflowExecution", mock.Anything, authoringSessionID, "run-1").
-				Return(description, nil).
+			mockClient.On("DescribeWorkflow", mock.Anything, authoringSessionID, "run-1").
+				Return(temporalclient.Description(description), nil).
 				Maybe()
 			original := pipelineLiveViewTemporalClient
 			t.Cleanup(func() { pipelineLiveViewTemporalClient = original })
@@ -570,7 +579,7 @@ func TestPipelineLiveViewChecksTheSessionOwnerBeforeItsStatus(t *testing.T) {
 			if tc.code == http.StatusNotFound {
 				mockClient.AssertNotCalled(
 					t,
-					"DescribeWorkflowExecution",
+					"DescribeWorkflow",
 					mock.Anything,
 					mock.Anything,
 					mock.Anything,
@@ -588,7 +597,7 @@ func TestPipelineLiveViewNeverContactsTenantLoopbackRunner(t *testing.T) {
 	server, calls := newLiveViewRunner(t, http.StatusOK, map[string]any{"path": "/live/tok"})
 	deviceID, _ := createLiveViewDevice(t, app, authRecord, server.URL, false)
 	stubPipelineLiveViewTemporal(t, enums.WORKFLOW_EXECUTION_STATUS_RUNNING, map[string]any{
-		deviceID: map[string]any{"serial": "emulator-5554", "type": "android_emulator"},
+		deviceID: preparedLiveViewDevice(),
 	})
 
 	rec := servePipelineLiveView(t, app, authRecord, PipelineLiveViewInput{
@@ -608,7 +617,7 @@ func TestPipelineLiveViewRequiresRunnerCredentialSecret(t *testing.T) {
 	server, calls := newLiveViewRunner(t, http.StatusOK, map[string]any{"path": "/live/tok"})
 	deviceID, _ := createLiveViewDevice(t, app, authRecord, server.URL, true)
 	stubPipelineLiveViewTemporal(t, enums.WORKFLOW_EXECUTION_STATUS_RUNNING, map[string]any{
-		deviceID: map[string]any{"serial": "emulator-5554", "type": "android_emulator"},
+		deviceID: preparedLiveViewDevice(),
 	})
 
 	rec := servePipelineLiveView(t, app, authRecord, PipelineLiveViewInput{
@@ -747,7 +756,7 @@ func TestPipelineLiveViewForwardsRunnerRefusals(t *testing.T) {
 			})
 			deviceID, _ := createLiveViewDevice(t, app, authRecord, server.URL, true)
 			stubPipelineLiveViewTemporal(t, enums.WORKFLOW_EXECUTION_STATUS_RUNNING, map[string]any{
-				deviceID: map[string]any{"serial": "emulator-5554", "type": "android_emulator"},
+				deviceID: preparedLiveViewDevice(),
 			})
 
 			rec := servePipelineLiveView(t, app, authRecord, PipelineLiveViewInput{

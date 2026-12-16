@@ -6,6 +6,7 @@ suite:
   sut: wallet_solution
   role: attestation_provider
   section: security_mechanisms.device_binding
+requires_key_attestation: true
 applicability:
   profile: EUDI_specific
   issuance_flow: authorization_code

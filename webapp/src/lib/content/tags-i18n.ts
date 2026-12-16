@@ -32,6 +32,7 @@ export const tagsTranslations: Record<string, string> = {
 	overview: m.tag_overview(),
 	api: m.tag_api(),
 	guide: m.tag_guide(),
+	news: m.News(),
 	company: m.tag_company(),
 	'about-credimi': m.tag_about_credimi(),
 	automation: m.tag_automation(),

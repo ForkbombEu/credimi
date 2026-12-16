@@ -15,6 +15,7 @@ import (
 
 	"github.com/forkbombeu/credimi/pkg/internal/actionauthor"
 	"github.com/forkbombeu/credimi/pkg/internal/errorcodes"
+	"github.com/forkbombeu/credimi/pkg/internal/temporalclient"
 	"github.com/forkbombeu/credimi/pkg/internal/temporalcrypto"
 	"github.com/forkbombeu/credimi/pkg/workflowengine"
 	"github.com/pocketbase/pocketbase/core"
@@ -132,6 +133,10 @@ func signedSessionHistory(
 		Platform:                field("platform"),
 		WalletVersionIdentifier: field("wallet_version_identifier"),
 		ActorID:                 field("actor_id"),
+		Mode:                    field("mode"),
+		FCAFSuite:               field("fcaf_suite"),
+		FCAFFix:                 input["fcaf_fix"] == true,
+		FCAFAutoSave:            input["fcaf_auto_save"] == true,
 	})
 	require.NoError(t, err)
 	signed := maps.Clone(input)
@@ -236,11 +241,11 @@ func validSessionLookup(t *testing.T, app core.App) sessionLookup {
 func (l sessionLookup) client() *temporalmocks.Client {
 	mockClient := &temporalmocks.Client{}
 	stubSessionRuns(mockClient, authorTestSessionID, l.runs...)
-	mockClient.On("DescribeWorkflowExecution", mock.Anything, authorTestAuthorID, authorTestAuthorRun).
-		Return(l.author, l.authorErr).
+	mockClient.On("DescribeWorkflow", mock.Anything, authorTestAuthorID, authorTestAuthorRun).
+		Return(temporalclient.Description(l.author), l.authorErr).
 		Maybe()
-	mockClient.On("DescribeWorkflowExecution", mock.Anything, authorTestSessionID, authorTestParentRun).
-		Return(l.session, l.sessionErr).
+	mockClient.On("DescribeWorkflow", mock.Anything, authorTestSessionID, authorTestParentRun).
+		Return(temporalclient.Description(l.session), l.sessionErr).
 		Maybe()
 	mockClient.On(
 		"GetWorkflowHistory",
@@ -586,6 +591,7 @@ func TestSaveAuthoredWalletActionSavesForTheSessionActor(t *testing.T) {
 				Slot:    "other",
 				Outcome: actionauthor.OutcomeSuccess,
 			}),
+			Key: "a1",
 		}
 		if edit != nil {
 			edit(&approval)
@@ -601,9 +607,9 @@ func TestSaveAuthoredWalletActionSavesForTheSessionActor(t *testing.T) {
 		CandidateSHA256: actionauthor.CodeSHA256(code),
 		InstallerSHA256: build.InstallerSHA256,
 		PackageID:       "eu.wallet",
-		ReplayCount:     1,
 		Approval:        approval(nil),
 		Spec:            actionauthor.Spec{Slot: "other"},
+		BatchKey:        "a1",
 	}
 
 	for name, token := range map[string]string{
@@ -623,6 +629,13 @@ func TestSaveAuthoredWalletActionSavesForTheSessionActor(t *testing.T) {
 		requireActivityError(t, err, errorcodes.RecordNotAccessible, true)
 		require.ErrorContains(t, err, actionauthor.ErrForbidden.Error(), name)
 	}
+
+	// An approval of a1 does not save a2.
+	another := payload
+	another.BatchKey = "a2"
+	_, err = a().save(t.Context(), caller, another)
+	requireActivityError(t, err, errorcodes.RecordNotAccessible, true)
+	require.ErrorContains(t, err, "approval is for another action")
 
 	disallowed := payload
 	disallowed.Code = "appId: eu.wallet\n---\n- runScript: x.js\n- assertVisible: Home\n- takeScreenshot: home\n"
@@ -783,8 +796,8 @@ func sessionRunsClient(
 	mockClient := &temporalmocks.Client{}
 	stubSessionRuns(mockClient, authorTestSessionID, runs...)
 	for _, run := range runs {
-		mockClient.On("DescribeWorkflowExecution", mock.Anything, authorTestSessionID, run).
-			Return(sessionDescription(), nil).
+		mockClient.On("DescribeWorkflow", mock.Anything, authorTestSessionID, run).
+			Return(temporalclient.Description(sessionDescription()), nil).
 			Maybe()
 		mockClient.On(
 			"GetWorkflowHistory",
@@ -1012,8 +1025,8 @@ func TestLookupSessionStartAcceptsOnlyTheTrustedRun(t *testing.T) {
 		authorTestParentRun: signedSessionHistory(t, app, input),
 		"replayed-run":      signedSessionHistory(t, app, input),
 	}, l.runs...)
-	mockClient.On("DescribeWorkflowExecution", mock.Anything, authorTestAuthorID, authorTestAuthorRun).
-		Return(l.author, nil)
+	mockClient.On("DescribeWorkflow", mock.Anything, authorTestAuthorID, authorTestAuthorRun).
+		Return(temporalclient.Description(l.author), nil)
 	a.authorSessionLookup = authorSessionLookup{
 		app:            app,
 		temporalClient: func(string) (client.Client, error) { return mockClient, nil },
@@ -1057,11 +1070,11 @@ func TestReadActionAuthorSessionReadsATrustedSessionInAnyState(t *testing.T) {
 		mockClient := &temporalmocks.Client{}
 		stubSessionRuns(mockClient, authorTestSessionID, authorTestParentRun)
 		mockClient.On(
-			"DescribeWorkflowExecution",
+			"DescribeWorkflow",
 			mock.Anything,
 			authorTestSessionID,
 			authorTestParentRun,
-		).Return(completed, nil).Maybe()
+		).Return(temporalclient.Description(completed), nil).Maybe()
 		mockClient.On(
 			"GetWorkflowHistory",
 			mock.Anything,

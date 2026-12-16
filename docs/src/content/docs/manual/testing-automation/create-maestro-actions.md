@@ -35,6 +35,8 @@ A Maestro action typically contains steps such as:
 - navigate to a screen
 - accept or present a credential
 
+If a wallet opens Android's own prompt for the phone's screen lock PIN (for example "Authentication required" when you turn on biometric login), type it with `inputText: ${CREDIMI_DEVICE_PIN}` followed by `pressKey: Enter`. The runner fills in the PIN of the device the action runs on, so never write the phone's PIN as a literal; the wallet's own PIN is a different value.
+
 ![Maestro editor](../images/maestro-editor.png)
 
 ## Action categories

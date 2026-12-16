@@ -27,7 +27,7 @@ cta:
   href: '/hub/conformance-checks/fcaf/wallet_solution/relying_party'
   label: 'Explore FCAF test cases'
 date: 2026-10-23
-updatedOn: 2026-10-24
+updatedOn: 2026-12-16
 socialCard: /og/fcaf-conformance.png
 socialCardAlt: 'Run all 617 FCAF test cases on real devices: 184 scenarios, real flows with Maestro and StepCI, SHA-256 hashed evidence.'
 tags:
@@ -154,6 +154,16 @@ was judged on, and the normative references from FCAF and the implementing regul
 
 Published pipelines also feed the public [scoreboard](/scoreboard), so others can see which
 scenarios a component runs.
+
+## Extras: investigate a blocked issuance
+
+If the wallet never reached the credential endpoint, the report may have no proof to evaluate. Find out how far the wallet got before changing the test.
+
+1. In the [EUDI test issuer/verifier](https://test-issuer-verifier.credimi.io/#launcher), choose **Issue** and match the original credential, grant and proof requirements. Start a fresh session with test data.
+2. Scan the code with the same wallet build. Read the session timeline in order. Did the wallet request a token? Did the issuer accept it? Did a credential request follow?
+3. If the token request failed, start with that response. If the credential request arrived, compare its proof with the issuer’s requirements and the assertion in the report.
+
+Use this session to diagnose the problem. Rerun the original pipeline after the fix so the new verdict points to evidence from its own run.
 
 ## Preparing for an assessment
 

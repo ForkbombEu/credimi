@@ -19,6 +19,10 @@ evidence:
   visual_evidence:
     from: pipeline.dcql.degree-array-index.outputs.visual_evidence
 assertions:
+# academic_programmes replaces the source's ["nationalities", 1] example:
+# DEGREE_DISCLOSURE_FRAME makes nationalities one atomic disclosure, so a
+# per-index selection would leave no trace, while each academic_programmes
+# element is disclosable on its own.
 - id: integer_component_selects_only_the_addressed_element
   validator: oid4vp.dcql_array_selector_filter
   input: evidence.dcql_exchange
@@ -33,7 +37,8 @@ assertions:
     forbidden_values:
     - Bachelor of Science
 - id: wallet_completes_the_degree_presentation
-  validator: evidence.non_empty
+  validator: evidence.screenshot_named
   input: evidence.visual_evidence
+  params: { name: fcaf-engagement-haip-vp-shared }
 verdict:
   pass_when: all_assertions_pass

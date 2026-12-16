@@ -31,9 +31,9 @@ func (SDJWTCompactSerializationValidator) Validate(_ context.Context, input Inpu
 		return Result{Status: StatusError, Message: "key_binding is required"}
 	}
 
-	presentations, ok := sdjwtPresentations(input.Value)
-	if !ok || len(presentations) == 0 {
-		return Result{Status: StatusFail, Message: "SD-JWT presentation evidence is missing"}
+	presentations, err := sdjwtPresentations(input.Value)
+	if err != nil {
+		return sdjwtEvidenceFailure(err, "SD-JWT presentation evidence is missing")
 	}
 	for index, presentation := range presentations {
 		if result := validateSDJWTCompactSerialization(

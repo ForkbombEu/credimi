@@ -23,6 +23,12 @@ type Report struct {
 	Summary         Summary        `json:"summary"`
 	Failures        []TestFailure  `json:"failures,omitempty"`
 	Presentation    *Presentation  `json:"presentation,omitempty"`
+	// CredentialIssuer is "jwt-proof" when the run issued credentials with
+	// their jwt-proof twins, for a wallet without key attestation.
+	CredentialIssuer string `json:"credential_issuer,omitempty"`
+	// KeyAttestationScenarios are the scenarios of such a run that still
+	// issued with key attestation, because they test it.
+	KeyAttestationScenarios []string `json:"key_attestation_scenarios,omitempty"`
 }
 
 type TestResult struct {

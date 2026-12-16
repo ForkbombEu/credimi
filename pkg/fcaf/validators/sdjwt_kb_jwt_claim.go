@@ -41,12 +41,9 @@ func (SDJWTKBJWTClaimStringPrefixValidator) Validate(_ context.Context, input In
 		return Result{Status: StatusError, Message: "prefix param is required"}
 	}
 
-	presentations, ok := sdjwtPresentations(input.Value)
-	if !ok || len(presentations) == 0 {
-		return Result{
-			Status:  StatusFail,
-			Message: "evidence does not contain an SD-JWT presentation",
-		}
+	presentations, err := sdjwtPresentations(input.Value)
+	if err != nil {
+		return sdjwtEvidenceFailure(err, "evidence does not contain an SD-JWT presentation")
 	}
 	for index, presentation := range presentations {
 		if presentation.KeyBinding == nil {

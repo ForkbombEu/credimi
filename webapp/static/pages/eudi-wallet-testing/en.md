@@ -27,7 +27,7 @@ cta:
   href: '/hub'
   label: 'Explore the Hub'
 date: 2026-10-23
-updatedOn: 2026-10-24
+updatedOn: 2026-12-16
 socialCard: /og/eudi-wallet-testing.png
 socialCardAlt: 'Test your EUDI wallet against real issuers and verifiers: real devices, live services from the Hub, and evidence for every run.'
 tags:
@@ -104,6 +104,14 @@ checks.
 
 Credimi does not certify wallets and is not a conformity assessment body. A passing run is evidence
 you can show and reproduce, not a certificate.
+
+## Extras: see what your wallet actually shared
+
+Does the consent screen match what the verifier received? Try it with a demo identity.
+
+1. Open the [EUDI test issuer/verifier](https://test-issuer-verifier.credimi.io/#launcher) on a second screen. Choose **Issue**, pick a demo PID your wallet supports and select **Start**. Scan the QR code and accept the credential.
+2. Choose **Present** with the same credential type. In **Advanced**, review the DCQL query, then start a new session. Scan the new code and note which attributes your wallet asks you to share.
+3. Approve the request. Compare the claims in `decoded_presentations` with the consent screen and the query. If the verifier received a birth date when you expected only an age threshold, check which of the two it actually requested.
 
 ## Your devices or ours
 

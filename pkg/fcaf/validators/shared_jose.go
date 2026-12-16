@@ -403,9 +403,10 @@ func sharedValueBytes(item selectedValue) ([]byte, *Result) {
 }
 
 func sharedSDJWTValues(value any, part string) ([]selectedValue, *Result) {
-	presentations, ok := sdjwtPresentations(value)
-	if !ok || len(presentations) == 0 {
-		return nil, &Result{Status: StatusFail, Message: "SD-JWT presentation evidence is missing"}
+	presentations, err := sdjwtPresentations(value)
+	if err != nil {
+		result := sdjwtEvidenceFailure(err, "SD-JWT presentation evidence is missing")
+		return nil, &result
 	}
 
 	selected := make([]selectedValue, 0, len(presentations))

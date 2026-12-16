@@ -228,7 +228,7 @@ Response with `enc: A128CBC-HS256` when the verifier also offers `A128GCM` and
 ### Reproduction
 
 Run `scenarios/fcaf-wallet-solution-relying-party-dcql-session-encryption.yaml`
-against `https://capture-wallet.credimi.io`. On 08/10/2026 its Request Object
+against `https://test-issuer-verifier.credimi.io`. On 08/10/2026 the Request Object
 carried the generated `client_metadata.encrypted_response_enc_values_supported`
 `[A128GCM, A256GCM, A128CBC-HS256]` with one `ECDH-ES` P-256 key.
 
@@ -462,8 +462,8 @@ it, and never shows its no-match screen for a probe query that targets it.
 
 ### Reproduction
 
-Run `fcaf_assessment_4t9hxzgxlf.json` (13/10/2026, production Capture,
-`https://capture-wallet.credimi.io`): issue each malformed `status_reference`
+To reproduce `fcaf_assessment_4t9hxzgxlf.json` (13/10/2026, production Capture)
+on `https://test-issuer-verifier.credimi.io`, issue each malformed `status_reference`
 with `status_list_enabled: true`, offer the credential, then probe with a DCQL
 query for the issued `document_number`.
 
@@ -660,7 +660,8 @@ The source requires `invalid_request` without a presentation.
 When the verifier's `client_metadata` publishes an encryption JWK the wallet
 cannot use according to HAIP — an `alg` that is not bare `ECDH-ES`, or no bare
 `ECDH-ES` key at all — the reference Android wallet does not return
-`invalid_request`: it either answers anyway or stops silently.
+`invalid_request`: it answers anyway, with a response encrypted to the
+unusable key, which verifiers report as "could not read".
 
 ### Reproduction
 
@@ -678,19 +679,28 @@ cannot use according to HAIP — an `alg` that is not bare `ECDH-ES`, or no bare
 
 ### Observed
 
-- `003`: `capture recorded 1 "vp_presentation_response_received" event(s),
-  expected 0` **and** `wallet returned no error, expected "invalid_request"` —
-  the wallet submitted a response the verifier rejected
+- `003`, 13/10/2026: `capture recorded 1 "vp_presentation_response_received"
+  event(s), expected 0` **and** `wallet returned no error, expected
+  "invalid_request"` — the wallet submitted a response the verifier rejected
   (`Oups! Something went wrong / Verifier rejected the response`), instead of
   refusing the malformed JWK.
-- `006`: `wallet returned no vp_token but no error, expected error`, with the
-  same `Verifier rejected the response` screen — the wallet stopped without
-  posting an error response.
+- `006`, 13/10/2026: `wallet returned no vp_token but no error, expected
+  error`, with the same `Verifier rejected the response` screen. The 18/11/2026
+  run resolves the ambiguity in that message: the session is
+  `presentation_invalid` and `vp_presentation_response_received` fired once
+  with no readable `vp_token` and no error — the wallet did **not** stay
+  silent, it posted a response encrypted to the unusable key.
+- `003`, 18/11/2026 (run `fcaf_assessment_b7og605gj3`): same outcome on the
+  current test shape — `vp_presentation_response_received` exactly once,
+  session `presentation_invalid`, "the wallet sent an Authorization Response
+  the verifier could not read (no vp_token and no error)".
 
 ### Expected
 
-OID4VP Section 8.3 requires `alg` in the published JWKs and the JWE `alg` to
-equal it; the sources require `invalid_request` without a presentation.
+HAIP requires the published encryption JWK's `alg` to be bare `ECDH-ES`, and
+OID4VP Section 8.3 requires the JWE `alg` to equal the chosen JWK's `alg`. The
+sources require an error without a presentation: `006` says "Wallet raises an
+error"; `003` says "returns an error" and names no code.
 
 ### FCAF Impact
 
@@ -771,6 +781,10 @@ digest algorithms it can process.
   issuing the `sha-384`-digested credential, which is what the source
   (`WS_RP_SH_Cryptography_CryptographicHash__010`) asks for; the wallet's own
   behaviour is the finding.
+- `__007` presents through the generic share action, so its verdict depends on
+  the consent screen's default selection (see the
+  `exercise-sha256-only-presentation` step of
+  `scenarios/fcaf-wallet-solution-relying-party-credential-digest-algorithm.yaml`).
 
 ## RI-WALLET-016: The Authorization Error code does not match the source
 
@@ -859,6 +873,10 @@ scenarios of `WS_RP_SM_RpIntegrity__028` and `WS_RP_SM_RpIntegrity__030`.
 - `030`: the session "records neither an Authorization Response nor a DC API
   invocation outcome, so the wallet was never invoked"; the multisigned block
   produced only the `issue pid credential added` screenshot.
+- 06/10/2026, `emulator-5554`, wallet 2026.09.42, with a freshly issued PID in
+  the wallet: for the unsigned request the platform picker answers `Your info
+  wasn't found`, so the wallet does not offer itself for an
+  `openid4vp-v1-unsigned` request at all.
 
 ### Expected
 
@@ -942,9 +960,9 @@ zero disclosures; `__017` the same for an mdoc.
 
 - Tests: `WS_RP_IA_MainInteraction__016`, `WS_RP_IA_MainInteraction__017`,
   `WS_RP_MS_ProtocolMessages__082`.
-- Documented in `pkg/fcaf/MEMORY.md` ("Claimless DCQL queries the sources do not
-  require") before this entry existed; the maintainers kept the four claimless
-  tests because the sources require them.
+- The maintainers kept absent `claims` in the four tests whose sources require
+  it: the three above and `WS_RP_IA_MainInteraction__028`, which reports
+  `fcaf.skipped` (see `ASSERTION_REVIEW_BACKLOG.md`).
 
 ## RI-WALLET-021: A present-but-empty `client_metadata`/`meta` is refused
 
@@ -1001,7 +1019,7 @@ query carries `trusted_authorities: [{type: aki, values:
   trusted authority values to be 'AAAAAAAAAAAAAAAAAAAAAAAAAAA' but received
   'QlBQvhC4EPCdRFyNv6sQCO4n3Ek'`.
 - Consistent with the earlier observation that the wallet answers malformed
-  `trusted_authorities` members (MEMORY.md, reference wallet 2026.09.42 table).
+  `trusted_authorities` members (reference wallet 2026.09.42).
 
 ### Expected
 
@@ -1057,8 +1075,8 @@ satisfied by this SUT.
 
 ### Reproduction
 
-14/10/2026, emulator, Wallet 2026.09.42, production
-`capture-wallet.credimi.io`: run the `unchecked-claim` session of
+To repeat the 14/10/2026 emulator run with Wallet 2026.09.42 on
+`https://test-issuer-verifier.credimi.io`, run the `unchecked-claim` session of
 `scenarios/fcaf-wallet-solution-relying-party-dcql-unchecked-claim.yaml`
 (`WS_RP_IA_MainInteraction__013`), open the deeplink, unlock, and try to
 unselect the `address` claim on the consent screen.
@@ -1108,8 +1126,8 @@ success screen instead of an error or a termination.
 
 ### Reproduction
 
-14/10/2026, emulator, Wallet 2026.09.42, production
-`capture-wallet.credimi.io`: the `exercise-no-redirect-response` session of
+To repeat the 14/10/2026 emulator run with Wallet 2026.09.42 on
+`https://test-issuer-verifier.credimi.io`, run the `exercise-no-redirect-response` session of
 `scenarios/fcaf-wallet-solution-relying-party-verifier-response-controls.yaml`
 (066) and its `exercise-non-json-response` session (125); open the deeplink,
 unlock, share a PID, and observe the terminal screen.
@@ -1171,6 +1189,11 @@ deeplink with the shared `fcaf-engagement-eu-eaap` flow.
   event exists.
 - No request-screen screenshot is stored, because the Wallet never reaches the
   request screen.
+- On a Pixel 7a with Maestro 2.7 and 2.11, the flow's `openLink` ends the whole
+  Maestro flow with `AndroidOperationFailedException`: "Activity not started,
+  unable to resolve Intent". `optional: true` (also with `browser: true`) does
+  not survive an intent no app resolves, so the step fails before it takes any
+  screenshot, and the empty screenshot evidence made the test report blocked.
 
 ### Expected
 
@@ -1181,7 +1204,11 @@ retrieve the Request Object.
 
 ### FCAF Impact
 
-- Test: `WS_RP_IA_Engagement__001b` fails on this Wallet.
+- Test: `WS_RP_IA_Engagement__001b` fails on this Wallet. The failed mobile
+  step returns Maestro's console output in its `flow_output` (`output`,
+  `stderr`), and `evidence.custom_scheme_invoked` fails the engagement
+  assertion when that output reports the unresolvable `eu-eaap:` intent. Any
+  other step that stored no screenshot still reports blocked.
 
 ## RI-WALLET-027: A Request-URI HTTP error whose body is a Request Object is processed
 
@@ -1258,10 +1285,20 @@ fixture attestation.
 
 ### Observed
 
-Projection, not yet observed: no device run of this scenario exists. The
-expectation follows from the advertised prefixes and from RI-WALLET-002, where
-the same Wallet refuses unsupported prefixes with an error screen and posts
-nothing to the verifier.
+- Until 18/11/2026 this was a projection: the `wallet_metadata` the Wallet POSTs
+  to the Request URI advertised `client_id_prefixes_supported:
+  ["x509_san_dns", "x509_hash"]` (recorded 28/09/2026, RI-WALLET-002), and
+  RI-WALLET-002 showed that the same Wallet refuses an unsupported prefix with
+  an error screen and posts nothing.
+- 18/11/2026 (run `fcaf_assessment_b7og605gj3`): now observed end to end. Every
+  `verifier_attestation` session retrieved the Request Object and then recorded
+  `request_retrieved` with no Authorization Response and no error. The seven
+  positive tests (`WS_RP_MS_Metadata__116`, `118`, `120`, `122`, `123`, `124`,
+  `WS_RP_SM_RpIntegrity__008`) fail with "wallet returned no vp_token", and the
+  negative ones (`117`, `119`, `121`, `WS_RP_SM_RpIntegrity__009`, `011`, `012`)
+  with "wallet returned no error, expected …", on the same silent session. The
+  `redirect_uris_foreign` session behind `WS_RP_IA_MainInteraction__056` records
+  the same `client_id_prefixes_supported` list.
 
 ### Expected
 
@@ -1271,17 +1308,21 @@ names.
 
 ### FCAF Impact
 
-- Expected to fail on the positive cases: `WS_RP_MS_Metadata__116`, `118`,
-  `120`, `122`, `123`, `124`, `WS_RP_SM_RpIntegrity__008`.
-- Expected to fail on the negative cases as well, because no error reaches the
+- Failing on the positive cases (observed 18/11/2026): `WS_RP_MS_Metadata__116`,
+  `118`, `120`, `122`, `123`, `124`, `WS_RP_SM_RpIntegrity__008`.
+- Failing on the negative cases as well, because no error reaches the
   verifier (RI-WALLET-002): `WS_RP_MS_Metadata__117`, `119`, `121`,
   `WS_RP_SM_RpIntegrity__009`, `011`, `012`. `WS_RP_IA_MainInteraction__056`
-  accepts a discontinuation, so it can pass on the same refusal; that pass
-  says nothing about `response_uri` validation, because the Wallet refuses
-  the prefix before reaching it.
+  required only a discontinuation until 20/11/2026, so it passed on the same
+  refusal without exercising `response_uri` validation; it now requires the
+  error its source names, so it fails with them until the prefix is supported.
 - The positives also need the Wallet to trust the fixture attestation issuer
   (`/openid4vp/verifier-attestation-issuer/jwks.json`); supporting the prefix
   alone is not enough.
+- A Wallet that refuses the `verifier_attestation` prefix itself, with the
+  error code a negative source names, passes `WS_RP_MS_Metadata__117`, `119`,
+  `121` and `WS_RP_SM_RpIntegrity__009`, `011`, `012` without exercising the
+  binding check those tests target.
 
 ## RI-WALLET-030: The `eu-eaa-offer://` Credential Offer scheme has no handler
 
@@ -1322,6 +1363,54 @@ Wallet can be invoked through the required custom URL scheme `eu-eaa-offer://`.
   `.agents/HITL.md`, 26/10/2026, offer-by-value tests).
 - Since 27/10/2026 `fcaf-engage-credential-offer` fails when the Wallet is not
   invoked, so the four engagement steps fail together with these tests.
+
+## RI-WALLET-031: An invalid or missing `state` is accepted and a credential is presented
+
+### Summary
+
+The reference Android wallet does not validate `state` on an OpenID4VP
+Authorization Request. Given a `state` that is not an ASCII URL-safe string
+(`not safe/?`), or a request that omits `state` under the conditions of
+OpenID4VP Section 5.3, it presents a credential instead of rejecting the
+request with `invalid_request`.
+
+### Reproduction
+
+18/11/2026 (run `fcaf_assessment_b7og605gj3`), production Capture, emulator,
+scenario `fcaf-wallet-solution-relying-party-request-object-payload-controls`:
+
+- `WS_RP_MS_ProtocolMessages__033`: signed Request Object with
+  `state: "not safe/?"`.
+- `WS_RP_MS_ProtocolMessages__034`: `state` absent and
+  `require_cryptographic_holder_binding: false`.
+
+Both mutations are applied to the Request Object the Wallet retrieves
+(`vp_request_mutation_applied`).
+
+### Observed
+
+- `033`: session `presentation_invalid` with
+  `vp_presentation_response_received` and `vp_token_observed: true`; the
+  response echoed `state: "not safe/?"`, which Capture rejected ("The 'state'
+  parameter in the authorization response does not match … Expected
+  'G9hzjP-…' but received 'not safe/?'").
+- `034`: same outcome, with the response echoing `state: "undefined"` — the
+  wallet presented with no `state` at all.
+- Both tests fail with "wallet returned a vp_token, expected error
+  invalid_request"; the request-shape assertions passed on the same sessions.
+
+### Expected
+
+OpenID4VP 1.0 Section 5.2: "state values MUST only contain ASCII URL safe
+characters"; Section 5.3: a request under those conditions without `state`
+must be rejected. Sources `WS_RP_MS_ProtocolMessages__033` and `__034` require
+`invalid_request` with no presentation.
+
+### FCAF Impact
+
+- Tests: `WS_RP_MS_ProtocolMessages__033`, `WS_RP_MS_ProtocolMessages__034`.
+- Same class as RI-WALLET-012 (a request member the wallet accepts instead of
+  rejecting), on `state` instead of `nonce`.
 
 ## MOCK-ISSUER-001: Capture encrypts the Credential Error Response of an issuance response scenario
 
@@ -1373,3 +1462,142 @@ Resolved on production by 27/10/2026: in the Credimi run of that day
 credential-request-denied session was status `400` with media type
 `application/json` and `error: credential_request_denied`, and
 `WS_AP_IA_MainInteraction_031b_UF` passed.
+
+## RI-WALLET-032: A DCQL no-match is not returned to the verifier
+
+### Summary
+
+When a DCQL query asks for a credential or a claim no held credential has, the
+reference Android wallet shows its no-match notice but never answers the
+verifier: it posts neither an `access_denied` Authorization Error Response nor
+an Authorization Response without credentials.
+
+### Reproduction
+
+25/11/2026, Pixel 7a, wallet 2026.09.42, production Capture, during an action
+author FCAF campaign on the EUDI test wallet: replay `fcaf-expect-no-matching-document`
+on the `claims-path-no-match` request of
+`scenarios/fcaf-wallet-solution-relying-party-dcql-claims-path-no-match.yaml`
+(credential query for `claim_that_does_not_exist`, with `claim_sets:
+[[missing_claim]]`) after a PID issuance.
+
+Also seen on the `create-presentation` request of
+`scenarios/fcaf-wallet-solution-relying-party-dcql-no-matching-credentials.yaml`
+(one `dc+sd-jwt` query with `vct_values:
+[urn:credimi:fcaf:no-matching-test-credential]`, a type the wallet cannot hold),
+replayed by the same role in the 25/11/2026 local campaign and in the
+28/11/2026 production session (Pixel 6, wallet 2026.09.42-demo).
+
+### Observed
+
+- The wallet fetches the Request Object and shows its no-match notice (the
+  action's `no-match-notice` screenshot is stored). On this version the notice
+  is the "Data sharing request" screen with "The requested document is not
+  available in your EUDI Wallet.", an enabled Share and no "Requested data"
+  list (seen on the device for an mdoc request the wallet cannot match).
+- The Capture session stays at `request_retrieved`; no POST reaches
+  `response_uri`.
+
+### Expected
+
+`WS_RP_MS_ProtocolMessages__106` source, expected result 3: "The Wallet
+correctly identifies that no credentials satisfy the query and returns
+access_denied (with the description that no credentials match)."
+
+### FCAF Impact
+
+- Test: `WS_RP_MS_ProtocolMessages__106` fails on
+  `ws_rp_ms_protocolmessages__106_returns_access_denied`
+  (`dcql.response_satisfies_constraints` mode `access_denied_required`); the
+  no-match notice screenshot is captured.
+- Same behaviour class as RI-WALLET-006 (no error returned to the verifier).
+- On the `no-matching-credentials` request the same silence fails:
+  - `WS_RP_MS_ProtocolMessages__014` (`dcql.response_satisfies_constraints`
+    mode `access_denied_required`): the source expects `access_denied` when no
+    credential matches;
+  - `WS_RP_DM_CredentialMetadata_CredentialStructure_009`
+    (`wallet_sent_one_authorization_response`,
+    `oid4vp.session_event_count` of `vp_presentation_response_received`): the
+    source expects an `invalid_request` error or an empty VP token, and the
+    wallet sends neither;
+  - `WS_RP_MS_ProtocolMessages__147` (`access_denied_required`) on the same
+    exchange, already listed under RI-WALLET-001 since 14/10/2026.
+- `WS_RP_IA_MainInteraction__026` asserts the same `access_denied_required` on
+  its claim-path no-match (`pipeline.dcql.two-claims-one-missing`) and fails the
+  same way (run results in its inventory row).
+- `WS_RP_IA_MainInteraction__043` (`credential_sets_optional_no_match`, requires
+  a response with an empty `vp_token`): 06/10/2026, `emulator-5554`, wallet
+  2026.09.42, holding a PID, the request opens the no-match consent (`The
+  requested document is not available in your EUDI Wallet`, no `Requested
+  data`) and the session stays `request_retrieved`, so the test fails on the
+  missing empty `vp_token`.
+
+## RI-WALLET-033: A plain request with the `redirect_uri` Client Identifier is refused
+
+### Summary
+
+The reference Android wallet refuses an unsigned Authorization Request passed as
+URL-encoded parameters with a `redirect_uri:` Client Identifier: it shows its
+generic error screen right after the PIN and never reaches the consent screen.
+OpenID4VP Section 5 allows such a request; the wallet probably accepts only
+signed requests by design (HAIP), but `WS_RP_MS_ProtocolMessages__002` is
+`EUDI_generic` and cites OpenID4VP core, so the suite reports it.
+
+### Reproduction
+
+26/11/2026, Pixel 7a (Android 16), wallet 2026.09.42-demo onboarded with the
+reference flows and holding an mdoc PID from production Capture
+(`eu-pid-device-bound`). Create the session of
+`scenarios/fcaf-wallet-solution-relying-party-plain-redirect-uri.yaml`
+(`request_delivery: plain`, `client_id_scheme: redirect_uri`,
+`response_mode: direct_post.jwt`, one mdoc PID query for `given_name`) and open
+its deeplink. The deeplink carries `client_id=redirect_uri:<response_uri>`,
+`response_uri`, `response_mode`, `client_metadata` (encryption JWK), `nonce`,
+`state` and `dcql_query`.
+
+### Observed
+
+- After the PIN the wallet shows "Oups! Something went wrong / If the issue
+  persists, please contact customer support / TRY AGAIN"; no consent screen.
+- The Capture session stays at `created` (events `vp_session_created`,
+  `vp_deeplink_generated`); nothing reaches `response_uri`.
+- The same request with `response_mode: direct_post` gives the same screen, so
+  the response encryption is not the cause.
+- Control: the default signed request (`request_delivery: by_reference`,
+  `client_id_scheme: x509_hash`, `direct_post.jwt`, same query) reaches the
+  consent screen ("Requested data", the mdoc PID, Share) and Capture records
+  `vp_request_retrieved`. Capture refuses `redirect_uri` with any delivery other
+  than `plain` (`redirect_uri_client_id_requires_plain_delivery`).
+
+### Expected
+
+`WS_RP_MS_ProtocolMessages__002`: the wallet processes the plain request and
+POSTs an Authorization Response with the requested credential.
+
+### FCAF Impact
+
+- Test: `WS_RP_MS_ProtocolMessages__002` fails on
+  `wallet_submitted_the_authorization_response` and
+  `wallet_returned_the_requested_credential`; its `fcaf-engagement-haip-vp-shared`
+  screenshot is never taken.
+- The action author reports it as a wallet finding of `fcaf-engagement-haip-vp`
+  on the `plain-redirect-uri` request.
+
+## Observed behaviour that is not a defect
+
+### Credential reuse policy
+
+The wallet's reuse policy landed upstream in wallet 2026.07.39 (PR #621).
+11/11/2026, `emulator-5554`, wallet 2026.09.42: a degree attestation presented
+twice without a new issuance was accepted both times, and after three
+presentations both held degrees still showed `1/1`, while a presented PID
+showed `0/1`. The wallet spends a PID instance once but reuses the degree
+attestation.
+
+### Numeric claim values are matched by type
+
+25/09/2026, wallet 2026.09.42, `WS_RP_IA_MainInteraction__033` numeric axis
+(`urn:credimi:numeric-claims:1`): the unconstrained possession probe reached
+`presentation_validated` disclosing `kg: 70.5`, and the trap query constraining
+`kg` to the integer `70` stayed `request_retrieved` with no response. The
+wallet matches numeric values by type, as the source requires.

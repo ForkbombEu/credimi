@@ -9,6 +9,7 @@ import type { ContentPage } from './types';
 /** SEO for a markdown-backed page under /pages, from its frontmatter. */
 export function getContentSeo(content: ContentPage): PageSeo {
 	const { title, description, tags, date, updatedOn } = content.attributes;
+	const news = tags.includes('news');
 	const publishedTime = date.toISOString();
 	const modifiedTime = updatedOn.toISOString();
 
@@ -23,7 +24,10 @@ export function getContentSeo(content: ContentPage): PageSeo {
 		jsonLd: [
 			{
 				'@context': 'https://schema.org',
-				'@type': 'TechArticle',
+				'@type': news ? 'NewsArticle' : 'TechArticle',
+				...(content.attributes.socialCard && {
+					image: absoluteUrl(content.attributes.socialCard, SITE_ORIGIN)
+				}),
 				headline: title,
 				description,
 				datePublished: publishedTime,
@@ -41,7 +45,7 @@ export function getContentSeo(content: ContentPage): PageSeo {
 				'@type': 'BreadcrumbList',
 				itemListElement: [
 					['Home', '/'],
-					['Guides', '/pages/guides'],
+					news ? ['News', '/news'] : ['Guides', '/pages/guides'],
 					[title, `/pages/${content.slug}`]
 				].map(([name, path], index) => ({
 					'@type': 'ListItem',

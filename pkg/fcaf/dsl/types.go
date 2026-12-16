@@ -14,6 +14,9 @@ type TestDefinition struct {
 	Evidence            map[string]EvidenceBinding `json:"evidence"             yaml:"evidence"`
 	Assertions          []AssertionDefinition      `json:"assertions"           yaml:"assertions"`
 	Verdict             VerdictPolicy              `json:"verdict"              yaml:"verdict"`
+	// RequiresKeyAttestation blocks the test in a run that issued credentials
+	// with JWT proof instead of key attestation.
+	RequiresKeyAttestation bool `json:"requires_key_attestation,omitempty" yaml:"requires_key_attestation,omitempty"`
 }
 
 type Source struct {

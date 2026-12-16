@@ -16,9 +16,12 @@ import (
 	"time"
 
 	"github.com/forkbombeu/credimi/pkg/internal/apierror"
+	"github.com/forkbombeu/credimi/pkg/internal/mobilerunner"
 	"github.com/forkbombeu/credimi/pkg/internal/pbutils"
+	"github.com/forkbombeu/credimi/pkg/internal/temporalclient"
 	"github.com/forkbombeu/credimi/pkg/internal/temporalcrypto"
 	"github.com/forkbombeu/credimi/pkg/workflowengine"
+	"github.com/forkbombeu/credimi/pkg/workflowengine/mobiledevice"
 	"github.com/pocketbase/pocketbase/apis"
 	"github.com/pocketbase/pocketbase/core"
 	"github.com/pocketbase/pocketbase/tests"
@@ -34,6 +37,7 @@ import (
 	"go.temporal.io/api/workflowservice/v1"
 	"go.temporal.io/sdk/client"
 	temporalmocks "go.temporal.io/sdk/mocks"
+	"go.temporal.io/sdk/temporal"
 	"google.golang.org/protobuf/types/known/timestamppb"
 )
 
@@ -202,17 +206,17 @@ func TestHandleGetMyCheckRunSuccess(t *testing.T) {
 
 	mockClient.
 		On(
-			"DescribeWorkflowExecution",
+			"DescribeWorkflow",
 			mock.Anything,
 			"check-1",
 			"run-1",
 		).
-		Return(&workflowservice.DescribeWorkflowExecutionResponse{
+		Return(temporalclient.Description(&workflowservice.DescribeWorkflowExecutionResponse{
 			WorkflowExecutionInfo: &workflow.WorkflowExecutionInfo{
 				Execution: &common.WorkflowExecution{WorkflowId: "check-1", RunId: "run-1"},
 				Type:      &common.WorkflowType{Name: "CustomCheck"},
 			},
-		}, nil)
+		}), nil)
 
 	req := httptest.NewRequest(http.MethodGet, "/api/my/checks/check-1/runs/run-1", nil)
 	req.SetPathValue("workflowId", "check-1")
@@ -303,7 +307,7 @@ func TestHandleGetMyWorkflowRunMissingFromNamespace(t *testing.T) {
 				return mockClient, nil
 			}
 			mockClient.
-				On("DescribeWorkflowExecution", mock.Anything, "pipeline-1", "run-1").
+				On("DescribeWorkflow", mock.Anything, "pipeline-1", "run-1").
 				Return(nil, serviceerror.NewNotFound("workflow not found"))
 
 			req := httptest.NewRequest(
@@ -350,8 +354,8 @@ func TestHandleGetMyWorkflowRunIncludesPipelineDevices(t *testing.T) {
 	deviceIDs, err := temporalcrypto.DataConverter().ToPayload([]string{"tenant/runner-1/pixel"})
 	require.NoError(t, err)
 	mockClient.
-		On("DescribeWorkflowExecution", mock.Anything, "pipeline-1", "run-1").
-		Return(&workflowservice.DescribeWorkflowExecutionResponse{
+		On("DescribeWorkflow", mock.Anything, "pipeline-1", "run-1").
+		Return(temporalclient.Description(&workflowservice.DescribeWorkflowExecutionResponse{
 			WorkflowExecutionInfo: &workflow.WorkflowExecutionInfo{
 				Execution: &common.WorkflowExecution{WorkflowId: "pipeline-1", RunId: "run-1"},
 				Type:      &common.WorkflowType{Name: "Dynamic Pipeline Workflow"},
@@ -362,7 +366,7 @@ func TestHandleGetMyWorkflowRunIncludesPipelineDevices(t *testing.T) {
 					},
 				},
 			},
-		}, nil)
+		}), nil)
 
 	req := httptest.NewRequest(http.MethodGet, "/api/my/workflows/pipeline-1/runs/run-1", nil)
 	req.SetPathValue("workflowId", "pipeline-1")
@@ -387,6 +391,148 @@ func TestHandleGetMyWorkflowRunIncludesPipelineDevices(t *testing.T) {
 	require.Equal(t, []PipelineExecutionDevice{
 		{DeviceID: "tenant/runner-1/pixel", Name: "pixel", LiveView: false},
 	}, body.Devices)
+}
+
+// A pipeline's device work runs in its runner's namespace: the run page names
+// it, and only runs the caller's organization owns are described there.
+func TestHandleGetMyWorkflowRunInRunnerNamespace(t *testing.T) {
+	cases := []struct {
+		name       string
+		namespace  string
+		otherOrg   bool
+		wantStatus int
+		wantReason string
+	}{
+		{name: "owned run", wantStatus: http.StatusOK},
+		{
+			name:       "organization namespace",
+			namespace:  "acme",
+			wantStatus: http.StatusBadRequest,
+			wantReason: "invalid namespace",
+		},
+		{
+			name:       "run of another organization",
+			otherOrg:   true,
+			wantStatus: http.StatusNotFound,
+			wantReason: "workflow not found",
+		},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			app, err := tests.NewTestApp(testDataDir)
+			require.NoError(t, err)
+			defer app.Cleanup()
+
+			email := "userA@example.org"
+			if tc.otherOrg {
+				email = "userB@example.org"
+			}
+			authRecord, err := app.FindAuthRecordByEmail("users", email)
+			require.NoError(t, err)
+			owner, err := app.FindAuthRecordByEmail("users", "userA@example.org")
+			require.NoError(t, err)
+			ownerOrgID, err := pbutils.GetUserOrganizationID(app, owner.Id)
+			require.NoError(t, err)
+
+			runner := createRunnerRecord(t, app, ownerOrgID, "run-page-runner")
+			devicesColl, err := app.FindCollectionByNameOrId("mobile_devices")
+			require.NoError(t, err)
+			device := core.NewRecord(devicesColl)
+			device.Set("name", "pixel")
+			device.Set("canonified_name", "pixel")
+			device.Set("owner", ownerOrgID)
+			device.Set("runner", runner.Id)
+			device.Set("type", "android_emulator")
+			device.Set("serial", "pixel-serial")
+			require.NoError(t, app.Save(device))
+			pipelineColl, err := app.FindCollectionByNameOrId("pipelines")
+			require.NoError(t, err)
+			pipelineRecord := core.NewRecord(pipelineColl)
+			pipelineRecord.Set("owner", ownerOrgID)
+			pipelineRecord.Set("canonified_name", "pipeline123")
+			pipelineRecord.Set("name", "pipeline123")
+			pipelineRecord.Set("description", "demo pipeline")
+			pipelineRecord.Set("yaml", "name: demo")
+			require.NoError(t, app.Save(pipelineRecord))
+			resultsColl, err := app.FindCollectionByNameOrId("pipeline_results")
+			require.NoError(t, err)
+			resultRecord := core.NewRecord(resultsColl)
+			resultRecord.Set("owner", ownerOrgID)
+			resultRecord.Set("pipeline", pipelineRecord.Id)
+			resultRecord.Set("workflow_id", "pipeline-1")
+			resultRecord.Set("run_id", "run-1")
+			resultRecord.Set("devices", []string{device.Id})
+			require.NoError(t, app.Save(resultRecord))
+
+			runnerNamespace := mobilerunner.RunnerNamespace(runner.Id)
+			namespace := tc.namespace
+			if namespace == "" {
+				namespace = runnerNamespace
+			}
+			memo, err := temporalcrypto.DataConverter().
+				ToPayload(mobiledevice.PipelineRun{
+					Namespace:  "acme",
+					WorkflowID: "pipeline-1",
+					RunID:      "run-1",
+				})
+			require.NoError(t, err)
+
+			var namespaces []string
+			origClient := workflowTemporalClient
+			t.Cleanup(func() { workflowTemporalClient = origClient })
+			mockClient := &temporalmocks.Client{}
+			workflowTemporalClient = func(ns string) (client.Client, error) {
+				namespaces = append(namespaces, ns)
+				return mockClient, nil
+			}
+			mockClient.
+				On("DescribeWorkflow", mock.Anything, "pipeline-1-step", "step-run").
+				Return(temporalclient.Description(&workflowservice.DescribeWorkflowExecutionResponse{
+					WorkflowExecutionInfo: &workflow.WorkflowExecutionInfo{
+						Execution: &common.WorkflowExecution{
+							WorkflowId: "pipeline-1-step",
+							RunId:      "step-run",
+						},
+						Type: &common.WorkflowType{
+							Name: mobiledevice.StepWorkflowName,
+						},
+						Memo: &common.Memo{Fields: map[string]*common.Payload{
+							mobiledevice.PipelineRunMemoKey: memo,
+						}},
+					},
+				}), nil)
+			// runnerworkflows.OwnedBy reads the run with its own client.
+			temporalclient.SetClientForTests(runnerNamespace, mockClient)
+			t.Cleanup(temporalclient.ClearTestClients)
+
+			req := httptest.NewRequest(
+				http.MethodGet,
+				"/api/my/workflows/pipeline-1-step/runs/step-run?namespace="+namespace,
+				nil,
+			)
+			req.SetPathValue("workflowId", "pipeline-1-step")
+			req.SetPathValue("runId", "step-run")
+			rec := httptest.NewRecorder()
+
+			err = HandleGetMyWorkflowRun()(&core.RequestEvent{
+				App:  app,
+				Auth: authRecord,
+				Event: router.Event{
+					Request:  req,
+					Response: rec,
+				},
+			})
+			requireHandlerErrorHandled(t, rec, err)
+			require.Equal(t, tc.wantStatus, rec.Code, rec.Body.String())
+			if tc.wantReason != "" {
+				require.Equal(t, tc.wantReason, decodeAPIError(t, rec).Reason)
+				return
+			}
+			require.Equal(t, []string{runnerNamespace}, namespaces)
+			require.Contains(t, rec.Body.String(), "pipeline-1-step")
+			require.NotContains(t, rec.Body.String(), `"devices"`)
+		})
+	}
 }
 
 func TestHandleGetMyCheckRunIncludesFailureReason(t *testing.T) {
@@ -416,18 +562,18 @@ func TestHandleGetMyCheckRunIncludesFailureReason(t *testing.T) {
 
 	mockClient.
 		On(
-			"DescribeWorkflowExecution",
+			"DescribeWorkflow",
 			mock.Anything,
 			"check-1",
 			"run-1",
 		).
-		Return(&workflowservice.DescribeWorkflowExecutionResponse{
+		Return(temporalclient.Description(&workflowservice.DescribeWorkflowExecutionResponse{
 			WorkflowExecutionInfo: &workflow.WorkflowExecutionInfo{
 				Execution: &common.WorkflowExecution{WorkflowId: "check-1", RunId: "run-1"},
 				Type:      &common.WorkflowType{Name: "CustomCheck"},
 				Status:    enums.WORKFLOW_EXECUTION_STATUS_FAILED,
 			},
-		}, nil)
+		}), nil)
 	mockClient.
 		On(
 			"GetWorkflowHistory",
@@ -482,6 +628,119 @@ func TestHandleGetMyCheckRunIncludesFailureReason(t *testing.T) {
 		"CRE302: [Run an automation workflow of API calls] StepCI checks failed: One or more StepCI assertions failed.",
 		response["failure_reason"],
 	)
+	require.NotContains(t, response, "failed_steps")
+}
+
+func TestHandleGetMyWorkflowRunListsFailedSteps(t *testing.T) {
+	app, err := tests.NewTestApp(testDataDir)
+	require.NoError(t, err)
+	defer app.Cleanup()
+
+	authRecord, err := app.FindAuthRecordByEmail("users", "userA@example.org")
+	require.NoError(t, err)
+
+	origClient := workflowTemporalClient
+	t.Cleanup(func() {
+		workflowTemporalClient = origClient
+	})
+
+	mockClient := &temporalmocks.Client{}
+	workflowTemporalClient = func(namespace string) (client.Client, error) {
+		return mockClient, nil
+	}
+	pipelineErr := workflowengine.NewAppError(workflowengine.WorkflowError{
+		Code:         "CRE229",
+		Summary:      "Pipeline failed",
+		WorkflowName: "Dynamic Pipeline Workflow",
+		Details: map[string]any{"errors": []workflowengine.WorkflowError{
+			{
+				Code:    "CRE301",
+				Summary: "Command execution failed",
+				Details: map[string]any{
+					"step_id": "verify",
+					"args":    []string{"test", "-e", "BUTTON=Share", "flow.yaml"},
+					"stdout":  "Launch app \"wallet\"... COMPLETED\nTap on \"Share\"... FAILED\n",
+				},
+			},
+			{
+				Code:    "CRE302",
+				Summary: "StepCI checks failed",
+				Message: "One or more StepCI assertions failed.",
+				Details: map[string]any{"step_id": "notify"},
+			},
+		}},
+	})
+
+	mockClient.
+		On("DescribeWorkflow", mock.Anything, "pipeline-1", "run-1").
+		Return(temporalclient.Description(&workflowservice.DescribeWorkflowExecutionResponse{
+			WorkflowExecutionInfo: &workflow.WorkflowExecutionInfo{
+				Execution: &common.WorkflowExecution{WorkflowId: "pipeline-1", RunId: "run-1"},
+				Type:      &common.WorkflowType{Name: "Dynamic Pipeline Workflow"},
+				Status:    enums.WORKFLOW_EXECUTION_STATUS_FAILED,
+			},
+		}), nil)
+	mockClient.
+		On(
+			"GetWorkflowHistory",
+			mock.Anything,
+			"pipeline-1",
+			"run-1",
+			false,
+			enums.HISTORY_EVENT_FILTER_TYPE_CLOSE_EVENT,
+		).
+		Return(&fakeHistoryIterator{
+			events: []*historypb.HistoryEvent{
+				{
+					Attributes: &historypb.HistoryEvent_WorkflowExecutionFailedEventAttributes{
+						WorkflowExecutionFailedEventAttributes: &historypb.WorkflowExecutionFailedEventAttributes{
+							Failure: temporal.GetDefaultFailureConverter().
+								ErrorToFailure(pipelineErr),
+						},
+					},
+				},
+			},
+		}, nil)
+
+	req := httptest.NewRequest(http.MethodGet, "/api/my/workflows/pipeline-1/runs/run-1", nil)
+	req.SetPathValue("workflowId", "pipeline-1")
+	req.SetPathValue("runId", "run-1")
+	rec := httptest.NewRecorder()
+
+	err = HandleGetMyWorkflowRun()(&core.RequestEvent{
+		App:  app,
+		Auth: authRecord,
+		Event: router.Event{
+			Request:  req,
+			Response: rec,
+		},
+	})
+	require.NoError(t, err)
+	require.Equal(t, http.StatusOK, rec.Code)
+
+	var response struct {
+		FailureReason    string           `json:"failure_reason"`
+		FailedSteps      []RunStepFailure `json:"failed_steps"`
+		FailedStepsTotal int              `json:"failed_steps_total"`
+	}
+	require.NoError(t, json.NewDecoder(rec.Body).Decode(&response))
+	require.NotEmpty(t, response.FailureReason)
+	require.Len(t, response.FailedSteps, 2)
+	require.Equal(t, 2, response.FailedStepsTotal)
+
+	verify := response.FailedSteps[0]
+	require.Equal(t, "verify", verify.StepID)
+	require.Equal(t, "CRE301", verify.Code)
+	require.Equal(t, "Command execution failed", verify.Cause)
+	require.Equal(t, `Tap on "${BUTTON}"`, verify.FailedCommand)
+	require.Contains(t, verify.OutputTail, `Tap on "${BUTTON}"... FAILED`)
+
+	notify := response.FailedSteps[1]
+	require.Equal(t, "notify", notify.StepID)
+	require.Equal(t, "CRE302", notify.Code)
+	require.Equal(t, "StepCI checks failed: One or more StepCI assertions failed.", notify.Cause)
+	require.Empty(t, notify.FailedCommand)
+	require.Empty(t, notify.OutputTail)
 }
 
 func TestHandleGetMyCheckRunInvalidArgument(t *testing.T) {
@@ -504,7 +763,7 @@ func TestHandleGetMyCheckRunInvalidArgument(t *testing.T) {
 
 	mockClient.
 		On(
-			"DescribeWorkflowExecution",
+			"DescribeWorkflow",
 			mock.Anything,
 			"check-1",
 			"bad-run",
@@ -952,12 +1211,12 @@ func TestHandleListMyWorkflowsFiltersDynamicPipeline(t *testing.T) {
 		}, nil
 	}
 	mockClient.
-		On("DescribeWorkflowExecution", mock.Anything, "wf-dyn-missing", "run-dyn-missing").
-		Return(&workflowservice.DescribeWorkflowExecutionResponse{
+		On("DescribeWorkflow", mock.Anything, "wf-dyn-missing", "run-dyn-missing").
+		Return(temporalclient.Description(&workflowservice.DescribeWorkflowExecutionResponse{
 			WorkflowExecutionInfo: &workflow.WorkflowExecutionInfo{
 				Type: &common.WorkflowType{Name: "Dynamic Pipeline Workflow"},
 			},
-		}, nil).
+		}), nil).
 		Once()
 
 	req := httptest.NewRequest(http.MethodGet, "/api/my/checks?status=completed", nil)

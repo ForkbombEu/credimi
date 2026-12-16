@@ -17,8 +17,10 @@ import (
 	"github.com/forkbombeu/credimi/pkg/internal/canonify"
 	"github.com/forkbombeu/credimi/pkg/internal/pbutils"
 	pipelineinternal "github.com/forkbombeu/credimi/pkg/internal/pipeline"
+	"github.com/forkbombeu/credimi/pkg/internal/temporalclient"
 	"github.com/forkbombeu/credimi/pkg/internal/temporalcrypto"
 	"github.com/forkbombeu/credimi/pkg/workflowengine"
+	"github.com/forkbombeu/credimi/pkg/workflowengine/mobiledevice"
 	"github.com/pocketbase/dbx"
 	"github.com/pocketbase/pocketbase/core"
 	"github.com/pocketbase/pocketbase/tests"
@@ -989,10 +991,10 @@ func TestHandleGetPipelineExecutionReturnsOneRun(t *testing.T) {
 
 	// The single-run summary counts no steps, so it never reads the run's history.
 	mockClient := &temporalmocks.Client{}
-	mockClient.On("DescribeWorkflowExecution", mock.Anything, "wf-1", "run-1").
-		Return(&workflowservice.DescribeWorkflowExecutionResponse{
+	mockClient.On("DescribeWorkflow", mock.Anything, "wf-1", "run-1").
+		Return(temporalclient.Description(&workflowservice.DescribeWorkflowExecutionResponse{
 			WorkflowExecutionInfo: root,
-		}, nil).
+		}), nil).
 		Once()
 	originalTemporalClient := pipelineTemporalClient
 	t.Cleanup(func() { pipelineTemporalClient = originalTemporalClient })
@@ -1302,10 +1304,10 @@ func newPipelineStepsFixture(t *testing.T) *pipelineStepsFixture {
 }
 
 func (f *pipelineStepsFixture) describePipelineRun(identifier string) {
-	f.mockClient.On("DescribeWorkflowExecution", mock.Anything, "wf-1", "run-1").
-		Return(&workflowservice.DescribeWorkflowExecutionResponse{
+	f.mockClient.On("DescribeWorkflow", mock.Anything, "wf-1", "run-1").
+		Return(temporalclient.Description(&workflowservice.DescribeWorkflowExecutionResponse{
 			WorkflowExecutionInfo: buildPipelineExecutionInfo("wf-1", "run-1", identifier),
-		}, nil).
+		}), nil).
 		Once()
 }
 
@@ -1535,6 +1537,212 @@ func TestHandleListPipelineExecutionStepsListsActivitiesAndWorkflows(t *testing.
 	}, response.Steps)
 }
 
+func stepsNexusScheduledEvent(
+	t *testing.T,
+	id int64,
+	endpoint, operation string,
+	input any,
+) *historypb.HistoryEvent {
+	t.Helper()
+	payload, err := temporalcrypto.DataConverter().ToPayload(input)
+	require.NoError(t, err)
+	return &historypb.HistoryEvent{
+		EventId:   id,
+		EventType: enums.EVENT_TYPE_NEXUS_OPERATION_SCHEDULED,
+		Attributes: &historypb.HistoryEvent_NexusOperationScheduledEventAttributes{
+			NexusOperationScheduledEventAttributes: &historypb.NexusOperationScheduledEventAttributes{
+				Endpoint:  endpoint,
+				Service:   mobiledevice.ServiceName,
+				Operation: operation,
+				Input:     payload,
+			},
+		},
+	}
+}
+
+func stepsRunStepScheduledEvent(
+	t *testing.T,
+	id int64,
+	endpoint, stepID string,
+) *historypb.HistoryEvent {
+	t.Helper()
+	return stepsNexusScheduledEvent(t, id, endpoint, mobiledevice.RunStepOperationName,
+		mobiledevice.RunStepInput{
+			WorkflowID: "wf-1-" + stepID,
+			Pipeline:   mobiledevice.PipelineRun{WorkflowID: "wf-1", RunID: "run-1"},
+			Input: workflowengine.WorkflowInput{
+				Config: map[string]any{workflowengine.StepIDConfigKey: stepID},
+			},
+		})
+}
+
+func stepsNexusStartedEvent(
+	id, scheduledID int64,
+	namespace, workflowID, runID string,
+) *historypb.HistoryEvent {
+	return &historypb.HistoryEvent{
+		EventId:   id,
+		EventType: enums.EVENT_TYPE_NEXUS_OPERATION_STARTED,
+		Links: []*common.Link{{
+			Variant: &common.Link_WorkflowEvent_{
+				WorkflowEvent: &common.Link_WorkflowEvent{
+					Namespace:  namespace,
+					WorkflowId: workflowID,
+					RunId:      runID,
+					Reference: &common.Link_WorkflowEvent_EventRef{
+						EventRef: &common.Link_WorkflowEvent_EventReference{
+							EventId:   1,
+							EventType: enums.EVENT_TYPE_WORKFLOW_EXECUTION_STARTED,
+						},
+					},
+				},
+			},
+		}},
+		Attributes: &historypb.HistoryEvent_NexusOperationStartedEventAttributes{
+			NexusOperationStartedEventAttributes: &historypb.NexusOperationStartedEventAttributes{
+				ScheduledEventId: scheduledID,
+			},
+		},
+	}
+}
+
+func stepsNexusCompletedEvent(id, scheduledID int64) *historypb.HistoryEvent {
+	return &historypb.HistoryEvent{
+		EventId:   id,
+		EventType: enums.EVENT_TYPE_NEXUS_OPERATION_COMPLETED,
+		Attributes: &historypb.HistoryEvent_NexusOperationCompletedEventAttributes{
+			NexusOperationCompletedEventAttributes: &historypb.NexusOperationCompletedEventAttributes{
+				ScheduledEventId: scheduledID,
+			},
+		},
+	}
+}
+
+func TestHandleListPipelineExecutionStepsMergesRunnerNamespaceRuns(t *testing.T) {
+	const runnerNamespace = "runner-r1"
+	f := newPipelineStepsFixture(t)
+	orgClient := f.mockClient
+	runnerClient := temporalmocks.NewClient(t)
+	pipelineTemporalClient = func(namespace string) (client.Client, error) {
+		if namespace == runnerNamespace {
+			return runnerClient, nil
+		}
+		return orgClient, nil
+	}
+	f.describePipelineRun(f.identifier)
+	f.history("wf-1", "run-1",
+		stepsStartedEvent(t,
+			pipelineinternal.StepDefinition{
+				StepSpec: pipelineinternal.StepSpec{ID: "login", Use: "mobile-automation"},
+			},
+			pipelineinternal.StepDefinition{
+				StepSpec: pipelineinternal.StepSpec{ID: "pay", Use: "mobile-automation"},
+			},
+		),
+		// Preparing the device is not a step.
+		stepsNexusScheduledEvent(t, 3, runnerNamespace, mobiledevice.PrepareOperationName,
+			mobiledevice.PrepareInput{
+				WorkflowID: "wf-1-device-pixel-prepare",
+				DeviceID:   "pixel",
+				Requests: []mobiledevice.MobileDeviceRequest{
+					{DeviceID: "pixel", StepID: "login"},
+				},
+			}),
+		stepsNexusCompletedEvent(4, 3),
+		// The history does not name login's run: visibility does.
+		stepsRunStepScheduledEvent(t, 5, runnerNamespace, "login"),
+		stepsRunStepScheduledEvent(t, 7, runnerNamespace, "pay"),
+		stepsNexusStartedEvent(8, 7, runnerNamespace, "wf-1-pay", "pay-run"),
+		stepsNexusCompletedEvent(9, 7),
+	)
+	f.children("wf-1")
+
+	runnerRun := func(
+		workflowID, runID string,
+		memo *common.Memo,
+		start time.Time,
+	) *workflow.WorkflowExecutionInfo {
+		run := stepsChildInfo(workflowID, runID, mobiledevice.StepWorkflowName, memo, start)
+		run.ParentExecution = nil
+		return run
+	}
+	prepareRun := runnerRun("wf-1-device-pixel-prepare", "prepare-run", nil, f.historyStart)
+	prepareRun.Type = &common.WorkflowType{Name: mobiledevice.PrepareWorkflowName}
+	loginRun := runnerRun(
+		"wf-1-login",
+		"login-run",
+		temporalMemoWithLogsCapability(t, true),
+		f.historyStart.Add(3*time.Second),
+	)
+	loginRun.Status = enums.WORKFLOW_EXECUTION_STATUS_RUNNING
+	olderLoginRun := runnerRun("wf-1-login", "login-run-old", nil, f.historyStart)
+	qr, err := converter.GetDefaultDataConverter().ToPayload(
+		workflowengine.CredimiCapabilities{QR: true},
+	)
+	require.NoError(t, err)
+	payRun := runnerRun(
+		"wf-1-pay",
+		"pay-run",
+		&common.Memo{Fields: map[string]*common.Payload{
+			workflowengine.CredimiCapabilitiesMemoKey: qr,
+		}},
+		f.historyStart.Add(4*time.Second),
+	)
+	runnerClient.On(
+		"ListWorkflow",
+		mock.Anything,
+		mock.MatchedBy(func(req *workflowservice.ListWorkflowExecutionsRequest) bool {
+			return req.GetNamespace() == runnerNamespace &&
+				req.GetQuery() == `WorkflowId STARTS_WITH "wf-1"`
+		}),
+	).Return(&workflowservice.ListWorkflowExecutionsResponse{
+		Executions: []*workflow.WorkflowExecutionInfo{
+			prepareRun, loginRun, olderLoginRun, payRun,
+		},
+	}, nil).Once()
+
+	rec := f.serve(t, "")
+	require.Equal(t, http.StatusOK, rec.Code)
+	var response PipelineExecutionStepsResponse
+	require.NoError(t, json.Unmarshal(rec.Body.Bytes(), &response))
+	require.Equal(t, []PipelineExecutionStep{
+		{
+			StepID:      "login",
+			Kind:        "workflow",
+			Type:        mobiledevice.StepWorkflowName,
+			DisplayName: "login",
+			Status:      "Running",
+			StartTime:   "2026-11-11T10:00:03Z",
+			HistoryEvent: PipelineStepHistoryEvent{
+				WorkflowID: "wf-1",
+				RunID:      "run-1",
+				EventID:    5,
+			},
+			Execution:          &WorkflowIdentifier{WorkflowID: "wf-1-login", RunID: "login-run"},
+			ExecutionNamespace: runnerNamespace,
+			HasLogs:            true,
+		},
+		{
+			StepID:      "pay",
+			Kind:        "workflow",
+			Type:        mobiledevice.StepWorkflowName,
+			DisplayName: "pay",
+			Status:      "Completed",
+			StartTime:   "2026-11-11T10:00:04Z",
+			EndTime:     "2026-11-11T10:00:06Z",
+			Duration:    calculateDuration("2026-11-11T10:00:04Z", "2026-11-11T10:00:06Z"),
+			HistoryEvent: PipelineStepHistoryEvent{
+				WorkflowID: "wf-1",
+				RunID:      "run-1",
+				EventID:    7,
+			},
+			Execution:          &WorkflowIdentifier{WorkflowID: "wf-1-pay", RunID: "pay-run"},
+			ExecutionNamespace: runnerNamespace,
+			HasQR:              true,
+		},
+	}, response.Steps)
+}
+
 func TestHandleListPipelineExecutionStepsCountsBlockAttempts(t *testing.T) {
 	f := newPipelineStepsFixture(t)
 	f.describePipelineRun(f.identifier)
@@ -1649,8 +1857,8 @@ func TestHandleListPipelineExecutionStepsCountsBlockAttempts(t *testing.T) {
 func TestHandleListPipelineExecutionStepsRejectsABlockOfAnotherRun(t *testing.T) {
 	f := newPipelineStepsFixture(t)
 	f.describePipelineRun(f.identifier)
-	f.mockClient.On("DescribeWorkflowExecution", mock.Anything, "wf-2-offer", "block-run").
-		Return(&workflowservice.DescribeWorkflowExecutionResponse{
+	f.mockClient.On("DescribeWorkflow", mock.Anything, "wf-2-offer", "block-run").
+		Return(temporalclient.Description(&workflowservice.DescribeWorkflowExecutionResponse{
 			WorkflowExecutionInfo: &workflow.WorkflowExecutionInfo{
 				Execution: &common.WorkflowExecution{WorkflowId: "wf-2-offer", RunId: "block-run"},
 				Type:      &common.WorkflowType{Name: pipelineinternal.LinkedStepsWorkflowName},
@@ -1659,7 +1867,7 @@ func TestHandleListPipelineExecutionStepsRejectsABlockOfAnotherRun(t *testing.T)
 					RunId:      "run-2",
 				},
 			},
-		}, nil).
+		}), nil).
 		Once()
 
 	rec := f.serve(t, "?block_workflow_id=wf-2-offer&block_run_id=block-run")

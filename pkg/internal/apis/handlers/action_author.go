@@ -6,6 +6,7 @@ package handlers
 
 import (
 	"context"
+	"database/sql"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -63,7 +64,7 @@ var ActionAuthorRoutes = routing.RouteGroup{
 			Handler:        HandleActionAuthorDevices,
 			OperationID:    "actionAuthor.listDevices",
 			Summary:        "List devices available for authoring",
-			Description:    "List the Android devices and iOS simulators the caller's organization can author on: devices of its own enabled runners, and of enabled runners of other organizations that offer the agent to other organizations (`agent_others_daily_tokens` above 0) and are shared with the caller's organization as for pipelines (`mobilerunner.SharedWith`: published, and admin-managed unless the caller's organization is published), with the authoring platform each device implies. namespace is the caller's organization namespace, where every session runs. agent_available reports whether the runner's action author polled its task queue in that namespace in the last two minutes (false when Temporal is unreachable); only devices with is_online and agent_available can start a session. Sorted by runner name, then device name. A caller without an organization gets an empty list.",
+			Description:    "List the Android devices and iOS simulators the caller's organization can author on: devices of its own enabled runners, and of enabled runners of other organizations that offer the agent to other organizations (`agent_others_daily_tokens` above 0) and are shared with the caller's organization as for pipelines (`mobilerunner.SharedWith`: published), with the authoring platform each device implies. Every session runs in its runner's namespace, runner-<runner record id>. agent_available reports whether the runner's action author polled its task queue there in the last two minutes (false when Temporal is unreachable); only devices with is_online and agent_available can start a session. Sorted by runner name, then device name. A caller without an organization gets an empty list.",
 			ResponseSchema: ActionAuthorDevicesResponse{},
 		},
 		{
@@ -72,7 +73,7 @@ var ActionAuthorRoutes = routing.RouteGroup{
 			Handler:        HandleActionAuthorStart,
 			OperationID:    "actionAuthor.startSession",
 			Summary:        "Queue a wallet-action authoring session on a runner device",
-			Description:    "Queue an authoring session for a member of an organization (the user's first organization, as for pipeline runs) on the selected device through the mobile-device semaphore. The session runs in the caller's organization namespace. The device type decides the platform (Android devices: android, iOS simulators: ios). wallet_version_identifier is organization/wallet/version for an uploaded installer of that platform of a wallet of the caller's organization or a published wallet of another organization (downloadable versions only), or, on an Android device only, organization/wallet for its wallet installed from the Play Store at session start (the device needs the Play Store with a signed-in account; otherwise the agent reports the failure in the chat and closes the session); GET /api/action-author/wallet-versions lists both. Saved actions are owned by the caller's organization. The iOS simulator has no App Store: organization/wallet on an iOS simulator answers 400 invalid_request before anything is queued. An unpublished wallet of another organization, or a non-downloadable version of one, answers 403 forbidden. The device must belong to an enabled, online runner of the caller's organization, or to a published runner of another organization that offers the agent to other organizations; any other device answers 404 device_not_found, and a disabled runner answers like an offline one (503). A caller who is not a member of any organization answers 403 forbidden. A runner whose action author has not polled <runner_id>-ActionAuthor in the caller's namespace in the last two minutes answers 503 agent_unavailable. The agent sets each action's plan in the chat and Credimi checks it on every call that uses it; the session can save several actions. The runner owner sets two daily limits of model tokens (UTC day) in the runner's configuration: one for sessions of the runner's own organization (0: no limit) and one shared by every other organization (0: the agent is not offered to them). A start after the day's tokens of the caller's pool reach its limit answers 429 quota_exceeded. Poll GET /api/pipeline/queue/{ticket_id}?device_ids=<device_id>: once running, its workflow_id is the session and <workflow_id>-author is the chat workflow. This endpoint does not save an action: the session's user accepts or refuses each candidate through POST /api/action-author/reviews.",
+			Description:    "Queue an authoring session for a member of an organization (the user's first organization, as for pipeline runs) on the selected device through the mobile-device semaphore. The session runs in the device runner's namespace, runner-<runner record id>. The device type decides the platform (Android devices: android, iOS simulators: ios). wallet_version_identifier is organization/wallet/version for an uploaded installer of that platform of a wallet of the caller's organization or a published wallet of another organization (downloadable versions only), or, on an Android device only, organization/wallet for its wallet installed from the Play Store at session start (the device needs the Play Store with a signed-in account; otherwise the agent reports the failure in the chat and closes the session); GET /api/action-author/wallet-versions lists both. Saved actions are owned by the caller's organization. The iOS simulator has no App Store: organization/wallet on an iOS simulator answers 400 invalid_request before anything is queued. An unpublished wallet of another organization, or a non-downloadable version of one, answers 403 forbidden. The device must belong to an enabled, online runner of the caller's organization, or to a published runner of another organization that offers the agent to other organizations; any other device answers 404 device_not_found, and a disabled runner answers like an offline one (503). A caller who is not a member of any organization answers 403 forbidden. A runner whose action author has not polled <runner_id>-ActionAuthor in the runner's namespace in the last two minutes answers 503 agent_unavailable. The agent sets each action's plan in the chat and Credimi checks it on every call that uses it; the session can save several actions. mode fcaf (Android devices only, else 422 fcaf_not_supported) authors the wallet's FCAF actions of the relying-party suite; with fcaf_fix true (only with mode fcaf, else 400 invalid_request) the session fixes only the roles whose action failed in the wallet's last FCAF pipeline run (their coverage verdict is failing), starting from their saved actions and replaying them on the requests they failed on, and answers 422 fcaf_nothing_to_fix when no role failed. With fcaf_auto_save true (only with mode fcaf, else 400 invalid_request) the session saves its actions at the end without a review, marked unreviewed in the FCAF coverage for an owner to keep or discard (POST /api/action-author/fcaf-actions/keep and /discard), and closes after saving. The runner owner sets two daily limits of model tokens (UTC day) in the runner's configuration: one for sessions of the runner's own organization (0: no limit) and one shared by every other organization (0: the agent is not offered to them). A start after the day's tokens of the caller's pool reach its limit answers 429 quota_exceeded. Poll GET /api/pipeline/queue/{ticket_id}?device_ids=<device_id>: once running, its workflow_id is the session and <workflow_id>-author is the chat workflow. Unless fcaf_auto_save, this endpoint does not save an action: the session's user accepts or refuses each candidate through POST /api/action-author/reviews.",
 			ResponseStatus: http.StatusAccepted,
 			RequestSchema:  ActionAuthorStartRequest{},
 			ResponseSchema: ActionAuthorStartResponse{},
@@ -83,7 +84,7 @@ var ActionAuthorRoutes = routing.RouteGroup{
 			Handler:        HandleActionAuthorSessions,
 			OperationID:    "actionAuthor.listSessions",
 			Summary:        "List a wallet's recent authoring sessions",
-			Description:    "List the ten latest authoring sessions the caller started in their organization namespace on the wallet organization/wallet (its Play Store build and every version), newest first, with their Temporal status (for example Running or Completed), start time (RFC 3339), build, device path and device name (empty when the device no longer exists). A session Temporal cannot describe is left out.",
+			Description:    "List the ten latest authoring sessions the caller started for their organization on the wallet organization/wallet (its Play Store build and every version), newest first, with their Temporal status (for example Running or Completed), start time (RFC 3339), build, mode (chat or fcaf), device path and device name (empty when the device no longer exists). A session Temporal cannot describe is left out.",
 			ResponseSchema: ActionAuthorSessionsResponse{},
 			QuerySearchAttributes: []routing.QuerySearchAttribute{
 				{
@@ -95,11 +96,57 @@ var ActionAuthorRoutes = routing.RouteGroup{
 		},
 		{
 			Method:         http.MethodGet,
+			Path:           "/fcaf-coverage",
+			Handler:        HandleActionAuthorFCAFCoverage,
+			OperationID:    "actionAuthor.fcafCoverage",
+			Summary:        "FCAF coverage of a wallet",
+			Description:    "Lists the FCAF relying-party roles and, for each, the caller organization's action on the wallet: missing, current, incomplete, stale or unmanaged, the role's fails_when (what the wallet does when the action's wallet check trips), and for a saved FCAF action the agent's verdict (passed, unsupported or finding) and note (without a leading verdict prefix), with the warnings about the wallet. unreviewed marks an action an FCAF session saved automatically that no owner kept yet, discard_restores one whose discard restores the version it replaced, and discard_blocked one whose replaced version was too large to keep, so Discard answers 409. run_summary (null without one) and run_url are the test summary and link of the latest finished complete run of the wallet's FCAF pipelines (POST /api/action-author/fcaf-pipeline), else of its latest finished subset run, and each role's run how its action did in the latest finished run that ran it (the complete run, or a newer subset run): status ok, failing (the action stopped somewhere other than one of its wallet checks, the assertTrue: false it runs only when the wallet does what the role forbids and the labelled assertions of the same command list, with the Maestro command and the fixture of its first such step; failed_fixtures lists the fixtures <scenario>#<step> of every such step, at most 32), finding (the action failed only at its wallet checks: the wallet did what the role forbids; finding_fixtures lists the fixtures of those steps, at most 32) or not_run, with steps_run the requests the action ran, and the role's verdict from the run: failing, finding (a finding run, or the action ran and one of the role's tests failed, failed_tests lists at most 20), blocked, passed or not_run, with tests_run; null when no such run ran it. Test statuses merge across runs like the outcomes. A current or incomplete action the run covered has verdict_source pipeline and the run's verdict as verdict; otherwise a recorded agent verdict is the verdict with verdict_source authoring (not verified yet). Only the 20 newest runs of the caller's organization on the wallet's FCAF records are read. A failing run changes neither status nor result.",
+			ResponseSchema: ActionAuthorFCAFCoverageResponse{},
+			QuerySearchAttributes: []routing.QuerySearchAttribute{
+				{
+					Name:        "wallet",
+					Required:    true,
+					Description: "Wallet: organization/wallet (canonified names).",
+				},
+			},
+		},
+		{
+			Method:         http.MethodPost,
+			Path:           "/fcaf-pipeline",
+			Handler:        HandleActionAuthorFCAFPipeline,
+			OperationID:    "actionAuthor.runFCAFPipeline",
+			Summary:        "Build and run a wallet's FCAF relying-party validation",
+			Description:    "Build the FCAF relying-party validation pipeline of a wallet build (wallet_version_identifier as for sessions, Android installer or store build) from the caller organization's FCAF actions of the wallet, and queue it on device_id as POST /api/pipeline/queue does. Only an owner of the caller's organization may (403 forbidden otherwise). Roles whose action is current or incomplete are the wallet's; a scenario needing another role is left out and listed in skipped with its missing roles, and only its tests are dropped: every build keeps only the tests whose evidence it produces. The pipeline record \"FCAF relying-party validation - <wallet owner>/<wallet>\" (the canonified wallet path) of the caller's organization is created unpublished or its yaml replaced (a published one answers 409 conflict); scenarios (scenario file names of the suite, with or without .yaml) limits the build to those scenarios and stores it on the record of that set of scenarios, suffixed \" - scenarios <hash>\" (the first 8 hex digits of the sha256 of the sorted file names joined by newlines). The pipeline runs the scenarios' reference credentials and use cases, which must be the caller organization's own or published: 422 fcaf_credential_unavailable lists the others. When the wallet's FCAF profile says credential_issuer jwt-proof, the pipeline issues Capture's jwt-proof twin of every credential (from Capture's /fcaf list) and needs the published `<record>-jwt-proof` reference credentials; 503 capture_unavailable when that list cannot be read. An unknown or repeated scenario answers 422 fcaf_unknown_scenario, no scenario that can run 422 fcaf_nothing_to_run, a device that is not Android 422 fcaf_not_supported; device access and availability are checked as for pipelines.",
+			RequestSchema:  ActionAuthorFCAFPipelineRequest{},
+			ResponseSchema: ActionAuthorFCAFPipelineResponse{},
+		},
+		{
+			Method:         http.MethodPost,
+			Path:           "/fcaf-actions/keep",
+			Handler:        HandleActionAuthorKeepFCAFAction,
+			OperationID:    "actionAuthor.keepFCAFAction",
+			Summary:        "Keep an FCAF action saved automatically",
+			Description:    "Mark an FCAF action of the caller's organization that an FCAF session saved automatically (unreviewed in the FCAF coverage) as reviewed, keeping its code; the keeping owner becomes its approver (approver_id, approved_at). action is the action's path, organization/wallet/action, as the coverage reports it. Only an owner of the caller's organization may (403 forbidden otherwise); an action of another organization or no action answers 404 action_not_found, an action not waiting for review 409 action_reviewed. result is kept.",
+			RequestSchema:  ActionAuthorFCAFActionRequest{},
+			ResponseSchema: ActionAuthorFCAFActionResponse{},
+		},
+		{
+			Method:         http.MethodPost,
+			Path:           "/fcaf-actions/discard",
+			Handler:        HandleActionAuthorDiscardFCAFAction,
+			OperationID:    "actionAuthor.discardFCAFAction",
+			Summary:        "Discard an FCAF action saved automatically",
+			Description:    "Undo the automatic save of an FCAF action of the caller's organization (unreviewed in the FCAF coverage): an action the save created is deleted (result deleted); an action that replaced an earlier version gets that version's name, code, category, tags and provenance back, keeping its id and published flag (result restored; discard_restores in the coverage). action is the action's path, organization/wallet/action, as the coverage reports it. Only an owner of the caller's organization may (403 forbidden otherwise); an action of another organization or no action answers 404 action_not_found, an action not waiting for review 409 action_reviewed, and 409 conflict when another action has the earlier version's name or the earlier version was too large to keep.",
+			RequestSchema:  ActionAuthorFCAFActionRequest{},
+			ResponseSchema: ActionAuthorFCAFActionResponse{},
+		},
+		{
+			Method:         http.MethodGet,
 			Path:           "/sessions/{session_id}",
 			Handler:        HandleActionAuthorSession,
 			OperationID:    "actionAuthor.getSession",
 			Summary:        "Read an authoring session",
-			Description:    "Read the authoring session session_id (ActionAuthorSession-<runner record id>-<ticket uuid>, the session_id of the start response) that the caller started in their organization namespace, running or closed: its run, agent chat workflow (chat_workflow_id), Temporal status, times, build, device, runner and model. live_view is true while a session runs on an Android device that streams its screen (POST /api/pipeline/live-view opens it with the session ID and run). For a running session, chat_ready reports whether the agent chat has started its first turn, closes_at (RFC 3339, empty while a turn runs or when unknown) when the idle session closes to free the device, and pending_review the candidate action waiting for the caller's review (POST /api/action-author/reviews), null otherwise. A session that has not started yet, an unknown session and one another user started all answer 404 session_not_found (follow a queued session's ticket in the device queue).",
+			Description:    "Read the authoring session session_id (ActionAuthorSession-<runner record id>-<ticket uuid>, the session_id of the start response) that the caller started for their organization, running or closed: its run, agent chat workflow (chat_workflow_id), Temporal status, times, build, device, runner and model, and fcaf_auto_save, true for an FCAF session that saves its actions without a review. live_view is true while a session runs on an Android device that streams its screen (POST /api/pipeline/live-view opens it with the session ID and run). For a running session, chat_ready reports whether the agent chat has started its first turn, closes_at (RFC 3339, empty while a turn runs or when unknown) when the idle session closes to free the device, fcaf_progress the campaign of an FCAF session (the role being written and each role's status: pending, working, passed, unsupported, finding, blocked or skipped, with the agent's note), null otherwise or when the agent does not answer it, and pending_review the review waiting for the caller's decisions (POST /api/action-author/reviews), null otherwise: its tool_id and its actions, one per candidate key, each with its name, build, code, candidate_sha256, plan, the candidate keys among its plan's prerequisites (starts_from) and their names (starts_from_names: the review's action of that key, else the action the session saved for it, else the key), the action it replaces with the pipelines using it (used_by), and why its previous accept did not save (error). A session that has not started yet, an unknown session and one another user started all answer 404 session_not_found (follow a queued session's ticket in the device queue).",
 			ResponseSchema: ActionAuthorSessionResponse{},
 		},
 		{
@@ -117,7 +164,7 @@ var ActionAuthorRoutes = routing.RouteGroup{
 			Handler:        HandleActionAuthorSessionReplay,
 			OperationID:    "actionAuthor.sessionReplay",
 			Summary:        "Check whether an authoring session's ended chat can be replayed",
-			Description:    "Whether the chat UI can replay the ended chat of a session the caller started: replayable is true when the runner's agent answers the chat's first authoring_events query page, with at least one event, within 10 seconds. A running or missing chat, or a query that fails or times out (no agent polls the runner's task queue, the agent changed since the chat ran, its history is gone), answers false; the session page then shows the transcript (GET /api/action-author/sessions/{session_id}/transcript). Only the session's starter can ask (404 otherwise).",
+			Description:    "Whether the chat UI can replay the ended chat of a session the caller started: replayable is true when the runner's agent answers the chat's first workflow stream poll query, with at least one event, within 10 seconds. A running or missing chat, or a query that fails or times out (no agent polls the runner's task queue, the agent changed since the chat ran, its history is gone), answers false; the session page then shows the transcript (GET /api/action-author/sessions/{session_id}/transcript). Only the session's starter can ask (404 otherwise).",
 			ResponseSchema: ActionAuthorReplayResponse{},
 		},
 		{
@@ -134,9 +181,9 @@ var ActionAuthorRoutes = routing.RouteGroup{
 			Method:         http.MethodPost,
 			Path:           "/reviews",
 			Handler:        HandleActionAuthorReview,
-			OperationID:    "actionAuthor.reviewCandidate",
-			Summary:        "Accept or refuse a candidate action of an authoring session",
-			Description:    "Deliver the human decision on the pending save review tool_id of the agent workflow author_workflow_id in the organization namespace. Only the user who started the session can review it (403 forbidden otherwise); a namespace of an organization the caller is not a member of, or a workflow that is not the agent of a running session, answers 404 session_not_found. plan is the plan the save card shows; Credimi checks it again and binds the approval to it: for an acceptance, a missing or invalid plan answers 400 invalid_request; a refusal never reads the plan. An acceptance carries a Credimi-signed approval of candidate_sha256 and of the plan's hash (plan_sha256) that the save activity verifies (valid for 30 minutes); the agent cannot save without it, nor with another plan. A review that is no longer pending (unknown or settled tool_id) answers 409 review_not_pending.",
+			OperationID:    "actionAuthor.reviewActions",
+			Summary:        "Decide on the actions of an authoring session's review",
+			Description:    "Deliver the human decisions on the pending review tool_id of the agent workflow author_workflow_id, one per action key: accept, refuse, or change with a comment saying what to change. Only the user who started the session can review it; a session another user or organization started, or a workflow that is not the agent of a running session, answers 404 session_not_found. A key that does not match a<number> or is given twice, a change without a comment, or an accept of an action whose plan starts from a candidate of the same review that is not accepted answers 400 invalid_request, and nothing is sent. Each decision's plan is the action's plan as the review shows it, its candidate prerequisites unresolved; Credimi checks it again and binds the approval to it: for an accept, a missing or invalid plan answers 400 invalid_request; a refusal or change never reads the plan. Each accept carries a Credimi-signed approval of its candidate_sha256, of its plan's hash (plan_sha256) and of its key that the save activity verifies (valid for 30 minutes); the agent cannot save without it, nor with another plan or key, nor save a key twice. The save resolves candidate prerequisites to the actions this session saved for them. A review that is no longer pending (unknown or settled tool_id) answers 409 review_not_pending.",
 			RequestSchema:  ActionAuthorReviewRequest{},
 			ResponseSchema: ActionAuthorReviewResponse{},
 		},
@@ -213,7 +260,7 @@ type ActionAuthorDevicesResponse struct {
 // other organizations that offer the agent to other organizations
 // (agent_others_daily_tokens above 0) and are shared with the caller's
 // organization as for pipelines (mobilerunner.SharedWith). Every session runs
-// in its runner's agent namespace (mobilerunner.AgentNamespace).
+// in its runner's namespace (mobilerunner.RunnerNamespace).
 func HandleActionAuthorDevices() func(*core.RequestEvent) error {
 	return func(e *core.RequestEvent) error {
 		if e.Auth == nil {
@@ -227,7 +274,7 @@ func HandleActionAuthorDevices() func(*core.RequestEvent) error {
 		if err != nil {
 			return e.JSON(http.StatusOK, response)
 		}
-		listed, err := listMobileRunnerRecords(e.App, org.Id, org.GetBool("published"))
+		listed, err := listMobileRunnerRecords(e.App, org.Id)
 		if err != nil {
 			return authoringAPIError(e, fmt.Errorf("list authoring runners: %w", err))
 		}
@@ -303,6 +350,15 @@ func HandleActionAuthorDevices() func(*core.RequestEvent) error {
 type ActionAuthorStartRequest struct {
 	DeviceID                string `json:"device_id"                 validate:"required"`
 	WalletVersionIdentifier string `json:"wallet_version_identifier" validate:"required"`
+	// Mode is "fcaf" for a session that authors the FCAF wallet actions of
+	// the relying-party suite; "chat" or empty starts a chat session.
+	Mode string `json:"mode" validate:"omitempty,oneof=chat fcaf"`
+	// FCAFFix, only with mode fcaf, starts a session that fixes the roles
+	// whose action failed in the wallet's last FCAF pipeline run.
+	FCAFFix bool `json:"fcaf_fix"`
+	// FCAFAutoSave, only with mode fcaf, starts a session that saves its
+	// actions without a review, marked not reviewed, and closes after saving.
+	FCAFAutoSave bool `json:"fcaf_auto_save"`
 }
 
 // ActionAuthorStartResponse identifies the queued session ticket.
@@ -385,7 +441,40 @@ func authoringAPIError(e *core.RequestEvent, err error) *apierror.APIError {
 	}
 }
 
-// HandleActionAuthorStart queues a session, in the runner's agent namespace
+// requireFCAFFixRoles answers 422 fcaf_nothing_to_fix unless the selected
+// wallet's coverage has a role whose pipeline verdict is failing, the roles
+// a fix session fixes (actionauthor.FCAFFixCoverage as of now).
+func requireFCAFFixRoles(
+	e *core.RequestEvent,
+	selection actionauthor.Selection,
+	organization string,
+) *apierror.APIError {
+	scope, err := activities.LoadFCAFScope(actionauthor.FCAFRelyingPartySuite)
+	if err != nil {
+		return authoringAPIError(e, fmt.Errorf("load fcaf role contract: %w", err))
+	}
+	coverage, _, err := actionauthor.FCAFFixCoverage(
+		e.App,
+		selection,
+		scope,
+		fcafRunStateReader(e, organization),
+		time.Now(),
+	)
+	if err != nil {
+		return authoringAPIError(e, err)
+	}
+	if len(actionauthor.FCAFFixRoles(coverage)) == 0 {
+		return apierror.New(
+			http.StatusUnprocessableEntity,
+			"action_author",
+			"fcaf_nothing_to_fix",
+			"no FCAF role of this wallet failed in its last FCAF pipeline run",
+		)
+	}
+	return nil
+}
+
+// HandleActionAuthorStart queues a session, in the runner's namespace
 // for the caller's organization, on a device of a runner that offers the agent to the caller's
 // organization.
 func HandleActionAuthorStart() func(*core.RequestEvent) error {
@@ -440,13 +529,32 @@ func HandleActionAuthorStart() func(*core.RequestEvent) error {
 				"the action author supports Android devices and iOS simulators",
 			)
 		}
+		fcaf := input.Mode == actionauthor.SessionModeFCAF
+		if input.FCAFFix && !fcaf {
+			return authoringAPIError(e, fmt.Errorf(
+				"%w: fcaf_fix needs mode fcaf", actionauthor.ErrInvalid,
+			))
+		}
+		if input.FCAFAutoSave && !fcaf {
+			return authoringAPIError(e, fmt.Errorf(
+				"%w: fcaf_auto_save needs mode fcaf", actionauthor.ErrInvalid,
+			))
+		}
+		if fcaf && platform != actionauthor.PlatformAndroid {
+			return apierror.New(
+				http.StatusUnprocessableEntity,
+				"action_author",
+				"fcaf_not_supported",
+				"FCAF sessions run on Android devices only",
+			)
+		}
 		// The device list hides disabled runners; starting on one answers as
 		// starting on an offline runner.
 		if runner.GetBool("disabled") {
 			return mobileDeviceRunnerOfflineError(deviceID)
 		}
 		orgNamespace := org.GetString("canonified_name")
-		runnerNamespace := mobilerunner.AgentNamespace(runner.Id)
+		runnerNamespace := mobilerunner.RunnerNamespace(runner.Id)
 		selection, err := actionauthor.Select(e.App, orgNamespace, actionauthor.BuildRequest{
 			Actor:                   actor,
 			WalletVersionIdentifier: input.WalletVersionIdentifier,
@@ -454,6 +562,11 @@ func HandleActionAuthorStart() func(*core.RequestEvent) error {
 		})
 		if err != nil {
 			return authoringAPIError(e, err)
+		}
+		if input.FCAFFix {
+			if apiErr := requireFCAFFixRoles(e, selection, orgNamespace); apiErr != nil {
+				return apiErr
+			}
 		}
 		if apiErr := requireMobileDeviceRunnersOnline(
 			e.Request.Context(),
@@ -478,6 +591,12 @@ func HandleActionAuthorStart() func(*core.RequestEvent) error {
 			Namespace:               runnerNamespace,
 			Organization:            orgNamespace,
 		}
+		if fcaf {
+			sessionInput.Mode = actionauthor.SessionModeFCAF
+			sessionInput.FCAFSuite = actionauthor.FCAFRelyingPartySuite
+			sessionInput.FCAFFix = input.FCAFFix
+			sessionInput.FCAFAutoSave = input.FCAFAutoSave
+		}
 		sessionInput.TicketGrant, err = actionauthor.SignTicket(e.App, actionauthor.SessionGrant{
 			SessionWorkflowID:       actionauthor.SessionWorkflowID(runner.Id, ticketID),
 			Namespace:               sessionInput.Namespace,
@@ -486,6 +605,10 @@ func HandleActionAuthorStart() func(*core.RequestEvent) error {
 			Platform:                sessionInput.Platform,
 			WalletVersionIdentifier: sessionInput.WalletVersionIdentifier,
 			ActorID:                 sessionInput.ActorID,
+			Mode:                    sessionInput.Mode,
+			FCAFSuite:               sessionInput.FCAFSuite,
+			FCAFFix:                 sessionInput.FCAFFix,
+			FCAFAutoSave:            sessionInput.FCAFAutoSave,
 		})
 		if err != nil {
 			return authoringAPIError(e, err)
@@ -617,14 +740,16 @@ func rollbackActionAuthorTicket(e *core.RequestEvent, deviceID, ticketID, namesp
 // Agent chat workflow queries and signal of the Temporal Agent Harness that
 // the session page reads and sends.
 const (
-	actionAuthorIdleStateQuery   = "idle_state"
-	actionAuthorAgentStatusQuery = "agent_status"
-	// actionAuthorEventsQuery pages the chat's stream events; the chat UI
-	// replays a closed chat through it.
-	actionAuthorEventsQuery    = "authoring_events"
-	actionAuthorCloseSignal    = "close"
-	actionAuthorSaveReviewTool = "confirm_wallet_action_save"
-	actionAuthorRecentSessions = 10
+	actionAuthorIdleStateQuery    = "idle_state"
+	actionAuthorFCAFProgressQuery = "fcaf_progress"
+	actionAuthorAgentStatusQuery  = "agent_status"
+	// actionAuthorStreamPollQuery reads the chat's retained stream events
+	// (temporalio's workflow streams); the chat UI's attach replays a closed
+	// chat through it.
+	actionAuthorStreamPollQuery = "__temporal_workflow_stream_poll"
+	actionAuthorCloseSignal     = "close"
+	actionAuthorReviewTool      = "review_wallet_actions"
+	actionAuthorRecentSessions  = 10
 )
 
 // actionAuthorReplayTimeout bounds the replay check: without a worker polling
@@ -649,12 +774,18 @@ type ActionAuthorSessionResponse struct {
 	CloseTime               string `json:"close_time,omitempty"`
 	WalletVersionIdentifier string `json:"wallet_version_identifier"`
 	Platform                string `json:"platform"`
-	DeviceID                string `json:"device_id"`
-	DeviceName              string `json:"device_name"`
-	RunnerName              string `json:"runner_name"`
-	RunnerOwner             string `json:"runner_owner"`
-	Model                   string `json:"model"`
-	// LiveView reports a running session on an Android device that streams its screen.
+	// Mode is "fcaf" for an FCAF authoring session, else "chat".
+	Mode string `json:"mode"`
+	// FCAFAutoSave reports an FCAF session started with fcaf_auto_save, which
+	// saves its actions without a review.
+	FCAFAutoSave bool   `json:"fcaf_auto_save"`
+	DeviceID     string `json:"device_id"`
+	DeviceName   string `json:"device_name"`
+	RunnerName   string `json:"runner_name"`
+	RunnerOwner  string `json:"runner_owner"`
+	Model        string `json:"model"`
+	// LiveView reports a running session on an Android device that streams its
+	// screen and that the session still holds (its release ends the live view).
 	LiveView bool `json:"live_view"`
 	// ChatReady reports that the agent chat has started its first turn; it
 	// stays true once the chat or the session ended.
@@ -664,21 +795,65 @@ type ActionAuthorSessionResponse struct {
 	// ClosesAt is when the idle session closes, empty when unknown or while a turn runs.
 	ClosesAt      string                     `json:"closes_at"`
 	PendingReview *ActionAuthorPendingReview `json:"pending_review"`
+	// FCAFProgress is the campaign of an FCAF session while its chat runs,
+	// null otherwise.
+	FCAFProgress *ActionAuthorFCAFProgress `json:"fcaf_progress"`
 }
 
-// ActionAuthorPendingReview is the candidate action waiting for the caller's review.
+// ActionAuthorPendingReview is the review waiting for the caller's
+// decisions: one action per candidate key, in key order.
 type ActionAuthorPendingReview struct {
-	ToolID          string `json:"tool_id"`
+	ToolID string `json:"tool_id"`
+	// Profile is the FCAF profile the agent saves with every action of an
+	// FCAF review (wallet UI notes, never secrets); an accept binds it.
+	Profile map[string]any `json:"profile,omitempty"`
+	// Warnings are the FCAF findings about the wallet itself that Profile
+	// shows (actionauthor.FCAFWarnings), shown above the actions; never nil.
+	Warnings []string                   `json:"warnings"`
+	Actions  []ActionAuthorReviewAction `json:"actions"`
+}
+
+// ActionAuthorFCAFProgress is where an FCAF session's campaign stands.
+type ActionAuthorFCAFProgress struct {
+	CurrentRole string                 `json:"current_role"`
+	Roles       []ActionAuthorFCAFRole `json:"roles"`
+}
+
+// ActionAuthorFCAFRole is one role of the campaign: pending, working,
+// passed, unsupported, finding, blocked or skipped, with the agent's note.
+type ActionAuthorFCAFRole struct {
+	Role   string `json:"role"`
+	Status string `json:"status"`
+	Key    string `json:"key"`
+	Note   string `json:"note"`
+}
+
+// ActionAuthorReviewAction is one action of a pending review.
+type ActionAuthorReviewAction struct {
+	Key             string `json:"key"`
 	Name            string `json:"name"`
 	Build           string `json:"build"`
 	Code            string `json:"code"`
 	CandidateSHA256 string `json:"candidate_sha256"`
-	// Plan is nil when the candidate has no object plan.
-	Plan map[string]any `json:"plan"`
 	// Replaces is the path of the action the candidate replaces, empty when none.
 	Replaces string `json:"replaces"`
-	// Error is why the previous save of this candidate failed, empty when none.
+	// Error is why the previous accept of this action did not save, empty when none.
 	Error string `json:"error"`
+	// Note is the agent's note on the action (wallet findings, or why the
+	// wallet cannot do an FCAF role), empty when none.
+	Note string `json:"note,omitempty"`
+	// FCAFStatus is passed, unsupported or finding for an FCAF action; empty otherwise.
+	FCAFStatus string `json:"fcaf_status,omitempty"`
+	// FCAFReplays are an FCAF action's replays on fixtures of its role's
+	// authoring set, which the review sends back with an accept; absent otherwise.
+	FCAFReplays []actionauthor.FCAFReplay `json:"fcaf_replays,omitempty"`
+	// Plan is nil when the action has no object plan.
+	Plan map[string]any `json:"plan"`
+	// StartsFrom lists the candidate keys among the plan's prerequisites.
+	StartsFrom []string `json:"starts_from"`
+	// StartsFromNames names each key of StartsFrom: the review's action of
+	// that key, else the action this session saved for it, else the key.
+	StartsFromNames map[string]string `json:"starts_from_names"`
 	// UsedBy counts the pipelines of the caller's organization or published
 	// that use the replaced action, 0 without a replacement.
 	UsedBy int `json:"used_by"`
@@ -697,6 +872,23 @@ type ActionAuthorSessionListItem struct {
 	WalletVersionIdentifier string `json:"wallet_version_identifier"`
 	DeviceID                string `json:"device_id"`
 	DeviceName              string `json:"device_name"`
+	// Mode is "fcaf" for an FCAF authoring session, else "chat".
+	Mode string `json:"mode"`
+}
+
+// ActionAuthorFCAFCoverageResponse is the FCAF relying-party coverage of a
+// wallet by the caller organization's actions.
+type ActionAuthorFCAFCoverageResponse struct {
+	Suite    string                          `json:"suite"`
+	Roles    []actionauthor.FCAFRoleCoverage `json:"roles"`
+	Warnings []string                        `json:"warnings"`
+	// RunSummary is the test summary of the wallet's latest finished FCAF
+	// run, null without one; RunURL its link, empty without one.
+	RunSummary *actionauthor.FCAFRunSummary `json:"run_summary"`
+	RunURL     string                       `json:"run_url"`
+	// ReadinessCounts counts the roles per readiness
+	// (actionauthor.FCAFReadinessCounts), every state present.
+	ReadinessCounts map[string]int `json:"readiness_counts"`
 }
 
 // ActionAuthorTranscriptResponse is the transcript of a session's chat, in event order.
@@ -802,6 +994,8 @@ func HandleActionAuthorSession() func(*core.RequestEvent) error {
 			StartTime:               info.StartTime.UTC().Format(time.RFC3339),
 			WalletVersionIdentifier: info.Session.WalletVersionIdentifier,
 			Platform:                info.Session.Platform,
+			Mode:                    actionAuthorSessionMode(info.Mode),
+			FCAFAutoSave:            info.FCAFAutoSave,
 			DeviceID:                info.DeviceID,
 		}
 		if !info.CloseTime.IsZero() {
@@ -820,10 +1014,31 @@ func HandleActionAuthorSession() func(*core.RequestEvent) error {
 			response.LiveView = running &&
 				info.Session.Platform == actionauthor.PlatformAndroid &&
 				device.GetBool("live_stream")
+			if response.LiveView {
+				// The live view stops with the device release; a failed
+				// query only hides it.
+				held, err := actionAuthorSessionHoldsDevice(
+					e.Request.Context(),
+					e.App,
+					c,
+					info.SessionWorkflowID,
+					info.SessionRunID,
+					runner.Id,
+				)
+				response.LiveView = err == nil && held
+			}
 		}
-		readActionAuthorChat(e, c, response.ChatWorkflowID, running, &response)
+		readActionAuthorChat(e, c, response.ChatWorkflowID, running, info.FCAFSuite, &response)
 		return e.JSON(http.StatusOK, response)
 	}
+}
+
+// actionAuthorSessionMode names a session's mode, "chat" when it has none.
+func actionAuthorSessionMode(mode string) string {
+	if mode == "" {
+		return "chat"
+	}
+	return mode
 }
 
 // HandleActionAuthorSessionTranscript reads the transcript of the chat of a
@@ -853,7 +1068,8 @@ func HandleActionAuthorSessionTranscript() func(*core.RequestEvent) error {
 
 // HandleActionAuthorSessionReplay tells whether the runner's agent can replay
 // the ended chat of a session the caller started, by running its first
-// authoring_events query: the chat UI replays a closed chat through it.
+// workflow stream poll query: the chat UI's attach replays a closed chat
+// through it.
 func HandleActionAuthorSessionReplay() func(*core.RequestEvent) error {
 	return func(e *core.RequestEvent) error {
 		c, info, apiErr := readCallerActionAuthorSession(e)
@@ -870,11 +1086,12 @@ func HandleActionAuthorSessionReplay() func(*core.RequestEvent) error {
 }
 
 // actionAuthorChatReplayable reports whether the chat has ended and its
-// agent answers the first page of its events, with at least one event.
+// agent answers the first workflow stream poll query, with at least one
+// event. Agents on temporalio before 1.35 have no such query.
 func actionAuthorChatReplayable(ctx context.Context, c client.Client, chatID string) (bool, error) {
 	ctx, cancel := context.WithTimeout(ctx, actionAuthorReplayTimeout)
 	defer cancel()
-	described, err := c.DescribeWorkflowExecution(ctx, chatID, "")
+	described, err := temporalclient.Describe(ctx, c, chatID, "")
 	if err != nil {
 		return false, err
 	}
@@ -884,30 +1101,38 @@ func actionAuthorChatReplayable(ctx context.Context, c client.Client, chatID str
 		return false, nil
 	}
 	var page struct {
-		EndOffset int `json:"end_offset"`
+		Items []struct{} `json:"items"`
 	}
-	encoded, err := c.QueryWorkflow(ctx, chatID, "", actionAuthorEventsQuery, 0)
+	encoded, err := c.QueryWorkflow(
+		ctx,
+		chatID,
+		"",
+		actionAuthorStreamPollQuery,
+		map[string]any{"topics": []string{}, "from_offset": 0},
+	)
 	if err != nil {
 		return false, err
 	}
 	if err := encoded.Get(&page); err != nil {
 		return false, err
 	}
-	return page.EndOffset > 0, nil
+	return len(page.Items) > 0, nil
 }
 
 // readActionAuthorChat fills the chat state of a session in any state. The
 // idle state and the pending review are read only while the session and its
 // started chat run. A missing chat, or a query that fails, leaves them empty.
+// fcafSuite is the suite of an FCAF session, which bounds its progress.
 func readActionAuthorChat(
 	e *core.RequestEvent,
 	c client.Client,
 	chatID string,
 	sessionRunning bool,
+	fcafSuite string,
 	response *ActionAuthorSessionResponse,
 ) {
 	ctx := e.Request.Context()
-	described, err := c.DescribeWorkflowExecution(ctx, chatID, "")
+	described, err := temporalclient.Describe(ctx, c, chatID, "")
 	if err != nil {
 		var notFound *serviceerror.NotFound
 		if !errors.As(err, &notFound) {
@@ -930,6 +1155,21 @@ func readActionAuthorChat(
 	} else {
 		response.ClosesAt = idle.ClosesAt
 	}
+	if response.Mode == actionauthor.SessionModeFCAF {
+		// A runner without the query answers an error: no progress shows.
+		var progress ActionAuthorFCAFProgress
+		if err := queryActionAuthorChat(
+			ctx,
+			c,
+			chatID,
+			actionAuthorFCAFProgressQuery,
+			&progress,
+		); err != nil {
+			e.App.Logger().Warn("action author fcaf progress", "chat", chatID, "error", err)
+		} else {
+			response.FCAFProgress = fcafProgress(e, progress, fcafSuite)
+		}
+	}
 	var status struct {
 		PendingCallbacks []struct {
 			ToolID    string         `json:"tool_id"`
@@ -948,37 +1188,228 @@ func readActionAuthorChat(
 		return
 	}
 	for _, callback := range status.PendingCallbacks {
-		if callback.ToolName != actionAuthorSaveReviewTool {
+		if callback.ToolName != actionAuthorReviewTool {
 			continue
 		}
-		text := func(key string) string {
-			value, _ := callback.ToolInput[key].(string)
-			return value
-		}
-		plan, _ := callback.ToolInput["plan"].(map[string]any)
-		response.PendingReview = &ActionAuthorPendingReview{
-			ToolID:          callback.ToolID,
-			Name:            text("name"),
-			Build:           text("build"),
-			Code:            text("code"),
-			CandidateSHA256: text("candidate_sha256"),
-			Plan:            plan,
-			Replaces:        text("replaces"),
-			Error:           text("error"),
-		}
-		if response.PendingReview.Replaces != "" {
-			response.PendingReview.UsedBy = actionAuthorUsedBy(e, response.PendingReview.Replaces)
-		}
+		response.PendingReview = actionAuthorPendingReview(
+			e,
+			chatID,
+			callback.ToolID,
+			callback.ToolInput,
+		)
 		return
 	}
 }
 
-// actionAuthorUsedBy counts the pipelines owned by the caller's organization
-// or published whose YAML names action; 0, with a warning, on error.
-func actionAuthorUsedBy(e *core.RequestEvent, action string) int {
+// actionAuthorProgressNoteRunes caps a role's note in the progress, as the agent does.
+const actionAuthorProgressNoteRunes = 500
+
+// actionAuthorProgressMaxRoles caps the roles read from the runner's answer.
+const actionAuthorProgressMaxRoles = 64
+
+// fcafProgressStatuses are the statuses of a role in an FCAF campaign.
+var fcafProgressStatuses = map[string]bool{
+	"pending":     true,
+	"working":     true,
+	"passed":      true,
+	"unsupported": true,
+	"finding":     true,
+	"blocked":     true,
+	"skipped":     true,
+}
+
+// fcafProgress keeps, from the first actionAuthorProgressMaxRoles roles of the runner's
+// answer, the roles of the session's suite once each with a known status, each note cut to
+// actionAuthorProgressNoteRunes and each key a candidate key; current_role only when it is a
+// kept role. Nil when the contract does not load.
+func fcafProgress(
+	e *core.RequestEvent,
+	in ActionAuthorFCAFProgress,
+	suite string,
+) *ActionAuthorFCAFProgress {
+	scope, err := activities.LoadFCAFScope(suite)
+	if err != nil {
+		e.App.Logger().Warn("action author fcaf progress contract", "error", err)
+		return nil
+	}
+	out := &ActionAuthorFCAFProgress{Roles: []ActionAuthorFCAFRole{}}
+	seen := map[string]bool{}
+	for _, r := range in.Roles[:min(len(in.Roles), actionAuthorProgressMaxRoles)] {
+		if _, err := actionauthor.FCAFSuiteRole(scope, r.Role); err != nil ||
+			seen[r.Role] || !fcafProgressStatuses[r.Status] {
+			continue
+		}
+		seen[r.Role] = true
+		if !actionauthor.IsCandidateKey(r.Key) {
+			r.Key = ""
+		}
+		r.Note = truncateRunes(r.Note, actionAuthorProgressNoteRunes)
+		out.Roles = append(out.Roles, r)
+	}
+	if seen[in.CurrentRole] {
+		out.CurrentRole = in.CurrentRole
+	}
+	return out
+}
+
+// actionAuthorPendingReview decodes the actions of a review callback's
+// input of the chat chatID; an action without a string key or code is
+// skipped. Each action starts from the candidate prerequisites of its plan.
+// The caller's organization is resolved once for the whole review.
+func actionAuthorPendingReview(
+	e *core.RequestEvent,
+	chatID, toolID string,
+	input map[string]any,
+) *ActionAuthorPendingReview {
 	orgID, err := pbutils.GetUserOrganizationID(e.App, e.Auth.Id)
 	if err != nil {
-		e.App.Logger().Warn("action author used by", "action", action, "error", err)
+		e.App.Logger().Warn("action author pending review organization", "error", err)
+	}
+	profile, _ := input["profile"].(map[string]any)
+	review := &ActionAuthorPendingReview{
+		ToolID:   toolID,
+		Profile:  profile,
+		Warnings: actionauthor.FCAFWarnings(profile),
+		Actions:  []ActionAuthorReviewAction{},
+	}
+	names := map[string]string{}
+	items, _ := input["actions"].([]any)
+	for _, item := range items {
+		fields, _ := item.(map[string]any)
+		key, keyOK := fields["key"].(string)
+		code, codeOK := fields["code"].(string)
+		if !keyOK || !codeOK {
+			continue
+		}
+		text := func(name string) string {
+			value, _ := fields[name].(string)
+			return value
+		}
+		plan, _ := fields["plan"].(map[string]any)
+		action := ActionAuthorReviewAction{
+			Key:             key,
+			Name:            text("name"),
+			Build:           text("build"),
+			Code:            code,
+			CandidateSHA256: text("candidate_sha256"),
+			Replaces:        text("replaces"),
+			Error:           text("error"),
+			Note:            truncateRunes(text("note"), actionAuthorNoteRunes),
+			FCAFStatus:      fcafReviewStatus(text("fcaf_status")),
+			FCAFReplays:     fcafReviewReplays(fields["fcaf_replays"]),
+			Plan:            plan,
+			StartsFrom:      planCandidates(plan),
+			StartsFromNames: map[string]string{},
+		}
+		if action.Replaces != "" {
+			action.UsedBy = actionAuthorUsedBy(e, orgID, action.Replaces)
+		}
+		names[key] = action.Name
+		review.Actions = append(review.Actions, action)
+	}
+	for _, action := range review.Actions {
+		for _, start := range action.StartsFrom {
+			name, ok := names[start]
+			if !ok {
+				name = actionAuthorSavedName(e, orgID, chatID, start)
+				names[start] = name
+			}
+			if name == "" {
+				name = start
+			}
+			action.StartsFromNames[start] = name
+		}
+	}
+	return review
+}
+
+// fcafReviewStatus keeps an FCAF review action's status when it is passed,
+// unsupported or finding, empty otherwise.
+func fcafReviewStatus(status string) string {
+	if actionauthor.IsFCAFResultStatus(status) {
+		return status
+	}
+	return ""
+}
+
+// fcafReviewReplays returns the replays of an FCAF review action whose
+// fixture, class and status are strings, at most actionauthor.MaxFCAFReplays
+// as Save allows; nil when none. Credimi checks them when the review accepts
+// the action.
+func fcafReviewReplays(value any) []actionauthor.FCAFReplay {
+	items, _ := value.([]any)
+	var replays []actionauthor.FCAFReplay
+	for _, item := range items[:min(len(items), actionauthor.MaxFCAFReplays)] {
+		fields, _ := item.(map[string]any)
+		fixture, fixtureOK := fields["fixture"].(string)
+		class, classOK := fields["class"].(string)
+		status, statusOK := fields["status"].(string)
+		if fixtureOK && classOK && statusOK {
+			replays = append(replays, actionauthor.FCAFReplay{
+				Fixture: fixture,
+				Class:   class,
+				Status:  status,
+			})
+		}
+	}
+	return replays
+}
+
+// actionAuthorNoteRunes bounds the agent's note on a review action.
+const actionAuthorNoteRunes = 2000
+
+// truncateRunes keeps the first limit runes of text.
+func truncateRunes(text string, limit int) string {
+	count := 0
+	for index := range text {
+		if count == limit {
+			return text[:index]
+		}
+		count++
+	}
+	return text
+}
+
+// planCandidates lists the candidate keys among plan's prerequisites, in
+// order.
+func planCandidates(plan map[string]any) []string {
+	keys := []string{}
+	prerequisites, _ := plan["prerequisites"].([]any)
+	for _, prerequisite := range prerequisites {
+		fields, _ := prerequisite.(map[string]any)
+		if key, _ := fields["candidate"].(string); key != "" && !slices.Contains(keys, key) {
+			keys = append(keys, key)
+		}
+	}
+	return keys
+}
+
+// actionAuthorSavedName is the name of the action of the organization orgID
+// that the chat chatID saved as key, empty when none or orgID is empty.
+func actionAuthorSavedName(e *core.RequestEvent, orgID, chatID, key string) string {
+	if orgID == "" {
+		return ""
+	}
+	record, err := e.App.FindFirstRecordByFilter(
+		"wallet_actions",
+		"owner = {:owner} && authoring_provenance.workflow_id = {:workflow} && "+
+			"authoring_provenance.batch_key = {:key}",
+		dbx.Params{"owner": orgID, "workflow": chatID, "key": key},
+	)
+	if err != nil {
+		if !errors.Is(err, sql.ErrNoRows) {
+			e.App.Logger().Warn("action author starting action", "key", key, "error", err)
+		}
+		return ""
+	}
+	return record.GetString("name")
+}
+
+// actionAuthorUsedBy counts the pipelines owned by the organization orgID or
+// published whose YAML names action; 0 when orgID is empty, with a warning
+// on error.
+func actionAuthorUsedBy(e *core.RequestEvent, orgID, action string) int {
+	if orgID == "" {
 		return 0
 	}
 	count, err := e.App.CountRecords(
@@ -1010,7 +1441,7 @@ func queryActionAuthorChat(
 
 // HandleActionAuthorSessions lists the latest sessions of a wallet that the
 // caller started for their organization: Temporal lists them by search
-// attributes in the ready agent namespaces of the runners that offer the
+// attributes in the ready runner namespaces of the runners that offer the
 // caller's organization the agent, and each listed session is kept only when
 // the listed ID has a trusted run of the caller's. Search attributes are
 // written by whoever starts a workflow, so the newest listed IDs are read
@@ -1032,7 +1463,7 @@ func HandleActionAuthorSessions() func(*core.RequestEvent) error {
 		if err != nil {
 			return authoringAPIError(e, actionauthor.ErrForbidden)
 		}
-		listed, err := listMobileRunnerRecords(e.App, org.Id, org.GetBool("published"))
+		listed, err := listMobileRunnerRecords(e.App, org.Id)
 		if err != nil {
 			return authoringAPIError(e, fmt.Errorf("list authoring runners: %w", err))
 		}
@@ -1049,10 +1480,11 @@ func HandleActionAuthorSessions() func(*core.RequestEvent) error {
 		namespaces, failed := 0, 0
 		for _, runner := range enabledMobileRunnerRecords(listed) {
 			if !actionAuthorRunnerOffered(runner, org.Id) ||
-				!mobilerunner.AgentNamespaceReady(runner) {
+				!mobilerunner.AgentEnabled(runner) ||
+				!mobilerunner.RunnerNamespaceReady(runner) {
 				continue
 			}
-			namespace := mobilerunner.AgentNamespace(runner.Id)
+			namespace := mobilerunner.RunnerNamespace(runner.Id)
 			namespaces++
 			listed, err := listRunnerActionAuthorSessions(e, namespace, query)
 			if err != nil {
@@ -1098,11 +1530,64 @@ func HandleActionAuthorSessions() func(*core.RequestEvent) error {
 				StartTime:               info.StartTime.UTC().Format(time.RFC3339),
 				WalletVersionIdentifier: info.Session.WalletVersionIdentifier,
 				DeviceID:                info.DeviceID,
+				Mode:                    actionAuthorSessionMode(info.Mode),
 			}
 			if device, _, err := mobilerunner.ResolveDevice(e.App, info.DeviceID); err == nil {
 				item.DeviceName = device.GetString("name")
 			}
 			response.Sessions = append(response.Sessions, item)
+		}
+		return e.JSON(http.StatusOK, response)
+	}
+}
+
+// HandleActionAuthorFCAFCoverage reports the FCAF relying-party coverage of
+// a wallet the caller can author: each role's action of the caller's
+// organization, the newest FCAF wallet profile and its warnings.
+func HandleActionAuthorFCAFCoverage() func(*core.RequestEvent) error {
+	return func(e *core.RequestEvent) error {
+		organization, apiErr := actionAuthorCallerNamespace(e)
+		if apiErr != nil {
+			return apiErr
+		}
+		wallet := e.Request.URL.Query().Get("wallet")
+		if !actionAuthorWalletPattern.MatchString(wallet) {
+			return authoringAPIError(e, fmt.Errorf(
+				"%w: wallet must be organization/wallet",
+				actionauthor.ErrInvalid,
+			))
+		}
+		selection, err := actionauthor.SelectWallet(
+			e.App,
+			organization,
+			authoringActor(e.Auth),
+			wallet,
+		)
+		if err != nil {
+			return authoringAPIError(e, err)
+		}
+		scope, err := activities.LoadFCAFScope(actionauthor.FCAFRelyingPartySuite)
+		if err != nil {
+			return authoringAPIError(e, fmt.Errorf("load fcaf role contract: %w", err))
+		}
+		roles, profile, lastRun, err := actionauthor.FCAFCoverageWithRun(
+			e.App,
+			selection,
+			scope,
+			fcafRunStateReader(e, organization),
+		)
+		if err != nil {
+			return authoringAPIError(e, err)
+		}
+		response := ActionAuthorFCAFCoverageResponse{
+			Suite:           actionauthor.FCAFRelyingPartySuite,
+			Roles:           roles,
+			Warnings:        actionauthor.FCAFWarnings(profile),
+			ReadinessCounts: actionauthor.FCAFReadinessCounts(roles),
+		}
+		if lastRun != nil {
+			response.RunSummary = &lastRun.Summary
+			response.RunURL = lastRun.RunURL
 		}
 		return e.JSON(http.StatusOK, response)
 	}
@@ -1128,7 +1613,7 @@ func newestSessionRuns(
 }
 
 // listRunnerActionAuthorSessions returns the first page of the sessions query
-// lists in a runner's agent namespace. A namespace without a client, not
+// lists in a runner's namespace. A namespace without a client, not
 // registered or without the search attributes yet is skipped; other list
 // failures are returned.
 func listRunnerActionAuthorSessions(
@@ -1200,7 +1685,7 @@ func HandleActionAuthorSessionClose() func(*core.RequestEvent) error {
 			// started (the device is still being prepared) from one that ended,
 			// or one that started since the signal.
 			var described *workflowservice.DescribeWorkflowExecutionResponse
-			described, err = c.DescribeWorkflowExecution(ctx, chatID, "")
+			described, err = temporalclient.Describe(ctx, c, chatID, "")
 			switch {
 			case errors.As(err, &notFound):
 				err = c.CancelWorkflow(ctx, info.SessionWorkflowID, info.SessionRunID)

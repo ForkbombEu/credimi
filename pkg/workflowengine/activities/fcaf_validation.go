@@ -17,12 +17,17 @@ import (
 	"slices"
 	"strconv"
 	"strings"
+	"time"
 
+	"github.com/forkbombeu/credimi/pkg/fcaf/aggregate"
 	"github.com/forkbombeu/credimi/pkg/fcaf/catalog"
 	"github.com/forkbombeu/credimi/pkg/fcaf/engine"
 	"github.com/forkbombeu/credimi/pkg/fcaf/evidence"
+	"github.com/forkbombeu/credimi/pkg/fcaf/walletroles"
+	"github.com/forkbombeu/credimi/pkg/internal/actionauthor"
 	"github.com/forkbombeu/credimi/pkg/internal/errorcodes"
 	pipelineinternal "github.com/forkbombeu/credimi/pkg/internal/pipeline"
+	"github.com/forkbombeu/credimi/pkg/internal/pipelineexpr"
 	"github.com/forkbombeu/credimi/pkg/internal/temporalclient"
 	"github.com/forkbombeu/credimi/pkg/workflowengine"
 	"github.com/forkbombeu/credimi/pkg/workflowengine/pipelinehistory"
@@ -36,6 +41,9 @@ const (
 	DefaultFCAFValidationSuite = "wallet_solution/relying_party"
 	// fcafValidationTemplatesRoot holds one catalog per suite, at <root>/<sut>/<role>.
 	fcafValidationTemplatesRoot = "config_templates/fcaf"
+	// fcafValidationHeartbeatInterval keeps the validation alive under the
+	// generated pipelines' 2m runtime heartbeat timeout; it runs for minutes.
+	fcafValidationHeartbeatInterval = 10 * time.Second
 )
 
 // fcafValidationSuitePattern is the <sut>/<role> shape of a suite. The suite comes
@@ -43,12 +51,10 @@ const (
 var fcafValidationSuitePattern = regexp.MustCompile(`^[a-z0-9_]+/[a-z0-9_]+$`)
 
 type FCAFValidationActivityInput struct {
-	TestID      string         `json:"test_id,omitempty"          yaml:"test_id,omitempty"`
-	TestIDs     []string       `json:"test_ids,omitempty"         yaml:"test_ids,omitempty"`
-	Suite       string         `json:"suite,omitempty"            yaml:"suite,omitempty"`
-	CatalogRoot string         `json:"catalog_root,omitempty"     yaml:"catalog_root,omitempty"`
-	Pipeline    map[string]any `json:"pipeline_outputs,omitempty" yaml:"pipeline_outputs,omitempty"`
-	Runtime     map[string]any `json:"runtime,omitempty"          yaml:"runtime,omitempty"`
+	TestIDs  []string       `json:"test_ids,omitempty"         yaml:"test_ids,omitempty"`
+	Suite    string         `json:"suite,omitempty"            yaml:"suite,omitempty"`
+	Pipeline map[string]any `json:"pipeline_outputs,omitempty" yaml:"pipeline_outputs,omitempty"`
+	Runtime  map[string]any `json:"runtime,omitempty"          yaml:"runtime,omitempty"`
 }
 
 // FCAFValidationActivityOutput is the compact report Temporal records. The full report,
@@ -81,9 +87,10 @@ type FCAFEvidenceReference struct {
 
 type FCAFValidationActivity struct {
 	workflowengine.BaseActivity
-	app           core.App
-	catalogLoader func(root string) (*catalog.Catalog, error)
-	outputKind    pipelinehistory.OutputKindFunc
+	app            core.App
+	catalogLoader  func(root string) (*catalog.Catalog, error)
+	outputKind     pipelinehistory.OutputKindFunc
+	heartbeatEvery time.Duration
 }
 
 func NewFCAFValidationActivity(
@@ -91,10 +98,11 @@ func NewFCAFValidationActivity(
 	outputKind pipelinehistory.OutputKindFunc,
 ) *FCAFValidationActivity {
 	return &FCAFValidationActivity{
-		BaseActivity:  workflowengine.BaseActivity{Name: FCAFValidationActivityName},
-		app:           app,
-		catalogLoader: catalog.Load,
-		outputKind:    outputKind,
+		BaseActivity:   workflowengine.BaseActivity{Name: FCAFValidationActivityName},
+		app:            app,
+		catalogLoader:  catalog.Load,
+		outputKind:     outputKind,
+		heartbeatEvery: fcafValidationHeartbeatInterval,
 	}
 }
 
@@ -104,11 +112,13 @@ func (a *FCAFValidationActivity) Name() string {
 
 // Execute resolves pipeline_outputs against the step outputs recorded in the run's own
 // history, runs the FCAF engine, stores the full report on the pipeline result and returns
-// a compact report that references the evidence instead of copying it.
+// a compact report that references the evidence instead of copying it. It heartbeats
+// until it returns.
 func (a *FCAFValidationActivity) Execute(
 	ctx context.Context,
 	input workflowengine.ActivityInput,
 ) (workflowengine.ActivityResult, error) {
+	defer workflowengine.StartHeartbeat(ctx, a.heartbeatEvery, "validating")()
 	payload, err := workflowengine.DecodePayload[FCAFValidationActivityInput](input.Payload)
 	if err != nil {
 		return workflowengine.ActivityResult{}, a.NewMissingOrInvalidPayloadError(err)
@@ -116,7 +126,7 @@ func (a *FCAFValidationActivity) Execute(
 	testIDs := normalizeValidationTestIDs(payload)
 	if len(testIDs) == 0 {
 		return workflowengine.ActivityResult{}, a.NewMissingOrInvalidPayloadError(
-			fmt.Errorf("test_id or test_ids is required"),
+			fmt.Errorf("test_ids is required"),
 		)
 	}
 	if len(payload.Pipeline) == 0 {
@@ -127,8 +137,10 @@ func (a *FCAFValidationActivity) Execute(
 	leaves := collectFCAFEvidenceLeaves(payload.Pipeline)
 	dataCtx := map[string]any{}
 	eventIDs := map[string]int64{}
+	var run *pipelinehistory.Run
 	if len(leaves) > 0 {
-		run, err := a.loadRun(ctx)
+		var err error
+		run, err = a.loadRun(ctx)
 		if err != nil {
 			errCode := errorcodes.Codes[errorcodes.PipelineExecutionError]
 			return workflowengine.ActivityResult{}, a.NewActivityError(workflowengine.ActivityError{
@@ -160,10 +172,7 @@ func (a *FCAFValidationActivity) Execute(
 			fmt.Errorf("suite %q is not a <sut>/<role> FCAF suite", suite),
 		)
 	}
-	catalogRoot := payload.CatalogRoot
-	if catalogRoot == "" {
-		catalogRoot = resolveDefaultFCAFValidationCatalogRoot(suite)
-	}
+	catalogRoot := fcafValidationCatalogRoot(suite)
 	loader := a.catalogLoader
 	if loader == nil {
 		loader = catalog.Load
@@ -184,14 +193,23 @@ func (a *FCAFValidationActivity) Execute(
 			Message: fmt.Sprintf("create fcaf engine: %v", err),
 		})
 	}
+	roleOutcomes, err := fcafRoleOutcomes(a.app, run, suite)
+	if err != nil {
+		return workflowengine.ActivityResult{}, a.NewCodedError(
+			errorcodes.MissingOrInvalidConfig,
+			false,
+			err,
+		)
+	}
 	bundle := evidence.Bundle{PipelineOutputs: resolved, Runtime: payload.Runtime}
-	report, err := fcafEngine.ExecuteCatalog(
+	report, err := fcafEngine.ExecuteCatalogWithOptions(
 		ctx,
 		cat,
 		testIDs,
 		suite,
 		payload.Runtime,
 		bundle,
+		engine.Options{UnreachedEvidence: fcafUnreachedEvidence(leaves, run, roleOutcomes)},
 	)
 	if err != nil {
 		return workflowengine.ActivityResult{}, a.NewActivityError(workflowengine.ActivityError{
@@ -200,10 +218,14 @@ func (a *FCAFValidationActivity) Execute(
 			Message: fmt.Sprintf("execute fcaf engine: %v", err),
 		})
 	}
+	setFCAFReportCredentialIssuer(&report, payload.Runtime)
 	report.PopulateDerivedViews()
 	full := report.PublicReport()
 
-	reportSHA256, err := a.storeReport(ctx, input.Config, full)
+	reportSHA256, err := a.storeReport(ctx, input.Config, storedFCAFReport{
+		Report:       full,
+		RoleOutcomes: roleOutcomes,
+	})
 	if err != nil {
 		return workflowengine.ActivityResult{}, fcafReportStoreError(&a.BaseActivity, err)
 	}
@@ -232,13 +254,143 @@ func (a *FCAFValidationActivity) loadRun(ctx context.Context) (*pipelinehistory.
 	)
 }
 
+// storedFCAFReport is the stored fcaf_report: the full report and how each
+// action of the pipeline's wallet did in the run (nil without one).
+type storedFCAFReport struct {
+	engine.Report
+	RoleOutcomes *actionauthor.FCAFRoleOutcomes `json:"role_outcomes,omitempty"`
+}
+
+// fcafRoleOutcomes reads how each wallet action of the run did from its
+// definition and its steps' ends, naming each action's role from its saved
+// fcaf_role and judging each step with the role contract (LoadFCAFContract)
+// and the wallet checks of the action's code; nil without a run. It fails
+// when the suite's scenarios or the role contract do not load.
+func fcafRoleOutcomes(
+	app core.App,
+	run *pipelinehistory.Run,
+	suite string,
+) (*actionauthor.FCAFRoleOutcomes, error) {
+	if run == nil {
+		return nil, nil
+	}
+	paths, err := aggregate.ScenarioPaths(fcafTemplatesRoot(), suite)
+	if err != nil {
+		return nil, fmt.Errorf("read FCAF scenarios of %s: %w", suite, err)
+	}
+	scenarioFiles := make(map[string]string, len(paths))
+	for _, path := range paths {
+		scenarioFiles[aggregate.ScenarioPrefix(suite, path)] = filepath.Base(path)
+	}
+	contract, err := LoadFCAFContract()
+	if err != nil {
+		return nil, fmt.Errorf("load FCAF role contract: %w", err)
+	}
+	return fcafRoleOutcomesWith(app, run, scenarioFiles, contract), nil
+}
+
+// fcafRoleOutcomesWith is fcafRoleOutcomes with the scenario files of the
+// suite and the role contract.
+func fcafRoleOutcomesWith(
+	app core.App,
+	run *pipelinehistory.Run,
+	scenarioFiles map[string]string,
+	contract *walletroles.Contract,
+) *actionauthor.FCAFRoleOutcomes {
+	walletChecks := actionauthor.WalletCheckFailures(app, contract)
+	return actionauthor.FCAFRoleOutcomesOf(
+		run.Definition,
+		fcafStepResults(run),
+		scenarioFiles,
+		actionauthor.FCAFActionRoles(app),
+		contract,
+		walletChecks,
+	)
+}
+
+// fcafStepResults is how each main step of a run ended: completed with its
+// output (and the Maestro output and opened links of a mobile step), or
+// failed with its code, Maestro output and opened links.
+func fcafStepResults(run *pipelinehistory.Run) map[string]actionauthor.FCAFStepResult {
+	results := make(map[string]actionauthor.FCAFStepResult, len(run.Outputs))
+	for id, output := range run.Outputs {
+		stdout, _ := mobileStepField(output, "output").(string)
+		results[id] = actionauthor.FCAFStepResult{
+			Completed: true,
+			Output:    output,
+			Stdout:    stdout,
+			OpenedLinks: actionauthor.DecodeFCAFOpenedLinks(
+				mobileStepField(output, mobileOpenedLinksKey),
+			),
+		}
+	}
+	for id, failure := range run.Failures {
+		stdout, _ := failure.Details["stdout"].(string)
+		results[id] = actionauthor.FCAFStepResult{
+			Failed:      true,
+			Code:        failure.Code,
+			Stdout:      stdout,
+			OpenedLinks: actionauthor.DecodeFCAFOpenedLinks(failure.Details[mobileOpenedLinksKey]),
+		}
+	}
+	return results
+}
+
+// mobileStepField is the value of key in the flow a completed mobile step returned
+// (its flow_output, or its mobile_flow after a post-install check); nil for
+// any other output.
+func mobileStepField(output any, key string) any {
+	flow, _ := workflowengine.AsMap(output)["flow_output"].(map[string]any)
+	if nested, ok := flow["mobile_flow"].(map[string]any); ok {
+		flow = nested
+	}
+	return flow[key]
+}
+
+// fcafUnreachedEvidence maps every evidence binding
+// ("<source>.outputs.<name>") whose pipeline_outputs value references a step
+// of actionauthor.FCAFUnreachedSteps to that step's wallet step; empty
+// without a run.
+func fcafUnreachedEvidence(
+	leaves []fcafEvidenceLeaf,
+	run *pipelinehistory.Run,
+	outcomes *actionauthor.FCAFRoleOutcomes,
+) map[string]string {
+	bindings := map[string]string{}
+	if run == nil {
+		return bindings
+	}
+	unreached := actionauthor.FCAFUnreachedSteps(run.Definition, outcomes)
+	if len(unreached) == 0 {
+		return bindings
+	}
+	for _, leaf := range leaves {
+		// A binding names pipeline_outputs.<source>.output.<name>.
+		if len(leaf.path) < 2 || leaf.path[0] != "output" {
+			continue
+		}
+		name, _ := leaf.path[1].(string)
+		binding := leaf.source + ".outputs." + name
+		if name == "" || bindings[binding] != "" {
+			continue
+		}
+		for _, ref := range leaf.refs {
+			if step := unreached[refStepID(ref)]; step != "" {
+				bindings[binding] = step
+				break
+			}
+		}
+	}
+	return bindings
+}
+
 // storeReport stores the full report on the top-level run's pipeline result and returns
 // the sha256 of the stored file. A child pipeline stores it on its root run, which owns the
 // pipeline_results row.
 func (a *FCAFValidationActivity) storeReport(
 	ctx context.Context,
 	config map[string]string,
-	report engine.Report,
+	report storedFCAFReport,
 ) (string, error) {
 	data, err := json.MarshalIndent(report, "", "  ")
 	if err != nil {
@@ -281,7 +433,7 @@ func collectFCAFEvidenceLeaves(pipelineOutputs map[string]any) []fcafEvidenceLea
 	walk = func(source string, path []any, value any) {
 		switch typed := value.(type) {
 		case string:
-			if refs := pipelineinternal.ExpressionRefs(typed); len(refs) > 0 {
+			if refs := pipelineexpr.ExpressionRefs(typed); len(refs) > 0 {
 				leaves = append(leaves, fcafEvidenceLeaf{
 					source: source,
 					path:   slices.Clone(path),
@@ -384,29 +536,35 @@ func refStepID(ref string) string {
 func normalizeValidationTestIDs(payload FCAFValidationActivityInput) []string {
 	ids := make([]string, 0, len(payload.TestIDs))
 	seen := make(map[string]struct{}, len(payload.TestIDs))
-	add := func(id string) {
+	for _, id := range payload.TestIDs {
 		id = strings.TrimSpace(id)
 		if id == "" {
-			return
+			continue
 		}
 		if _, exists := seen[id]; exists {
-			return
+			continue
 		}
 		seen[id] = struct{}{}
 		ids = append(ids, id)
 	}
-	for _, id := range payload.TestIDs {
-		add(id)
-	}
-	add(payload.TestID)
 	return ids
 }
 
-// resolveDefaultFCAFValidationCatalogRoot returns the suite's catalog directory,
-// looked up from the working directory and each of its parents so tests run
-// from a package directory find the repository templates.
-func resolveDefaultFCAFValidationCatalogRoot(suite string) string {
-	relative := filepath.Join(fcafValidationTemplatesRoot, filepath.FromSlash(suite))
+// fcafValidationCatalogRoot returns the suite's catalog directory.
+func fcafValidationCatalogRoot(suite string) string {
+	return findTemplatesPath(filepath.Join(fcafValidationTemplatesRoot, filepath.FromSlash(suite)))
+}
+
+// fcafTemplatesRoot returns the FCAF templates root, which holds the role
+// contract and one catalog per suite.
+func fcafTemplatesRoot() string {
+	return findTemplatesPath(fcafValidationTemplatesRoot)
+}
+
+// findTemplatesPath returns relative, looked up from the working directory
+// and each of its parents so tests run from a package directory find the
+// repository templates.
+func findTemplatesPath(relative string) string {
 	if _, err := os.Stat(relative); err == nil {
 		return relative
 	}
@@ -425,4 +583,21 @@ func resolveDefaultFCAFValidationCatalogRoot(suite string) string {
 		}
 	}
 	return relative
+}
+
+// setFCAFReportCredentialIssuer records on the report how the run issued its
+// credentials, from the validation step's runtime: credential_issuer and, for
+// a jwt-proof run only, the scenarios that kept key attestation
+// (aggregate.Options.CredentialTwins).
+func setFCAFReportCredentialIssuer(report *engine.Report, runtime map[string]any) {
+	report.CredentialIssuer, _ = runtime[engine.RuntimeCredentialIssuer].(string)
+	if report.CredentialIssuer != walletroles.CredentialIssuerJWTProof {
+		return
+	}
+	scenarios, _ := runtime["key_attestation_scenarios"].([]any)
+	for _, scenario := range scenarios {
+		if name, ok := scenario.(string); ok {
+			report.KeyAttestationScenarios = append(report.KeyAttestationScenarios, name)
+		}
+	}
 }

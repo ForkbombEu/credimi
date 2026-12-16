@@ -805,6 +805,31 @@ func TestJSONFieldEqualsValidator(t *testing.T) {
 	}
 }
 
+func TestJSONFieldEqualsValidatorOneOf(t *testing.T) {
+	const field = "credential_configuration_id"
+	oneOf := []any{
+		"urn:credimi:degree:1.sd-jwt.key-attestation-required",
+		"urn:credimi:degree:1.sd-jwt.jwt-proof",
+	}
+	validate := func(actual any, params map[string]any) Result {
+		params["field"] = field
+		return JSONFieldEqualsValidator{}.Validate(context.Background(), Input{
+			Value:  map[string]any{field: actual},
+			Params: params,
+		})
+	}
+	for _, actual := range oneOf {
+		got := validate(actual, map[string]any{"one_of": oneOf})
+		require.Equal(t, StatusPass, got.Status, actual)
+	}
+	got := validate("urn:credimi:degree:1.sd-jwt.other", map[string]any{"one_of": oneOf})
+	require.Equal(t, StatusFail, got.Status)
+	require.Contains(t, got.Message, "expected one of")
+	got = validate(oneOf[0], map[string]any{"one_of": oneOf, "value": oneOf[0]})
+	require.Equal(t, StatusError, got.Status)
+	require.Equal(t, "value and one_of are exclusive", got.Message)
+}
+
 func TestEvidenceNonEmptyValidator(t *testing.T) {
 	tests := []struct {
 		name       string

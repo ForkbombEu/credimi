@@ -33,6 +33,8 @@ func (OID4VCIFixturesStoredValidator) ID() string {
 type fixtureStorageOutcome struct {
 	status  Status
 	message string
+	// notIssued: the issuer never issued this issuance's credential.
+	notIssued bool
 }
 
 // Validate requires, for every fixture in params.fixtures, an entry whose
@@ -82,7 +84,7 @@ func (OID4VCIFixturesStoredValidator) Validate(ctx context.Context, input Input)
 			params.StoredScreenshot,
 		)
 		if previous, seen := best[fixture]; !seen ||
-			storageRank(outcome.status) > storageRank(previous.status) {
+			storageRank(outcome) > storageRank(previous) {
 			best[fixture] = outcome
 		}
 	}
@@ -118,12 +120,13 @@ func fixtureStorage(
 ) fixtureStorageOutcome {
 	if status, _ := session["status"].(string); status != issuanceCompletedStatus {
 		return fixtureStorageOutcome{
-			status: StatusFail,
+			status:    StatusBlocked,
+			notIssued: true,
 			message: fmt.Sprintf(
-				"fixture %q was not issued: its issuer session status is %q, expected %s",
+				"fixture %q was not issued (issuer session status %q): the wallet does not "+
+					"hold a credential this test needs, so the test can't judge the wallet",
 				fixture,
 				status,
-				issuanceCompletedStatus,
 			),
 		}
 	}
@@ -145,9 +148,12 @@ func fixtureStorage(
 }
 
 // storageRank orders outcomes so a fixture issued several times is judged by
-// its best issuance.
-func storageRank(status Status) int {
-	switch status {
+// its best issuance; an issuance the issuer never completed proves least.
+func storageRank(outcome fixtureStorageOutcome) int {
+	if outcome.notIssued {
+		return 0
+	}
+	switch outcome.status {
 	case StatusPass:
 		return 3
 	case StatusBlocked:

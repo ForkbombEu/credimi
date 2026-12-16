@@ -53,7 +53,7 @@ steps:
   use: mobile-automation
   with:
     version_id: installed_from_external_source
-    action_id: forkbomb-bv-andrea/eudiw-beta-wallet/fcaf-exercise-wallet-generic
+    action_id: fcaf-1/eudiw-beta-wallet/fcaf-expect-request-rejected
     parameters:
       deeplink: ${{ create-missing-trusted-authorities-values.outputs.body.deeplink }}
 - id: fetch-missing-trusted-authorities-values
@@ -74,14 +74,3 @@ steps:
           dcql_exchange: ${{ fetch-missing-trusted-authorities-values.outputs.body.raw.authorization_request_delivered }}
           visual_evidence: ${{ reject-missing-trusted-authorities-values.outputs.flow_output.maestro_screenshot_urls }}
           dcql_exchange_session: ${{ fetch-missing-trusted-authorities-values.outputs.body }}
-outputs:
-  dcql_exchange:
-    path: $.output.fetch-missing-trusted-authorities-values.outputs.body.raw.authorization_request_delivered
-    decoder: raw
-  visual_evidence:
-    path: $.output.reject-missing-trusted-authorities-values.outputs.flow_output.maestro_screenshot_urls
-    decoder: raw
-  dcql_exchange_session:
-    path: $.output.fetch-missing-trusted-authorities-values.outputs.body
-    decoder: raw
-failure_policy: fail_dependent_preconditions_and_tests

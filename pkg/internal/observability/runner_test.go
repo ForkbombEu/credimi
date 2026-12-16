@@ -6,15 +6,20 @@ package observability
 
 import (
 	"bytes"
+	"errors"
+	"net/http"
+	"net/http/httptest"
 	"strings"
 	"testing"
 
 	"github.com/pocketbase/pocketbase/core"
+	"github.com/pocketbase/pocketbase/tools/router"
 	"github.com/stretchr/testify/require"
 	coltracepb "go.opentelemetry.io/proto/otlp/collector/trace/v1"
 	commonpb "go.opentelemetry.io/proto/otlp/common/v1"
 	resourcepb "go.opentelemetry.io/proto/otlp/resource/v1"
 	tracepb "go.opentelemetry.io/proto/otlp/trace/v1"
+	"golang.org/x/time/rate"
 	"google.golang.org/protobuf/proto"
 )
 
@@ -82,4 +87,42 @@ func TestStampRunnerIdentityBoundsExpandedSizeForEverySignal(t *testing.T) {
 			require.ErrorContains(t, err, "stamped batch exceeds size limit")
 		})
 	}
+}
+
+func TestRunnerLimiterTakesABacklogOfSmallBatches(t *testing.T) {
+	limiter := &ipLimiter{
+		limiters: map[string]*rate.Limiter{},
+		rate:     runnerRate,
+		burst:    runnerBurst,
+	}
+	for i := range 500 {
+		require.True(t, limiter.allow("owner"), "request %d", i+1)
+	}
+	require.False(t, limiter.allow("owner"))
+	require.True(t, limiter.allow("other-owner"))
+}
+
+func TestRunnerTelemetryHandlerLimitsRequestBytesPerOwner(t *testing.T) {
+	handler := RunnerTelemetryHandler()
+	post := func(ownerID string) int {
+		owner := core.NewRecord(core.NewBaseCollection("users"))
+		owner.Id = ownerID
+		// The wrong content type stops the request right after the limits,
+		// before its body is read or forwarded.
+		req := httptest.NewRequest(http.MethodPost, "/api/otlp/runner/v1/traces", http.NoBody)
+		req.ContentLength = maxRunnerBatchBytes
+		err := handler(&core.RequestEvent{
+			Event: router.Event{Request: req, Response: httptest.NewRecorder()},
+			Auth:  owner,
+		})
+		var apiErr *router.ApiError
+		require.True(t, errors.As(err, &apiErr), "unexpected error %v", err)
+		return apiErr.Status
+	}
+
+	for i := range 16 {
+		require.Equal(t, http.StatusUnsupportedMediaType, post("owner"), "request %d", i+1)
+	}
+	require.Equal(t, http.StatusTooManyRequests, post("owner"))
+	require.Equal(t, http.StatusUnsupportedMediaType, post("other-owner"))
 }

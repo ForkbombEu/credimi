@@ -116,7 +116,6 @@ export class FCAFValidationStepForm extends BaseForm<
 			: testIds;
 		config.test_ids = [...ids];
 		config.pipeline_outputs = filterPipelineOutputsFor(suite, ids);
-		delete config.test_id;
 		this.data.yaml = stringify(config);
 	}
 
@@ -171,6 +170,5 @@ export function parseFCAFValidationConfiguration(yaml: string): FCAFValidationSt
 
 export function getFCAFValidationTestIDs(yaml: string): string[] {
 	const data = parseFCAFValidationConfiguration(yaml);
-	if (Array.isArray(data.test_ids)) return data.test_ids;
-	return data.test_id ? [data.test_id] : [];
+	return Array.isArray(data.test_ids) ? data.test_ids : [];
 }

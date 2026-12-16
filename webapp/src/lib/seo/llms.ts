@@ -19,7 +19,8 @@ const sectionTitles: Record<PublicPageSection, string> = {
 	'conformance-suites': 'Conformance check suites',
 	'conformance-checks': 'Conformance checks',
 	news: 'News',
-	organizations: 'Organizations on the Hub'
+	organizations: 'Organizations on the Hub',
+	legal: 'Legal'
 };
 
 const keyFacts = [

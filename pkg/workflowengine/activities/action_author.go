@@ -205,12 +205,29 @@ func (a *SaveAuthoredWalletActionActivity) save(
 	if err != nil {
 		return actionauthor.Receipt{}, actionAuthorError(&a.BaseActivity, err)
 	}
-	plan, err := SessionPlan(a.app, selection, payload.Spec)
+	scope, err := FCAFScope(ref)
 	if err != nil {
+		return actionauthor.Receipt{}, actionAuthorError(&a.BaseActivity, err)
+	}
+	// A fix session saves only actions of the roles it fixes, also with
+	// replays of the fixtures each failed on.
+	scope, err = FCAFFixScope(a.app, ref, selection, scope, a.fcafRunState(ctx, ref.Organization))
+	if err != nil {
+		return actionauthor.Receipt{}, actionAuthorError(&a.BaseActivity, err)
+	}
+	plan, err := SessionPlan(a.app, selection, payload.Spec, scope)
+	if err != nil {
+		return actionauthor.Receipt{}, actionAuthorError(&a.BaseActivity, err)
+	}
+	if err := actionauthor.CheckFCAFFixRole(scope, plan.FCAFRole); err != nil {
 		return actionauthor.Receipt{}, actionAuthorError(&a.BaseActivity, err)
 	}
 	payload.BuildRequest = session
 	payload.Spec = plan
+	payload.FCAF = scope
+	if payload.Approval == "" && ref.FCAFAutoSave && ref.Mode == actionauthor.SessionModeFCAF {
+		return a.autoSave(ref, caller, payload)
+	}
 	approval, err := actionauthor.VerifyApproval(
 		a.app,
 		payload.Approval,
@@ -231,6 +248,67 @@ func (a *SaveAuthoredWalletActionActivity) save(
 			"%w: approval is for another plan", actionauthor.ErrForbidden,
 		))
 	}
+	if approval.ProfileSHA256 != actionauthor.ProfileSHA256(payload.FCAFProfile) {
+		return actionauthor.Receipt{}, actionAuthorError(&a.BaseActivity, fmt.Errorf(
+			"%w: approval is for another profile", actionauthor.ErrForbidden,
+		))
+	}
+	if approval.ResultSHA256 != actionauthor.FCAFResultSHA256(payload.FCAFResult) {
+		return actionauthor.Receipt{}, actionAuthorError(&a.BaseActivity, fmt.Errorf(
+			"%w: approval is for another result", actionauthor.ErrForbidden,
+		))
+	}
+	if approval.ReplaysSHA256 != actionauthor.FCAFReplaysSHA256(payload.FCAFReplays) {
+		return actionauthor.Receipt{}, actionAuthorError(&a.BaseActivity, fmt.Errorf(
+			"%w: approval is for another replay set", actionauthor.ErrForbidden,
+		))
+	}
+	if payload.BatchKey != approval.Key {
+		return actionauthor.Receipt{}, actionAuthorError(&a.BaseActivity, fmt.Errorf(
+			"%w: approval is for another action", actionauthor.ErrForbidden,
+		))
+	}
+	receipt, err := actionauthor.Save(
+		a.app,
+		ref.Organization,
+		caller.WorkflowID,
+		caller.RunID,
+		payload,
+		approval,
+	)
+	if err != nil {
+		return actionauthor.Receipt{}, actionAuthorError(&a.BaseActivity, err)
+	}
+	return receipt, nil
+}
+
+// autoSave saves, without a human approval, an action of an FCAF role in an
+// FCAF session started with fcaf_auto_save; Save checks its profile, result
+// and replays as for a reviewed action (validateAcceptedAction). The
+// action is marked not reviewed, approved by the session's actor, for the
+// organization's owners to keep or discard; Save refuses to replace a
+// published action this way.
+func (a *SaveAuthoredWalletActionActivity) autoSave(
+	ref ActionAuthorSessionRef,
+	caller authorCaller,
+	payload actionauthor.SaveRequest,
+) (actionauthor.Receipt, error) {
+	// Only role actions show in the FCAF coverage, where owners keep or
+	// discard them.
+	if payload.Spec.FCAFRole == "" {
+		return actionauthor.Receipt{}, actionAuthorError(&a.BaseActivity, fmt.Errorf(
+			"%w: an automatic save is only for FCAF actions", actionauthor.ErrForbidden,
+		))
+	}
+	approval := actionauthor.Approval{
+		AuthorWorkflowID: caller.WorkflowID,
+		CandidateSHA256:  payload.CandidateSHA256,
+		ApproverID:       ref.Session.ActorID,
+		ApprovedAt:       time.Now().Unix(),
+		PlanSHA256:       actionauthor.PlanSHA256(payload.Spec),
+		Key:              payload.BatchKey,
+	}
+	payload.AutoSaved = true
 	receipt, err := actionauthor.Save(
 		a.app,
 		ref.Organization,
@@ -259,14 +337,19 @@ type authorCaller struct {
 }
 
 // activityCaller returns the workflow execution that scheduled the activity.
+// A standalone activity, which anyone with write access to the namespace can
+// start, has no workflow: its caller has an empty type and ID.
 func activityCaller(ctx context.Context) authorCaller {
 	info := activity.GetInfo(ctx)
-	return authorCaller{
-		Namespace:    info.Namespace,
-		WorkflowType: info.WorkflowType.Name,
-		WorkflowID:   info.WorkflowExecution.ID,
-		RunID:        info.WorkflowExecution.RunID,
+	caller := authorCaller{
+		Namespace:  info.Namespace,
+		WorkflowID: info.WorkflowExecution.ID,
+		RunID:      info.WorkflowExecution.RunID,
 	}
+	if info.WorkflowType != nil {
+		caller.WorkflowType = info.WorkflowType.Name
+	}
+	return caller
 }
 
 // authorSessionLookup finds the running session of an ActionAuthor caller.
@@ -335,13 +418,24 @@ type ActionAuthorSessionRef struct {
 	SessionWorkflowID string
 	SessionRunID      string
 	// Namespace is the Temporal namespace the session runs in (its runner's
-	// agent namespace).
+	// namespace).
 	Namespace string
 	// Organization is the canonified_name of the organization the session
 	// was started for, from its verified start input.
 	Organization string
 	Session      actionauthor.BuildRequest
 	DeviceID     string
+	// Mode is actionauthor.SessionModeFCAF for an FCAF authoring session,
+	// empty for chat; FCAFSuite is the suite an FCAF session authors;
+	// FCAFFix is set for an FCAF session that fixes the roles failing in the
+	// wallet's last FCAF pipeline run; FCAFAutoSave is set for an FCAF
+	// session that saves its actions without a review.
+	Mode         string
+	FCAFSuite    string
+	FCAFFix      bool
+	FCAFAutoSave bool
+	// Started is when the session's run started.
+	Started time.Time
 }
 
 // LookupActionAuthorSession returns the running session whose ActionAuthor
@@ -363,7 +457,7 @@ func LookupActionAuthorSession(
 			"caller is not an action author session agent",
 		)
 	}
-	self, err := c.DescribeWorkflowExecution(ctx, authorWorkflowID, authorRunID)
+	self, err := temporalclient.Describe(ctx, c, authorWorkflowID, authorRunID)
 	if err != nil {
 		return ActionAuthorSessionRef{}, describeLookupError(err)
 	}
@@ -393,6 +487,10 @@ type sessionStart struct {
 	Organization            string `json:"organization"`
 	TicketGrant             string `json:"ticket_grant"`
 	Grant                   string `json:"grant"`
+	Mode                    string `json:"mode"`
+	FCAFSuite               string `json:"fcaf_suite"`
+	FCAFFix                 bool   `json:"fcaf_fix"`
+	FCAFAutoSave            bool   `json:"fcaf_auto_save"`
 }
 
 // grant is what Credimi signs for the session workflowID in namespace that
@@ -406,6 +504,10 @@ func (s sessionStart) grant(namespace, workflowID string) actionauthor.SessionGr
 		Platform:                s.Platform,
 		WalletVersionIdentifier: s.WalletVersionIdentifier,
 		ActorID:                 s.ActorID,
+		Mode:                    s.Mode,
+		FCAFSuite:               s.FCAFSuite,
+		FCAFFix:                 s.FCAFFix,
+		FCAFAutoSave:            s.FCAFAutoSave,
 	}
 }
 
@@ -418,7 +520,7 @@ func lookupSessionStart(
 	c client.Client,
 	namespace, sessionID, sessionRunID string,
 ) (ActionAuthorSessionRef, error) {
-	described, err := c.DescribeWorkflowExecution(ctx, sessionID, sessionRunID)
+	described, err := temporalclient.Describe(ctx, c, sessionID, sessionRunID)
 	if err != nil {
 		return ActionAuthorSessionRef{}, describeLookupError(err)
 	}
@@ -490,7 +592,7 @@ func TrustedActionAuthorSession(
 		return ActionAuthorSessionRef{}, err
 	case signed:
 		return run.ref, nil
-	case time.Since(run.startTime) < runGrantGrace:
+	case time.Since(run.ref.Started) < runGrantGrace:
 		return ActionAuthorSessionRef{}, actionauthor.ErrSessionNotVisible
 	default:
 		return ActionAuthorSessionRef{}, sessionForbidden(
@@ -502,8 +604,7 @@ func TrustedActionAuthorSession(
 // startedRun is the earliest run of a session, which carries Credimi's
 // session grant, and the rest of its history.
 type startedRun struct {
-	ref       ActionAuthorSessionRef
-	startTime time.Time
+	ref ActionAuthorSessionRef
 	// history continues after the run's start event.
 	history client.HistoryEventIterator
 }
@@ -549,7 +650,7 @@ func checkCredimiRun(
 		return fmt.Errorf("look up action author session: %w", err)
 	}
 	// A deleted run is not found.
-	described, err := c.DescribeWorkflowExecution(ctx, sessionID, sessionRunID)
+	described, err := temporalclient.Describe(ctx, c, sessionID, sessionRunID)
 	if err != nil {
 		return describeLookupError(err)
 	}
@@ -585,11 +686,8 @@ func readCredimiRun(
 	if err != nil {
 		return startedRun{}, err
 	}
-	return startedRun{
-		ref:       ref,
-		startTime: run.GetStartTime().AsTime(),
-		history:   history,
-	}, nil
+	ref.Started = run.GetStartTime().AsTime()
+	return startedRun{ref: ref, history: history}, nil
 }
 
 // hasRunGrant reports whether history holds an ActionAuthorRunGrantSignal
@@ -715,6 +813,10 @@ func readSessionStart(
 		Organization:      start.Organization,
 		Session:           session,
 		DeviceID:          start.DeviceID,
+		Mode:              start.Mode,
+		FCAFSuite:         start.FCAFSuite,
+		FCAFFix:           start.FCAFFix,
+		FCAFAutoSave:      start.FCAFAutoSave,
 	}, nil
 }
 
@@ -756,7 +858,7 @@ func ReadActionAuthorSession(
 	if ref.Organization != organization || ref.Session.ActorID != actorID {
 		return info, sessionForbidden("action author session belongs to another user")
 	}
-	described, err := c.DescribeWorkflowExecution(ctx, sessionID, ref.SessionRunID)
+	described, err := temporalclient.Describe(ctx, c, sessionID, ref.SessionRunID)
 	if err != nil {
 		return info, describeLookupError(err)
 	}

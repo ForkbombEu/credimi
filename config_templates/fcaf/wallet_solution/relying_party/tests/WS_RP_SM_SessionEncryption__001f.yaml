@@ -25,6 +25,9 @@ evidence:
   visual_evidence:
     from: pipeline.dcql.session-encryption.outputs.visual_evidence
 assertions:
+# Required, not decorative: Capture's normalizeAuthorizationResponse decodes a
+# three-part plaintext with decodeJwt, so the decrypted member alone cannot
+# tell a JSON plaintext from a nested signed JWT.
 - id: encrypted_response_carries_no_nested_signature
   validator: jose.jwe_protected_header
   input: evidence.encrypted_response
@@ -35,7 +38,8 @@ assertions:
   validator: shared.json
   input: evidence.decrypted_response_raw
 - id: encrypted_response_has_visual_evidence
-  validator: evidence.non_empty
+  validator: evidence.screenshot_named
   input: evidence.visual_evidence
+  params: { name: fcaf-engagement-haip-vp-shared }
 verdict:
   pass_when: all_assertions_pass

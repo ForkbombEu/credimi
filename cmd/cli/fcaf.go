@@ -4,6 +4,7 @@
 package cli
 
 import (
+	"bytes"
 	"context"
 	"encoding/json"
 	"fmt"
@@ -13,12 +14,14 @@ import (
 	"net/http"
 	"net/url"
 	"os"
+	"path"
 	"path/filepath"
 	"regexp"
 	"sort"
 	"strings"
 	"time"
 
+	"github.com/forkbombeu/credimi/pkg/fcaf/walletroles"
 	"github.com/forkbombeu/credimi/pkg/utils"
 	"github.com/spf13/cobra"
 	"gopkg.in/yaml.v3"
@@ -33,6 +36,8 @@ var (
 	fcafTimeout    time.Duration
 	fcafInterval   time.Duration
 	fcafImportsDir string
+	fcafWallet     string
+	fcafScenarios  []string
 )
 
 // defaultFCAFSuite is the FCAF suite whose pipelines run and sync by default.
@@ -78,7 +83,6 @@ type fcafReport struct {
 	Runs        []fcafRun
 	Passed      int
 	Failed      int
-	Blocked     int
 	Errors      int
 }
 
@@ -92,6 +96,9 @@ func NewFCAFCommand() *cobra.Command {
 		Use:   "run",
 		Short: "Run FCAF pipeline YAML files sequentially",
 		RunE: func(cmd *cobra.Command, _ []string) error {
+			if err := applyFCAFWalletFlags(cmd.Flags().Changed("timeout")); err != nil {
+				return err
+			}
 			return runFCAF(cmd.Context())
 		},
 	}
@@ -113,8 +120,12 @@ func NewFCAFCommand() *cobra.Command {
 	run.Flags().
 		StringVar(&fcafDeviceID, "device-id", "", "registered mobile device identifier for mobile-automation steps")
 	run.Flags().
-		DurationVar(&fcafTimeout, "timeout", 30*time.Minute, "maximum time allowed for each pipeline")
+		DurationVar(&fcafTimeout, "timeout", 30*time.Minute, "maximum time allowed for each pipeline (default 10h with --wallet, whose complete pipeline runs 8-9 hours)")
 	run.Flags().DurationVar(&fcafInterval, "interval", 5*time.Second, "queue polling interval")
+	run.Flags().
+		StringVar(&fcafWallet, "wallet", "", "wallet build org/wallet/version (or org/wallet for its store build): build and run the FCAF relying-party validation from the wallet's own actions on Credimi, with --device-id")
+	run.Flags().
+		StringSliceVar(&fcafScenarios, "scenarios", nil, "with --wallet, run only these scenario file names, with or without .yaml (comma separated)")
 	syncCmd.Flags().
 		StringVar(&fcafImportsDir, "imports-dir", "config_templates/fcaf/imports", "directory containing repository-backed FCAF imports")
 	syncCmd.Flags().
@@ -134,9 +145,9 @@ func NewFCAFCommand() *cobra.Command {
 	return cmd
 }
 
-// fcafSourceOrg is the canonical organization that owns the bundled FCAF
+// fcafSourceOrg is the FCAF reference organization that owns the bundled FCAF
 // import references; sync rewrites it to the authenticated organization.
-const fcafSourceOrg = "forkbomb-bv-andrea"
+const fcafSourceOrg = "fcaf-1"
 
 type fcafCredentialImport struct {
 	Name           string `yaml:"name"`
@@ -164,7 +175,6 @@ type fcafIssuerImport struct {
 type fcafWalletActionsManifest struct {
 	Organization string                `yaml:"organization"`
 	Wallet       string                `yaml:"wallet"`
-	Version      string                `yaml:"version"`
 	Actions      []fcafWalletActionRef `yaml:"actions"`
 }
 
@@ -178,6 +188,7 @@ type fcafWalletActionRef struct {
 type fcafCredentialCode struct {
 	Env struct {
 		Host                      string `yaml:"host"`
+		IssuerConfigurationID     string `yaml:"issuer_configuration_id"`
 		CredentialConfigurationID string `yaml:"credential_configuration_id"`
 	} `yaml:"env"`
 }
@@ -501,6 +512,13 @@ func syncFCAFCredentials(ctx context.Context, token, orgID string) error {
 	if err != nil {
 		return fmt.Errorf("walk FCAF credentials: %w", err)
 	}
+	twins, err := walletroles.FetchCredentialTwins(ctx, walletroles.NewCredentialTwinsClient())
+	if err != nil {
+		return fmt.Errorf("fetch capture /fcaf: %w", err)
+	}
+	if err := checkFCAFCredentialTwins(paths, twins); err != nil {
+		return err
+	}
 	for _, path := range paths {
 		input, readErr := os.ReadFile(path)
 		if readErr != nil {
@@ -526,6 +544,52 @@ func syncFCAFCredentials(ctx context.Context, token, orgID string) error {
 			return fmt.Errorf("sync credential %s: %w", path, err)
 		}
 		fmt.Printf("synced credential %s\n", definition.Name)
+	}
+	return nil
+}
+
+// checkFCAFCredentialTwins requires every jwt-proof twin credential among
+// paths (canonified name ending in walletroles.JWTProofRecordSuffix) to issue,
+// from Capture's jwt-proof issuer, the twin Capture lists for the
+// configuration of its original, the file of the original name beside it.
+func checkFCAFCredentialTwins(paths []string, twins walletroles.CredentialTwins) error {
+	read := func(path string) (fcafCredentialImport, fcafCredentialCode, error) {
+		var definition fcafCredentialImport
+		var code fcafCredentialCode
+		input, err := os.ReadFile(path)
+		if err != nil {
+			return definition, code, fmt.Errorf("read credential %s: %w", path, err)
+		}
+		if err := yaml.Unmarshal(input, &definition); err != nil {
+			return definition, code, fmt.Errorf("parse credential %s: %w", path, err)
+		}
+		if err := yaml.Unmarshal([]byte(definition.YAML), &code); err != nil {
+			return definition, code, fmt.Errorf("parse credential code %s: %w", path, err)
+		}
+		return definition, code, nil
+	}
+	for _, path := range paths {
+		twin, twinCode, err := read(path)
+		if err != nil {
+			return err
+		}
+		name, isTwin := strings.CutSuffix(twin.CanonifiedName, walletroles.JWTProofRecordSuffix)
+		if !isTwin {
+			continue
+		}
+		_, originalCode, err := read(filepath.Join(filepath.Dir(path), name+".yaml"))
+		if err != nil {
+			return fmt.Errorf("credential %s: original %s: %w", twin.CanonifiedName, name, err)
+		}
+		expected, listed := twins.Configurations[originalCode.Env.CredentialConfigurationID]
+		if !listed || twinCode.Env.IssuerConfigurationID != twins.JWTProofIssuer ||
+			twinCode.Env.CredentialConfigurationID != expected {
+			return fmt.Errorf(
+				"credential %s: does not match capture /fcaf twin of %s",
+				twin.CanonifiedName,
+				name,
+			)
+		}
 	}
 	return nil
 }
@@ -562,7 +626,7 @@ func syncFCAFCredential(
 	if err := yaml.Unmarshal([]byte(definition.YAML), &code); err != nil {
 		return fmt.Errorf("parse credential code: %w", err)
 	}
-	if strings.Contains(code.Env.Host, "capture-wallet") &&
+	if strings.HasPrefix(code.Env.Host, walletroles.CaptureURL+"/") &&
 		code.Env.CredentialConfigurationID != "" {
 		deeplink, offerErr := regenerateCredentialOffer(ctx, code)
 		if offerErr != nil {
@@ -590,9 +654,11 @@ func syncFCAFCredential(
 }
 
 func regenerateCredentialOffer(ctx context.Context, code fcafCredentialCode) (string, error) {
-	offerBody, err := json.Marshal(
-		map[string]string{"credential_configuration_id": code.Env.CredentialConfigurationID},
-	)
+	request := map[string]string{"credential_configuration_id": code.Env.CredentialConfigurationID}
+	if code.Env.IssuerConfigurationID != "" {
+		request["issuer_configuration_id"] = code.Env.IssuerConfigurationID
+	}
+	offerBody, err := json.Marshal(request)
 	if err != nil {
 		return "", err
 	}
@@ -726,10 +792,14 @@ func syncFCAFWalletAction(
 	action fcafWalletActionRef,
 	code string,
 ) error {
+	// Actions are unique per wallet, not per organization: another wallet of
+	// the organization (e.g. one the action author wrote FCAF actions for)
+	// holds actions of the same names.
 	records, err := fcafListRecords(ctx, token, "wallet_actions",
 		fmt.Sprintf(
-			`owner="%s" && name="%s"`,
+			`owner="%s" && wallet="%s" && name="%s"`,
 			pocketBaseFilterString(orgID),
+			pocketBaseFilterString(walletID),
 			pocketBaseFilterString(action.Name),
 		),
 	)
@@ -767,6 +837,25 @@ func syncFCAFWalletAction(
 	}
 }
 
+// fcafWalletTimeout is the default wait of fcaf run --wallet: the complete
+// pipeline runs 8-9 hours.
+const fcafWalletTimeout = 10 * time.Hour
+
+// applyFCAFWalletFlags refuses --scenarios without --wallet and, unless
+// --timeout was given, waits fcafWalletTimeout for a --wallet run.
+func applyFCAFWalletFlags(timeoutSet bool) error {
+	if fcafWallet == "" {
+		if len(fcafScenarios) > 0 {
+			return fmt.Errorf("--scenarios needs --wallet")
+		}
+		return nil
+	}
+	if !timeoutSet {
+		fcafTimeout = fcafWalletTimeout
+	}
+	return nil
+}
+
 func runFCAF(ctx context.Context) error {
 	if strings.TrimSpace(apiKey) == "" {
 		apiKey = strings.TrimSpace(os.Getenv("CREDIMI_API_KEY"))
@@ -775,6 +864,16 @@ func runFCAF(ctx context.Context) error {
 		return fmt.Errorf(
 			"CREDIMI_API_KEY is required; generate a local key and set it in .env or use --api-key",
 		)
+	}
+	if fcafWallet != "" {
+		if strings.TrimSpace(fcafDeviceID) == "" {
+			return fmt.Errorf("--wallet needs --device-id")
+		}
+		token, err := authenticate(ctx)
+		if err != nil {
+			return err
+		}
+		return runWalletFCAFReport(ctx, token)
 	}
 	pipelinesDir, err := fcafPipelinesDir()
 	if err != nil {
@@ -796,8 +895,7 @@ func runFCAF(ctx context.Context) error {
 	if len(paths) == 0 {
 		return fmt.Errorf("no YAML pipelines found in %s", pipelinesDir)
 	}
-	runs := make([]fcafRun, 0, len(paths))
-	report := fcafReport{}
+	report := fcafReport{Runs: make([]fcafRun, 0, len(paths))}
 	for _, path := range paths {
 		if fcafFilter != "" && !strings.Contains(filepath.Base(path), fcafFilter) {
 			continue
@@ -806,42 +904,155 @@ func runFCAF(ctx context.Context) error {
 		if err != nil {
 			run.Status, run.Error = "error", err.Error()
 		}
-		switch run.Status {
-		case "completed", "success", "passed":
-			report.Passed++
-		case "failed", "canceled":
-			report.Failed++
-		case "queued", "starting", "running":
-			report.Blocked++
-		default:
-			report.Errors++
+		name := strings.TrimSuffix(filepath.Base(path), filepath.Ext(path))
+		if err := recordFCAFRun(&report, run, name); err != nil {
+			return err
 		}
-		runs = append(runs, run)
-		if localFCAFOutputEnabled() {
-			b, _ := json.MarshalIndent(run, "", "  ")
-			name := strings.TrimSuffix(filepath.Base(path), filepath.Ext(path)) + ".json"
-			if err := os.MkdirAll(fcafOutput, 0o755); err != nil {
-				return err
-			}
-			if err := os.WriteFile(filepath.Join(fcafOutput, name), b, 0o644); err != nil {
-				return err
-			}
-		}
-		fmt.Printf("%-8s %s\n", run.Status, run.Name)
 	}
+	return writeFCAFRunsReport(report)
+}
+
+// runWalletFCAFReport runs --wallet (runWalletFCAF), records it in the
+// report and, when it failed, prints its error and returns it, so the
+// command exits non-zero.
+func runWalletFCAFReport(ctx context.Context, token string) error {
+	var report fcafReport
+	run, runErr := runWalletFCAF(ctx, token)
+	if runErr != nil {
+		run.Status, run.Error = "error", runErr.Error()
+	}
+	if err := recordFCAFRun(&report, run, run.Name); err != nil {
+		return err
+	}
+	if err := writeFCAFRunsReport(report); err != nil {
+		return err
+	}
+	if runErr != nil {
+		fmt.Println(run.Error)
+	}
+	return runErr
+}
+
+// recordFCAFRun counts a finished run in the report, writes its JSON as
+// <name>.json with --output and prints its status.
+func recordFCAFRun(report *fcafReport, run fcafRun, name string) error {
+	switch run.Status {
+	case "completed":
+		report.Passed++
+	case "failed", "canceled", "terminated", "timed_out":
+		report.Failed++
+	default:
+		report.Errors++
+	}
+	report.Runs = append(report.Runs, run)
+	if localFCAFOutputEnabled() {
+		b, _ := json.MarshalIndent(run, "", "  ")
+		if err := os.MkdirAll(fcafOutput, 0o755); err != nil {
+			return err
+		}
+		if err := os.WriteFile(filepath.Join(fcafOutput, name+".json"), b, 0o644); err != nil {
+			return err
+		}
+	}
+	fmt.Printf("%-8s %s\n", run.Status, run.Name)
+	return nil
+}
+
+// writeFCAFRunsReport writes the HTML report of the runs with --output,
+// generated now.
+func writeFCAFRunsReport(report fcafReport) error {
 	if !localFCAFOutputEnabled() {
 		return nil
 	}
-	return writeFCAFReport(
-		fcafReport{
-			GeneratedAt: time.Now(),
-			Runs:        runs,
-			Passed:      report.Passed,
-			Failed:      report.Failed,
-			Blocked:     report.Blocked,
-			Errors:      report.Errors,
-		},
+	report.GeneratedAt = time.Now()
+	return writeFCAFReport(report)
+}
+
+// fcafWalletPipelineResponse is the answer of POST
+// /api/action-author/fcaf-pipeline.
+type fcafWalletPipelineResponse struct {
+	Pipeline    string `json:"pipeline"`
+	PipelineURL string `json:"pipeline_url"`
+	TicketID    string `json:"ticket_id"`
+	DeviceID    string `json:"device_id"`
+	Status      string `json:"status"`
+	WorkflowID  string `json:"workflow_id"`
+	RunID       string `json:"run_id"`
+	RunURL      string `json:"run_url"`
+	Skipped     []struct {
+		Scenario     string   `json:"scenario"`
+		MissingRoles []string `json:"missing_roles"`
+	} `json:"skipped"`
+	TestCount int `json:"test_count"`
+}
+
+// runWalletFCAF asks Credimi to build and queue the FCAF relying-party
+// validation of --wallet from the wallet's own actions on --device-id, then
+// follows its ticket as runOneFCAF does.
+func runWalletFCAF(ctx context.Context, token string) (fcafRun, error) {
+	run := fcafRun{
+		Name:      strings.ReplaceAll(fcafWallet, "/", "-"),
+		Path:      fcafWallet,
+		StartedAt: time.Now(),
+	}
+	body, err := json.Marshal(map[string]any{
+		"wallet_version_identifier": fcafWallet,
+		"device_id":                 fcafDeviceID,
+		"scenarios":                 fcafScenarios,
+	})
+	if err != nil {
+		return run, err
+	}
+	req, err := http.NewRequestWithContext(
+		ctx,
+		http.MethodPost,
+		utils.JoinURL(instanceURL, "api", "action-author", "fcaf-pipeline"),
+		bytes.NewReader(body),
 	)
+	if err != nil {
+		return run, err
+	}
+	req.Header.Set("Content-Type", "application/json")
+	req.Header.Set("Authorization", "Bearer "+token)
+	resp, err := http.DefaultClient.Do(req)
+	if err != nil {
+		return run, err
+	}
+	defer resp.Body.Close()
+	response, err := io.ReadAll(resp.Body)
+	if err != nil {
+		return run, err
+	}
+	if resp.StatusCode != http.StatusOK {
+		return run, fmt.Errorf("fcaf-pipeline returned HTTP %d: %s", resp.StatusCode, response)
+	}
+	var built fcafWalletPipelineResponse
+	if err := json.Unmarshal(response, &built); err != nil {
+		return run, err
+	}
+	// The pipeline's own name, without its organization, names output files.
+	run.Name = path.Base(built.Pipeline)
+	for _, skipped := range built.Skipped {
+		fmt.Printf(
+			"skipped  %s (missing %s)\n",
+			skipped.Scenario,
+			strings.Join(skipped.MissingRoles, ", "),
+		)
+	}
+	fmt.Printf("queued   %s: %d tests on %s\n", built.Pipeline, built.TestCount, built.DeviceID)
+	if built.TicketID == "" {
+		return run, fmt.Errorf("fcaf-pipeline returned no ticket_id")
+	}
+	err = waitFCAFTicket(ctx, token, &run, pipelineQueueResponse{
+		Status:      built.Status,
+		TicketID:    built.TicketID,
+		DeviceIDs:   []string{built.DeviceID},
+		WorkflowID:  built.WorkflowID,
+		RunID:       built.RunID,
+		PipelineURL: built.PipelineURL,
+		RunURL:      built.RunURL,
+	})
+	return run, err
 }
 
 func localFCAFOutputEnabled() bool {
@@ -899,13 +1110,30 @@ func runOneFCAF(ctx context.Context, token, orgID, org, path string) (fcafRun, e
 	if queued.TicketID == "" {
 		return run, fmt.Errorf("queue returned no ticket_id")
 	}
+	err = waitFCAFTicket(ctx, token, &run, queued)
+	return run, err
+}
+
+// waitFCAFTicket follows a queued pipeline ticket until its run ends, then
+// records its status and, with --output, its screenshots and details. A
+// ticket that leaves the queue after its run started is followed by its
+// run's Temporal status (waitFCAFRun).
+func waitFCAFTicket(
+	ctx context.Context,
+	token string,
+	run *fcafRun,
+	queued pipelineQueueResponse,
+) error {
 	deadline := time.NewTimer(fcafTimeout)
 	defer deadline.Stop()
 	lastQueueStatusWarning := ""
+	runID := ""
 	for {
-		if queued.Status == "completed" || queued.Status == "failed" ||
-			queued.Status == "canceled" ||
-			queued.Status == "not_found" {
+		if queued.WorkflowID != "" && queued.RunID != "" {
+			run.WorkflowID, runID = queued.WorkflowID, queued.RunID
+		}
+		switch queued.Status {
+		case "failed", "canceled":
 			run.Status = queued.Status
 			run.Error = queued.ErrorMessage
 			run.FinishedAt = time.Now()
@@ -918,28 +1146,36 @@ func runOneFCAF(ctx context.Context, token, orgID, org, path string) (fcafRun, e
 					run.Name,
 				)
 			}
-			return run, nil
+			return nil
+		case "not_found":
+			if runID == "" {
+				return fmt.Errorf(
+					"ticket %s left the queue without the CLI seeing its run start; it may have finished between two polls: check the pipeline's runs in Credimi",
+					queued.TicketID,
+				)
+			}
+			return waitFCAFRun(ctx, token, run, runID, queued.RunURL, deadline.C)
 		}
 		select {
 		case <-ctx.Done():
-			return run, ctx.Err()
+			return ctx.Err()
 		case <-deadline.C:
 			if lastQueueStatusWarning != "" {
-				return run, fmt.Errorf(
+				return fmt.Errorf(
 					"timed out waiting for ticket %s; last polling error: %s",
 					queued.TicketID,
 					lastQueueStatusWarning,
 				)
 			}
-			return run, fmt.Errorf("timed out waiting for ticket %s", queued.TicketID)
+			return fmt.Errorf("timed out waiting for ticket %s", queued.TicketID)
 		case <-time.After(fcafInterval):
 		}
 		query := url.Values{}
 		query.Set("device_ids", strings.Join(queued.DeviceIDs, ","))
-		status, response, err = getPipeline(ctx, token, "queue/"+queued.TicketID, query)
+		status, response, err := getPipeline(ctx, token, "queue/"+queued.TicketID, query)
 		if err != nil {
 			if ctx.Err() != nil {
-				return run, ctx.Err()
+				return ctx.Err()
 			}
 			lastQueueStatusWarning = err.Error()
 			continue
@@ -949,14 +1185,88 @@ func runOneFCAF(ctx context.Context, token, orgID, org, path string) (fcafRun, e
 				lastQueueStatusWarning = fmt.Sprintf("HTTP %d: %s", status, response)
 				continue
 			}
-			return run, fmt.Errorf("queue status returned HTTP %d: %s", status, response)
+			return fmt.Errorf("queue status returned HTTP %d: %s", status, response)
 		}
 		lastQueueStatusWarning = ""
 		if err := json.Unmarshal(response, &queued); err != nil {
-			return run, err
+			return err
 		}
 		if queued.RunURL != "" {
 			run.DetailsURL = queued.RunURL
+		}
+	}
+}
+
+// waitFCAFRun polls GET /api/my/workflows/{workflow_id}/runs/{run_id} until
+// the run closes, then records its lowercase Temporal status (completed,
+// failed, canceled, terminated, timed_out, continued_as_new), its
+// failure_reason as Error and, with --output, its screenshots. A timeout
+// names the last polling error, as waitFCAFTicket does.
+func waitFCAFRun(
+	ctx context.Context,
+	token string,
+	run *fcafRun,
+	runID, runURL string,
+	deadline <-chan time.Time,
+) error {
+	target := utils.JoinURL("api", "my", "workflows", run.WorkflowID, "runs", runID)
+	var lastRunStatusWarning string
+	for {
+		code, response, err := getAbsolute(ctx, token, target)
+		switch {
+		case err != nil:
+			if ctx.Err() != nil {
+				return ctx.Err()
+			}
+			lastRunStatusWarning = err.Error()
+		case code == http.StatusOK:
+			lastRunStatusWarning = ""
+			var described struct {
+				Info struct {
+					Status string `json:"status"`
+				} `json:"workflowExecutionInfo"`
+				FailureReason string `json:"failure_reason"`
+			}
+			if err := json.Unmarshal(response, &described); err != nil {
+				return err
+			}
+			status := strings.ToLower(
+				strings.TrimPrefix(described.Info.Status, "WORKFLOW_EXECUTION_STATUS_"),
+			)
+			if status != "" && status != "running" {
+				run.Status = status
+				run.Error = described.FailureReason
+				run.FinishedAt = time.Now()
+				if runURL != "" && localFCAFOutputEnabled() {
+					run.Screenshots, run.DetailsFile = collectFCAFImages(
+						ctx,
+						token,
+						runURL,
+						fcafOutput,
+						run.Name,
+					)
+				}
+				return nil
+			}
+		case !retryableFCAFQueueStatus(code):
+			return fmt.Errorf("run status returned HTTP %d: %s", code, response)
+		default:
+			lastRunStatusWarning = fmt.Sprintf("HTTP %d: %s", code, response)
+		}
+		select {
+		case <-ctx.Done():
+			return ctx.Err()
+		case <-deadline:
+			if lastRunStatusWarning != "" {
+				return fmt.Errorf(
+					"timed out waiting for run %s/%s; last polling error: %s",
+					run.WorkflowID,
+					runID,
+					lastRunStatusWarning,
+				)
+			}
+			return fmt.Errorf("timed out waiting for run %s/%s", run.WorkflowID, runID)
+		case <-time.After(fcafInterval):
 		}
 	}
 }
@@ -1125,18 +1435,16 @@ func writeFCAFReport(report fcafReport) error {
 		return err
 	}
 	defer f.Close()
-	const page = `<!doctype html><html><head><meta charset="utf-8"><title>FCAF run report</title><style>body{font:14px sans-serif;line-height:1.4;margin:2rem;color:#202124}h1{margin-bottom:.25rem}.summary{display:flex;gap:1rem;margin:1rem 0}.summary span{border:1px solid #ccc;border-radius:4px;padding:.5rem .75rem}.passed{color:#137333}.failed,.error{color:#b3261e}.blocked{color:#8a4b00}table{border-collapse:collapse;width:100%;table-layout:fixed}td,th{border:1px solid #d8d8d8;padding:.6rem;text-align:left;vertical-align:top}th:nth-child(1){width:24%}th:nth-child(2){width:9%}th:nth-child(3){width:13%}th:nth-child(4){width:26%}th:nth-child(5){width:28%}img{max-width:180px;max-height:140px;object-fit:contain;border:1px solid #ddd;margin:.25rem}code{word-break:break-all}</style></head><body><h1>FCAF pipeline run report</h1><p>Generated {{.GeneratedAt}}</p><div class="summary"><span class="passed">Passed: {{.Passed}}</span><span class="failed">Failed: {{.Failed}}</span><span class="blocked">Blocked: {{.Blocked}}</span><span class="error">Errors: {{.Errors}}</span></div><table><tr><th>Pipeline</th><th>Status</th><th>Duration</th><th>Run details</th><th>Evidence</th></tr>{{range .Runs}}<tr><td><strong>{{.Name}}</strong><br><code>{{.Path}}</code></td><td class="{{statusClass .Status}}">{{.Status}}</td><td>{{duration .StartedAt .FinishedAt}}</td><td>{{if .Error}}<div class="error">{{.Error}}</div>{{end}}{{if .WorkflowID}}<div>Workflow ID: <code>{{.WorkflowID}}</code></div>{{end}}{{if .DetailsFile}}<a href="{{.DetailsFile}}">details JSON</a><br>{{end}}{{if .DetailsURL}}<a href="{{.DetailsURL}}">Open Credimi workflow</a>{{else}}No workflow link yet{{end}}</td><td>{{if .Screenshots}}{{range .Screenshots}}<a href="{{.}}"><img src="{{.}}" alt="evidence screenshot"></a>{{end}}{{else}}No downloaded screenshots{{end}}</td></tr>{{end}}</table></body></html>`
+	const page = `<!doctype html><html><head><meta charset="utf-8"><title>FCAF run report</title><style>body{font:14px sans-serif;line-height:1.4;margin:2rem;color:#202124}h1{margin-bottom:.25rem}.summary{display:flex;gap:1rem;margin:1rem 0}.summary span{border:1px solid #ccc;border-radius:4px;padding:.5rem .75rem}.passed{color:#137333}.failed,.error{color:#b3261e}table{border-collapse:collapse;width:100%;table-layout:fixed}td,th{border:1px solid #d8d8d8;padding:.6rem;text-align:left;vertical-align:top}th:nth-child(1){width:24%}th:nth-child(2){width:9%}th:nth-child(3){width:13%}th:nth-child(4){width:26%}th:nth-child(5){width:28%}img{max-width:180px;max-height:140px;object-fit:contain;border:1px solid #ddd;margin:.25rem}code{word-break:break-all}</style></head><body><h1>FCAF pipeline run report</h1><p>Generated {{.GeneratedAt}}</p><div class="summary"><span class="passed">Passed: {{.Passed}}</span><span class="failed">Failed: {{.Failed}}</span><span class="error">Errors: {{.Errors}}</span></div><table><tr><th>Pipeline</th><th>Status</th><th>Duration</th><th>Run details</th><th>Evidence</th></tr>{{range .Runs}}<tr><td><strong>{{.Name}}</strong><br><code>{{.Path}}</code></td><td class="{{statusClass .Status}}">{{.Status}}</td><td>{{duration .StartedAt .FinishedAt}}</td><td>{{if .Error}}<div class="error">{{.Error}}</div>{{end}}{{if .WorkflowID}}<div>Workflow ID: <code>{{.WorkflowID}}</code></div>{{end}}{{if .DetailsFile}}<a href="{{.DetailsFile}}">details JSON</a><br>{{end}}{{if .DetailsURL}}<a href="{{.DetailsURL}}">Open Credimi workflow</a>{{else}}No workflow link yet{{end}}</td><td>{{if .Screenshots}}{{range .Screenshots}}<a href="{{.}}"><img src="{{.}}" alt="evidence screenshot"></a>{{end}}{{else}}No downloaded screenshots{{end}}</td></tr>{{end}}</table></body></html>`
 	funcs := template.FuncMap{"statusClass": func(status string) string {
-		if status == "completed" || status == "success" || status == "passed" {
+		switch status {
+		case "completed":
 			return "passed"
-		}
-		if status == "failed" || status == "canceled" {
+		case "failed", "canceled", "terminated", "timed_out":
 			return "failed"
-		}
-		if status == "error" {
+		default:
 			return "error"
 		}
-		return "blocked"
 	}, "duration": func(start, finish time.Time) string {
 		if finish.IsZero() {
 			return "-"

@@ -22,6 +22,10 @@ evidence:
   visual_evidence:
     from: pipeline.direct-post-jwt.response-transport.outputs.visual_evidence
 assertions:
+# response_only belongs to this row alone: its source demands a body carrying
+# only the response parameter. OpenID4VP 1.0 Section 8.3.1 never makes response
+# exclusive and Section 13.3 shows state as a separate parameter, so sibling
+# rows keep require_response_parameter and must not copy response_only.
 - id: direct_post_jwt_response_is_form_encoded
   validator: oid4vp.presentation_response_http
   input: evidence.capture_session
@@ -37,7 +41,8 @@ assertions:
   params:
     require_compact_jwe: true
 - id: wallet_response_visual_evidence_is_stored
-  validator: evidence.non_empty
+  validator: evidence.screenshot_named
   input: evidence.visual_evidence
+  params: { name: fcaf-engagement-haip-vp-shared }
 verdict:
   pass_when: all_assertions_pass

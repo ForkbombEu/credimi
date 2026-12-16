@@ -77,7 +77,7 @@ export const staticPages = {
 	'/news': {
 		title: 'News: EUDI standards and conformance updates',
 		description:
-			'Changes in EUDI Wallet specifications, OpenID4VC drafts and conformance suites, and what they mean for wallets, credential issuers and verifiers tested on Credimi.',
+			'News from the Credimi team and updates on EUDI wallet interoperability, OpenID4VC and FCAF conformance testing.',
 		image: ogImages.default
 	},
 	'/organizations': {

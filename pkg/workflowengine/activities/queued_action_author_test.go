@@ -12,6 +12,7 @@ import (
 
 	"github.com/forkbombeu/credimi/pkg/internal/actionauthor"
 	"github.com/forkbombeu/credimi/pkg/internal/errorcodes"
+	"github.com/forkbombeu/credimi/pkg/internal/temporalclient"
 	"github.com/forkbombeu/credimi/pkg/workflowengine"
 	"github.com/forkbombeu/credimi/pkg/workflowengine/mobiledevicesemaphore"
 	"github.com/pocketbase/dbx"
@@ -31,7 +32,7 @@ import (
 	"go.temporal.io/sdk/workflow"
 )
 
-// testRunnerNamespace is the agent namespace of the runner of the
+// testRunnerNamespace is the namespace of the runner of the
 // action author tickets' device.
 const testRunnerNamespace = "runner-" + testRunnerID
 
@@ -89,7 +90,7 @@ func TestStartQueuedPipelineActivityStartsActionAuthorSession(t *testing.T) {
 	require.NoError(t, err)
 
 	require.Equal(t, ActionAuthorSessionWorkflowName, captured.lastWorkflow)
-	// The session runs in the runner's agent namespace.
+	// The session runs in the runner's namespace.
 	require.Equal(t, []string{testRunnerNamespace}, captured.namespaces)
 	require.Equal(t, queuedSessionID, captured.lastOptions.ID)
 	require.Equal(t, pipelineTaskQueue, captured.lastOptions.TaskQueue)
@@ -157,6 +158,39 @@ func TestStartQueuedPipelineActivityStartsActionAuthorSession(t *testing.T) {
 	requireRunGrantSignal(t, act.app, captured, "run-author")
 }
 
+func TestStartQueuedPipelineActivityStartsFCAFSessionWithLongerTimeout(t *testing.T) {
+	act, captured := newCapturingQueuedPipelineActivity(
+		t,
+		queuedSessionID,
+		"run-author",
+	)
+	payload := actionAuthorTicketInput()
+	payload.ActionAuthor["mode"] = actionauthor.SessionModeFCAF
+	payload.ActionAuthor["fcaf_suite"] = actionauthor.FCAFRelyingPartySuite
+	signActionAuthorTicket(t, act.app, &payload)
+
+	_, err := act.Execute(context.Background(), workflowengine.ActivityInput{Payload: payload})
+	require.NoError(t, err)
+
+	require.Equal(t, 9*time.Hour, captured.lastOptions.WorkflowExecutionTimeout)
+	input, ok := captured.lastArgs[0].(workflowengine.WorkflowInput)
+	require.True(t, ok)
+	started, ok := input.Payload.(map[string]any)
+	require.True(t, ok)
+	grant, _ := started["grant"].(string)
+	require.NoError(t, actionauthor.VerifySession(act.app, grant, actionauthor.SessionGrant{
+		SessionWorkflowID:       queuedSessionID,
+		Namespace:               testRunnerNamespace,
+		Organization:            testOrgANamespace,
+		DeviceID:                "tenant/runner-1/device-1",
+		Platform:                "android",
+		WalletVersionIdentifier: testOrgANamespace + "/wallet/v1",
+		ActorID:                 "user-1",
+		Mode:                    actionauthor.SessionModeFCAF,
+		FCAFSuite:               actionauthor.FCAFRelyingPartySuite,
+	}))
+}
+
 // requireRunGrantSignal requires that the start sent exactly one signal: the
 // run grant of the session run runID.
 func requireRunGrantSignal(
@@ -192,13 +226,13 @@ func startedSessionClient(
 	mockClient := &temporalmocks.Client{}
 	stubSessionRuns(mockClient, queuedSessionID, runs...)
 	for _, run := range runs {
-		mockClient.On("DescribeWorkflowExecution", mock.Anything, queuedSessionID, run).
-			Return(&workflowservice.DescribeWorkflowExecutionResponse{
+		mockClient.On("DescribeWorkflow", mock.Anything, queuedSessionID, run).
+			Return(temporalclient.Description(&workflowservice.DescribeWorkflowExecutionResponse{
 				WorkflowExecutionInfo: &workflowpb.WorkflowExecutionInfo{
 					Execution: &commonpb.WorkflowExecution{WorkflowId: queuedSessionID, RunId: run},
 					Type:      &commonpb.WorkflowType{Name: ActionAuthorSessionWorkflowName},
 				},
-			}, nil).Maybe()
+			}), nil).Maybe()
 		mockClient.On(
 			"GetWorkflowHistory",
 			mock.Anything,
@@ -208,7 +242,7 @@ func startedSessionClient(
 			enumspb.HISTORY_EVENT_FILTER_TYPE_ALL_EVENT,
 		).Return(replayHistory(histories[run])).Maybe()
 	}
-	mockClient.On("DescribeWorkflowExecution", mock.Anything, queuedSessionID, mock.Anything).
+	mockClient.On("DescribeWorkflow", mock.Anything, queuedSessionID, mock.Anything).
 		Return(nil, serviceerror.NewNotFound("workflow not found")).Maybe()
 	var namespaces []string
 	act.sessionClientFactory = func(namespace string) (client.Client, error) {

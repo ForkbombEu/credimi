@@ -30,7 +30,7 @@ assertions:
   input: evidence.request_object
   params:
     field: aud
-    value: https://capture-wallet.credimi.io/fcaf-not-the-wallet-audience
+    value: https://test-issuer-verifier.credimi.io/fcaf-not-the-wallet-audience
 - id: static_discovery_wallet_returns_invalid_request
   validator: oid4vp.request_audience
   input: evidence.session
@@ -39,7 +39,8 @@ assertions:
     outcome: rejected
     code: invalid_request
 - id: rejection_visual_evidence_is_stored
-  validator: evidence.non_empty
+  validator: evidence.screenshot_named
   input: evidence.visual_evidence
+  params: { name: request-refused }
 verdict:
   pass_when: all_assertions_pass

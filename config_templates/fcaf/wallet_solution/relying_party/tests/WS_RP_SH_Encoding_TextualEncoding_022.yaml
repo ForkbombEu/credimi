@@ -24,16 +24,31 @@ assertions:
   validator: json.field_equals
   input: evidence.capture_session
   params: {field: response_mode, value: direct_post.jwt}
-- id: response_body_names_and_values_are_utf8
+- id: wallet_posts_the_direct_post_jwt_response_form
   validator: oid4vp.presentation_response_http
   input: evidence.capture_session
   params:
     method: POST
     media_type: application/x-www-form-urlencoded
     require_response_parameter: true
-    form_utf8: true
+# The direct_post.jwt body carries only Wallet-generated ASCII (the `response`
+# compact JWE) and Capture's own `state`: Capture rejects a caller-supplied
+# `state`, so no verifier-controlled non-ASCII value reaches a form name or
+# value, a non-UTF-8 body cannot be induced and the encoding check cannot
+# discriminate.
+- id: response_body_utf8_cannot_be_discriminated
+  validator: fcaf.skipped
+  input: evidence.capture_session
+  params:
+    reason: >-
+      the harness supplies no verifier-controlled non-ASCII value to the
+      direct_post.jwt body, whose form carries only the Wallet's ASCII
+      `response` and Capture's own `state` (Capture rejects any caller-supplied
+      `state`), so a non-UTF-8 name or value cannot be delivered and the
+      source's encoding property is unobservable
 - id: wallet_processing_has_visual_evidence
-  validator: evidence.non_empty
+  validator: evidence.screenshot_named
   input: evidence.visual_evidence
+  params: { name: fcaf-engagement-haip-vp-shared }
 verdict:
   pass_when: all_assertions_pass

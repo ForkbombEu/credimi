@@ -1388,7 +1388,19 @@ func TestPIDMDocTypeValidatorAcceptsPresentationEncodings(t *testing.T) {
 			name:    "malformed token",
 			value:   "not-an-mdoc",
 			status:  StatusFail,
-			message: "input is string, expected decoded mdoc presentation",
+			message: "presented mdoc rejected: decode mdoc DeviceResponse",
+		},
+		{
+			name:    "vp_token JSON object with a rejected presentation",
+			value:   map[string]any{"pid": []any{"not-an-mdoc"}},
+			status:  StatusFail,
+			message: `presented mdoc rejected: vp_token "pid"[0]: decode mdoc DeviceResponse`,
+		},
+		{
+			name:    "vp_token JSON string with a rejected presentation",
+			value:   `{"pid":["not-an-mdoc"]}`,
+			status:  StatusFail,
+			message: `presented mdoc rejected: vp_token "pid"[0]: decode mdoc DeviceResponse`,
 		},
 		{
 			name:    "nil presentation pointer",
@@ -1473,7 +1485,7 @@ func TestPIDMDocMandatoryElementsValidator(t *testing.T) {
 				"required_elements": []string{"family_name"},
 			},
 			status:  StatusFail,
-			message: "expected decoded mdoc presentation",
+			message: "presented mdoc rejected: decode mdoc DeviceResponse",
 		},
 	}
 

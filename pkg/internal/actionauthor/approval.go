@@ -5,30 +5,26 @@
 package actionauthor
 
 import (
-	"crypto/hmac"
 	"crypto/sha256"
-	"encoding/base64"
+	"encoding/hex"
 	"encoding/json"
 	"errors"
 	"fmt"
-	"strings"
 	"time"
 
 	"github.com/forkbombeu/credimi/pkg/internal/canonify"
+	"github.com/forkbombeu/credimi/pkg/internal/signedtoken"
 	"github.com/pocketbase/pocketbase/core"
 )
 
 const (
-	approvalKeyLabel     = "credimi/action-author/approval/v1"
-	sessionKeyLabel      = "credimi/action-author/session/v1"
-	ticketKeyLabel       = "credimi/action-author/ticket/v1"
-	runKeyLabel          = "credimi/action-author/run/v1"
-	approvalMinSecretLen = 32
+	approvalKeyLabel = "credimi/action-author/approval/v1"
+	sessionKeyLabel  = "credimi/action-author/session/v1"
+	ticketKeyLabel   = "credimi/action-author/ticket/v1"
+	runKeyLabel      = "credimi/action-author/run/v1"
 	// ApprovalLifetime bounds how long a signed approval can be used by Save.
 	ApprovalLifetime = 30 * time.Minute
 )
-
-var tokenEncoding = base64.RawURLEncoding
 
 // Approval is a human's acceptance of one candidate of one ActionAuthor
 // workflow, signed by Credimi.
@@ -39,75 +35,61 @@ type Approval struct {
 	ApprovedAt       int64  `json:"approved_at"`
 	// PlanSHA256 binds the approval to the plan the session saves with.
 	PlanSHA256 string `json:"plan_sha256"`
+	// Key binds the approval to the candidate key the session saves it as.
+	Key string `json:"key"`
+	// ProfileSHA256 binds the approval to the FCAF profile the user saw
+	// (ProfileSHA256), empty without one.
+	ProfileSHA256 string `json:"profile_sha256,omitempty"`
+	// ResultSHA256 binds the approval to the FCAF result the user saw
+	// (FCAFResultSHA256), empty without one.
+	ResultSHA256 string `json:"result_sha256,omitempty"`
+	// ReplaysSHA256 binds the approval to the FCAF replays the user saw
+	// (FCAFReplaysSHA256), empty without any.
+	ReplaysSHA256 string `json:"replays_sha256,omitempty"`
 }
 
-// signingKey derives a signing key for one token kind from the users
-// collection's auth token secret, so rotating that secret also revokes
-// pending approvals.
-func signingKey(app core.App, label string) ([]byte, error) {
-	users, err := app.FindCollectionByNameOrId("users")
-	if err != nil {
-		return nil, fmt.Errorf("find users collection: %w", err)
+// FCAFResultSHA256 hashes an FCAF result: the lowercase hex sha256 of its JSON
+// encoding, "" for a nil result.
+func FCAFResultSHA256(result *FCAFResult) string {
+	if result == nil {
+		return ""
 	}
-	secret := users.AuthToken.Secret
-	if len(secret) < approvalMinSecretLen {
-		return nil, errors.New("users auth token secret is too short to sign tokens")
-	}
-	mac := hmac.New(sha256.New, []byte(secret))
-	mac.Write([]byte(label))
-	return mac.Sum(nil), nil
+	return jsonSHA256(result)
 }
 
-func tokenMAC(key []byte, payload string) []byte {
-	mac := hmac.New(sha256.New, key)
-	mac.Write([]byte(payload))
-	return mac.Sum(nil)
+// FCAFReplaysSHA256 hashes FCAF replays: the lowercase hex sha256 of their
+// JSON encoding, "" for none.
+func FCAFReplaysSHA256(replays []FCAFReplay) string {
+	if len(replays) == 0 {
+		return ""
+	}
+	return jsonSHA256(replays)
 }
 
-// signToken returns the token base64url(json).base64url(hmac) of v, signed
-// with the key of label.
-func signToken(app core.App, label string, v any) (string, error) {
-	key, err := signingKey(app, label)
+// jsonSHA256 is the lowercase hex sha256 of value's JSON encoding, "" when
+// it does not encode.
+func jsonSHA256(value any) string {
+	encoded, err := json.Marshal(value)
 	if err != nil {
-		return "", err
+		return ""
 	}
-	encoded, err := json.Marshal(v)
-	if err != nil {
-		return "", fmt.Errorf("encode token: %w", err)
-	}
-	payload := tokenEncoding.EncodeToString(encoded)
-	return payload + "." + tokenEncoding.EncodeToString(tokenMAC(key, payload)), nil
+	digest := sha256.Sum256(encoded)
+	return hex.EncodeToString(digest[:])
 }
 
-// errUnsigned rejects a token Credimi did not sign with the expected key.
-var errUnsigned = errors.New("token not signed by Credimi")
-
-// verifyToken decodes into v a token signed with the key of label. It
-// returns errUnsigned for a token that is malformed or signed otherwise, and
-// other errors when the key cannot be derived.
-func verifyToken(app core.App, label, token string, v any) error {
-	key, err := signingKey(app, label)
-	if err != nil {
-		return err
+// ProfileSHA256 hashes an FCAF profile: the lowercase hex sha256 of its JSON
+// encoding (encoding/json sorts map keys), "" for a nil or empty profile or
+// one that does not encode, which Save refuses.
+func ProfileSHA256(profile map[string]any) string {
+	if len(profile) == 0 {
+		return ""
 	}
-	payload, signature, ok := strings.Cut(token, ".")
-	if !ok {
-		return errUnsigned
-	}
-	mac, err := tokenEncoding.DecodeString(signature)
-	if err != nil || !hmac.Equal(mac, tokenMAC(key, payload)) {
-		return errUnsigned
-	}
-	encoded, err := tokenEncoding.DecodeString(payload)
-	if err != nil || json.Unmarshal(encoded, v) != nil {
-		return errUnsigned
-	}
-	return nil
+	return jsonSHA256(profile)
 }
 
 // SignApproval returns the token base64url(json).base64url(hmac).
 func SignApproval(app core.App, a Approval) (string, error) {
-	return signToken(app, approvalKeyLabel, a)
+	return signedtoken.Sign(app, approvalKeyLabel, a)
 }
 
 // VerifyApproval accepts only an unexpired token Credimi signed for this
@@ -121,8 +103,8 @@ func VerifyApproval(
 		return fmt.Errorf("%w: %s", ErrForbidden, reason)
 	}
 	var approval Approval
-	if err := verifyToken(app, approvalKeyLabel, token, &approval); err != nil {
-		if errors.Is(err, errUnsigned) {
+	if err := signedtoken.Verify(app, approvalKeyLabel, token, &approval); err != nil {
+		if errors.Is(err, signedtoken.ErrUnsigned) {
 			return Approval{}, forbidden("the approval is not signed by Credimi")
 		}
 		return Approval{}, err
@@ -150,12 +132,22 @@ type SessionGrant struct {
 	Platform                string `json:"platform"`
 	WalletVersionIdentifier string `json:"wallet_version_identifier"`
 	ActorID                 string `json:"actor_id"`
+	// Mode is SessionModeFCAF for an FCAF authoring session, empty for chat.
+	Mode string `json:"mode,omitempty"`
+	// FCAFSuite is the suite an FCAF session authors, empty for chat.
+	FCAFSuite string `json:"fcaf_suite,omitempty"`
+	// FCAFFix is set for an FCAF session that fixes the roles failing in the
+	// wallet's last FCAF pipeline run.
+	FCAFFix bool `json:"fcaf_fix,omitempty"`
+	// FCAFAutoSave is set for an FCAF session that saves its actions without
+	// a review, marked not reviewed.
+	FCAFAutoSave bool `json:"fcaf_auto_save,omitempty"`
 }
 
 // SignSession returns the token base64url(json).base64url(hmac) of g.
 func SignSession(app core.App, g SessionGrant) (string, error) {
 	g.DeviceID = canonify.NormalizePath(g.DeviceID)
-	return signToken(app, sessionKeyLabel, g)
+	return signedtoken.Sign(app, sessionKeyLabel, g)
 }
 
 // VerifySession accepts only a token Credimi signed for exactly want. It has
@@ -177,7 +169,7 @@ func VerifySession(app core.App, token string, want SessionGrant) error {
 // is never a session grant.
 func SignTicket(app core.App, g SessionGrant) (string, error) {
 	g.DeviceID = canonify.NormalizePath(g.DeviceID)
-	return signToken(app, ticketKeyLabel, g)
+	return signedtoken.Sign(app, ticketKeyLabel, g)
 }
 
 // VerifyTicket accepts only a ticket token Credimi signed for exactly want:
@@ -209,7 +201,7 @@ type RunGrant struct {
 
 // SignRun returns the token base64url(json).base64url(hmac) of g.
 func SignRun(app core.App, g RunGrant) (string, error) {
-	return signToken(app, runKeyLabel, g)
+	return signedtoken.Sign(app, runKeyLabel, g)
 }
 
 // VerifyRun accepts only a run token Credimi signed for exactly want.
@@ -234,8 +226,8 @@ func verifyExact[T comparable](
 	normalize ...func(*T),
 ) error {
 	var got T
-	if err := verifyToken(app, label, token, &got); err != nil {
-		if errors.Is(err, errUnsigned) {
+	if err := signedtoken.Verify(app, label, token, &got); err != nil {
+		if errors.Is(err, signedtoken.ErrUnsigned) {
 			return fmt.Errorf("%w: %s", ErrForbidden, refusal)
 		}
 		return err

@@ -51,6 +51,7 @@ type pushPayload struct {
 	Result       string `json:"result"`
 	Duration     string `json:"duration,omitempty"`
 	Error        string `json:"error,omitempty"`
+	Summary      string `json:"summary,omitempty"`
 	URL          string `json:"url"`
 }
 
@@ -62,6 +63,20 @@ type subscriptionKeys struct {
 // StartFailureResult is the push payload result of a queued pipeline run that
 // could not start; it never got a Temporal run.
 const StartFailureResult = "start_failed"
+
+// CampaignResult is the push payload result of an action author campaign
+// that saved its actions automatically and ended.
+const CampaignResult = "authoring_done"
+
+// CampaignRequest describes an ended action author campaign to notify the
+// user who started its session about.
+type CampaignRequest struct {
+	UserID     string
+	WalletName string
+	SessionID  string
+	Summary    string
+	AppURL     string
+}
 
 // StartFailureRequest describes a queued or scheduled pipeline run that the
 // device semaphore could not start.
@@ -112,6 +127,26 @@ func NotifyPipelineStartFailure(
 	})
 }
 
+// NotifyActionAuthorCampaign sends a Web Push notification about an ended
+// action author campaign to the push subscriptions of the user who started
+// its session, with the same delivery rules as NotifyPipelineRunCompletion.
+func NotifyActionAuthorCampaign(
+	ctx context.Context,
+	app core.App,
+	req CampaignRequest,
+) (int, error) {
+	return notifyUser(ctx, app, req.UserID, req.AppURL, campaignPayload(req))
+}
+
+func campaignPayload(req CampaignRequest) pushPayload {
+	return pushPayload{
+		PipelineName: "FCAF actions — " + req.WalletName,
+		Result:       CampaignResult,
+		Summary:      req.Summary,
+		URL:          utils.JoinURL(req.AppURL, "my", "action-author", req.SessionID),
+	}
+}
+
 func notifyOrganization(
 	ctx context.Context,
 	app core.App,
@@ -119,12 +154,43 @@ func notifyOrganization(
 	appURL string,
 	push pushPayload,
 ) (int, error) {
-	publicKey, privateKey, err := GetVAPIDKeyPair(app)
+	subscriptions, err := findOrgMemberSubscriptions(app, orgID)
 	if err != nil {
 		return 0, err
 	}
+	return deliver(ctx, app, subscriptions, appURL, push)
+}
 
-	subscriptions, err := findOrgMemberSubscriptions(app, orgID)
+func notifyUser(
+	ctx context.Context,
+	app core.App,
+	userID string,
+	appURL string,
+	push pushPayload,
+) (int, error) {
+	subscriptions, err := app.FindRecordsByFilter(
+		pushSubscriptionsCollection,
+		"user = {:user}",
+		"",
+		0,
+		0,
+		dbx.Params{"user": userID},
+	)
+	if err != nil {
+		return 0, fmt.Errorf("failed to fetch push subscriptions: %w", err)
+	}
+	return deliver(ctx, app, subscriptions, appURL, push)
+}
+
+// deliver sends push to every subscription, collecting the failures.
+func deliver(
+	ctx context.Context,
+	app core.App,
+	subscriptions []*core.Record,
+	appURL string,
+	push pushPayload,
+) (int, error) {
+	publicKey, privateKey, err := GetVAPIDKeyPair(app)
 	if err != nil {
 		return 0, err
 	}

@@ -3,8 +3,8 @@ name: FCAF Client Identifier binding controls
 # the scheme of ${fixture.verifier_url}.
 runtime:
   fixture:
-    issuer_url: https://capture-wallet.credimi.io
-  global_device_id: forkbomb-bv-andrea/usb/device
+    issuer_url: https://test-issuer-verifier.credimi.io
+  global_device_id: fcaf-1/usb/device
   temporal:
     activity_options:
       schedule_to_close_timeout: 50m
@@ -29,14 +29,14 @@ steps:
           credentials: [{ id: pid, format: dc+sd-jwt, meta: { vct_values: ["urn:eudi:pid:1"] }, claims: [{ path: [given_name] }] }]
       request_mutation:
         request_object:
-          set: { /client_id: "x509_san_dns:capture-wallet.credimi.io" }
+          set: { /client_id: "x509_san_dns:test-issuer-verifier.credimi.io" }
         outer_request:
-          set: { /client_id: "x509_san_dns:capture-wallet.credimi.io" }
+          set: { /client_id: "x509_san_dns:test-issuer-verifier.credimi.io" }
         verification_applies: false
 - id: reject-san-dns-mismatch
   use: mobile-automation
   with:
-    action_id: forkbomb-bv-andrea/eudiw-beta-wallet/fcaf-expect-request-rejected
+    action_id: fcaf-1/eudiw-beta-wallet/fcaf-expect-request-rejected
     version_id: installed_from_external_source
     parameters: { deeplink: "${{ create-san-dns-mismatch.outputs.body.deeplink }}" }
 - id: fetch-san-dns-mismatch
@@ -67,7 +67,7 @@ steps:
 - id: reject-hash-mismatch
   use: mobile-automation
   with:
-    action_id: forkbomb-bv-andrea/eudiw-beta-wallet/fcaf-expect-request-rejected
+    action_id: fcaf-1/eudiw-beta-wallet/fcaf-expect-request-rejected
     version_id: installed_from_external_source
     parameters: { deeplink: "${{ create-hash-mismatch.outputs.body.deeplink }}" }
 - id: fetch-hash-mismatch
@@ -98,7 +98,7 @@ steps:
 - id: reject-did-unlisted-key
   use: mobile-automation
   with:
-    action_id: forkbomb-bv-andrea/eudiw-beta-wallet/fcaf-expect-request-rejected
+    action_id: fcaf-1/eudiw-beta-wallet/fcaf-expect-request-rejected
     version_id: installed_from_external_source
     parameters: { deeplink: "${{ create-did-unlisted-key.outputs.body.deeplink }}" }
 - id: fetch-did-unlisted-key
@@ -127,7 +127,7 @@ steps:
 - id: reject-missing-x5c
   use: mobile-automation
   with:
-    action_id: forkbomb-bv-andrea/eudiw-beta-wallet/fcaf-expect-request-rejected
+    action_id: fcaf-1/eudiw-beta-wallet/fcaf-expect-request-rejected
     version_id: installed_from_external_source
     parameters: { deeplink: "${{ create-missing-x5c.outputs.body.deeplink }}" }
 - id: fetch-missing-x5c
@@ -151,12 +151,12 @@ steps:
           credentials: [{ id: pid, format: dc+sd-jwt, meta: { vct_values: ["urn:eudi:pid:1"] }, claims: [{ path: [given_name] }] }]
       request_mutation:
         outer_request:
-          set: { /client_id: "redirect_uri:http://capture-wallet.credimi.io/openid4vp/response" }
+          set: { /client_id: "redirect_uri:http://test-issuer-verifier.credimi.io/openid4vp/response" }
         verification_applies: false
 - id: reject-non-https-redirect-uri
   use: mobile-automation
   with:
-    action_id: forkbomb-bv-andrea/eudiw-beta-wallet/fcaf-expect-request-rejected
+    action_id: fcaf-1/eudiw-beta-wallet/fcaf-expect-request-rejected
     version_id: installed_from_external_source
     parameters: { deeplink: "${{ create-non-https-redirect-uri.outputs.body.deeplink }}" }
 - id: fetch-non-https-redirect-uri
@@ -185,7 +185,7 @@ steps:
 - id: exercise-derived-response-uri
   use: mobile-automation
   with:
-    action_id: forkbomb-bv-andrea/eudiw-beta-wallet/fcaf-exercise-wallet-generic
+    action_id: fcaf-1/eudiw-beta-wallet/fcaf-engagement-haip-vp
     version_id: installed_from_external_source
     parameters: { deeplink: "${{ create-derived-response-uri.outputs.body.deeplink }}" }
 - id: fetch-derived-response-uri
@@ -226,12 +226,12 @@ steps:
       request_mutation:
         outer_request:
           set:
-            /request_uri: "http://capture-wallet.credimi.io/openid4vp/sessions/${{ create-http-request-uri-target.outputs.body.session_id }}/request"
+            /request_uri: "http://test-issuer-verifier.credimi.io/openid4vp/sessions/${{ create-http-request-uri-target.outputs.body.session_id }}/request"
         verification_applies: false
 - id: reject-http-request-uri
   use: mobile-automation
   with:
-    action_id: forkbomb-bv-andrea/eudiw-beta-wallet/fcaf-expect-request-rejected
+    action_id: fcaf-1/eudiw-beta-wallet/fcaf-expect-request-rejected
     version_id: installed_from_external_source
     parameters: { deeplink: "${{ create-http-request-uri.outputs.body.deeplink }}" }
 - id: fetch-http-request-uri
@@ -264,7 +264,7 @@ steps:
 - id: probe-https-request-uri-control
   use: mobile-automation
   with:
-    action_id: forkbomb-bv-andrea/eudiw-beta-wallet/fcaf-expect-credential-absent
+    action_id: fcaf-1/eudiw-beta-wallet/fcaf-expect-credential-absent
     version_id: installed_from_external_source
     parameters: { deeplink: "${{ create-https-request-uri-control.outputs.body.deeplink }}" }
 - id: fetch-https-request-uri-control

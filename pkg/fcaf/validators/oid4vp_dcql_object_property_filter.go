@@ -12,7 +12,10 @@ import (
 )
 
 // OID4VPDCQLObjectPropertyFilterValidator verifies that a DCQL object-property
-// path discloses only the requested member of the selected object.
+// path discloses only the requested member of the selected object. It exists
+// because oid4vp.dcql_array_selector_filter compares string leaves, not object
+// membership: there, a missing sibling value is indistinguishable from a
+// sibling whose value repeats elsewhere in the credential.
 type OID4VPDCQLObjectPropertyFilterValidator struct{}
 
 // ID returns the validator identifier.

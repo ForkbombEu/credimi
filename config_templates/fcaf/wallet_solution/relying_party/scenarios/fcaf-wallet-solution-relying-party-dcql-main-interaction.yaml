@@ -1,9 +1,9 @@
 name: FCAF main-interaction
 runtime:
     fixture:
-        issuer_url: https://capture-wallet.credimi.io
+        issuer_url: https://test-issuer-verifier.credimi.io
         log_checker: capture-wallet
-    global_device_id: forkbomb-bv-andrea/usb/device
+    global_device_id: fcaf-1/usb/device
     temporal:
         activity_options:
             retry_policy:
@@ -46,7 +46,7 @@ steps:
     - id: main-interaction-019-present-with-reference-implementation
       use: mobile-automation
       with:
-        action_id: forkbomb-bv-andrea/eudiw-beta-wallet/fcaf-exercise-wallet-generic
+        action_id: fcaf-1/eudiw-beta-wallet/fcaf-engagement-haip-vp
         parameters:
             deeplink: ${{ main-interaction-019-create-presentation.outputs.body.deeplink }}
         version_id: installed_from_external_source
@@ -91,7 +91,7 @@ steps:
     - id: main-interaction-020-present-second-preferred-option
       use: mobile-automation
       with:
-        action_id: forkbomb-bv-andrea/eudiw-beta-wallet/fcaf-exercise-wallet-generic
+        action_id: fcaf-1/eudiw-beta-wallet/fcaf-engagement-haip-vp
         parameters:
             deeplink: ${{ main-interaction-020-create-presentation.outputs.body.deeplink }}
         version_id: installed_from_external_source
@@ -124,7 +124,7 @@ steps:
     - id: main-interaction-022-reject-claim-sets-without-claims
       use: mobile-automation
       with:
-        action_id: forkbomb-bv-andrea/eudiw-beta-wallet/fcaf-expect-request-rejected
+        action_id: fcaf-1/eudiw-beta-wallet/fcaf-expect-request-rejected
         parameters:
             deeplink: ${{ main-interaction-022-create-presentation.outputs.body.deeplink }}
         version_id: installed_from_external_source
@@ -170,7 +170,7 @@ steps:
     - id: main-interaction-025-present-partial-fallback
       use: mobile-automation
       with:
-        action_id: forkbomb-bv-andrea/eudiw-beta-wallet/fcaf-engagement-haip-vp
+        action_id: fcaf-1/eudiw-beta-wallet/fcaf-engagement-haip-vp
         parameters:
             deeplink: ${{ main-interaction-025-create-presentation.outputs.body.deeplink }}
         version_id: installed_from_external_source
@@ -206,7 +206,7 @@ steps:
     - id: main-interaction-026-exercise-no-match
       use: mobile-automation
       with:
-        action_id: forkbomb-bv-andrea/eudiw-beta-wallet/fcaf-expect-no-matching-document
+        action_id: fcaf-1/eudiw-beta-wallet/fcaf-expect-no-matching-document
         parameters:
             deeplink: ${{ main-interaction-026-create-presentation.outputs.body.deeplink }}
         version_id: installed_from_external_source
@@ -216,6 +216,47 @@ steps:
         expected_status: 200
         method: GET
         url: ${fixture.verifier_url}/openid4vp/sessions/${{ main-interaction-026-create-presentation.outputs.body.session_id }}
+    # Possession control: 027's precondition needs a credential holding both
+    # requested claims (given_name and family_name), one with a non-matching
+    # value. This matching presentation shares that PID, so the probe below
+    # cannot pass on an empty Wallet. Because a Share spends the instance, the
+    # probe runs on the PID the generator issues for it.
+    - id: main-interaction-027-create-possession-presentation
+      use: http-request
+      with:
+        body:
+            dcql_query:
+                credentials:
+                    - claims:
+                        - path:
+                            - given_name
+                        - path:
+                            - family_name
+                      format: dc+sd-jwt
+                      id: pid
+                      meta:
+                        vct_values:
+                            - urn:eudi:pid:1
+            nonce: fcaf-ia-027-possession
+            response_type: vp_token
+        expected_status: 201
+        headers:
+            Content-Type: application/json
+        method: POST
+        url: ${fixture.verifier_url}/openid4vp/sessions
+    - id: main-interaction-027-present-possession
+      use: mobile-automation
+      with:
+        action_id: fcaf-1/eudiw-beta-wallet/fcaf-engagement-haip-vp
+        parameters:
+            deeplink: ${{ main-interaction-027-create-possession-presentation.outputs.body.deeplink }}
+        version_id: installed_from_external_source
+    - id: main-interaction-027-fetch-possession
+      use: http-request
+      with:
+        expected_status: 200
+        method: GET
+        url: ${fixture.verifier_url}/openid4vp/sessions/${{ main-interaction-027-create-possession-presentation.outputs.body.session_id }}
     - id: main-interaction-027-create-presentation
       use: http-request
       with:
@@ -246,7 +287,7 @@ steps:
     - id: main-interaction-027-exercise-no-match
       use: mobile-automation
       with:
-        action_id: forkbomb-bv-andrea/eudiw-beta-wallet/fcaf-expect-no-matching-document
+        action_id: fcaf-1/eudiw-beta-wallet/fcaf-expect-no-matching-document
         parameters:
             deeplink: ${{ main-interaction-027-create-presentation.outputs.body.deeplink }}
         version_id: installed_from_external_source
@@ -259,11 +300,11 @@ steps:
     - id: main-interaction-028-create-pid-mdoc-offer
       use: credential-offer
       with:
-        credential_id: /forkbomb-bv-andrea/misc-issuer-integration-demo/capture-issuer-pid-mdoc
+        credential_id: /fcaf-1/misc-issuer-integration-demo/capture-issuer-pid-mdoc
     - id: main-interaction-028-obtain-pid-mdoc
       use: mobile-automation
       with:
-        action_id: forkbomb-bv-andrea/eudiw-beta-wallet/getcredential-generic-credential-without-authentication
+        action_id: fcaf-1/eudiw-beta-wallet/getcredential-generic-credential-without-authentication
         parameters:
             deeplink: ${{ main-interaction-028-create-pid-mdoc-offer.outputs }}
         version_id: installed_from_external_source
@@ -287,7 +328,7 @@ steps:
     - id: main-interaction-028-present-full-disclosure
       use: mobile-automation
       with:
-        action_id: forkbomb-bv-andrea/eudiw-beta-wallet/fcaf-engagement-haip-vp
+        action_id: fcaf-1/eudiw-beta-wallet/fcaf-engagement-haip-vp
         parameters:
             deeplink: ${{ main-interaction-028-create-presentation.outputs.body.deeplink }}
         version_id: installed_from_external_source
@@ -300,11 +341,11 @@ steps:
     - id: main-interaction-029-create-pid-sdjwt-offer
       use: credential-offer
       with:
-        credential_id: /forkbomb-bv-andrea/misc-issuer-integration-demo/capture-issuer-pid-dc-sd-jwt
+        credential_id: /fcaf-1/misc-issuer-integration-demo/capture-issuer-pid-dc-sd-jwt
     - id: main-interaction-029-obtain-pid-sdjwt
       use: mobile-automation
       with:
-        action_id: forkbomb-bv-andrea/eudiw-beta-wallet/getcredential-generic-credential-without-authentication
+        action_id: fcaf-1/eudiw-beta-wallet/getcredential-generic-credential-without-authentication
         parameters:
             deeplink: ${{ main-interaction-029-create-pid-sdjwt-offer.outputs }}
         version_id: installed_from_external_source
@@ -344,7 +385,7 @@ steps:
     - id: main-interaction-029-present-required-option
       use: mobile-automation
       with:
-        action_id: forkbomb-bv-andrea/eudiw-beta-wallet/fcaf-engagement-haip-vp
+        action_id: fcaf-1/eudiw-beta-wallet/fcaf-engagement-haip-vp
         parameters:
             deeplink: ${{ main-interaction-029-create-presentation.outputs.body.deeplink }}
         version_id: installed_from_external_source
@@ -382,7 +423,7 @@ steps:
     - id: main-interaction-043-present-optional-no-match
       use: mobile-automation
       with:
-        action_id: forkbomb-bv-andrea/eudiw-beta-wallet/fcaf-expect-no-matching-document
+        action_id: fcaf-1/eudiw-beta-wallet/fcaf-expect-no-matching-document
         parameters:
             deeplink: ${{ main-interaction-043-create-optional-no-match-presentation.outputs.body.deeplink }}
         version_id: installed_from_external_source
@@ -395,11 +436,11 @@ steps:
     - id: main-interaction-030-create-pid-sdjwt-offer
       use: credential-offer
       with:
-        credential_id: /forkbomb-bv-andrea/misc-issuer-integration-demo/capture-issuer-pid-dc-sd-jwt
+        credential_id: /fcaf-1/misc-issuer-integration-demo/capture-issuer-pid-dc-sd-jwt
     - id: main-interaction-030-obtain-pid-sdjwt
       use: mobile-automation
       with:
-        action_id: forkbomb-bv-andrea/eudiw-beta-wallet/getcredential-generic-credential-without-authentication
+        action_id: fcaf-1/eudiw-beta-wallet/getcredential-generic-credential-without-authentication
         parameters:
             deeplink: ${{ main-interaction-030-create-pid-sdjwt-offer.outputs }}
         version_id: installed_from_external_source
@@ -435,7 +476,7 @@ steps:
     - id: main-interaction-030-present-available-option
       use: mobile-automation
       with:
-        action_id: forkbomb-bv-andrea/eudiw-beta-wallet/fcaf-engagement-haip-vp
+        action_id: fcaf-1/eudiw-beta-wallet/fcaf-engagement-haip-vp
         parameters:
             deeplink: ${{ main-interaction-030-create-presentation.outputs.body.deeplink }}
         version_id: installed_from_external_source
@@ -448,14 +489,52 @@ steps:
     - id: main-interaction-031-create-pid-sdjwt-offer
       use: credential-offer
       with:
-        credential_id: /forkbomb-bv-andrea/misc-issuer-integration-demo/capture-issuer-pid-dc-sd-jwt
+        credential_id: /fcaf-1/misc-issuer-integration-demo/capture-issuer-pid-dc-sd-jwt
     - id: main-interaction-031-obtain-pid-sdjwt
       use: mobile-automation
       with:
-        action_id: forkbomb-bv-andrea/eudiw-beta-wallet/getcredential-generic-credential-without-authentication
+        action_id: fcaf-1/eudiw-beta-wallet/getcredential-generic-credential-without-authentication
         parameters:
             deeplink: ${{ main-interaction-031-create-pid-sdjwt-offer.outputs }}
         version_id: installed_from_external_source
+    # Possession control: 031 needs a Wallet-held credential for the available
+    # option. 028/029/030's own presentations belong to other credential
+    # instances, so this scenario shares the PID 031 just issued; the combined-
+    # option probe then runs on the PID the generator re-issues for it.
+    - id: main-interaction-031-create-possession-presentation
+      use: http-request
+      with:
+        body:
+            dcql_query:
+                credentials:
+                    - claims:
+                        - path:
+                            - given_name
+                      format: dc+sd-jwt
+                      id: available_pid
+                      meta:
+                        vct_values:
+                            - urn:eudi:pid:1
+            nonce: fcaf-ia-031-possession
+            response_type: vp_token
+        expected_status: 201
+        headers:
+            Content-Type: application/json
+        method: POST
+        url: ${fixture.verifier_url}/openid4vp/sessions
+    - id: main-interaction-031-present-possession
+      use: mobile-automation
+      with:
+        action_id: fcaf-1/eudiw-beta-wallet/fcaf-engagement-haip-vp
+        parameters:
+            deeplink: ${{ main-interaction-031-create-possession-presentation.outputs.body.deeplink }}
+        version_id: installed_from_external_source
+    - id: main-interaction-031-fetch-possession
+      use: http-request
+      with:
+        expected_status: 200
+        method: GET
+        url: ${fixture.verifier_url}/openid4vp/sessions/${{ main-interaction-031-create-possession-presentation.outputs.body.session_id }}
     - id: main-interaction-031-create-presentation
       use: http-request
       with:
@@ -489,7 +568,7 @@ steps:
     - id: main-interaction-031-present-combined-option
       use: mobile-automation
       with:
-        action_id: forkbomb-bv-andrea/eudiw-beta-wallet/fcaf-expect-no-matching-document
+        action_id: fcaf-1/eudiw-beta-wallet/fcaf-expect-no-matching-document
         parameters:
             deeplink: ${{ main-interaction-031-create-presentation.outputs.body.deeplink }}
         version_id: installed_from_external_source
@@ -536,7 +615,7 @@ steps:
     - id: main-interaction-039-present-two-credentials
       use: mobile-automation
       with:
-        action_id: forkbomb-bv-andrea/eudiw-beta-wallet/fcaf-present-two-credentials
+        action_id: fcaf-1/eudiw-beta-wallet/fcaf-present-two-credentials
         parameters:
             deeplink: ${{ main-interaction-039-create-two-credentials-presentation.outputs.body.deeplink }}
         version_id: installed_from_external_source
@@ -573,6 +652,7 @@ steps:
                 output:
                     dcql_exchange: ${{ main-interaction-031-fetch-result.outputs.body }}
                     visual_evidence: ${{ main-interaction-031-present-combined-option.outputs.flow_output.maestro_screenshot_urls }}
+                    possession_exchange: ${{ main-interaction-031-fetch-possession.outputs.body }}
             pipeline.dcql.credential-sets-required-optional:
                 output:
                     dcql_exchange: ${{ main-interaction-029-fetch-result.outputs.body }}
@@ -601,6 +681,7 @@ steps:
                 output:
                     dcql_exchange: ${{ main-interaction-027-fetch-result.outputs.body }}
                     visual_evidence: ${{ main-interaction-027-exercise-no-match.outputs.flow_output.maestro_screenshot_urls }}
+                    possession_exchange: ${{ main-interaction-027-fetch-possession.outputs.body }}
         suite: wallet_solution/relying_party
         test_ids:
             - WS_RP_IA_MainInteraction__015

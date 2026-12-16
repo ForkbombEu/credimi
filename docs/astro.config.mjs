@@ -4,8 +4,15 @@ import starlightLlmsTxt from "starlight-llms-txt";
 import credimiLogo from "./src/content/docs/images/logo/credimi_logo-transp_emblem.png";
 import remarkPlantuml from "./remark-plantuml.mjs";
 
+const privacyPolicy = "https://credimi.io/legal/privacy-policy";
+const termsAndConditions = "https://credimi.io/legal/terms-and-conditions";
+
 export default defineConfig({
     site: "https://docs.credimi.io",
+    redirects: {
+        "/legal/privacy-policy": privacyPolicy,
+        "/legal/terms-and-conditions": termsAndConditions,
+    },
     markdown: {
         remarkPlugins: [remarkPlantuml],
     },
@@ -147,7 +154,10 @@ export default defineConfig({
                 },
                 {
                     label: "Legal",
-                    autogenerate: { directory: "legal" },
+                    items: [
+                        { label: "Privacy policy", link: privacyPolicy },
+                        { label: "Terms and conditions (and EULA)", link: termsAndConditions },
+                    ],
                 },
                 {
                     label: "API Reference",

@@ -22,6 +22,10 @@ evidence:
   visual_evidence:
     from: pipeline.response-encryption-metadata.outputs.visual_evidence
 assertions:
+# The scenario advertises encrypted_response_enc_values_supported: [A256GCM]
+# beside Capture's generated JWK. authorization_encrypted_response_enc, which
+# the source text relies on, is not an OpenID4VP 1.0 Section 8.3.1 client
+# metadata member.
 - id: direct_post_jwt_response_is_captured
   validator: oid4vp.presentation_response_http
   input: evidence.capture_session
@@ -36,7 +40,8 @@ assertions:
     metadata_enc_values_exclusive: true
     expected_enc: A256GCM
 - id: wallet_response_visual_evidence_is_stored
-  validator: evidence.non_empty
+  validator: evidence.screenshot_named
   input: evidence.visual_evidence
+  params: { name: fcaf-engagement-haip-vp-shared }
 verdict:
   pass_when: all_assertions_pass

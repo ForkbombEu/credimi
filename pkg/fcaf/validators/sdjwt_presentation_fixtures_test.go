@@ -10,6 +10,7 @@ import (
 	"encoding/base64"
 	"encoding/json"
 	"sort"
+	"strings"
 	"testing"
 
 	"github.com/stretchr/testify/require"
@@ -84,6 +85,169 @@ func TestSDJWTClaimResolvesDecodedVPToken(t *testing.T) {
 		Params: map[string]any{"claim": "family_name"},
 	})
 	require.Equal(t, StatusFail, missing.Status, missing.Message)
+}
+
+// TestSDJWTValidatorsReportRejectedPresentation pins that a presentation the
+// parser rejects (here a disclosure repeated, as a wallet sent it) is reported
+// with the parser's reason by claim, data-model and KB-JWT validators, instead
+// of every claim being called missing, while absent evidence keeps the
+// validator's own outcome.
+func TestSDJWTValidatorsReportRejectedPresentation(t *testing.T) {
+	token := testSDJWT(t, map[string]any{"address": map[string]any{"country": "IT"}})
+	segments := strings.Split(strings.TrimSuffix(token, "~"), "~")
+	require.Len(t, segments, 2)
+	repeated := token + strings.Repeat(segments[1]+"~", 6)
+	vpToken := map[string]any{"pid": []any{repeated}}
+	const reason = `presented SD-JWT rejected: vp_token "pid"[0]: ` +
+		`duplicate SD-JWT disclosure: disclosure for "address" repeated 7 times`
+
+	tests := []struct {
+		name        string
+		validator   Validator
+		params      map[string]any
+		value       any
+		wantMessage string
+	}{
+		{
+			name:        "claim present",
+			validator:   SDJWTClaimPresentValidator{},
+			params:      map[string]any{"claim": "vct"},
+			value:       vpToken,
+			wantMessage: reason,
+		},
+		{
+			name:        "pid vct",
+			validator:   PIDSDJWTVCTValidator{},
+			value:       vpToken,
+			wantMessage: reason,
+		},
+		{
+			name:        "claim absent",
+			validator:   SDJWTClaimPresenceValidator{},
+			params:      map[string]any{"claim": "nationality", "present": false},
+			value:       vpToken,
+			wantMessage: reason,
+		},
+		{
+			name:        "data model object claim",
+			validator:   SDJWTClaimObjectValidator{},
+			params:      map[string]any{"claim": "address"},
+			value:       vpToken,
+			wantMessage: reason,
+		},
+		{
+			name:        "data model string claim",
+			validator:   SDJWTClaimNonEmptyUTF8StringValidator{},
+			params:      map[string]any{"claim": "given_name"},
+			value:       vpToken,
+			wantMessage: reason,
+		},
+		{
+			name:        "mandatory claims",
+			validator:   PIDSDJWTMandatoryClaimsValidator{},
+			params:      map[string]any{"required_elements": []string{"vct"}},
+			value:       vpToken,
+			wantMessage: reason,
+		},
+		{
+			name:        "kb-jwt present",
+			validator:   SDJWTKBJWTPresentValidator{},
+			value:       vpToken,
+			wantMessage: reason,
+		},
+		{
+			name:        "compact string keeps the compact-token error",
+			validator:   SDJWTClaimPresentValidator{},
+			params:      map[string]any{"claim": "vct"},
+			value:       repeated,
+			wantMessage: `presented SD-JWT rejected: duplicate SD-JWT disclosure: disclosure for "address" repeated 7 times`,
+		},
+		{
+			name:        "vp_token json string",
+			validator:   SDJWTClaimPresentValidator{},
+			params:      map[string]any{"claim": "vct"},
+			value:       `{"pid":["` + repeated + `"]}`,
+			wantMessage: reason,
+		},
+		{
+			name:        "kb-jwt in a vp_token json string",
+			validator:   SDJWTKBJWTPresentValidator{},
+			value:       `{"pid":["` + repeated + `"]}`,
+			wantMessage: reason,
+		},
+		{
+			name:        "json string without a presentation is still missing",
+			validator:   PIDSDJWTVCTValidator{},
+			value:       `{"a":1}`,
+			wantMessage: `claim "vct" is missing`,
+		},
+		{
+			name:        "kb-jwt json string without a presentation is still missing",
+			validator:   SDJWTKBJWTPresentValidator{},
+			value:       `{"a":1}`,
+			wantMessage: "SD-JWT presentation evidence is missing",
+		},
+		{
+			name:        "absent evidence is still missing",
+			validator:   PIDSDJWTVCTValidator{},
+			value:       nil,
+			wantMessage: `claim "vct" is missing`,
+		},
+		{
+			name:        "absent kb-jwt evidence is still missing",
+			validator:   SDJWTKBJWTPresentValidator{},
+			value:       nil,
+			wantMessage: "SD-JWT presentation evidence is missing",
+		},
+	}
+	for _, test := range tests {
+		t.Run(test.name, func(t *testing.T) {
+			result := test.validator.Validate(context.Background(), Input{
+				Value:  test.value,
+				Params: test.params,
+			})
+			require.Equal(t, StatusFail, result.Status, result.Message)
+			require.Equal(t, test.wantMessage, result.Message)
+		})
+	}
+}
+
+func TestSDJWTRejectionCapsWalletText(t *testing.T) {
+	name := strings.Repeat("é", 10000)
+	token := testSDJWT(t, map[string]any{name: "x"})
+	segments := strings.Split(strings.TrimSuffix(token, "~"), "~")
+	require.Len(t, segments, 2)
+	repeated := token + segments[1] + "~"
+
+	result := SDJWTClaimPresentValidator{}.Validate(context.Background(), Input{
+		Value:  map[string]any{"pid": []any{repeated}},
+		Params: map[string]any{"claim": "vct"},
+	})
+	require.Equal(t, StatusFail, result.Status)
+	require.LessOrEqual(t, len(result.Message), 400, result.Message)
+	require.Contains(t, result.Message, `…" repeated 2 times`)
+}
+
+func TestSDJWTRejectionKeepsRepeatCountForEscapedName(t *testing.T) {
+	token := testSDJWT(t, map[string]any{strings.Repeat("\x00", 64): "x"})
+	segments := strings.Split(strings.TrimSuffix(token, "~"), "~")
+	require.Len(t, segments, 2)
+	repeated := token + segments[1] + "~"
+
+	result := SDJWTClaimPresentValidator{}.Validate(context.Background(), Input{
+		Value:  map[string]any{"pid": []any{repeated}},
+		Params: map[string]any{"claim": "vct"},
+	})
+	require.Equal(t, StatusFail, result.Status)
+	require.True(t, strings.HasSuffix(result.Message, "repeated 2 times"), result.Message)
+}
+
+func TestSDJWTClaimPresenceReadsClaimsMapFirst(t *testing.T) {
+	result := SDJWTClaimPresenceValidator{}.Validate(context.Background(), Input{
+		Value:  map[string]any{"nationalities": []any{"IT"}},
+		Params: map[string]any{"claim": "nationalities", "present": true},
+	})
+	require.Equal(t, StatusPass, result.Status, result.Message)
 }
 
 func TestDCQLMultipleFalseMode(t *testing.T) {

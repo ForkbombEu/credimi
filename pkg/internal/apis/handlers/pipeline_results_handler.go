@@ -689,8 +689,8 @@ func (b *pipelineExecutionSummaryBuilder) stepCount(
 }
 
 // countStartedSteps counts the started main steps in the history of a pipeline run or of a
-// linked steps block run. Closed runs are counted once per process. A failed read leaves
-// the count unset.
+// linked steps block run; device preparation and cleanup are not steps. Closed runs are
+// counted once per process. A failed read leaves the count unset.
 func countStartedSteps(
 	ctx context.Context,
 	app core.App,
@@ -838,7 +838,7 @@ func buildWorkflowExecutionSummary(
 	}
 
 	if c != nil && summary.Status == string(WorkflowStatusFailed) {
-		if failure := fetchWorkflowFailure(
+		if failure, _ := fetchWorkflowFailure(
 			ctx,
 			c,
 			exec.Execution.WorkflowID,
@@ -999,11 +999,7 @@ func describeWorkflowExecution(
 	workflowID string,
 	runID string,
 ) (*WorkflowExecution, *apierror.APIError) {
-	workflowExecution, err := temporalClient.DescribeWorkflowExecution(
-		ctx,
-		workflowID,
-		runID,
-	)
+	workflowExecution, err := temporalclient.Describe(ctx, temporalClient, workflowID, runID)
 	if err != nil {
 		notFound := &serviceerror.NotFound{}
 		if errors.As(err, &notFound) {

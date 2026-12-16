@@ -1,0 +1,128 @@
+appId: com.android.chrome
+name: FCAF DC API expect the Wallet to refuse the request
+tags:
+  - fcaf
+  - ws_rp
+  - dc-api
+  - expect
+  - rejected
+---
+# Terminal flow for DC API cases whose expected outcome is a refusal. It is
+# separate from fcaf-dc-api-present, which passes only on a completed
+# presentation, so neither flow is green on the other outcome. It fails when
+# the Wallet reaches its consent screen, when the page reports an accepted
+# presentation, and when the browser exposes no Digital Credentials API.
+#
+# The page reports the outcome to the verifier through
+# POST /openid4vp/sessions/{id}/dc_api_invocation only once the credential
+# request ends. On the Wallet's error screen, TRY AGAIN repeats the same
+# request, so the flow presses Back, which returns to the platform picker, and
+# closes the picker. The page then reports `rejected` (NotAllowedError). That
+# outcome comes from closing the picker, so the Wallet's refusal itself is
+# proven by this flow failing on a consent screen and by the
+# dc-api-wallet-outcome screenshot.
+#
+# Every wait that can fail comes after a screenshot: the page, the screen after
+# the button press, Chrome's trust prompt or the picker (`dc-api-picker`), the
+# Wallet's screen (`dc-api-wallet-outcome`) and the page's outcome
+# (`dc-api-invocation-outcome`) are stored first, so a run that stalls on any of
+# them still reports where it stopped.
+- launchApp:
+    appId: com.android.chrome
+    stopApp: true
+    clearState: false
+    # Naming one permission keeps Maestro from granting or resetting every
+    # Chrome permission on launch, which costs several seconds per step.
+    permissions:
+      notifications: allow
+- openLink:
+    link: "${presentation_url}"
+    autoVerify: false
+    browser: true
+- extendedWaitUntil:
+    visible: "Present credential"
+    timeout: 60000
+    optional: true
+- takeScreenshot: dc-api-page
+- tapOn: "Present credential"
+# The trust prompt, the platform picker, the Wallet, or the page's own outcome.
+# The wait is optional and a screenshot follows it: whether the Wallet accepted
+# the request is this flow's evidence, so it must store the screen the run
+# stopped on instead of timing out with nothing.
+- extendedWaitUntil:
+    visible: "Do you trust this site with your data?|Continue|Agree and continue|Welcome back|Share|Oups! Something went wrong|.*(did not complete the presentation|answered without a presentation|could not be submitted|rejected the presentation|Presentation accepted).*"
+    timeout: 120000
+    optional: true
+- takeScreenshot: dc-api-after-present
+# Chrome asks once per origin whether the site may read the wallet.
+- runFlow:
+    when:
+      visible: "Do you trust this site with your data?|Continue"
+    commands:
+      - tapOn:
+          text: "Continue"
+          optional: true
+      - extendedWaitUntil:
+          visible: "Agree and continue|Welcome back|Share|Oups! Something went wrong|.*(did not complete the presentation|answered without a presentation|could not be submitted|rejected the presentation).*"
+          timeout: 60000
+          optional: true
+      - takeScreenshot: dc-api-picker
+# Platform credential picker listing the matching wallet documents.
+- runFlow:
+    when:
+      visible: "Agree and continue"
+    commands:
+      - tapOn: "Agree and continue"
+      - extendedWaitUntil:
+          visible: "Welcome back|Share|Oups! Something went wrong|.*(did not complete the presentation|answered without a presentation|could not be submitted|rejected the presentation).*"
+          timeout: 60000
+          optional: true
+      - takeScreenshot: dc-api-picker
+# The Wallet runs inside the credential-manager window, where hideKeyboard
+# leaves the Wallet, so the PIN is typed on the keypad.
+- runFlow:
+    when:
+      visible: "Welcome back"
+    commands:
+      - extendedWaitUntil:
+          visible: "1"
+          timeout: 30000
+      - inputText: "12345"
+      - tapOn: "6"
+# A consent screen, or the error screen this flow's callers expect. The wait is
+# optional and the screenshot follows it, because that screenshot is what proves
+# the Wallet showed consent for a request it must refuse.
+- extendedWaitUntil:
+    visible: "Share|Oups! Something went wrong|.*(did not complete the presentation|answered without a presentation|could not be submitted|rejected the presentation|Presentation accepted).*"
+    timeout: 60000
+    optional: true
+- waitForAnimationToEnd:
+    timeout: 2000
+- takeScreenshot: dc-api-wallet-outcome
+# A consent screen means the Wallet accepted the request.
+- assertNotVisible: "Share"
+- runFlow:
+    when:
+      visible: "Oups! Something went wrong"
+    commands:
+      - back
+      - extendedWaitUntil:
+          visible: "Agree and continue|.*(did not complete the presentation|answered without a presentation|could not be submitted|rejected the presentation|Presentation accepted).*"
+          timeout: 30000
+          optional: true
+      - runFlow:
+          when:
+            visible: "Agree and continue"
+          commands:
+            - tapOn: "Close"
+# Optional wait and screenshot before the assertions for the same reason: the page
+# reports the invocation's outcome only once the request ends.
+- extendedWaitUntil:
+    visible: ".*(did not complete the presentation|answered without a presentation|could not be submitted|rejected the presentation|Presentation accepted).*"
+    timeout: 120000
+    optional: true
+- waitForAnimationToEnd:
+    timeout: 1000
+- takeScreenshot: dc-api-invocation-outcome
+- assertVisible: ".*(did not complete the presentation|answered without a presentation|could not be submitted|rejected the presentation|Presentation accepted).*"
+- assertNotVisible: ".*Presentation accepted.*"

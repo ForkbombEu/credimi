@@ -14,11 +14,11 @@ import (
 func TestOID4VPRequestURIRetrievalValidator(t *testing.T) {
 	validator := OID4VPRequestURIRetrievalValidator{}
 	validSession := map[string]any{
-		"request_uri": "https://capture-wallet.credimi.io/openid4vp/sessions/session-id/request",
+		"request_uri": "https://test-issuer-verifier.credimi.io/openid4vp/sessions/session-id/request",
 		"raw": map[string]any{
 			"request_uri_http": map[string]any{
 				"method":  "GET",
-				"headers": map[string]any{"host": "capture-wallet.credimi.io"},
+				"headers": map[string]any{"host": "test-issuer-verifier.credimi.io"},
 			},
 		},
 	}
@@ -31,22 +31,24 @@ func TestOID4VPRequestURIRetrievalValidator(t *testing.T) {
 	}{
 		{name: "matching get retrieval", value: validSession, method: "GET", status: StatusPass},
 		{name: "matching post retrieval", value: map[string]any{
-			"request_uri": "https://capture-wallet.credimi.io/openid4vp/sessions/session-id/request",
+			"request_uri": "https://test-issuer-verifier.credimi.io/openid4vp/sessions/session-id/request",
 			"raw": map[string]any{"request_uri_http": map[string]any{
 				"method":  "POST",
-				"headers": map[string]any{"Host": "capture-wallet.credimi.io"},
+				"headers": map[string]any{"Host": "test-issuer-verifier.credimi.io"},
 			}},
 		}, method: "POST", status: StatusPass},
 		{name: "wrong method", value: validSession, method: "POST", status: StatusFail},
 		{name: "wrong host", value: map[string]any{
-			"request_uri": "https://capture-wallet.credimi.io/openid4vp/sessions/session-id/request",
+			"request_uri": "https://test-issuer-verifier.credimi.io/openid4vp/sessions/session-id/request",
 			"raw": map[string]any{"request_uri_http": map[string]any{
 				"method": "GET", "headers": map[string]any{"host": "example.invalid"},
 			}},
 		}, method: "GET", status: StatusFail},
 		{
-			name:   "missing capture",
-			value:  map[string]any{"request_uri": "https://capture-wallet.credimi.io/request"},
+			name: "missing capture",
+			value: map[string]any{
+				"request_uri": "https://test-issuer-verifier.credimi.io/request",
+			},
 			method: "GET",
 			status: StatusFail,
 		},
@@ -71,7 +73,7 @@ func TestOID4VPRequestURIRetrievalValidatorPathTarget(t *testing.T) {
 	session := func(requestURI string, target any) map[string]any {
 		retrieval := map[string]any{
 			"method":  "POST",
-			"headers": map[string]any{"host": "capture-wallet.credimi.io"},
+			"headers": map[string]any{"host": "test-issuer-verifier.credimi.io"},
 		}
 		if target != nil {
 			retrieval["target"] = target
@@ -81,7 +83,7 @@ func TestOID4VPRequestURIRetrievalValidatorPathTarget(t *testing.T) {
 			"raw":         map[string]any{"request_uri_http": retrieval},
 		}
 	}
-	requestURI := "https://capture-wallet.credimi.io" + path
+	requestURI := "https://test-issuer-verifier.credimi.io" + path
 
 	tests := []struct {
 		name    string
@@ -145,11 +147,11 @@ func TestOID4VPRequestURIRetrievalValidatorHTTPProperties(t *testing.T) {
 		"form_utf8":  true,
 	}
 	validSession := map[string]any{
-		"request_uri": "https://capture-wallet.credimi.io/openid4vp/sessions/session-id/request",
+		"request_uri": "https://test-issuer-verifier.credimi.io/openid4vp/sessions/session-id/request",
 		"raw": map[string]any{"request_uri_http": map[string]any{
 			"method": "POST",
 			"headers": map[string]any{
-				"Host":         "capture-wallet.credimi.io",
+				"Host":         "test-issuer-verifier.credimi.io",
 				"Content-Type": "application/x-www-form-urlencoded; charset=utf-8",
 				"Accept":       "application/oauth-authz-req+jwt",
 			},
@@ -167,11 +169,11 @@ func TestOID4VPRequestURIRetrievalValidatorHTTPProperties(t *testing.T) {
 		{
 			name: "wrong accept header",
 			value: map[string]any{
-				"request_uri": "https://capture-wallet.credimi.io/openid4vp/sessions/session-id/request",
+				"request_uri": "https://test-issuer-verifier.credimi.io/openid4vp/sessions/session-id/request",
 				"raw": map[string]any{"request_uri_http": map[string]any{
 					"method": "POST",
 					"headers": map[string]any{
-						"Host":         "capture-wallet.credimi.io",
+						"Host":         "test-issuer-verifier.credimi.io",
 						"Content-Type": "application/x-www-form-urlencoded",
 						"Accept":       "application/json",
 					},
@@ -184,11 +186,11 @@ func TestOID4VPRequestURIRetrievalValidatorHTTPProperties(t *testing.T) {
 		{
 			name: "invalid UTF-8 form value",
 			value: map[string]any{
-				"request_uri": "https://capture-wallet.credimi.io/openid4vp/sessions/session-id/request",
+				"request_uri": "https://test-issuer-verifier.credimi.io/openid4vp/sessions/session-id/request",
 				"raw": map[string]any{"request_uri_http": map[string]any{
 					"method": "POST",
 					"headers": map[string]any{
-						"Host":         "capture-wallet.credimi.io",
+						"Host":         "test-issuer-verifier.credimi.io",
 						"Content-Type": "application/x-www-form-urlencoded",
 						"Accept":       "application/oauth-authz-req+jwt",
 					},
@@ -228,6 +230,14 @@ func TestOID4VPRequestURINotRetrievedValidator(t *testing.T) {
 		{name: "retrieval event present", value: map[string]any{
 			"events": []any{map[string]any{"type": "vp_request_retrieved"}},
 		}, status: StatusFail},
+		{
+			// Non-retrieval is the expected Wallet behaviour, which the
+			// engagement guard must not block: a by-reference session still in
+			// created is exactly what this assertion requires.
+			name:   "by-reference session that stayed created passes",
+			value:  neverRetrievedSession(nil),
+			status: StatusPass,
+		},
 	}
 
 	for _, tt := range tests {

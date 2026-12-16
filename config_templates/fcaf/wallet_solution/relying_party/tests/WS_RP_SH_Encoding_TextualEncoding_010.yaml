@@ -20,6 +20,10 @@ evidence:
   visual_evidence:
     from: pipeline.dcql.string-claim-path-index-selector.outputs.visual_evidence
 assertions:
+# The source example uses a conflicting null component; its objective and
+# expected result require a non-negative integer component, which this test
+# follows: the integer selector targets the scalar address.street_address, and
+# the Wallet must return an error without a presentation.
 - id: ws_rp_sh_encoding_textualencoding_010_path_applies_an_index_selector_to_a_string
   validator: dcql.response_satisfies_constraints
   input: evidence.dcql_exchange
@@ -31,7 +35,8 @@ assertions:
   input: evidence.dcql_exchange
   params: { mode: wallet_error_required }
 - id: ws_rp_sh_encoding_textualencoding_010_visual_evidence
-  validator: evidence.non_empty
+  validator: evidence.screenshot_named
   input: evidence.visual_evidence
+  params: { name: request-refused }
 verdict:
   pass_when: all_assertions_pass

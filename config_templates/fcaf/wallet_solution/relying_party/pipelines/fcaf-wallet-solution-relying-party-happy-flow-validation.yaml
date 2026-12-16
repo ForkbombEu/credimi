@@ -1,10 +1,10 @@
 name: FCAF wallet relying-party happy flow validation
 runtime:
-    global_device_id: forkbomb-bv-andrea/usb/device
+    global_device_id: fcaf-1/usb/device
     no_video: true
     temporal:
         activity_options:
-            heartbeat_timeout: 10m
+            heartbeat_timeout: 2m
             retry_policy:
                 maximum_attempts: 1
             schedule_to_close_timeout: 50m
@@ -13,8 +13,8 @@ steps:
     - id: onboard-reference-wallet
       use: mobile-automation
       with:
-        action_id: forkbomb-bv-andrea/eudiw-beta-wallet/fcaf-reset-and-onboard
-        version_id: forkbomb-bv-andrea/eudiw-beta-wallet/2026-09-42-demo
+        action_id: fcaf-1/eudiw-beta-wallet/fcaf-reset-and-onboard
+        version_id: fcaf-1/eudiw-beta-wallet/2026-09-42-demo
     - continue_on_error: true
       id: dcql-baseline-ab869899-create-capture-session
       use: http-request
@@ -90,20 +90,27 @@ steps:
         headers:
             Content-Type: application/json
         method: POST
-        url: https://capture-wallet.credimi.io/sessions
+        url: https://test-issuer-verifier.credimi.io/sessions
     - continue_on_error: true
       id: dcql-baseline-ab869899-exercise-wallet
       linked_to: dcql-baseline-ab869899-exercise-wallet-issue-pid-session
       use: mobile-automation
       with:
         actions:
-            - id: forkbomb-bv-andrea/eudiw-beta-wallet/fcaf-issue-pid
+            - id: fcaf-1/eudiw-beta-wallet/fcaf-issue-pid
               parameters:
                 deeplink: ${{ dcql-baseline-ab869899-exercise-wallet-issue-pid-session.outputs.body.deeplink }}
-            - id: forkbomb-bv-andrea/eudiw-beta-wallet/fcaf-exercise-wallet-generic
+            - id: fcaf-1/eudiw-beta-wallet/fcaf-engagement-haip-vp
               parameters:
                 deeplink: ${{ dcql-baseline-ab869899-create-capture-session.outputs.body.deeplink }}
         version_id: installed_from_external_source
+    - continue_on_error: true
+      id: dcql-baseline-ab869899-exercise-wallet-issue-pid-fetch
+      use: http-request
+      with:
+        expected_status: 200
+        method: GET
+        url: https://test-issuer-verifier.credimi.io/sessions/${{ dcql-baseline-ab869899-exercise-wallet-issue-pid-session.outputs.body.session_id }}
     - continue_on_error: true
       id: dcql-baseline-ab869899-fetch-capture-session
       use: http-request
@@ -122,15 +129,15 @@ steps:
       id: dcql-credential-formats-3cfeac03-credential-formats-035-create-pid-mdoc-offer
       use: credential-offer
       with:
-        credential_id: /forkbomb-bv-andrea/misc-issuer-integration-demo/capture-issuer-pid-mdoc
+        credential_id: /fcaf-1/misc-issuer-integration-demo/capture-issuer-pid-mdoc
     - continue_on_error: true
       id: dcql-credential-formats-3cfeac03-credential-formats-035-obtain-pid-mdoc
       linked_to: dcql-credential-formats-3cfeac03-credential-formats-035-create-pid-mdoc-offer
       use: mobile-automation
       with:
         actions:
-            - id: forkbomb-bv-andrea/eudiw-beta-wallet/fcaf-reset-and-onboard
-            - id: forkbomb-bv-andrea/eudiw-beta-wallet/getcredential-generic-credential-without-authentication
+            - id: fcaf-1/eudiw-beta-wallet/fcaf-reset-and-onboard
+            - id: fcaf-1/eudiw-beta-wallet/getcredential-generic-credential-without-authentication
               parameters:
                 deeplink: ${{ dcql-credential-formats-3cfeac03-credential-formats-035-create-pid-mdoc-offer.outputs }}
         version_id: installed_from_external_source
@@ -146,16 +153,23 @@ steps:
         headers:
             Content-Type: application/json
         method: POST
-        url: https://capture-wallet.credimi.io/sessions
+        url: https://test-issuer-verifier.credimi.io/sessions
     - continue_on_error: true
       id: dcql-credential-formats-3cfeac03-credential-formats-035-obtain-pid-person-b
       linked_to: dcql-credential-formats-3cfeac03-credential-formats-035-create-pid-person-b-issuance
       use: mobile-automation
       with:
-        action_id: forkbomb-bv-andrea/eudiw-beta-wallet/getcredential-generic-credential-without-authentication
+        action_id: fcaf-1/eudiw-beta-wallet/getcredential-generic-credential-without-authentication
         parameters:
             deeplink: ${{ dcql-credential-formats-3cfeac03-credential-formats-035-create-pid-person-b-issuance.outputs.body.deeplink }}
         version_id: installed_from_external_source
+    - continue_on_error: true
+      id: dcql-credential-formats-3cfeac03-credential-formats-035-create-pid-person-b-issuance-fetch
+      use: http-request
+      with:
+        expected_status: 200
+        method: GET
+        url: https://test-issuer-verifier.credimi.io/sessions/${{ dcql-credential-formats-3cfeac03-credential-formats-035-create-pid-person-b-issuance.outputs.body.session_id }}
     - continue_on_error: true
       id: dcql-credential-formats-3cfeac03-credential-formats-035-create-capture-session
       use: http-request
@@ -190,7 +204,7 @@ steps:
       linked_to: dcql-credential-formats-3cfeac03-credential-formats-035-create-capture-session
       use: mobile-automation
       with:
-        action_id: forkbomb-bv-andrea/eudiw-beta-wallet/fcaf-engagement-haip-vp
+        action_id: fcaf-1/eudiw-beta-wallet/fcaf-engagement-haip-vp
         parameters:
             deeplink: ${{ dcql-credential-formats-3cfeac03-credential-formats-035-create-capture-session.outputs.body.deeplink }}
         version_id: installed_from_external_source
@@ -205,13 +219,13 @@ steps:
       id: dcql-credential-formats-3cfeac03-credential-formats-036-create-pid-sdjwt-offer
       use: credential-offer
       with:
-        credential_id: /forkbomb-bv-andrea/misc-issuer-integration-demo/capture-issuer-pid-dc-sd-jwt
+        credential_id: /fcaf-1/misc-issuer-integration-demo/capture-issuer-pid-dc-sd-jwt
     - continue_on_error: true
       id: dcql-credential-formats-3cfeac03-credential-formats-036-obtain-pid-sdjwt
       linked_to: dcql-credential-formats-3cfeac03-credential-formats-036-create-pid-sdjwt-offer
       use: mobile-automation
       with:
-        action_id: forkbomb-bv-andrea/eudiw-beta-wallet/getcredential-generic-credential-without-authentication
+        action_id: fcaf-1/eudiw-beta-wallet/getcredential-generic-credential-without-authentication
         parameters:
             deeplink: ${{ dcql-credential-formats-3cfeac03-credential-formats-036-create-pid-sdjwt-offer.outputs }}
         version_id: installed_from_external_source
@@ -247,7 +261,7 @@ steps:
       linked_to: dcql-credential-formats-3cfeac03-credential-formats-036-create-capture-session
       use: mobile-automation
       with:
-        action_id: forkbomb-bv-andrea/eudiw-beta-wallet/fcaf-engagement-haip-vp
+        action_id: fcaf-1/eudiw-beta-wallet/fcaf-engagement-haip-vp
         parameters:
             deeplink: ${{ dcql-credential-formats-3cfeac03-credential-formats-036-create-capture-session.outputs.body.deeplink }}
         version_id: installed_from_external_source
@@ -290,7 +304,7 @@ steps:
       linked_to: dcql-credential-formats-3cfeac03-credential-formats-039-create-capture-session
       use: mobile-automation
       with:
-        action_id: forkbomb-bv-andrea/eudiw-beta-wallet/fcaf-expect-request-rejected
+        action_id: fcaf-1/eudiw-beta-wallet/fcaf-expect-request-rejected
         parameters:
             deeplink: ${{ dcql-credential-formats-3cfeac03-credential-formats-039-create-capture-session.outputs.body.deeplink }}
         version_id: installed_from_external_source
@@ -340,20 +354,27 @@ steps:
         headers:
             Content-Type: application/json
         method: POST
-        url: https://capture-wallet.credimi.io/sessions
+        url: https://test-issuer-verifier.credimi.io/sessions
     - continue_on_error: true
       id: dcql-credential-formats-3cfeac03-credential-formats-040-exercise-wallet
       linked_to: dcql-credential-formats-3cfeac03-credential-formats-040-exercise-wallet-issue-pid-session
       use: mobile-automation
       with:
         actions:
-            - id: forkbomb-bv-andrea/eudiw-beta-wallet/fcaf-issue-pid
+            - id: fcaf-1/eudiw-beta-wallet/fcaf-issue-pid
               parameters:
                 deeplink: ${{ dcql-credential-formats-3cfeac03-credential-formats-040-exercise-wallet-issue-pid-session.outputs.body.deeplink }}
-            - id: forkbomb-bv-andrea/eudiw-beta-wallet/fcaf-expect-request-rejected
+            - id: fcaf-1/eudiw-beta-wallet/fcaf-expect-request-rejected
               parameters:
                 deeplink: ${{ dcql-credential-formats-3cfeac03-credential-formats-040-create-capture-session.outputs.body.deeplink }}
         version_id: installed_from_external_source
+    - continue_on_error: true
+      id: dcql-credential-formats-3cfeac03-credential-formats-040-exercise-wallet-issue-pid-fetch
+      use: http-request
+      with:
+        expected_status: 200
+        method: GET
+        url: https://test-issuer-verifier.credimi.io/sessions/${{ dcql-credential-formats-3cfeac03-credential-formats-040-exercise-wallet-issue-pid-session.outputs.body.session_id }}
     - continue_on_error: true
       id: dcql-credential-formats-3cfeac03-credential-formats-040-fetch-capture-session
       use: http-request
@@ -365,15 +386,15 @@ steps:
       id: dcql-credentials-match-cc301c32-create-pid-sdjwt-offer
       use: credential-offer
       with:
-        credential_id: /forkbomb-bv-andrea/misc-issuer-integration-demo/capture-issuer-pid-dc-sd-jwt
+        credential_id: /fcaf-1/misc-issuer-integration-demo/capture-issuer-pid-dc-sd-jwt
     - continue_on_error: true
       id: dcql-credentials-match-cc301c32-obtain-pid-sdjwt
       linked_to: dcql-credentials-match-cc301c32-create-pid-sdjwt-offer
       use: mobile-automation
       with:
         actions:
-            - id: forkbomb-bv-andrea/eudiw-beta-wallet/fcaf-reset-and-onboard
-            - id: forkbomb-bv-andrea/eudiw-beta-wallet/getcredential-generic-credential-without-authentication
+            - id: fcaf-1/eudiw-beta-wallet/fcaf-reset-and-onboard
+            - id: fcaf-1/eudiw-beta-wallet/getcredential-generic-credential-without-authentication
               parameters:
                 deeplink: ${{ dcql-credentials-match-cc301c32-create-pid-sdjwt-offer.outputs }}
         version_id: installed_from_external_source
@@ -416,7 +437,7 @@ steps:
       linked_to: dcql-credentials-match-cc301c32-create-presentation
       use: mobile-automation
       with:
-        action_id: forkbomb-bv-andrea/eudiw-beta-wallet/fcaf-engagement-haip-vp
+        action_id: fcaf-1/eudiw-beta-wallet/fcaf-engagement-haip-vp
         parameters:
             deeplink: ${{ dcql-credentials-match-cc301c32-create-presentation.outputs.body.deeplink }}
         version_id: installed_from_external_source
@@ -455,7 +476,7 @@ steps:
             request_mutation:
                 request_object:
                     set:
-                        /aud: https://capture-wallet.credimi.io/fcaf-not-the-wallet-audience
+                        /aud: https://test-issuer-verifier.credimi.io/fcaf-not-the-wallet-audience
                 verification_applies: false
             request_uri_method: post
             response_mode: direct_post.jwt
@@ -478,21 +499,28 @@ steps:
         headers:
             Content-Type: application/json
         method: POST
-        url: https://capture-wallet.credimi.io/sessions
+        url: https://test-issuer-verifier.credimi.io/sessions
     - continue_on_error: true
       id: dcql-interaction-metadata-f9737358-reject-aud-mismatch
       linked_to: dcql-interaction-metadata-f9737358-reject-aud-mismatch-issue-pid-session
       use: mobile-automation
       with:
         actions:
-            - id: forkbomb-bv-andrea/eudiw-beta-wallet/fcaf-reset-and-onboard
-            - id: forkbomb-bv-andrea/eudiw-beta-wallet/fcaf-issue-pid
+            - id: fcaf-1/eudiw-beta-wallet/fcaf-reset-and-onboard
+            - id: fcaf-1/eudiw-beta-wallet/fcaf-issue-pid
               parameters:
                 deeplink: ${{ dcql-interaction-metadata-f9737358-reject-aud-mismatch-issue-pid-session.outputs.body.deeplink }}
-            - id: forkbomb-bv-andrea/eudiw-beta-wallet/fcaf-expect-request-rejected
+            - id: fcaf-1/eudiw-beta-wallet/fcaf-expect-request-rejected
               parameters:
                 deeplink: ${{ dcql-interaction-metadata-f9737358-create-aud-mismatch-session.outputs.body.deeplink }}
         version_id: installed_from_external_source
+    - continue_on_error: true
+      id: dcql-interaction-metadata-f9737358-reject-aud-mismatch-issue-pid-fetch
+      use: http-request
+      with:
+        expected_status: 200
+        method: GET
+        url: https://test-issuer-verifier.credimi.io/sessions/${{ dcql-interaction-metadata-f9737358-reject-aud-mismatch-issue-pid-session.outputs.body.session_id }}
     - continue_on_error: true
       id: dcql-interaction-metadata-f9737358-fetch-aud-mismatch-session
       use: http-request
@@ -545,21 +573,28 @@ steps:
         headers:
             Content-Type: application/json
         method: POST
-        url: https://capture-wallet.credimi.io/sessions
+        url: https://test-issuer-verifier.credimi.io/sessions
     - continue_on_error: true
       id: dcql-main-interaction-eeb8ef1f-main-interaction-019-present-with-reference-implementation
       linked_to: dcql-main-interaction-eeb8ef1f-main-interaction-019-present-with-reference-implementation-issue-pid-session
       use: mobile-automation
       with:
         actions:
-            - id: forkbomb-bv-andrea/eudiw-beta-wallet/fcaf-reset-and-onboard
-            - id: forkbomb-bv-andrea/eudiw-beta-wallet/fcaf-issue-pid
+            - id: fcaf-1/eudiw-beta-wallet/fcaf-reset-and-onboard
+            - id: fcaf-1/eudiw-beta-wallet/fcaf-issue-pid
               parameters:
                 deeplink: ${{ dcql-main-interaction-eeb8ef1f-main-interaction-019-present-with-reference-implementation-issue-pid-session.outputs.body.deeplink }}
-            - id: forkbomb-bv-andrea/eudiw-beta-wallet/fcaf-exercise-wallet-generic
+            - id: fcaf-1/eudiw-beta-wallet/fcaf-engagement-haip-vp
               parameters:
                 deeplink: ${{ dcql-main-interaction-eeb8ef1f-main-interaction-019-create-presentation.outputs.body.deeplink }}
         version_id: installed_from_external_source
+    - continue_on_error: true
+      id: dcql-main-interaction-eeb8ef1f-main-interaction-019-present-with-reference-implementation-issue-pid-fetch
+      use: http-request
+      with:
+        expected_status: 200
+        method: GET
+        url: https://test-issuer-verifier.credimi.io/sessions/${{ dcql-main-interaction-eeb8ef1f-main-interaction-019-present-with-reference-implementation-issue-pid-session.outputs.body.session_id }}
     - continue_on_error: true
       id: dcql-main-interaction-eeb8ef1f-main-interaction-019-fetch-capture-session
       use: http-request
@@ -612,20 +647,27 @@ steps:
         headers:
             Content-Type: application/json
         method: POST
-        url: https://capture-wallet.credimi.io/sessions
+        url: https://test-issuer-verifier.credimi.io/sessions
     - continue_on_error: true
       id: dcql-main-interaction-eeb8ef1f-main-interaction-020-present-second-preferred-option
       linked_to: dcql-main-interaction-eeb8ef1f-main-interaction-020-present-second-preferred-option-issue-pid-session
       use: mobile-automation
       with:
         actions:
-            - id: forkbomb-bv-andrea/eudiw-beta-wallet/fcaf-issue-pid
+            - id: fcaf-1/eudiw-beta-wallet/fcaf-issue-pid
               parameters:
                 deeplink: ${{ dcql-main-interaction-eeb8ef1f-main-interaction-020-present-second-preferred-option-issue-pid-session.outputs.body.deeplink }}
-            - id: forkbomb-bv-andrea/eudiw-beta-wallet/fcaf-exercise-wallet-generic
+            - id: fcaf-1/eudiw-beta-wallet/fcaf-engagement-haip-vp
               parameters:
                 deeplink: ${{ dcql-main-interaction-eeb8ef1f-main-interaction-020-create-presentation.outputs.body.deeplink }}
         version_id: installed_from_external_source
+    - continue_on_error: true
+      id: dcql-main-interaction-eeb8ef1f-main-interaction-020-present-second-preferred-option-issue-pid-fetch
+      use: http-request
+      with:
+        expected_status: 200
+        method: GET
+        url: https://test-issuer-verifier.credimi.io/sessions/${{ dcql-main-interaction-eeb8ef1f-main-interaction-020-present-second-preferred-option-issue-pid-session.outputs.body.session_id }}
     - continue_on_error: true
       id: dcql-main-interaction-eeb8ef1f-main-interaction-020-fetch-result
       use: http-request
@@ -666,20 +708,27 @@ steps:
         headers:
             Content-Type: application/json
         method: POST
-        url: https://capture-wallet.credimi.io/sessions
+        url: https://test-issuer-verifier.credimi.io/sessions
     - continue_on_error: true
       id: dcql-main-interaction-eeb8ef1f-main-interaction-022-reject-claim-sets-without-claims
       linked_to: dcql-main-interaction-eeb8ef1f-main-interaction-022-reject-claim-sets-without-claims-issue-pid-session
       use: mobile-automation
       with:
         actions:
-            - id: forkbomb-bv-andrea/eudiw-beta-wallet/fcaf-issue-pid
+            - id: fcaf-1/eudiw-beta-wallet/fcaf-issue-pid
               parameters:
                 deeplink: ${{ dcql-main-interaction-eeb8ef1f-main-interaction-022-reject-claim-sets-without-claims-issue-pid-session.outputs.body.deeplink }}
-            - id: forkbomb-bv-andrea/eudiw-beta-wallet/fcaf-expect-request-rejected
+            - id: fcaf-1/eudiw-beta-wallet/fcaf-expect-request-rejected
               parameters:
                 deeplink: ${{ dcql-main-interaction-eeb8ef1f-main-interaction-022-create-presentation.outputs.body.deeplink }}
         version_id: installed_from_external_source
+    - continue_on_error: true
+      id: dcql-main-interaction-eeb8ef1f-main-interaction-022-reject-claim-sets-without-claims-issue-pid-fetch
+      use: http-request
+      with:
+        expected_status: 200
+        method: GET
+        url: https://test-issuer-verifier.credimi.io/sessions/${{ dcql-main-interaction-eeb8ef1f-main-interaction-022-reject-claim-sets-without-claims-issue-pid-session.outputs.body.session_id }}
     - continue_on_error: true
       id: dcql-main-interaction-eeb8ef1f-main-interaction-022-fetch-result
       use: http-request
@@ -733,20 +782,27 @@ steps:
         headers:
             Content-Type: application/json
         method: POST
-        url: https://capture-wallet.credimi.io/sessions
+        url: https://test-issuer-verifier.credimi.io/sessions
     - continue_on_error: true
       id: dcql-main-interaction-eeb8ef1f-main-interaction-025-present-partial-fallback
       linked_to: dcql-main-interaction-eeb8ef1f-main-interaction-025-present-partial-fallback-issue-pid-session
       use: mobile-automation
       with:
         actions:
-            - id: forkbomb-bv-andrea/eudiw-beta-wallet/fcaf-issue-pid
+            - id: fcaf-1/eudiw-beta-wallet/fcaf-issue-pid
               parameters:
                 deeplink: ${{ dcql-main-interaction-eeb8ef1f-main-interaction-025-present-partial-fallback-issue-pid-session.outputs.body.deeplink }}
-            - id: forkbomb-bv-andrea/eudiw-beta-wallet/fcaf-engagement-haip-vp
+            - id: fcaf-1/eudiw-beta-wallet/fcaf-engagement-haip-vp
               parameters:
                 deeplink: ${{ dcql-main-interaction-eeb8ef1f-main-interaction-025-create-presentation.outputs.body.deeplink }}
         version_id: installed_from_external_source
+    - continue_on_error: true
+      id: dcql-main-interaction-eeb8ef1f-main-interaction-025-present-partial-fallback-issue-pid-fetch
+      use: http-request
+      with:
+        expected_status: 200
+        method: GET
+        url: https://test-issuer-verifier.credimi.io/sessions/${{ dcql-main-interaction-eeb8ef1f-main-interaction-025-present-partial-fallback-issue-pid-session.outputs.body.session_id }}
     - continue_on_error: true
       id: dcql-main-interaction-eeb8ef1f-main-interaction-025-fetch-result
       use: http-request
@@ -790,20 +846,27 @@ steps:
         headers:
             Content-Type: application/json
         method: POST
-        url: https://capture-wallet.credimi.io/sessions
+        url: https://test-issuer-verifier.credimi.io/sessions
     - continue_on_error: true
       id: dcql-main-interaction-eeb8ef1f-main-interaction-026-exercise-no-match
       linked_to: dcql-main-interaction-eeb8ef1f-main-interaction-026-exercise-no-match-issue-pid-session
       use: mobile-automation
       with:
         actions:
-            - id: forkbomb-bv-andrea/eudiw-beta-wallet/fcaf-issue-pid
+            - id: fcaf-1/eudiw-beta-wallet/fcaf-issue-pid
               parameters:
                 deeplink: ${{ dcql-main-interaction-eeb8ef1f-main-interaction-026-exercise-no-match-issue-pid-session.outputs.body.deeplink }}
-            - id: forkbomb-bv-andrea/eudiw-beta-wallet/fcaf-expect-no-matching-document
+            - id: fcaf-1/eudiw-beta-wallet/fcaf-expect-no-matching-document
               parameters:
                 deeplink: ${{ dcql-main-interaction-eeb8ef1f-main-interaction-026-create-presentation.outputs.body.deeplink }}
         version_id: installed_from_external_source
+    - continue_on_error: true
+      id: dcql-main-interaction-eeb8ef1f-main-interaction-026-exercise-no-match-issue-pid-fetch
+      use: http-request
+      with:
+        expected_status: 200
+        method: GET
+        url: https://test-issuer-verifier.credimi.io/sessions/${{ dcql-main-interaction-eeb8ef1f-main-interaction-026-exercise-no-match-issue-pid-session.outputs.body.session_id }}
     - continue_on_error: true
       id: dcql-main-interaction-eeb8ef1f-main-interaction-026-fetch-result
       use: http-request
@@ -811,6 +874,70 @@ steps:
         expected_status: 200
         method: GET
         url: ${fixture.verifier_url}/openid4vp/sessions/${{ dcql-main-interaction-eeb8ef1f-main-interaction-026-create-presentation.outputs.body.session_id }}
+    - continue_on_error: true
+      id: dcql-main-interaction-eeb8ef1f-main-interaction-027-create-possession-presentation
+      use: http-request
+      with:
+        body:
+            dcql_query:
+                credentials:
+                    - claims:
+                        - path:
+                            - given_name
+                        - path:
+                            - family_name
+                      format: dc+sd-jwt
+                      id: pid
+                      meta:
+                        vct_values:
+                            - urn:eudi:pid:1
+            nonce: fcaf-ia-027-possession
+            response_type: vp_token
+        expected_status: 201
+        headers:
+            Content-Type: application/json
+        method: POST
+        url: ${fixture.verifier_url}/openid4vp/sessions
+    - continue_on_error: true
+      id: dcql-main-interaction-eeb8ef1f-main-interaction-027-present-possession-issue-pid-session
+      linked_to: dcql-main-interaction-eeb8ef1f-main-interaction-027-create-possession-presentation
+      use: http-request
+      with:
+        body:
+            credential_configuration_id: urn:eu.europa.ec.eudi:pid:1.sd-jwt.key-attestation-required
+            issuer_configuration_id: eu-pid-device-bound
+        expected_status: 201
+        headers:
+            Content-Type: application/json
+        method: POST
+        url: https://test-issuer-verifier.credimi.io/sessions
+    - continue_on_error: true
+      id: dcql-main-interaction-eeb8ef1f-main-interaction-027-present-possession
+      linked_to: dcql-main-interaction-eeb8ef1f-main-interaction-027-present-possession-issue-pid-session
+      use: mobile-automation
+      with:
+        actions:
+            - id: fcaf-1/eudiw-beta-wallet/fcaf-issue-pid
+              parameters:
+                deeplink: ${{ dcql-main-interaction-eeb8ef1f-main-interaction-027-present-possession-issue-pid-session.outputs.body.deeplink }}
+            - id: fcaf-1/eudiw-beta-wallet/fcaf-engagement-haip-vp
+              parameters:
+                deeplink: ${{ dcql-main-interaction-eeb8ef1f-main-interaction-027-create-possession-presentation.outputs.body.deeplink }}
+        version_id: installed_from_external_source
+    - continue_on_error: true
+      id: dcql-main-interaction-eeb8ef1f-main-interaction-027-present-possession-issue-pid-fetch
+      use: http-request
+      with:
+        expected_status: 200
+        method: GET
+        url: https://test-issuer-verifier.credimi.io/sessions/${{ dcql-main-interaction-eeb8ef1f-main-interaction-027-present-possession-issue-pid-session.outputs.body.session_id }}
+    - continue_on_error: true
+      id: dcql-main-interaction-eeb8ef1f-main-interaction-027-fetch-possession
+      use: http-request
+      with:
+        expected_status: 200
+        method: GET
+        url: ${fixture.verifier_url}/openid4vp/sessions/${{ dcql-main-interaction-eeb8ef1f-main-interaction-027-create-possession-presentation.outputs.body.session_id }}
     - continue_on_error: true
       id: dcql-main-interaction-eeb8ef1f-main-interaction-027-create-presentation
       use: http-request
@@ -851,20 +978,27 @@ steps:
         headers:
             Content-Type: application/json
         method: POST
-        url: https://capture-wallet.credimi.io/sessions
+        url: https://test-issuer-verifier.credimi.io/sessions
     - continue_on_error: true
       id: dcql-main-interaction-eeb8ef1f-main-interaction-027-exercise-no-match
       linked_to: dcql-main-interaction-eeb8ef1f-main-interaction-027-exercise-no-match-issue-pid-session
       use: mobile-automation
       with:
         actions:
-            - id: forkbomb-bv-andrea/eudiw-beta-wallet/fcaf-issue-pid
+            - id: fcaf-1/eudiw-beta-wallet/fcaf-issue-pid
               parameters:
                 deeplink: ${{ dcql-main-interaction-eeb8ef1f-main-interaction-027-exercise-no-match-issue-pid-session.outputs.body.deeplink }}
-            - id: forkbomb-bv-andrea/eudiw-beta-wallet/fcaf-expect-no-matching-document
+            - id: fcaf-1/eudiw-beta-wallet/fcaf-expect-no-matching-document
               parameters:
                 deeplink: ${{ dcql-main-interaction-eeb8ef1f-main-interaction-027-create-presentation.outputs.body.deeplink }}
         version_id: installed_from_external_source
+    - continue_on_error: true
+      id: dcql-main-interaction-eeb8ef1f-main-interaction-027-exercise-no-match-issue-pid-fetch
+      use: http-request
+      with:
+        expected_status: 200
+        method: GET
+        url: https://test-issuer-verifier.credimi.io/sessions/${{ dcql-main-interaction-eeb8ef1f-main-interaction-027-exercise-no-match-issue-pid-session.outputs.body.session_id }}
     - continue_on_error: true
       id: dcql-main-interaction-eeb8ef1f-main-interaction-027-fetch-result
       use: http-request
@@ -876,13 +1010,13 @@ steps:
       id: dcql-main-interaction-eeb8ef1f-main-interaction-028-create-pid-mdoc-offer
       use: credential-offer
       with:
-        credential_id: /forkbomb-bv-andrea/misc-issuer-integration-demo/capture-issuer-pid-mdoc
+        credential_id: /fcaf-1/misc-issuer-integration-demo/capture-issuer-pid-mdoc
     - continue_on_error: true
       id: dcql-main-interaction-eeb8ef1f-main-interaction-028-obtain-pid-mdoc
       linked_to: dcql-main-interaction-eeb8ef1f-main-interaction-028-create-pid-mdoc-offer
       use: mobile-automation
       with:
-        action_id: forkbomb-bv-andrea/eudiw-beta-wallet/getcredential-generic-credential-without-authentication
+        action_id: fcaf-1/eudiw-beta-wallet/getcredential-generic-credential-without-authentication
         parameters:
             deeplink: ${{ dcql-main-interaction-eeb8ef1f-main-interaction-028-create-pid-mdoc-offer.outputs }}
         version_id: installed_from_external_source
@@ -909,7 +1043,7 @@ steps:
       linked_to: dcql-main-interaction-eeb8ef1f-main-interaction-028-create-presentation
       use: mobile-automation
       with:
-        action_id: forkbomb-bv-andrea/eudiw-beta-wallet/fcaf-engagement-haip-vp
+        action_id: fcaf-1/eudiw-beta-wallet/fcaf-engagement-haip-vp
         parameters:
             deeplink: ${{ dcql-main-interaction-eeb8ef1f-main-interaction-028-create-presentation.outputs.body.deeplink }}
         version_id: installed_from_external_source
@@ -924,13 +1058,13 @@ steps:
       id: dcql-main-interaction-eeb8ef1f-main-interaction-029-create-pid-sdjwt-offer
       use: credential-offer
       with:
-        credential_id: /forkbomb-bv-andrea/misc-issuer-integration-demo/capture-issuer-pid-dc-sd-jwt
+        credential_id: /fcaf-1/misc-issuer-integration-demo/capture-issuer-pid-dc-sd-jwt
     - continue_on_error: true
       id: dcql-main-interaction-eeb8ef1f-main-interaction-029-obtain-pid-sdjwt
       linked_to: dcql-main-interaction-eeb8ef1f-main-interaction-029-create-pid-sdjwt-offer
       use: mobile-automation
       with:
-        action_id: forkbomb-bv-andrea/eudiw-beta-wallet/getcredential-generic-credential-without-authentication
+        action_id: fcaf-1/eudiw-beta-wallet/getcredential-generic-credential-without-authentication
         parameters:
             deeplink: ${{ dcql-main-interaction-eeb8ef1f-main-interaction-029-create-pid-sdjwt-offer.outputs }}
         version_id: installed_from_external_source
@@ -973,7 +1107,7 @@ steps:
       linked_to: dcql-main-interaction-eeb8ef1f-main-interaction-029-create-presentation
       use: mobile-automation
       with:
-        action_id: forkbomb-bv-andrea/eudiw-beta-wallet/fcaf-engagement-haip-vp
+        action_id: fcaf-1/eudiw-beta-wallet/fcaf-engagement-haip-vp
         parameters:
             deeplink: ${{ dcql-main-interaction-eeb8ef1f-main-interaction-029-create-presentation.outputs.body.deeplink }}
         version_id: installed_from_external_source
@@ -1022,20 +1156,27 @@ steps:
         headers:
             Content-Type: application/json
         method: POST
-        url: https://capture-wallet.credimi.io/sessions
+        url: https://test-issuer-verifier.credimi.io/sessions
     - continue_on_error: true
       id: dcql-main-interaction-eeb8ef1f-main-interaction-043-present-optional-no-match
       linked_to: dcql-main-interaction-eeb8ef1f-main-interaction-043-present-optional-no-match-issue-pid-session
       use: mobile-automation
       with:
         actions:
-            - id: forkbomb-bv-andrea/eudiw-beta-wallet/fcaf-issue-pid
+            - id: fcaf-1/eudiw-beta-wallet/fcaf-issue-pid
               parameters:
                 deeplink: ${{ dcql-main-interaction-eeb8ef1f-main-interaction-043-present-optional-no-match-issue-pid-session.outputs.body.deeplink }}
-            - id: forkbomb-bv-andrea/eudiw-beta-wallet/fcaf-expect-no-matching-document
+            - id: fcaf-1/eudiw-beta-wallet/fcaf-expect-no-matching-document
               parameters:
                 deeplink: ${{ dcql-main-interaction-eeb8ef1f-main-interaction-043-create-optional-no-match-presentation.outputs.body.deeplink }}
         version_id: installed_from_external_source
+    - continue_on_error: true
+      id: dcql-main-interaction-eeb8ef1f-main-interaction-043-present-optional-no-match-issue-pid-fetch
+      use: http-request
+      with:
+        expected_status: 200
+        method: GET
+        url: https://test-issuer-verifier.credimi.io/sessions/${{ dcql-main-interaction-eeb8ef1f-main-interaction-043-present-optional-no-match-issue-pid-session.outputs.body.session_id }}
     - continue_on_error: true
       id: dcql-main-interaction-eeb8ef1f-main-interaction-043-fetch-optional-no-match-result
       use: http-request
@@ -1047,13 +1188,13 @@ steps:
       id: dcql-main-interaction-eeb8ef1f-main-interaction-030-create-pid-sdjwt-offer
       use: credential-offer
       with:
-        credential_id: /forkbomb-bv-andrea/misc-issuer-integration-demo/capture-issuer-pid-dc-sd-jwt
+        credential_id: /fcaf-1/misc-issuer-integration-demo/capture-issuer-pid-dc-sd-jwt
     - continue_on_error: true
       id: dcql-main-interaction-eeb8ef1f-main-interaction-030-obtain-pid-sdjwt
       linked_to: dcql-main-interaction-eeb8ef1f-main-interaction-030-create-pid-sdjwt-offer
       use: mobile-automation
       with:
-        action_id: forkbomb-bv-andrea/eudiw-beta-wallet/getcredential-generic-credential-without-authentication
+        action_id: fcaf-1/eudiw-beta-wallet/getcredential-generic-credential-without-authentication
         parameters:
             deeplink: ${{ dcql-main-interaction-eeb8ef1f-main-interaction-030-create-pid-sdjwt-offer.outputs }}
         version_id: installed_from_external_source
@@ -1092,7 +1233,7 @@ steps:
       linked_to: dcql-main-interaction-eeb8ef1f-main-interaction-030-create-presentation
       use: mobile-automation
       with:
-        action_id: forkbomb-bv-andrea/eudiw-beta-wallet/fcaf-engagement-haip-vp
+        action_id: fcaf-1/eudiw-beta-wallet/fcaf-engagement-haip-vp
         parameters:
             deeplink: ${{ dcql-main-interaction-eeb8ef1f-main-interaction-030-create-presentation.outputs.body.deeplink }}
         version_id: installed_from_external_source
@@ -1107,16 +1248,54 @@ steps:
       id: dcql-main-interaction-eeb8ef1f-main-interaction-031-create-pid-sdjwt-offer
       use: credential-offer
       with:
-        credential_id: /forkbomb-bv-andrea/misc-issuer-integration-demo/capture-issuer-pid-dc-sd-jwt
+        credential_id: /fcaf-1/misc-issuer-integration-demo/capture-issuer-pid-dc-sd-jwt
     - continue_on_error: true
       id: dcql-main-interaction-eeb8ef1f-main-interaction-031-obtain-pid-sdjwt
       linked_to: dcql-main-interaction-eeb8ef1f-main-interaction-031-create-pid-sdjwt-offer
       use: mobile-automation
       with:
-        action_id: forkbomb-bv-andrea/eudiw-beta-wallet/getcredential-generic-credential-without-authentication
+        action_id: fcaf-1/eudiw-beta-wallet/getcredential-generic-credential-without-authentication
         parameters:
             deeplink: ${{ dcql-main-interaction-eeb8ef1f-main-interaction-031-create-pid-sdjwt-offer.outputs }}
         version_id: installed_from_external_source
+    - continue_on_error: true
+      id: dcql-main-interaction-eeb8ef1f-main-interaction-031-create-possession-presentation
+      use: http-request
+      with:
+        body:
+            dcql_query:
+                credentials:
+                    - claims:
+                        - path:
+                            - given_name
+                      format: dc+sd-jwt
+                      id: available_pid
+                      meta:
+                        vct_values:
+                            - urn:eudi:pid:1
+            nonce: fcaf-ia-031-possession
+            response_type: vp_token
+        expected_status: 201
+        headers:
+            Content-Type: application/json
+        method: POST
+        url: ${fixture.verifier_url}/openid4vp/sessions
+    - continue_on_error: true
+      id: dcql-main-interaction-eeb8ef1f-main-interaction-031-present-possession
+      linked_to: dcql-main-interaction-eeb8ef1f-main-interaction-031-create-possession-presentation
+      use: mobile-automation
+      with:
+        action_id: fcaf-1/eudiw-beta-wallet/fcaf-engagement-haip-vp
+        parameters:
+            deeplink: ${{ dcql-main-interaction-eeb8ef1f-main-interaction-031-create-possession-presentation.outputs.body.deeplink }}
+        version_id: installed_from_external_source
+    - continue_on_error: true
+      id: dcql-main-interaction-eeb8ef1f-main-interaction-031-fetch-possession
+      use: http-request
+      with:
+        expected_status: 200
+        method: GET
+        url: ${fixture.verifier_url}/openid4vp/sessions/${{ dcql-main-interaction-eeb8ef1f-main-interaction-031-create-possession-presentation.outputs.body.session_id }}
     - continue_on_error: true
       id: dcql-main-interaction-eeb8ef1f-main-interaction-031-create-presentation
       use: http-request
@@ -1149,14 +1328,38 @@ steps:
         method: POST
         url: ${fixture.verifier_url}/openid4vp/sessions
     - continue_on_error: true
-      id: dcql-main-interaction-eeb8ef1f-main-interaction-031-present-combined-option
+      id: dcql-main-interaction-eeb8ef1f-main-interaction-031-present-combined-option-issue-pid-session
       linked_to: dcql-main-interaction-eeb8ef1f-main-interaction-031-create-presentation
+      use: http-request
+      with:
+        body:
+            credential_configuration_id: urn:eu.europa.ec.eudi:pid:1.sd-jwt.key-attestation-required
+            issuer_configuration_id: eu-pid-device-bound
+        expected_status: 201
+        headers:
+            Content-Type: application/json
+        method: POST
+        url: https://test-issuer-verifier.credimi.io/sessions
+    - continue_on_error: true
+      id: dcql-main-interaction-eeb8ef1f-main-interaction-031-present-combined-option
+      linked_to: dcql-main-interaction-eeb8ef1f-main-interaction-031-present-combined-option-issue-pid-session
       use: mobile-automation
       with:
-        action_id: forkbomb-bv-andrea/eudiw-beta-wallet/fcaf-expect-no-matching-document
-        parameters:
-            deeplink: ${{ dcql-main-interaction-eeb8ef1f-main-interaction-031-create-presentation.outputs.body.deeplink }}
+        actions:
+            - id: fcaf-1/eudiw-beta-wallet/fcaf-issue-pid
+              parameters:
+                deeplink: ${{ dcql-main-interaction-eeb8ef1f-main-interaction-031-present-combined-option-issue-pid-session.outputs.body.deeplink }}
+            - id: fcaf-1/eudiw-beta-wallet/fcaf-expect-no-matching-document
+              parameters:
+                deeplink: ${{ dcql-main-interaction-eeb8ef1f-main-interaction-031-create-presentation.outputs.body.deeplink }}
         version_id: installed_from_external_source
+    - continue_on_error: true
+      id: dcql-main-interaction-eeb8ef1f-main-interaction-031-present-combined-option-issue-pid-fetch
+      use: http-request
+      with:
+        expected_status: 200
+        method: GET
+        url: https://test-issuer-verifier.credimi.io/sessions/${{ dcql-main-interaction-eeb8ef1f-main-interaction-031-present-combined-option-issue-pid-session.outputs.body.session_id }}
     - continue_on_error: true
       id: dcql-main-interaction-eeb8ef1f-main-interaction-031-fetch-result
       use: http-request
@@ -1211,7 +1414,7 @@ steps:
         headers:
             Content-Type: application/json
         method: POST
-        url: https://capture-wallet.credimi.io/sessions
+        url: https://test-issuer-verifier.credimi.io/sessions
     - continue_on_error: true
       id: dcql-main-interaction-eeb8ef1f-main-interaction-039-present-two-credentials-issue-pid-2-session
       linked_to: dcql-main-interaction-eeb8ef1f-main-interaction-039-present-two-credentials-issue-pid-session
@@ -1224,23 +1427,37 @@ steps:
         headers:
             Content-Type: application/json
         method: POST
-        url: https://capture-wallet.credimi.io/sessions
+        url: https://test-issuer-verifier.credimi.io/sessions
     - continue_on_error: true
       id: dcql-main-interaction-eeb8ef1f-main-interaction-039-present-two-credentials
       linked_to: dcql-main-interaction-eeb8ef1f-main-interaction-039-present-two-credentials-issue-pid-2-session
       use: mobile-automation
       with:
         actions:
-            - id: forkbomb-bv-andrea/eudiw-beta-wallet/fcaf-issue-pid
+            - id: fcaf-1/eudiw-beta-wallet/fcaf-issue-pid
               parameters:
                 deeplink: ${{ dcql-main-interaction-eeb8ef1f-main-interaction-039-present-two-credentials-issue-pid-session.outputs.body.deeplink }}
-            - id: forkbomb-bv-andrea/eudiw-beta-wallet/fcaf-issue-pid
+            - id: fcaf-1/eudiw-beta-wallet/fcaf-issue-pid
               parameters:
                 deeplink: ${{ dcql-main-interaction-eeb8ef1f-main-interaction-039-present-two-credentials-issue-pid-2-session.outputs.body.deeplink }}
-            - id: forkbomb-bv-andrea/eudiw-beta-wallet/fcaf-present-two-credentials
+            - id: fcaf-1/eudiw-beta-wallet/fcaf-present-two-credentials
               parameters:
                 deeplink: ${{ dcql-main-interaction-eeb8ef1f-main-interaction-039-create-two-credentials-presentation.outputs.body.deeplink }}
         version_id: installed_from_external_source
+    - continue_on_error: true
+      id: dcql-main-interaction-eeb8ef1f-main-interaction-039-present-two-credentials-issue-pid-fetch
+      use: http-request
+      with:
+        expected_status: 200
+        method: GET
+        url: https://test-issuer-verifier.credimi.io/sessions/${{ dcql-main-interaction-eeb8ef1f-main-interaction-039-present-two-credentials-issue-pid-session.outputs.body.session_id }}
+    - continue_on_error: true
+      id: dcql-main-interaction-eeb8ef1f-main-interaction-039-present-two-credentials-issue-pid-2-fetch
+      use: http-request
+      with:
+        expected_status: 200
+        method: GET
+        url: https://test-issuer-verifier.credimi.io/sessions/${{ dcql-main-interaction-eeb8ef1f-main-interaction-039-present-two-credentials-issue-pid-2-session.outputs.body.session_id }}
     - continue_on_error: true
       id: dcql-main-interaction-eeb8ef1f-main-interaction-039-fetch-two-credentials-result
       use: http-request
@@ -1292,21 +1509,28 @@ steps:
         headers:
             Content-Type: application/json
         method: POST
-        url: https://capture-wallet.credimi.io/sessions
+        url: https://test-issuer-verifier.credimi.io/sessions
     - continue_on_error: true
       id: dcql-protocol-messages-a25772b2-reject-transaction-data
       linked_to: dcql-protocol-messages-a25772b2-reject-transaction-data-issue-pid-session
       use: mobile-automation
       with:
         actions:
-            - id: forkbomb-bv-andrea/eudiw-beta-wallet/fcaf-reset-and-onboard
-            - id: forkbomb-bv-andrea/eudiw-beta-wallet/fcaf-issue-pid
+            - id: fcaf-1/eudiw-beta-wallet/fcaf-reset-and-onboard
+            - id: fcaf-1/eudiw-beta-wallet/fcaf-issue-pid
               parameters:
                 deeplink: ${{ dcql-protocol-messages-a25772b2-reject-transaction-data-issue-pid-session.outputs.body.deeplink }}
-            - id: forkbomb-bv-andrea/eudiw-beta-wallet/fcaf-expect-request-rejected
+            - id: fcaf-1/eudiw-beta-wallet/fcaf-expect-request-rejected
               parameters:
                 deeplink: ${{ dcql-protocol-messages-a25772b2-create-transaction-data-session.outputs.body.deeplink }}
         version_id: installed_from_external_source
+    - continue_on_error: true
+      id: dcql-protocol-messages-a25772b2-reject-transaction-data-issue-pid-fetch
+      use: http-request
+      with:
+        expected_status: 200
+        method: GET
+        url: https://test-issuer-verifier.credimi.io/sessions/${{ dcql-protocol-messages-a25772b2-reject-transaction-data-issue-pid-session.outputs.body.session_id }}
     - continue_on_error: true
       id: dcql-protocol-messages-a25772b2-fetch-transaction-data-session
       use: http-request
@@ -1354,21 +1578,28 @@ steps:
         headers:
             Content-Type: application/json
         method: POST
-        url: https://capture-wallet.credimi.io/sessions
+        url: https://test-issuer-verifier.credimi.io/sessions
     - continue_on_error: true
       id: dcql-rp-integrity-3576cc79-reject-did-session
       linked_to: dcql-rp-integrity-3576cc79-reject-did-session-issue-pid-session
       use: mobile-automation
       with:
         actions:
-            - id: forkbomb-bv-andrea/eudiw-beta-wallet/fcaf-reset-and-onboard
-            - id: forkbomb-bv-andrea/eudiw-beta-wallet/fcaf-issue-pid
+            - id: fcaf-1/eudiw-beta-wallet/fcaf-reset-and-onboard
+            - id: fcaf-1/eudiw-beta-wallet/fcaf-issue-pid
               parameters:
                 deeplink: ${{ dcql-rp-integrity-3576cc79-reject-did-session-issue-pid-session.outputs.body.deeplink }}
-            - id: forkbomb-bv-andrea/eudiw-beta-wallet/fcaf-expect-request-rejected
+            - id: fcaf-1/eudiw-beta-wallet/fcaf-expect-request-rejected
               parameters:
                 deeplink: ${{ dcql-rp-integrity-3576cc79-create-did-session.outputs.body.deeplink }}
         version_id: installed_from_external_source
+    - continue_on_error: true
+      id: dcql-rp-integrity-3576cc79-reject-did-session-issue-pid-fetch
+      use: http-request
+      with:
+        expected_status: 200
+        method: GET
+        url: https://test-issuer-verifier.credimi.io/sessions/${{ dcql-rp-integrity-3576cc79-reject-did-session-issue-pid-session.outputs.body.session_id }}
     - continue_on_error: true
       id: dcql-rp-integrity-3576cc79-fetch-did-session
       use: http-request
@@ -1422,21 +1653,28 @@ steps:
         headers:
             Content-Type: application/json
         method: POST
-        url: https://capture-wallet.credimi.io/sessions
+        url: https://test-issuer-verifier.credimi.io/sessions
     - continue_on_error: true
       id: dcql-session-encryption-210827bd-exercise-wallet
       linked_to: dcql-session-encryption-210827bd-exercise-wallet-issue-pid-session
       use: mobile-automation
       with:
         actions:
-            - id: forkbomb-bv-andrea/eudiw-beta-wallet/fcaf-reset-and-onboard
-            - id: forkbomb-bv-andrea/eudiw-beta-wallet/fcaf-issue-pid
+            - id: fcaf-1/eudiw-beta-wallet/fcaf-reset-and-onboard
+            - id: fcaf-1/eudiw-beta-wallet/fcaf-issue-pid
               parameters:
                 deeplink: ${{ dcql-session-encryption-210827bd-exercise-wallet-issue-pid-session.outputs.body.deeplink }}
-            - id: forkbomb-bv-andrea/eudiw-beta-wallet/fcaf-exercise-wallet-generic
+            - id: fcaf-1/eudiw-beta-wallet/fcaf-engagement-haip-vp
               parameters:
                 deeplink: ${{ dcql-session-encryption-210827bd-create-capture-session.outputs.body.deeplink }}
         version_id: installed_from_external_source
+    - continue_on_error: true
+      id: dcql-session-encryption-210827bd-exercise-wallet-issue-pid-fetch
+      use: http-request
+      with:
+        expected_status: 200
+        method: GET
+        url: https://test-issuer-verifier.credimi.io/sessions/${{ dcql-session-encryption-210827bd-exercise-wallet-issue-pid-session.outputs.body.session_id }}
     - continue_on_error: true
       id: dcql-session-encryption-210827bd-fetch-capture-session
       use: http-request
@@ -1487,21 +1725,28 @@ steps:
         headers:
             Content-Type: application/json
         method: POST
-        url: https://capture-wallet.credimi.io/sessions
+        url: https://test-issuer-verifier.credimi.io/sessions
     - continue_on_error: true
       id: dcql-trust-mechanisms-157d0f39-exercise-wallet
       linked_to: dcql-trust-mechanisms-157d0f39-exercise-wallet-issue-pid-session
       use: mobile-automation
       with:
         actions:
-            - id: forkbomb-bv-andrea/eudiw-beta-wallet/fcaf-reset-and-onboard
-            - id: forkbomb-bv-andrea/eudiw-beta-wallet/fcaf-issue-pid
+            - id: fcaf-1/eudiw-beta-wallet/fcaf-reset-and-onboard
+            - id: fcaf-1/eudiw-beta-wallet/fcaf-issue-pid
               parameters:
                 deeplink: ${{ dcql-trust-mechanisms-157d0f39-exercise-wallet-issue-pid-session.outputs.body.deeplink }}
-            - id: forkbomb-bv-andrea/eudiw-beta-wallet/fcaf-exercise-wallet-generic
+            - id: fcaf-1/eudiw-beta-wallet/fcaf-engagement-haip-vp
               parameters:
                 deeplink: ${{ dcql-trust-mechanisms-157d0f39-create-capture-session.outputs.body.deeplink }}
         version_id: installed_from_external_source
+    - continue_on_error: true
+      id: dcql-trust-mechanisms-157d0f39-exercise-wallet-issue-pid-fetch
+      use: http-request
+      with:
+        expected_status: 200
+        method: GET
+        url: https://test-issuer-verifier.credimi.io/sessions/${{ dcql-trust-mechanisms-157d0f39-exercise-wallet-issue-pid-session.outputs.body.session_id }}
     - continue_on_error: true
       id: dcql-trust-mechanisms-157d0f39-fetch-capture-session
       use: http-request
@@ -1552,20 +1797,27 @@ steps:
         headers:
             Content-Type: application/json
         method: POST
-        url: https://capture-wallet.credimi.io/sessions
+        url: https://test-issuer-verifier.credimi.io/sessions
     - continue_on_error: true
       id: dcql-trust-mechanisms-157d0f39-expect-no-matching-credential
       linked_to: dcql-trust-mechanisms-157d0f39-expect-no-matching-credential-issue-pid-session
       use: mobile-automation
       with:
         actions:
-            - id: forkbomb-bv-andrea/eudiw-beta-wallet/fcaf-issue-pid
+            - id: fcaf-1/eudiw-beta-wallet/fcaf-issue-pid
               parameters:
                 deeplink: ${{ dcql-trust-mechanisms-157d0f39-expect-no-matching-credential-issue-pid-session.outputs.body.deeplink }}
-            - id: forkbomb-bv-andrea/eudiw-beta-wallet/fcaf-expect-no-matching-document
+            - id: fcaf-1/eudiw-beta-wallet/fcaf-expect-no-matching-document
               parameters:
                 deeplink: ${{ dcql-trust-mechanisms-157d0f39-create-no-match-session.outputs.body.deeplink }}
         version_id: installed_from_external_source
+    - continue_on_error: true
+      id: dcql-trust-mechanisms-157d0f39-expect-no-matching-credential-issue-pid-fetch
+      use: http-request
+      with:
+        expected_status: 200
+        method: GET
+        url: https://test-issuer-verifier.credimi.io/sessions/${{ dcql-trust-mechanisms-157d0f39-expect-no-matching-credential-issue-pid-session.outputs.body.session_id }}
     - continue_on_error: true
       id: dcql-trust-mechanisms-157d0f39-fetch-no-match-session
       use: http-request
@@ -1614,21 +1866,28 @@ steps:
         headers:
             Content-Type: application/json
         method: POST
-        url: https://capture-wallet.credimi.io/sessions
+        url: https://test-issuer-verifier.credimi.io/sessions
     - continue_on_error: true
       id: direct-post-jwt-response-transport-57ec17f1-exercise-wallet
       linked_to: direct-post-jwt-response-transport-57ec17f1-exercise-wallet-issue-pid-session
       use: mobile-automation
       with:
         actions:
-            - id: forkbomb-bv-andrea/eudiw-beta-wallet/fcaf-reset-and-onboard
-            - id: forkbomb-bv-andrea/eudiw-beta-wallet/fcaf-issue-pid
+            - id: fcaf-1/eudiw-beta-wallet/fcaf-reset-and-onboard
+            - id: fcaf-1/eudiw-beta-wallet/fcaf-issue-pid
               parameters:
                 deeplink: ${{ direct-post-jwt-response-transport-57ec17f1-exercise-wallet-issue-pid-session.outputs.body.deeplink }}
-            - id: forkbomb-bv-andrea/eudiw-beta-wallet/fcaf-exercise-wallet-generic
+            - id: fcaf-1/eudiw-beta-wallet/fcaf-engagement-haip-vp
               parameters:
                 deeplink: ${{ direct-post-jwt-response-transport-57ec17f1-create-capture-session.outputs.body.deeplink }}
         version_id: installed_from_external_source
+    - continue_on_error: true
+      id: direct-post-jwt-response-transport-57ec17f1-exercise-wallet-issue-pid-fetch
+      use: http-request
+      with:
+        expected_status: 200
+        method: GET
+        url: https://test-issuer-verifier.credimi.io/sessions/${{ direct-post-jwt-response-transport-57ec17f1-exercise-wallet-issue-pid-session.outputs.body.session_id }}
     - continue_on_error: true
       id: direct-post-jwt-response-transport-57ec17f1-fetch-capture-session
       use: http-request
@@ -1640,15 +1899,15 @@ steps:
       id: engagement-haip-vp-4bb0f83a-create-pid-sdjwt-offer
       use: credential-offer
       with:
-        credential_id: /forkbomb-bv-andrea/misc-issuer-integration-demo/capture-issuer-pid-dc-sd-jwt
+        credential_id: /fcaf-1/misc-issuer-integration-demo/capture-issuer-pid-dc-sd-jwt
     - continue_on_error: true
       id: engagement-haip-vp-4bb0f83a-obtain-pid-sdjwt
       linked_to: engagement-haip-vp-4bb0f83a-create-pid-sdjwt-offer
       use: mobile-automation
       with:
         actions:
-            - id: forkbomb-bv-andrea/eudiw-beta-wallet/fcaf-reset-and-onboard
-            - id: forkbomb-bv-andrea/eudiw-beta-wallet/getcredential-generic-credential-without-authentication
+            - id: fcaf-1/eudiw-beta-wallet/fcaf-reset-and-onboard
+            - id: fcaf-1/eudiw-beta-wallet/getcredential-generic-credential-without-authentication
               parameters:
                 deeplink: ${{ engagement-haip-vp-4bb0f83a-create-pid-sdjwt-offer.outputs }}
         version_id: installed_from_external_source
@@ -1739,7 +1998,7 @@ steps:
       linked_to: engagement-haip-vp-4bb0f83a-create-capture-session
       use: mobile-automation
       with:
-        action_id: forkbomb-bv-andrea/eudiw-beta-wallet/fcaf-engagement-haip-vp
+        action_id: fcaf-1/eudiw-beta-wallet/fcaf-engagement-haip-vp
         parameters:
             deeplink: ${{ engagement-haip-vp-4bb0f83a-create-capture-session.outputs.body.deeplink }}
         version_id: installed_from_external_source
@@ -1761,15 +2020,15 @@ steps:
         headers:
             Content-Type: application/json
         method: POST
-        url: https://capture-wallet.credimi.io/sessions
+        url: https://test-issuer-verifier.credimi.io/sessions
     - continue_on_error: true
       id: pid-domestic-7fac1fb7-obtain-domestic-sdjwt
       linked_to: pid-domestic-7fac1fb7-create-domestic-sdjwt-issuance
       use: mobile-automation
       with:
         actions:
-            - id: forkbomb-bv-andrea/eudiw-beta-wallet/fcaf-reset-and-onboard
-            - id: forkbomb-bv-andrea/eudiw-beta-wallet/getcredential-generic-credential-without-authentication
+            - id: fcaf-1/eudiw-beta-wallet/fcaf-reset-and-onboard
+            - id: fcaf-1/eudiw-beta-wallet/getcredential-generic-credential-without-authentication
               parameters:
                 deeplink: ${{ pid-domestic-7fac1fb7-create-domestic-sdjwt-issuance.outputs.body.deeplink }}
         version_id: installed_from_external_source
@@ -1779,7 +2038,7 @@ steps:
       with:
         expected_status: 200
         method: GET
-        url: https://capture-wallet.credimi.io/sessions/${{ pid-domestic-7fac1fb7-create-domestic-sdjwt-issuance.outputs.body.session_id }}
+        url: https://test-issuer-verifier.credimi.io/sessions/${{ pid-domestic-7fac1fb7-create-domestic-sdjwt-issuance.outputs.body.session_id }}
     - continue_on_error: true
       id: pid-domestic-7fac1fb7-create-domestic-sdjwt-presentation
       use: http-request
@@ -1828,7 +2087,7 @@ steps:
       linked_to: pid-domestic-7fac1fb7-create-domestic-sdjwt-presentation
       use: mobile-automation
       with:
-        action_id: forkbomb-bv-andrea/eudiw-beta-wallet/fcaf-engagement-haip-vp
+        action_id: fcaf-1/eudiw-beta-wallet/fcaf-engagement-haip-vp
         parameters:
             deeplink: ${{ pid-domestic-7fac1fb7-create-domestic-sdjwt-presentation.outputs.body.deeplink }}
         version_id: installed_from_external_source
@@ -1850,13 +2109,13 @@ steps:
         headers:
             Content-Type: application/json
         method: POST
-        url: https://capture-wallet.credimi.io/sessions
+        url: https://test-issuer-verifier.credimi.io/sessions
     - continue_on_error: true
       id: pid-domestic-7fac1fb7-obtain-domestic-mdoc
       linked_to: pid-domestic-7fac1fb7-create-domestic-mdoc-issuance
       use: mobile-automation
       with:
-        action_id: forkbomb-bv-andrea/eudiw-beta-wallet/getcredential-generic-credential-without-authentication
+        action_id: fcaf-1/eudiw-beta-wallet/getcredential-generic-credential-without-authentication
         parameters:
             deeplink: ${{ pid-domestic-7fac1fb7-create-domestic-mdoc-issuance.outputs.body.deeplink }}
         version_id: installed_from_external_source
@@ -1866,7 +2125,7 @@ steps:
       with:
         expected_status: 200
         method: GET
-        url: https://capture-wallet.credimi.io/sessions/${{ pid-domestic-7fac1fb7-create-domestic-mdoc-issuance.outputs.body.session_id }}
+        url: https://test-issuer-verifier.credimi.io/sessions/${{ pid-domestic-7fac1fb7-create-domestic-mdoc-issuance.outputs.body.session_id }}
     - continue_on_error: true
       id: pid-domestic-7fac1fb7-create-domestic-mdoc-presentation
       use: http-request
@@ -1923,7 +2182,7 @@ steps:
       linked_to: pid-domestic-7fac1fb7-create-domestic-mdoc-presentation
       use: mobile-automation
       with:
-        action_id: forkbomb-bv-andrea/eudiw-beta-wallet/fcaf-engagement-haip-vp
+        action_id: fcaf-1/eudiw-beta-wallet/fcaf-engagement-haip-vp
         parameters:
             deeplink: ${{ pid-domestic-7fac1fb7-create-domestic-mdoc-presentation.outputs.body.deeplink }}
         version_id: installed_from_external_source
@@ -1938,15 +2197,15 @@ steps:
       id: pid-mdoc-data-model-8f915369-create-pid-mdoc-offer
       use: credential-offer
       with:
-        credential_id: /forkbomb-bv-andrea/misc-issuer-integration-demo/capture-issuer-pid-mdoc
+        credential_id: /fcaf-1/misc-issuer-integration-demo/capture-issuer-pid-mdoc
     - continue_on_error: true
       id: pid-mdoc-data-model-8f915369-obtain-pid-mdoc
       linked_to: pid-mdoc-data-model-8f915369-create-pid-mdoc-offer
       use: mobile-automation
       with:
         actions:
-            - id: forkbomb-bv-andrea/eudiw-beta-wallet/fcaf-reset-and-onboard
-            - id: forkbomb-bv-andrea/eudiw-beta-wallet/getcredential-generic-credential-without-authentication
+            - id: fcaf-1/eudiw-beta-wallet/fcaf-reset-and-onboard
+            - id: fcaf-1/eudiw-beta-wallet/getcredential-generic-credential-without-authentication
               parameters:
                 deeplink: ${{ pid-mdoc-data-model-8f915369-create-pid-mdoc-offer.outputs }}
         version_id: installed_from_external_source
@@ -2054,7 +2313,7 @@ steps:
       linked_to: pid-mdoc-data-model-8f915369-create-capture-session
       use: mobile-automation
       with:
-        action_id: forkbomb-bv-andrea/eudiw-beta-wallet/fcaf-engagement-haip-vp
+        action_id: fcaf-1/eudiw-beta-wallet/fcaf-engagement-haip-vp
         parameters:
             deeplink: ${{ pid-mdoc-data-model-8f915369-create-capture-session.outputs.body.deeplink }}
         version_id: installed_from_external_source
@@ -2114,14 +2373,21 @@ steps:
       use: mobile-automation
       with:
         actions:
-            - id: forkbomb-bv-andrea/eudiw-beta-wallet/fcaf-reset-and-onboard
-            - id: forkbomb-bv-andrea/eudiw-beta-wallet/fcaf-issue-pid
+            - id: fcaf-1/eudiw-beta-wallet/fcaf-reset-and-onboard
+            - id: fcaf-1/eudiw-beta-wallet/fcaf-issue-pid
               parameters:
                 deeplink: ${{ request-object-by-value-f1c94061-submit-request-object-by-value-issue-pid-session.outputs.body.deeplink }}
-            - id: forkbomb-bv-andrea/eudiw-beta-wallet/fcaf-submit-request-object-by-value
+            - id: fcaf-1/eudiw-beta-wallet/fcaf-submit-request-object-by-value
               parameters:
                 deeplink: ${{ request-object-by-value-f1c94061-create-presentation.outputs.body.deeplink }}
         version_id: installed_from_external_source
+    - continue_on_error: true
+      id: request-object-by-value-f1c94061-submit-request-object-by-value-issue-pid-fetch
+      use: http-request
+      with:
+        expected_status: 200
+        method: GET
+        url: ${fixture.verifier_url}/sessions/${{ request-object-by-value-f1c94061-submit-request-object-by-value-issue-pid-session.outputs.body.session_id }}
     - continue_on_error: true
       id: request-object-by-value-f1c94061-get-presentation-result
       use: http-request
@@ -2133,23 +2399,6 @@ steps:
       use: fcaf-validation
       with:
         pipeline_outputs:
-            forkbomb-bv-andrea/fcaf-wallet-solution-relying-party-pid-mdoc-data-model:
-                output:
-                    create-capture-session: ${{ pid-mdoc-data-model-8f915369-create-capture-session.outputs | optional }}
-                    create-pid-mdoc-offer: ${{ pid-mdoc-data-model-8f915369-create-pid-mdoc-offer.outputs | optional }}
-                    fetch-capture-session: ${{ pid-mdoc-data-model-8f915369-fetch-capture-session.outputs | optional }}
-                    invoke-wallet-with-haip-vp: ${{ pid-mdoc-data-model-8f915369-invoke-wallet-with-haip-vp.outputs | optional }}
-                    obtain-pid-mdoc: ${{ pid-mdoc-data-model-8f915369-obtain-pid-mdoc.outputs | optional }}
-                    visual_evidence: ${{ pid-mdoc-data-model-8f915369-invoke-wallet-with-haip-vp.outputs.flow_output.maestro_screenshot_urls | optional }}
-            forkbomb-bv-andrea/fcaf/device-wallet-solution-relying-party-engagement-haip-vp:
-                output:
-                    create-capture-session: ${{ engagement-haip-vp-4bb0f83a-create-capture-session.outputs | optional }}
-                    create-pid-sdjwt-offer: ${{ engagement-haip-vp-4bb0f83a-create-pid-sdjwt-offer.outputs | optional }}
-                    fetch-capture-session: ${{ engagement-haip-vp-4bb0f83a-fetch-capture-session.outputs | optional }}
-                    invoke-wallet-with-haip-vp: ${{ engagement-haip-vp-4bb0f83a-invoke-wallet-with-haip-vp.outputs | optional }}
-                    obtain-pid-sdjwt: ${{ engagement-haip-vp-4bb0f83a-obtain-pid-sdjwt.outputs | optional }}
-                    onboard-reference-wallet: ${{ onboard-reference-wallet.outputs | optional }}
-                    visual_evidence: ${{ engagement-haip-vp-4bb0f83a-invoke-wallet-with-haip-vp.outputs.flow_output.maestro_screenshot_urls | optional }}
             pipeline.credential-formats.mdoc-presentation:
                 output:
                     create-capture-session: ${{ dcql-credential-formats-3cfeac03-credential-formats-035-create-capture-session.outputs | optional }}
@@ -2224,6 +2473,7 @@ steps:
             pipeline.dcql.credential-sets-combined-option-no-match:
                 output:
                     dcql_exchange: ${{ dcql-main-interaction-eeb8ef1f-main-interaction-031-fetch-result.outputs.body | optional }}
+                    possession_exchange: ${{ dcql-main-interaction-eeb8ef1f-main-interaction-031-fetch-possession.outputs.body | optional }}
                     visual_evidence: ${{ dcql-main-interaction-eeb8ef1f-main-interaction-031-present-combined-option.outputs.flow_output.maestro_screenshot_urls | optional }}
             pipeline.dcql.credential-sets-required-optional:
                 output:
@@ -2275,6 +2525,9 @@ steps:
                     decrypted_response: ${{ dcql-session-encryption-210827bd-fetch-capture-session.outputs.body.raw.presentation_response_decrypted | optional }}
                     decrypted_response_raw: ${{ dcql-session-encryption-210827bd-fetch-capture-session.outputs.body.raw.presentation_response_decrypted_raw | optional }}
                     encrypted_response: ${{ dcql-session-encryption-210827bd-fetch-capture-session.outputs.body.observed.wallet_response.value.response | optional }}
+                    encryption_evidence:
+                        presentation_response_http: ${{ dcql-session-encryption-210827bd-fetch-capture-session.outputs.body.raw.presentation_response_http | optional }}
+                        request_object: ${{ dcql-session-encryption-210827bd-fetch-capture-session.outputs.body.raw.authorization_request_jwt | optional }}
                     session_checks: ${{ dcql-session-encryption-210827bd-fetch-capture-session.outputs.body.checks | optional }}
                     visual_evidence: ${{ dcql-session-encryption-210827bd-exercise-wallet.outputs.flow_output.maestro_screenshot_urls | optional }}
             pipeline.dcql.trust-mechanisms:
@@ -2290,6 +2543,7 @@ steps:
             pipeline.dcql.two-claims-value-mismatch:
                 output:
                     dcql_exchange: ${{ dcql-main-interaction-eeb8ef1f-main-interaction-027-fetch-result.outputs.body | optional }}
+                    possession_exchange: ${{ dcql-main-interaction-eeb8ef1f-main-interaction-027-fetch-possession.outputs.body | optional }}
                     visual_evidence: ${{ dcql-main-interaction-eeb8ef1f-main-interaction-027-exercise-no-match.outputs.flow_output.maestro_screenshot_urls | optional }}
             pipeline.direct-post-jwt.response-transport:
                 output:
@@ -2344,6 +2598,9 @@ steps:
                 output:
                     create-presentation: ${{ request-object-by-value-f1c94061-create-presentation.outputs | optional }}
                     dcql_exchange: ${{ request-object-by-value-f1c94061-get-presentation-result.outputs.body | optional }}
+                    encryption_evidence:
+                        presentation_response_http: ${{ request-object-by-value-f1c94061-get-presentation-result.outputs.body.raw.presentation_response_http | optional }}
+                        request_object: ${{ request-object-by-value-f1c94061-get-presentation-result.outputs.body.raw.outer_request_delivered.request | optional }}
                     get-presentation-result: ${{ request-object-by-value-f1c94061-get-presentation-result.outputs | optional }}
                     request_object: ${{ request-object-by-value-f1c94061-get-presentation-result.outputs.body.raw.outer_request_delivered.request | optional }}
                     submit-request-object-by-value: ${{ request-object-by-value-f1c94061-submit-request-object-by-value.outputs | optional }}
@@ -2595,7 +2852,6 @@ steps:
             - WS_RP_SM_DeviceBinding__003
             - WS_RP_SM_DeviceBinding__004
             - WS_RP_SM_DeviceBinding__005
-            - WS_RP_SM_DeviceBinding__006
             - WS_RP_SM_DeviceBinding__007
             - WS_RP_SM_DeviceBinding__010
             - WS_RP_SM_DeviceBinding__011

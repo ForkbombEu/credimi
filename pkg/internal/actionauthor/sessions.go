@@ -12,6 +12,13 @@ import (
 	"github.com/forkbombeu/credimi/pkg/internal/canonify"
 )
 
+// SessionModeFCAF marks a session that authors the FCAF wallet actions of a
+// suite. An empty mode is a chat session.
+const SessionModeFCAF = "fcaf"
+
+// FCAFRelyingPartySuite is the only suite FCAF sessions author.
+const FCAFRelyingPartySuite = "wallet_solution/relying_party"
+
 var sessionIDPattern = regexp.MustCompile(
 	`^ActionAuthorSession-([a-z0-9]{15})-([0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})$`,
 )
@@ -38,7 +45,7 @@ func SessionRunnerID(sessionID string) (string, bool) {
 }
 
 // SessionNamespace returns the Temporal namespace sessionID runs in: its
-// runner's agent namespace.
+// runner's namespace.
 func SessionNamespace(sessionID string) (string, bool) {
 	runnerID, ok := SessionRunnerID(sessionID)
 	if !ok {

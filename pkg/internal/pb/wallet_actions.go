@@ -27,11 +27,14 @@ var playStoreDetailsLinkPattern = regexp.MustCompile(
 )
 
 // RegisterWalletActionHooks validates wallet action categories, clears authoring
-// provenance that no longer matches the action's code, and marks agent-authored actions.
+// provenance that no longer matches the action's code, refuses to publish an action
+// saved automatically that no owner kept, and marks agent-authored actions.
 func RegisterWalletActionHooks(app core.App) {
 	app.OnRecordCreate(walletActionsCollectionName).BindFunc(validateWalletActionCategory)
 	app.OnRecordUpdate(walletActionsCollectionName).BindFunc(validateWalletActionCategory)
 	app.OnRecordUpdate(walletActionsCollectionName).BindFunc(clearStaleAuthoringProvenance)
+	app.OnRecordCreate(walletActionsCollectionName).BindFunc(refuseUnreviewedPublish)
+	app.OnRecordUpdate(walletActionsCollectionName).BindFunc(refuseUnreviewedPublish)
 	app.OnRecordEnrich(walletActionsCollectionName).BindFunc(markAgentAuthored)
 }
 
@@ -76,4 +79,22 @@ func clearStaleAuthoringProvenance(e *core.RecordEvent) error {
 		}
 	}
 	return e.Next()
+}
+
+// refuseUnreviewedPublish refuses to publish an FCAF action saved automatically until
+// an owner keeps it. It runs after clearStaleAuthoringProvenance, so a human edit of
+// the code clears the mark first.
+func refuseUnreviewedPublish(e *core.RecordEvent) error {
+	if !e.Record.GetBool("published") || e.Record.Original().GetBool("published") {
+		return e.Next()
+	}
+	var provenance actionauthor.Provenance
+	if raw := e.Record.GetString("authoring_provenance"); raw == "" ||
+		json.Unmarshal([]byte(raw), &provenance) != nil || !provenance.Unreviewed {
+		return e.Next()
+	}
+	const message = "keep the action in the FCAF coverage before publishing it"
+	return apis.NewBadRequestError(message, validation.Errors{
+		"published": validation.NewError("unreviewed_action", message),
+	})
 }

@@ -5,24 +5,24 @@ SPDX-License-Identifier: AGPL-3.0-or-later
 -->
 
 <script lang="ts">
-	import FileCheck from '@lucide/svelte/icons/file-check';
+	import { resolve } from '$app/paths';
 	import {
 		credentialIssuersAndCredentialsSection,
 		entities,
 		verifiersAndUseCaseVerificationsSection
 	} from '$lib/global/index.js';
 	import { HubItemCard } from '$lib/hub';
+	import EditorialNews from '$lib/layout/editorial-news.svelte';
 	import RoleTile from '$lib/layout/marketing/role-tile.svelte';
 
 	import Button from '@/components/ui-custom/button.svelte';
-	import { Badge } from '@/components/ui/badge';
 	import { m } from '@/i18n';
 	import { currentUser } from '@/pocketbase';
 
 	import ScoreboardSection from './_partials/scoreboard-section.svelte';
 
 	let { data } = $props();
-	const { wallets, issuers, verifiers, scoreboard } = $derived(data);
+	const { wallets, issuers, verifiers, scoreboard, news } = $derived(data);
 
 	const container = 'mx-auto max-w-site px-4 md:px-8';
 	const h2 =
@@ -64,6 +64,9 @@ SPDX-License-Identifier: AGPL-3.0-or-later
 		}
 	];
 
+	const report =
+		'https://credimi.io/api/files/pipeline_results/lm9cvfbiltat7mp/fcaf_assessment_hiyu281nr4.pdf';
+
 	// Real screens of a completed FCAF run on credimi.io (demo organisation, 16/10/2026).
 	const tour = [
 		{
@@ -99,36 +102,43 @@ SPDX-License-Identifier: AGPL-3.0-or-later
 			title: m.home_tour_judge_title(),
 			text: m.home_tour_judge_text(),
 			alt: m.home_tour_judge_alt(),
-			// An FCAF run, failures included, as a buyer would receive it.
-			link: {
-				href: 'https://credimi.io/api/files/pipeline_results/chdyauinravnda5/fcaf_assessment_301ybn7ozw.pdf',
-				label: m.home_tour_judge_pdf()
-			}
+			link: report
 		}
 	];
 </script>
 
-<!-- Hero -->
+<a
+	href="https://www.etsi.org/membership/"
+	class="bg-secondary text-primary underline-offset-4 hover:underline"
+>
+	<div
+		class="{container} flex flex-wrap items-baseline justify-center gap-x-5 gap-y-1 py-3 text-center text-sm"
+	>
+		<span class="font-semibold">{m.News()}</span>
+		<span>{m.home_etsi_announcement()}</span>
+		<span class="font-medium underline">{m.home_etsi_membership()} ↗</span>
+	</div>
+</a>
+
 <section class="fold-motif bg-primary text-primary-foreground">
-	<div class="{container} relative pt-16 pb-12 md:pt-24 md:pb-16">
+	<div
+		class="{container} relative grid items-center gap-10 py-14 lg:grid-cols-[6fr_5fr] lg:gap-16 lg:py-20"
+	>
 		<div>
-			<!-- Own, wider measure: at the body width the title broke into three lines with a lone "and Hub". -->
-			<h1
-				class="max-w-[62rem] text-[clamp(2.25rem,4.6vw,4rem)] leading-[1.05] font-bold tracking-[-0.03em] text-balance"
-			>
-				{m.EUDIW_Conformance_Interoperability_and_Hub()}
-			</h1>
-			<div
-				class="mt-7 max-w-[46rem] space-y-2 text-xl leading-relaxed text-pretty text-primary-foreground/85"
-			>
-				<p>{m.Explore_the_hub_and_try_credentials_wallets_and_services()}</p>
-				<p>{m.Test_the_conformance_and_interoperability_of_your_EUDIW()}</p>
-			</div>
-			<p class="mt-5 flex items-center gap-3 font-semibold">
-				<FileCheck class="size-5 shrink-0 text-green-400" aria-hidden="true" />
-				{m.home_judged()}
+			<p class="text-xs font-medium tracking-[0.14em] text-primary-foreground/80 uppercase">
+				{m.home_eyebrow()}
 			</p>
-			<div class="mt-9 flex flex-wrap gap-3">
+			<h1
+				class="mt-4 text-[clamp(min(9vw,2.25rem),4.6vw,4rem)] leading-[1.05] font-bold tracking-[-0.03em] text-balance"
+			>
+				{m.home_headline()}
+			</h1>
+			<p
+				class="mt-6 max-w-[52ch] text-xl leading-relaxed text-pretty text-primary-foreground/90"
+			>
+				{m.home_lead()}
+			</p>
+			<div class="mt-8 flex flex-wrap gap-3">
 				<Button href="/hub" size="lg" variant="secondary">{m.Explore_Hub()}</Button>
 				<Button
 					href={$currentUser ? '/my/pipelines' : '/login'}
@@ -136,14 +146,56 @@ SPDX-License-Identifier: AGPL-3.0-or-later
 					variant="outline"
 					class="border-primary-foreground/40 bg-transparent whitespace-normal text-primary-foreground hover:bg-primary-foreground/10 hover:text-primary-foreground"
 				>
-					{m.automated_conformance_interop()}
-					<Badge
-						variant="outline"
-						class="border-primary-foreground/50 text-xs text-primary-foreground"
-					>
-						{m.Beta()}
-					</Badge>
+					{m.Start_a_new_test()}
 				</Button>
+			</div>
+		</div>
+		<a href={report} class="block max-w-xl text-sm font-medium underline underline-offset-4">
+			<img
+				src="/screens/fcaf-pdf-report.webp"
+				width="1800"
+				height="811"
+				alt=""
+				class="mb-4 w-full rounded-[10px]"
+			/>
+			{m.home_tour_judge_pdf()} ↗
+		</a>
+	</div>
+</section>
+
+<section class="bg-secondary">
+	<div class="{container} py-12 md:py-16">
+		<h2 class="{h2} border-b border-primary/15 pb-4 text-primary">{m.home_extras()}</h2>
+		<div class="mt-8 grid gap-8 leading-relaxed text-slate-700 lg:grid-cols-3 lg:gap-12">
+			<div>
+				<h3 class="text-xl font-bold text-primary">
+					<a
+						class="underline underline-offset-4"
+						href="https://capture-issuer-verifier.credimi.io/#extractors"
+						>{m.home_offer_title()} ↗</a
+					>
+				</h3>
+				<p class="mt-3">{m.home_offer_text()}</p>
+			</div>
+			<div>
+				<h3 class="text-xl font-bold text-primary">
+					<a
+						class="underline underline-offset-4"
+						href="https://attestbook.credimi.io/playground"
+						>{m.home_credential_title()} ↗</a
+					>
+				</h3>
+				<p class="mt-3">{m.home_credential_text()}</p>
+			</div>
+			<div>
+				<h3 class="text-xl font-bold text-primary">
+					<a
+						class="underline underline-offset-4"
+						href="https://headless-wallet.credimi.io/"
+						>{m.home_presentation_title()} ↗</a
+					>
+				</h3>
+				<p class="mt-3">{m.home_presentation_text()}</p>
 			</div>
 		</div>
 	</div>
@@ -171,12 +223,12 @@ SPDX-License-Identifier: AGPL-3.0-or-later
 						<p class="mt-3 text-lg leading-relaxed text-pretty text-slate-700">
 							{step.text}
 						</p>
-						{#if 'link' in step}
+						{#if step.link}
 							<a
-								href={step.link.href}
+								href={step.link}
 								class="mt-4 inline-block font-medium text-primary underline underline-offset-4"
 							>
-								{step.link.label} ↗
+								{m.home_tour_judge_pdf()} ↗
 							</a>
 						{/if}
 					</div>
@@ -198,12 +250,33 @@ SPDX-License-Identifier: AGPL-3.0-or-later
 	</div>
 </section>
 
-<!-- Hub -->
+<!-- Scoreboard -->
 <section class="bg-secondary">
 	<div class="{container} py-16 md:py-24">
 		<div class="flex flex-wrap items-end justify-between gap-4 border-b border-border pb-4">
+			<h2 class="{h2} text-primary">{m.Compare_by_test_results()}</h2>
+			<a
+				href={resolve('/scoreboard')}
+				class="font-medium text-primary underline underline-offset-4"
+			>
+				{m.View_Scoreboard()} ↗
+			</a>
+		</div>
+		<p class="mt-4 max-w-[48rem] text-lg leading-relaxed text-pretty text-slate-700">
+			{m.home_scoreboard_lead()}
+		</p>
+		<div class="mt-8">
+			<ScoreboardSection {...scoreboard} />
+		</div>
+	</div>
+</section>
+
+<!-- Hub -->
+<section class="bg-background">
+	<div class="{container} py-16 md:py-24">
+		<div class="flex flex-wrap items-end justify-between gap-4 border-b border-border pb-4">
 			<h2 class="{h2} text-primary">{m.Find_solutions()}</h2>
-			<a href="/hub" class="font-medium text-primary underline underline-offset-4">
+			<a href={resolve('/hub')} class="font-medium text-primary underline underline-offset-4">
 				{m.Explore_Hub()} ↗
 			</a>
 		</div>
@@ -223,7 +296,7 @@ SPDX-License-Identifier: AGPL-3.0-or-later
 								{row.list.totalItems}
 							</span>
 							<a
-								href="/hub?tab={row.tab}"
+								href="{resolve('/hub')}?tab={row.tab}"
 								aria-label="{m.home_see_all()} {row.role.labels.plural}"
 								class="ml-auto text-sm font-medium text-primary underline underline-offset-4"
 							>
@@ -243,7 +316,7 @@ SPDX-License-Identifier: AGPL-3.0-or-later
 			<span class="font-semibold text-slate-900">{m.home_also_in_hub()}</span>
 			{#each moreSections as section (section.slug)}
 				<a
-					href="/hub?tab={section.slug}"
+					href="{resolve('/hub')}?tab={section.slug}"
 					class="inline-flex items-center gap-2.5 rounded-md border border-border bg-card py-1.5 pr-4 pl-1.5 text-sm font-medium text-slate-900 transition-colors duration-150 ease-out hover:border-primary hover:text-primary"
 				>
 					<RoleTile role={section} size="sm" />
@@ -254,37 +327,41 @@ SPDX-License-Identifier: AGPL-3.0-or-later
 	</div>
 </section>
 
-<!-- Scoreboard -->
-<section class="bg-background">
+<section class="bg-secondary">
 	<div class="{container} py-16 md:py-24">
-		<div class="flex flex-wrap items-end justify-between gap-4 border-b border-border pb-4">
-			<h2 class="{h2} text-primary">{m.Compare_by_test_results()}</h2>
-			<a href="/scoreboard" class="font-medium text-primary underline underline-offset-4">
-				{m.View_Scoreboard()} ↗
+		<div
+			class="mb-8 flex flex-wrap items-end justify-between gap-4 border-b border-border pb-4"
+		>
+			<h2 class="{h2} text-primary">{m.home_latest_news()}</h2>
+			<a
+				href={resolve('/news')}
+				class="font-medium text-primary underline underline-offset-4"
+			>
+				{m.home_see_all()} ↗
 			</a>
 		</div>
-		<p class="mt-4 max-w-[48rem] text-lg leading-relaxed text-pretty text-slate-700">
-			{m.home_scoreboard_lead()}
-		</p>
-		<div class="mt-8">
-			<ScoreboardSection {...scoreboard} />
-		</div>
+		<EditorialNews articles={news} />
 	</div>
 </section>
 
 <!-- Guides: the explanations behind the product, for visitors new to FCAF and EUDI conformance -->
-<section class="bg-secondary">
+<section class="bg-background">
 	<div class="{container} py-16 md:py-24">
 		<div class="flex flex-wrap items-end justify-between gap-4 border-b border-border pb-4">
 			<h2 class="{h2} text-primary">{m.home_guides_title()}</h2>
-			<a href="/pages/guides" class="font-medium text-primary underline underline-offset-4">
+			<a
+				href={resolve('/(public)/pages/[...slug]', { slug: 'guides' })}
+				class="font-medium text-primary underline underline-offset-4"
+			>
 				{m.home_see_all()} ↗
 			</a>
 		</div>
 		<div class="mt-8 grid gap-4 md:grid-cols-3">
 			{#each guides as guide (guide.href)}
 				<a
-					href={guide.href}
+					href={resolve('/(public)/pages/[...slug]', {
+						slug: guide.href.replace('/pages/', '')
+					})}
 					class="flex flex-col gap-2 rounded-2xl border border-border bg-card p-6 transition-colors duration-150 hover:border-primary"
 				>
 					<strong class="flex-1 text-lg leading-snug font-semibold text-slate-900">

@@ -108,6 +108,12 @@ func setupActionAuthorApp(t testing.TB) *tests.TestApp {
 		createAuthoringRunner(t, app, foreignOrg.Id, "foreign-admin-runner", true),
 		"android_emulator",
 	)
+	// Credimi prepared the namespaces of the enabled fixture runners.
+	for _, name := range []string{"admin-runner", "tenant-runner", "foreign-admin-runner"} {
+		runner, err := app.FindFirstRecordByData("mobile_runners", "name", name)
+		require.NoError(t, err)
+		require.NoError(t, mobilerunner.MarkRunnerNamespaceReady(app, runner.Id))
+	}
 	return app
 }
 
@@ -159,12 +165,12 @@ func createAuthoringDevice(
 	require.NoError(t, app.Save(device))
 }
 
-// authoringAgentNamespace is the agent namespace of the fixture runner name.
-func authoringAgentNamespace(t testing.TB, app core.App, name string) string {
+// authoringRunnerNamespace is the runner namespace of the fixture runner name.
+func authoringRunnerNamespace(t testing.TB, app core.App, name string) string {
 	t.Helper()
 	runner, err := app.FindFirstRecordByData("mobile_runners", "name", name)
 	require.NoError(t, err)
-	return mobilerunner.AgentNamespace(runner.Id)
+	return mobilerunner.RunnerNamespace(runner.Id)
 }
 
 func authoringToken(t *testing.T, user string) string {
@@ -323,6 +329,23 @@ func TestActionAuthorStartRejectsInvalidDevicesAndRunners(t *testing.T) {
 			status:   http.StatusServiceUnavailable,
 			expected: []string{"device runner is offline"},
 		},
+		{
+			name: "FCAF session on an iOS simulator",
+			body: `{"device_id":"` + authoringAdminRunner + `/ios-simulator",` +
+				`"wallet_version_identifier":"` + authoringBothVersion + `","mode":"fcaf"}`,
+			status: http.StatusUnprocessableEntity,
+			expected: []string{
+				`"fcaf_not_supported"`,
+				"FCAF sessions run on Android devices only",
+			},
+		},
+		{
+			name: "unknown mode",
+			body: `{"device_id":"` + authoringAdminRunner + `/android-emulator",` +
+				`"wallet_version_identifier":"` + authoringAndroidVersion + `","mode":"x"}`,
+			status:   http.StatusBadRequest,
+			expected: []string{"ActionAuthorStartRequest.Mode", "'oneof' tag"},
+		},
 	}
 	for _, scenario := range scenarios {
 		enqueued := stubActionAuthorQueue(t, scenario.reachable)
@@ -407,6 +430,60 @@ func TestActionAuthorStartQueuesSessionForMember(t *testing.T) {
 	require.Equal(t, authoringNamespace, enqueued.OwnerNamespace)
 }
 
+func TestActionAuthorStartQueuesFCAFSession(t *testing.T) {
+	token := authoringToken(t, "userA")
+	enqueued := stubActionAuthorQueue(t, true)
+	deviceID := authoringAdminRunner + "/android-emulator"
+	var response ActionAuthorStartResponse
+	(&tests.ApiScenario{
+		Name:   "FCAF session on an Android device",
+		Method: http.MethodPost,
+		URL:    "/api/action-author/sessions",
+		Body: strings.NewReader(
+			`{"device_id":"` + deviceID + `","wallet_version_identifier":"` +
+				authoringAndroidVersion + `","mode":"fcaf"}`,
+		),
+		Headers:         map[string]string{"Authorization": "Bearer " + token},
+		ExpectedStatus:  http.StatusAccepted,
+		ExpectedContent: []string{`"status":"queued"`},
+		TestAppFactory:  setupActionAuthorApp,
+		AfterTestFunc: func(t testing.TB, app *tests.TestApp, res *http.Response) {
+			body, err := io.ReadAll(res.Body)
+			require.NoError(t, err)
+			require.NoError(t, json.Unmarshal(body, &response))
+			runnerNamespace := authoringRunnerNamespace(t, app, path.Base(authoringAdminRunner))
+			user, err := app.FindAuthRecordByEmail("users", "userA@example.org")
+			require.NoError(t, err)
+			want := actionauthor.SessionGrant{
+				SessionWorkflowID: actionauthor.SessionWorkflowID(
+					strings.TrimPrefix(runnerNamespace, "runner-"),
+					response.TicketID,
+				),
+				Namespace:               runnerNamespace,
+				Organization:            "usera-s-organization",
+				DeviceID:                deviceID,
+				Platform:                "android",
+				WalletVersionIdentifier: authoringAndroidVersion,
+				ActorID:                 user.Id,
+				Mode:                    actionauthor.SessionModeFCAF,
+				FCAFSuite:               actionauthor.FCAFRelyingPartySuite,
+			}
+			ticketGrant, _ := enqueued.ActionAuthor["ticket_grant"].(string)
+			require.NoError(t, actionauthor.VerifyTicket(app, ticketGrant, want))
+			chat := want
+			chat.Mode = ""
+			chat.FCAFSuite = ""
+			require.ErrorIs(
+				t,
+				actionauthor.VerifyTicket(app, ticketGrant, chat),
+				actionauthor.ErrForbidden,
+			)
+		},
+	}).Test(t)
+	require.Equal(t, actionauthor.SessionModeFCAF, enqueued.ActionAuthor["mode"])
+	require.Equal(t, actionauthor.FCAFRelyingPartySuite, enqueued.ActionAuthor["fcaf_suite"])
+}
+
 func TestActionAuthorStartQueuesSessionWithDevicePlatform(t *testing.T) {
 	token := authoringToken(t, "userA")
 	scenarios := []struct {
@@ -452,11 +529,11 @@ func TestActionAuthorStartQueuesSessionWithDevicePlatform(t *testing.T) {
 				require.NoError(t, err)
 				require.NoError(t, json.Unmarshal(body, &response))
 				// Credimi signs the ticket it enqueues for the ticket's
-				// session workflow in the runner's agent namespace, for the
+				// session workflow in the runner's namespace, for the
 				// caller's organization; the start activity signs the
 				// session, so the ticket has no grant.
 				require.NotContains(t, enqueued.ActionAuthor, "grant")
-				runnerNamespace = authoringAgentNamespace(t, app, path.Base(runner))
+				runnerNamespace = authoringRunnerNamespace(t, app, path.Base(runner))
 				ticketGrant, _ := enqueued.ActionAuthor["ticket_grant"].(string)
 				user, err := app.FindAuthRecordByEmail("users", "userA@example.org")
 				require.NoError(t, err)
@@ -717,10 +794,10 @@ func TestActionAuthorStartRequiresRunningAgent(t *testing.T) {
 			ExpectedContent: tc.expected,
 			TestAppFactory:  setupActionAuthorApp,
 			AfterTestFunc: func(t testing.TB, app *tests.TestApp, _ *http.Response) {
-				// The agent is described in the runner's agent namespace.
+				// The agent is described in the runner's namespace.
 				require.Equal(
 					t,
-					authoringAgentNamespace(t, app, "admin-runner"),
+					authoringRunnerNamespace(t, app, "admin-runner"),
 					namespaces[0],
 					tc.name,
 				)
@@ -768,7 +845,7 @@ func TestActionAuthorStartRefusesRunnerWithoutAgent(t *testing.T) {
 			return app
 		},
 	}).Test(t)
-	// The agent namespace exists only for enabled agents: Temporal is not asked.
+	// An agent that is not enabled is unavailable: Temporal is not asked.
 	require.Empty(t, described)
 	require.Empty(t, enqueued.TicketID)
 }
@@ -900,8 +977,8 @@ func TestActionAuthorDevicesReportsAgentPerRunner(t *testing.T) {
 				body, err := io.ReadAll(res.Body)
 				require.NoError(t, err)
 				require.NoError(t, json.Unmarshal(body, &response))
-				adminNamespace = authoringAgentNamespace(t, app, "admin-runner")
-				tenantNamespace = authoringAgentNamespace(t, app, "tenant-runner")
+				adminNamespace = authoringRunnerNamespace(t, app, "admin-runner")
+				tenantNamespace = authoringRunnerNamespace(t, app, "tenant-runner")
 			},
 		}).Test(t)
 
@@ -913,7 +990,7 @@ func TestActionAuthorDevicesReportsAgentPerRunner(t *testing.T) {
 		if tc.clientErr != nil {
 			require.Empty(t, describes, tc.name)
 		} else {
-			// Once per runner in its agent namespace, however many devices it has.
+			// Once per runner in its namespace, however many devices it has.
 			require.Equal(t, map[string][]string{
 				authoringAdminRunner + "-ActionAuthor":  {adminNamespace},
 				authoringTenantRunner + "-ActionAuthor": {tenantNamespace},
@@ -928,7 +1005,7 @@ type namespacedClient struct {
 	namespace string
 }
 
-func TestActionAuthorDevicesChecksRunnerAgentsInParallel(t *testing.T) {
+func TestActionAuthorDevicesChecksRunnersInParallel(t *testing.T) {
 	token := authoringToken(t, "userA")
 
 	const checkDuration = 200 * time.Millisecond

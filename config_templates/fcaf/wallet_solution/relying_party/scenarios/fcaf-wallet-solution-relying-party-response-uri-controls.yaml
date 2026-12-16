@@ -1,8 +1,8 @@
 name: FCAF Response URI controls
 runtime:
   fixture:
-    issuer_url: https://capture-wallet.credimi.io
-  global_device_id: forkbomb-bv-andrea/usb/device
+    issuer_url: https://test-issuer-verifier.credimi.io
+  global_device_id: fcaf-1/usb/device
   temporal:
     activity_options:
       schedule_to_close_timeout: 50m
@@ -35,7 +35,7 @@ steps:
 - id: reject-missing-response-uri
   use: mobile-automation
   with:
-    action_id: forkbomb-bv-andrea/eudiw-beta-wallet/fcaf-expect-request-rejected
+    action_id: fcaf-1/eudiw-beta-wallet/fcaf-expect-request-rejected
     version_id: installed_from_external_source
     parameters:
       deeplink: "${{ create-missing-response-uri.outputs.body.deeplink }}"
@@ -66,12 +66,12 @@ steps:
             claims: [{ path: [given_name] }]
       request_mutation:
         request_object:
-          set: { /redirect_uri: "https://capture-wallet.credimi.io/openid4vp/redirect" }
+          set: { /redirect_uri: "https://test-issuer-verifier.credimi.io/openid4vp/redirect" }
         verification_applies: false
 - id: reject-redirect-uri-present
   use: mobile-automation
   with:
-    action_id: forkbomb-bv-andrea/eudiw-beta-wallet/fcaf-expect-request-rejected
+    action_id: fcaf-1/eudiw-beta-wallet/fcaf-expect-request-rejected
     version_id: installed_from_external_source
     parameters:
       deeplink: "${{ create-redirect-uri-present.outputs.body.deeplink }}"

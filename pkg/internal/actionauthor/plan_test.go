@@ -5,6 +5,8 @@
 package actionauthor
 
 import (
+	"crypto/sha256"
+	"encoding/hex"
 	"strings"
 	"testing"
 
@@ -56,6 +58,19 @@ func TestPlanSHA256(t *testing.T) {
 	longer := wait
 	longer.WaitSeconds = 240
 	assert.NotEqual(t, PlanSHA256(wait), PlanSHA256(longer))
+
+	candidate := Spec{Slot: "other", Prerequisites: []PrerequisiteSpec{{Candidate: "a1"}}}
+	resolved := Spec{Slot: "other", Prerequisites: []PrerequisiteSpec{
+		{Action: "tenant/wallet/onboarding", Candidate: "a1"},
+	}}
+	assert.NotEqual(t, PlanSHA256(candidate), PlanSHA256(resolved))
+
+	// A chat plan encodes no fcaf_role, so its hash is unchanged.
+	chat := sha256.Sum256([]byte(`{"slot":"onboarding","outcome":"success"}`))
+	assert.Equal(t, hex.EncodeToString(chat[:]),
+		PlanSHA256(Spec{Slot: "onboarding", Outcome: OutcomeSuccess}))
+	fcaf := Spec{Slot: "onboarding", Outcome: OutcomeSuccess, FCAFRole: "fcaf-reset-and-onboard"}
+	assert.NotEqual(t, hex.EncodeToString(chat[:]), PlanSHA256(fcaf))
 }
 
 func TestParameterInfosAndPlanSummary(t *testing.T) {
@@ -118,6 +133,27 @@ func TestParameterInfosAndPlanSummary(t *testing.T) {
 		"Outcome: success",
 		"Starts from: the wallet is not installed",
 	}, PlanSummary(Spec{Slot: "install-app", Outcome: OutcomeSuccess}, nil, nil))
+
+	assert.Equal(t, []string{
+		"Category: other",
+		"Outcome: success",
+		"Starts from: Onboarding (tenant/wallet/onboarding)",
+		"Starts from: candidate a2",
+	}, PlanSummary(Spec{Slot: "other", Outcome: OutcomeSuccess}, []ResolvedPrerequisite{
+		{Action: "tenant/wallet/onboarding", Name: "Onboarding"},
+		{Candidate: "a2"},
+	}, nil))
+
+	assert.Equal(t, []string{
+		"Category: verify-credential",
+		"FCAF role: fcaf-observe-request",
+		"Outcome: tolerant; the protocol evidence decides",
+		"Starts from: candidate a1",
+	}, PlanSummary(Spec{
+		Slot:     "verify-credential",
+		Outcome:  OutcomeTolerant,
+		FCAFRole: "fcaf-observe-request",
+	}, []ResolvedPrerequisite{{Candidate: "a1"}}, nil))
 }
 
 func TestPlanSummaryDescribesSourcesInFull(t *testing.T) {

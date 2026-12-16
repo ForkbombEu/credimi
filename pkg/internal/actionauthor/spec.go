@@ -79,6 +79,9 @@ const (
 	OutcomeSuccess   = "success"
 	OutcomeRejection = "rejection"
 	OutcomeWait      = "wait"
+	// OutcomeTolerant is only for FCAF roles: the step never fails on the
+	// outcome, the protocol evidence decides.
+	OutcomeTolerant = "tolerant"
 )
 
 // MaxWaitSeconds bounds the wait of a wait action.
@@ -102,11 +105,15 @@ const (
 		"credentials must not be stored in Temporal history"
 	parameterNameRule  = "^[A-Za-z][A-Za-z0-9_]{0,63}$"
 	actionParameterRef = `\$\{([A-Za-z][A-Za-z0-9_]{0,63})\}`
+	candidateKeyRule   = "^a[1-9][0-9]{0,2}$"
 )
 
 var (
 	parameterName   = regexp.MustCompile(parameterNameRule)
 	actionParameter = regexp.MustCompile(actionParameterRef)
+	// candidateKey is the key the runner gives each action a session writes.
+	candidateKey    = regexp.MustCompile(candidateKeyRule)
+	fcafRoleName    = regexp.MustCompile(`^[a-z0-9-]+$`)
 	statusReference = regexp.MustCompile(`\$\{([^}]*)\}`)
 	// allowedHeaders are the http source request headers, lower case: the
 	// session input is stored in Temporal history, so no header may carry a
@@ -124,12 +131,14 @@ var (
 // condition, optional: true and timeout: WaitSeconds * 1000 (see ValidateCode).
 type Spec struct {
 	Slot          string             `json:"slot"`
-	Outcome       string             `json:"outcome,omitempty"` // "success" (default) | "rejection" | "wait"
+	Outcome       string             `json:"outcome,omitempty"` // "success" (default) | "rejection" | "wait" | "tolerant"
 	WaitSeconds   int                `json:"wait_seconds,omitempty"`
 	Prerequisites []PrerequisiteSpec `json:"prerequisites,omitempty"`
 	Parameters    []ParameterSpec    `json:"parameters,omitempty"`
 	// Replaces names the caller's own action this plan rewrites in place.
 	Replaces *ReplaceSpec `json:"replaces,omitempty"`
+	// FCAFRole binds the plan to a role of the FCAF wallet role contract.
+	FCAFRole string `json:"fcaf_role,omitempty"`
 }
 
 // ReplaceSpec is the existing action a plan rewrites in place, and the hash
@@ -148,9 +157,12 @@ type ReplaceTarget struct {
 }
 
 // PrerequisiteSpec is a stored action that builds the starting state, with
-// values for its own parameters.
+// values for its own parameters, or an unsaved action of the same session,
+// by candidate key: its values come from that candidate's own plan. Save
+// resolves a candidate to its saved record's path and keeps the key.
 type PrerequisiteSpec struct {
-	Action     string          `json:"action"` // canonified wallet action path org/wallet/action
+	Action     string          `json:"action,omitempty"`    // canonified wallet action path org/wallet/action
+	Candidate  string          `json:"candidate,omitempty"` // candidate key a<number> of the session
 	Parameters []ParameterSpec `json:"parameters,omitempty"`
 }
 
@@ -242,39 +254,42 @@ func ParameterInfos(s Spec) []ParameterInfo {
 }
 
 // ResolvedPrerequisite is a prerequisite action the agent runs before
-// exploring and before every replay.
+// exploring and before every replay. An unsaved candidate of the session has
+// only its Candidate key: the agent runs that candidate's own code.
 type ResolvedPrerequisite struct {
 	Action     string   `json:"action"`
+	Candidate  string   `json:"candidate,omitempty"`
 	Name       string   `json:"name"`
 	Code       string   `json:"code"`
 	Parameters []string `json:"parameters"`
 }
 
 // ResolvePrerequisites checks the spec's records like CheckSpecRecords,
-// requires each prerequisite's own starting actions (its recorded
-// starts_from) before it, in the same order, and returns its prerequisite
-// actions in order, with their code. Only direct chains are checked: each
-// prerequisite's own chain was checked when it was saved.
+// requires each saved prerequisite's own starting actions before it, in the
+// same order (see resolvePrerequisiteRecords), and returns its prerequisite
+// actions in order, with their code; an unsaved candidate has no code yet.
 func ResolvePrerequisites(
 	app core.App,
 	selection Selection,
 	spec *Spec,
 ) ([]ResolvedPrerequisite, error) {
-	records, err := CheckSpecRecords(app, selection, spec)
+	records, err := resolvePrerequisiteRecords(app, selection, spec)
 	if err != nil {
 		return nil, err
 	}
-	for i, record := range records {
-		if missing := missingStart(startsFrom(record), spec.Prerequisites[:i]); missing != "" {
-			action := spec.Prerequisites[i].Action
-			return nil, invalidf("prerequisite %s starts from %s: list it before %s",
-				action, missing, action)
-		}
-	}
 	resolved := make([]ResolvedPrerequisite, 0, len(records))
 	for i, record := range records {
+		prerequisite := spec.Prerequisites[i]
+		if record == nil {
+			resolved = append(resolved, ResolvedPrerequisite{
+				Candidate:  prerequisite.Candidate,
+				Parameters: []string{},
+			})
+			continue
+		}
 		resolved = append(resolved, ResolvedPrerequisite{
-			Action:     spec.Prerequisites[i].Action,
+			Action:     prerequisite.Action,
+			Candidate:  prerequisite.Candidate,
 			Name:       record.GetString("name"),
 			Code:       record.GetString("code"),
 			Parameters: ActionParameters(record.GetString("code")),
@@ -283,20 +298,108 @@ func ResolvePrerequisites(
 	return resolved, nil
 }
 
-// missingStart returns the first path of starts that the earlier
-// prerequisites don't list in the same relative order, or "".
-func missingStart(starts []string, earlier []PrerequisiteSpec) string {
+// resolvePrerequisiteRecords checks the spec's records like CheckSpecRecords
+// and requires each saved prerequisite's own starting actions (its recorded
+// starts) among the prerequisites listed before it, in the same order,
+// matched by record (savedStart.matches), so renaming the wallet or a
+// starting action keeps the chain. It returns the prerequisite records in
+// order, nil for an unsaved candidate. Only direct chains are checked: each
+// prerequisite's own chain was checked when it was saved. A prerequisite
+// whose provenance has no ID for each starting action has unknown starts and
+// is refused.
+func resolvePrerequisiteRecords(
+	app core.App,
+	selection Selection,
+	spec *Spec,
+) ([]*core.Record, error) {
+	records, err := CheckSpecRecords(app, selection, spec)
+	if err != nil {
+		return nil, err
+	}
+	paths := make([]string, len(records))
+	for i, record := range records {
+		if record == nil {
+			continue
+		}
+		if paths[i], err = walletActionPath(app, record); err != nil {
+			return nil, err
+		}
+	}
+	for i, record := range records {
+		if record == nil {
+			continue
+		}
+		starts, known := savedStarts(savedProvenance(record))
+		if !known {
+			return nil, invalidf(
+				"prerequisite %s was saved without the IDs of its starting actions: write it again",
+				spec.Prerequisites[i].Action,
+			)
+		}
+		starts, err := liveStarts(app, starts)
+		if err != nil {
+			return nil, err
+		}
+		missing, ok := missingStart(starts, records[:i])
+		if !ok {
+			continue
+		}
+		start, err := missingStartPath(
+			app,
+			selection.Organization.Id,
+			record.GetString("owner"),
+			missing,
+			records,
+			paths,
+		)
+		if err != nil {
+			return nil, err
+		}
+		action := spec.Prerequisites[i].Action
+		return nil, invalidf("prerequisite %s starts from %s: list it before %s",
+			action, start, action)
+	}
+	return records, nil
+}
+
+// missingStart returns the first of starts that the earlier prerequisite
+// records (nil for an unsaved candidate) don't list in the same relative
+// order; ok is false when none is missing.
+func missingStart(starts []savedStart, earlier []*core.Record) (missing savedStart, ok bool) {
 	next := 0
 	for _, start := range starts {
-		for next < len(earlier) && earlier[next].Action != start {
+		for next < len(earlier) && !start.matches(earlier[next]) {
 			next++
 		}
 		if next == len(earlier) {
-			return start
+			return start, true
 		}
 		next++
 	}
-	return ""
+	return savedStart{}, false
+}
+
+// missingStartPath names a missing starting action by its current path, as
+// the caller organization orgID may see it: the path of the record its ID
+// resolves to (savedStartPath), or of the spec's record (whose current
+// paths are paths) its stored path matches, else storedStartPath.
+// holderOwner owns the prerequisite whose provenance holds the start.
+func missingStartPath(
+	app core.App,
+	orgID, holderOwner string,
+	start savedStart,
+	records []*core.Record,
+	paths []string,
+) (string, error) {
+	if start.ID != "" {
+		return savedStartPath(app, orgID, holderOwner, start)
+	}
+	for i, record := range records {
+		if start.matches(record) {
+			return paths[i], nil
+		}
+	}
+	return storedStartPath(app, orgID, holderOwner, start.Path)
 }
 
 func invalidf(format string, args ...any) error {
@@ -326,6 +429,10 @@ func (s *Spec) Normalize() error {
 	if !ok {
 		return invalidf("slot: must be one of %s", slotNames())
 	}
+	s.FCAFRole = strings.TrimSpace(s.FCAFRole)
+	if s.FCAFRole != "" && !fcafRoleName.MatchString(s.FCAFRole) {
+		return invalidf("fcaf_role: must be an FCAF role name")
+	}
 	switch s.Outcome {
 	case OutcomeSuccess:
 	case OutcomeRejection:
@@ -336,8 +443,12 @@ func (s *Spec) Normalize() error {
 		if !rule.Wait {
 			return invalidf("outcome: the %s slot has no wait outcome", s.Slot)
 		}
+	case OutcomeTolerant:
+		if s.FCAFRole == "" {
+			return invalidf("outcome: tolerant is only for FCAF roles")
+		}
 	default:
-		return invalidf("outcome: must be success, rejection or wait")
+		return invalidf("outcome: must be success, rejection, wait or tolerant")
 	}
 	if s.Outcome == OutcomeWait {
 		if s.WaitSeconds < 1 || s.WaitSeconds > MaxWaitSeconds {
@@ -357,9 +468,16 @@ func (s *Spec) Normalize() error {
 	case len(s.Prerequisites) > maxPrerequisites:
 		return invalidf("prerequisites: at most %d", maxPrerequisites)
 	}
+	candidates := make(map[string]bool, len(s.Prerequisites))
 	for i := range s.Prerequisites {
 		field := fmt.Sprintf("prerequisites[%d]", i)
 		prerequisite := &s.Prerequisites[i]
+		if prerequisite.Candidate != "" {
+			if err := checkCandidatePrerequisite(field, *prerequisite, candidates); err != nil {
+				return err
+			}
+			continue
+		}
 		prerequisite.Action = canonify.NormalizePath(prerequisite.Action)
 		if prerequisite.Action == "" {
 			return invalidf("%s.action: required", field)
@@ -375,6 +493,33 @@ func (s *Spec) Normalize() error {
 		}
 	}
 	return validateParameters("parameters", s.Parameters, s.Outcome)
+}
+
+// checkCandidatePrerequisite validates a prerequisite naming an unsaved
+// action of the session; seen collects the keys of the earlier ones.
+func checkCandidatePrerequisite(
+	field string,
+	prerequisite PrerequisiteSpec,
+	seen map[string]bool,
+) error {
+	key := prerequisite.Candidate
+	switch {
+	case !candidateKey.MatchString(key):
+		return invalidf("%s.candidate: must match a<number>", field)
+	case prerequisite.Action != "":
+		return invalidf("%s: give action or candidate, not both", field)
+	case len(prerequisite.Parameters) > 0:
+		return invalidf("%s.parameters: a candidate's parameters come from its own plan", field)
+	case seen[key]:
+		return invalidf("%s.candidate: duplicate %s", field, key)
+	}
+	seen[key] = true
+	return nil
+}
+
+// IsCandidateKey reports whether key is a candidate key (a<number>).
+func IsCandidateKey(key string) bool {
+	return candidateKey.MatchString(key)
 }
 
 // validateParameters checks one parameter list; outcome is empty for
@@ -558,7 +703,8 @@ func LookupPath(v any, path string) (string, bool) {
 }
 
 // ActionParameters returns the sorted unique bare ${name} references of an
-// action YAML, minus the keys of its header env map.
+// action YAML, minus the keys of its header env map and DevicePINVariable,
+// which the runner sets and nobody passes.
 func ActionParameters(code string) []string {
 	var header struct {
 		Env map[string]any `yaml:"env"`
@@ -568,7 +714,7 @@ func ActionParameters(code string) []string {
 	names := []string{}
 	for _, match := range actionParameter.FindAllStringSubmatch(code, -1) {
 		name := match[1]
-		if _, local := header.Env[name]; local || seen[name] {
+		if _, local := header.Env[name]; local || seen[name] || name == DevicePINVariable {
 			continue
 		}
 		seen[name] = true
@@ -640,9 +786,11 @@ func checkStoreSlot(slot string, selection Selection) error {
 }
 
 // CheckSpecRecords checks that every record the spec names is accessible to
-// the selected organization, and returns the prerequisite actions in order.
-// Prerequisites must be actions of the selected wallet and receive exactly
-// the parameters their code references.
+// the selected organization, and returns the prerequisite actions in order,
+// nil for an unsaved candidate. Prerequisites must be actions of the
+// selected wallet and receive exactly the parameters their code references;
+// a resolved candidate's parameters were checked against its own plan when
+// it was saved.
 func CheckSpecRecords(app core.App, selection Selection, spec *Spec) ([]*core.Record, error) {
 	if err := checkStoreSlot(spec.Slot, selection); err != nil {
 		return nil, err
@@ -650,6 +798,10 @@ func CheckSpecRecords(app core.App, selection Selection, spec *Spec) ([]*core.Re
 	orgID := selection.Organization.Id
 	prerequisites := make([]*core.Record, 0, len(spec.Prerequisites))
 	for _, prerequisite := range spec.Prerequisites {
+		if prerequisite.Candidate != "" && prerequisite.Action == "" {
+			prerequisites = append(prerequisites, nil)
+			continue
+		}
 		record, err := CheckRecordAccess(app, "wallet_actions", prerequisite.Action, orgID)
 		if err != nil {
 			return nil, err
@@ -657,16 +809,10 @@ func CheckSpecRecords(app core.App, selection Selection, spec *Spec) ([]*core.Re
 		if record.GetString("wallet") != selection.Wallet.Id {
 			return nil, invalidf("prerequisite %s belongs to another wallet", prerequisite.Action)
 		}
-		needed := ActionParameters(record.GetString("code"))
-		given := ParameterNames(prerequisite.Parameters)
-		sort.Strings(given)
-		if strings.Join(needed, "\x00") != strings.Join(given, "\x00") {
-			return nil, invalidf(
-				"prerequisite %s needs parameters %v, got %v",
-				prerequisite.Action,
-				needed,
-				given,
-			)
+		if prerequisite.Candidate == "" {
+			if err := checkPrerequisiteParameters(record, prerequisite); err != nil {
+				return nil, err
+			}
 		}
 		if err := checkSourceRecords(app, prerequisite.Parameters, orgID); err != nil {
 			return nil, err
@@ -677,6 +823,23 @@ func CheckSpecRecords(app core.App, selection Selection, spec *Spec) ([]*core.Re
 		return nil, err
 	}
 	return prerequisites, nil
+}
+
+// checkPrerequisiteParameters requires a saved prerequisite to receive
+// exactly the parameters its code references.
+func checkPrerequisiteParameters(record *core.Record, prerequisite PrerequisiteSpec) error {
+	needed := ActionParameters(record.GetString("code"))
+	given := ParameterNames(prerequisite.Parameters)
+	sort.Strings(given)
+	if strings.Join(needed, "\x00") != strings.Join(given, "\x00") {
+		return invalidf(
+			"prerequisite %s needs parameters %v, got %v",
+			prerequisite.Action,
+			needed,
+			given,
+		)
+	}
+	return nil
 }
 
 // CheckReplaceTarget checks the action the spec replaces, if any, and returns

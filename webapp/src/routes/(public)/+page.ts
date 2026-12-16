@@ -10,7 +10,7 @@ import { SITE_ORIGIN, softwareApplicationJsonLd, staticPages } from '$lib/seo';
 import { pb } from '@/pocketbase';
 import { Collections } from '@/pocketbase/types';
 
-export const load = async ({ fetch }) => {
+export const load = async ({ fetch, data }) => {
 	const hubItems = (type: Collections) =>
 		pb.collection('hub_items').getList<HubItem>(1, 3, {
 			filter: pb.filter('type = {:type}', { type }),
@@ -27,6 +27,7 @@ export const load = async ({ fetch }) => {
 		loadPage({ fetch, page: 1, perPage: 6, sort: '-success_rate,-total_runs' })
 	]);
 	return {
+		news: data.news,
 		wallets,
 		issuers,
 		verifiers,

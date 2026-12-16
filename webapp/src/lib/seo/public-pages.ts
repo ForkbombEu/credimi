@@ -5,6 +5,7 @@
 import type { HubItem } from '$lib/hub';
 
 import { getNestStandards } from '$lib/conformance/client';
+import { legalPages } from '$lib/content/legal.server';
 import { getContentBySlug } from '$lib/content/pages.server';
 import tagsIndex from '$lib/content/tags-list.generated.json';
 import { entities } from '$lib/global/entities';
@@ -21,7 +22,8 @@ export type PublicPageSection =
 	| 'conformance-suites'
 	| 'conformance-checks'
 	| 'news'
-	| 'organizations';
+	| 'organizations'
+	| 'legal';
 
 /** One indexable URL, as listed in sitemap.xml and llms.txt. */
 export type PublicPage = {
@@ -57,7 +59,8 @@ export async function listPublicPages(fetch: Fetch): Promise<PublicPage[]> {
 		section: 'core'
 	}));
 
-	return [...core, ...sources.flat()];
+	const legal: PublicPage[] = legalPages.map((page) => ({ ...page, section: 'legal' }));
+	return [...core, ...sources.flat(), ...legal];
 }
 
 /** A failing source fails the whole listing: crawlers keep the last good sitemap after an error,
@@ -76,14 +79,16 @@ function contentPages() {
 		const pages = await Promise.all(slugs.map((slug) => getContentBySlug(slug)));
 		return pages
 			.filter((page) => page !== undefined)
-			.map((page) => ({
-				path: `/pages/${page.slug}`,
-				title: page.attributes.title,
-				description: page.attributes.description ?? '',
-				lastmod: page.attributes.updatedOn.toISOString(),
-				section: 'guides' as const,
-				locales: page.locales
-			}));
+			.map(
+				(page): PublicPage => ({
+					path: `/pages/${page.slug}`,
+					title: page.attributes.title,
+					description: page.attributes.description ?? '',
+					lastmod: page.attributes.updatedOn.toISOString(),
+					section: page.attributes.tags.includes('news') ? 'news' : 'guides',
+					locales: page.locales
+				})
+			);
 	});
 }
 
@@ -151,8 +156,8 @@ function newsPages(fetch: Fetch) {
 function organizationPages(fetch: Fetch) {
 	return listSource('organizations', async () => {
 		const organizations = await pb
-			.collection('organizations')
-			.getFullList({ fetch, filter: 'published = true', sort: 'name' });
+			.collection('hub_organizations')
+			.getFullList({ fetch, sort: 'name' });
 		return organizations
 			.filter((organization) => organization.canonified_name)
 			.map((organization) => ({

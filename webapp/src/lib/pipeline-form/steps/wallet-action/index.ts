@@ -75,8 +75,11 @@ export const walletActionStepConfig: TypedConfig<'mobile-automation', WalletActi
 		}
 
 		const { action, wallet, version, device } = data;
-		let publicUrl = getHubItemUrl(wallet);
-		publicUrl += `#${action.canonified_name}`;
+		// A `wallets` record is an unpublished wallet (not in hub_items): it has no hub page.
+		const publicUrl =
+			wallet.collectionName === 'wallets'
+				? undefined
+				: `${getHubItemUrl(wallet)}#${action.canonified_name}`;
 
 		return {
 			title: action.name,

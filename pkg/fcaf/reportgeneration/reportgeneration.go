@@ -84,12 +84,6 @@ func attachSourceURLs(root map[string]any, report *engine.Report) {
 	}
 }
 
-// RefreshScoreboardLatestExecutionArtifacts rewrites scoreboard cache artifact URLs after
-// an in-place FCAF report file replacement.
-func RefreshScoreboardLatestExecutionArtifacts(app core.App, pipelineResultID string) (int, error) {
-	return pipelineresults.RefreshScoreboardLatestExecutionArtifacts(app, pipelineResultID)
-}
-
 // GeneratePipelineFCAFReportPDF renders an FCAF report PDF for a pipeline result.
 func GeneratePipelineFCAFReportPDF(
 	ctx context.Context,
@@ -112,7 +106,14 @@ func GeneratePipelineFCAFReportPDF(
 		}
 	}
 	definitions, sources, warnings := reportpdf.LoadMaterials(report.Suite, testIDs)
-	images, imageWarnings, err := LoadPipelineFCAFReportImages(app, record, report)
+	cited := reportpdf.CitedScreenshots(report, definitions, StoredScreenshotNames(record))
+	needed := map[string]bool{}
+	for _, filenames := range cited {
+		for _, filename := range filenames {
+			needed[filename] = true
+		}
+	}
+	images, imageWarnings, err := LoadPipelineFCAFReportImages(app, record, report, needed)
 	if err != nil {
 		return nil, err
 	}
@@ -129,6 +130,7 @@ func GeneratePipelineFCAFReportPDF(
 		Definitions: definitions,
 		Sources:     sources,
 		Images:      images,
+		Cited:       cited,
 		Warnings:    warnings,
 	})
 	pdf, err := reportpdf.Render(ctx, document)
@@ -138,16 +140,13 @@ func GeneratePipelineFCAFReportPDF(
 	return pdf, nil
 }
 
-// LoadPipelineFCAFReportImages loads report screenshots stored on a pipeline result.
-func LoadPipelineFCAFReportImages(
-	app core.App,
-	record *core.Record,
-	report engine.Report,
-) ([]reportpdf.ImageAsset, []string, error) {
-	if app == nil || record == nil {
-		return nil, nil, fmt.Errorf("load FCAF report images: app and record are required")
+// StoredScreenshotNames returns the screenshot filenames stored on a pipeline
+// result, maestro_screenshots then screenshots, trimmed and de-duplicated, in
+// stored order.
+func StoredScreenshotNames(record *core.Record) []string {
+	if record == nil {
+		return nil
 	}
-
 	storedFilenames := make([]string, 0)
 	storedSet := map[string]struct{}{}
 	for _, field := range []string{"maestro_screenshots", "screenshots"} {
@@ -162,6 +161,26 @@ func LoadPipelineFCAFReportImages(
 			storedSet[filename] = struct{}{}
 			storedFilenames = append(storedFilenames, filename)
 		}
+	}
+	return storedFilenames
+}
+
+// LoadPipelineFCAFReportImages loads the needed report screenshots stored on a
+// pipeline result.
+func LoadPipelineFCAFReportImages(
+	app core.App,
+	record *core.Record,
+	report engine.Report,
+	needed map[string]bool,
+) ([]reportpdf.ImageAsset, []string, error) {
+	if app == nil || record == nil {
+		return nil, nil, fmt.Errorf("load FCAF report images: app and record are required")
+	}
+
+	storedFilenames := StoredScreenshotNames(record)
+	storedSet := make(map[string]struct{}, len(storedFilenames))
+	for _, filename := range storedFilenames {
+		storedSet[filename] = struct{}{}
 	}
 	if len(storedFilenames) == 0 && len(report.ExecutedTests) == 0 {
 		return nil, nil, nil
@@ -191,7 +210,7 @@ func LoadPipelineFCAFReportImages(
 		}
 	}
 
-	if len(storedFilenames) == 0 {
+	if len(needed) == 0 {
 		return nil, warnings, nil
 	}
 	fileSystem, err := app.NewFilesystem()
@@ -200,8 +219,11 @@ func LoadPipelineFCAFReportImages(
 	}
 	defer fileSystem.Close()
 
-	images := make([]reportpdf.ImageAsset, 0, len(storedFilenames))
+	images := make([]reportpdf.ImageAsset, 0, len(needed))
 	for _, filename := range storedFilenames {
+		if !needed[filename] {
+			continue
+		}
 		reader, err := fileSystem.GetReader(record.BaseFilesPath() + "/" + filename)
 		if err != nil {
 			warnings = append(warnings, fmt.Sprintf("read visual evidence %s: %v", filename, err))

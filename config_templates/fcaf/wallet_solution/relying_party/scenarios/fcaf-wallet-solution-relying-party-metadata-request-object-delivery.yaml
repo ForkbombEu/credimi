@@ -1,8 +1,8 @@
 name: FCAF verifier metadata request object delivery
 runtime:
   fixture:
-    issuer_url: https://capture-wallet.credimi.io
-  global_device_id: forkbomb-bv-andrea/usb/device
+    issuer_url: https://test-issuer-verifier.credimi.io
+  global_device_id: fcaf-1/usb/device
   temporal:
     activity_options:
       schedule_to_close_timeout: 50m
@@ -26,10 +26,14 @@ steps:
         nonce: unencrypted-request-object
         dcql_query:
           credentials: [{ id: pid, format: dc+sd-jwt, meta: { vct_values: ["urn:eudi:pid:1"] }, claims: [{ path: [given_name] }] }]
+# Metadata 135 carries a valid request and would fit fcaf-observe-request, but
+# that action leaves consent unanswered and the next step starts with
+# fcaf-engagement-haip-vp, which has no launchApp; so it uses
+# fcaf-engagement-haip-vp.
 - id: exercise-unencrypted-request-object
   use: mobile-automation
   with:
-    action_id: forkbomb-bv-andrea/eudiw-beta-wallet/fcaf-exercise-wallet-generic
+    action_id: fcaf-1/eudiw-beta-wallet/fcaf-engagement-haip-vp
     version_id: installed_from_external_source
     parameters: { deeplink: "${{ create-unencrypted-request-object.outputs.body.deeplink }}" }
 - id: fetch-unencrypted-request-object
@@ -55,7 +59,7 @@ steps:
 - id: exercise-absent-client-metadata
   use: mobile-automation
   with:
-    action_id: forkbomb-bv-andrea/eudiw-beta-wallet/fcaf-exercise-wallet-generic
+    action_id: fcaf-1/eudiw-beta-wallet/fcaf-engagement-haip-vp
     version_id: installed_from_external_source
     parameters: { deeplink: "${{ create-absent-client-metadata.outputs.body.deeplink }}" }
 - id: fetch-absent-client-metadata

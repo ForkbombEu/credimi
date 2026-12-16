@@ -1,0 +1,76 @@
+appId: eu.europa.ec.euidi
+name: FCAF exercise HTTP error redirect response - wallet follows error redirect
+tags:
+  - fcaf
+  - ws_rp
+---
+# Every screenshot comes before the next command that can fail, so a run that
+# stops on an unknown screen still stores it: the launch screen, the consent
+# screen, the Wallet's error screen and the redirect target.
+- launchApp:
+    stopApp: true
+    clearState: false
+    permissions:
+      camera: allow
+      notifications: allow
+- extendedWaitUntil:
+    visible: "Welcome back|Home|Documents|Welcome, .*"
+    timeout: 30000
+    optional: true
+- takeScreenshot: wallet-open
+- waitForAnimationToEnd:
+    timeout: 3000
+- runFlow:
+    when:
+      visible: "Welcome back"
+    commands:
+      - inputText: "12345"
+      - tapOn: "6"
+- waitForAnimationToEnd:
+    timeout: 3000
+- openLink:
+    link: "${deeplink}"
+    autoVerify: false
+    browser: false
+- waitForAnimationToEnd:
+    timeout: 3000
+- runFlow:
+    when:
+      visible: "Requested data"
+    commands:
+      - takeScreenshot: wallet-consent
+      - tapOn: "Share"
+      - waitForAnimationToEnd:
+          timeout: 3000
+      - inputText: "12345"
+      - tapOn: "6"
+- extendedWaitUntil:
+    visible: "Oups! Something went wrong|Verifier rejected the response|invalid request|Presentation blocked"
+    timeout: 30000
+    optional: true
+- takeScreenshot: "http-error-redirect-wallet-error"
+# The X is the error screen's only dismiss control (and the sibling
+# verifier-response-controls flows word the same screen as `Verifier
+# rejected the response`). It is tapped only while the error screen is up,
+# so a Wallet that worded its screen differently is not hit by a blind
+# coordinate tap. If the tap leaves the screen in place, the Android Back
+# gesture (which the Wallet's DC API error screen also accepts) is tried
+# before the browser is awaited.
+- runFlow:
+    when:
+      visible: "Oups! Something went wrong|Verifier rejected the response"
+    commands:
+      - tapOn:
+          point: "8%,9%"
+      - waitForAnimationToEnd:
+          timeout: 3000
+- runFlow:
+    when:
+      visible: "Oups! Something went wrong|Verifier rejected the response"
+    commands:
+      - pressKey: Back
+- extendedWaitUntil:
+    visible: "Presentation complete|.*(did not complete|answered without a presentation|rejected the presentation|could not be submitted).*"
+    timeout: 30000
+    optional: true
+- takeScreenshot: "http-error-redirect-visit"

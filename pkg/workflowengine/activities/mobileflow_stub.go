@@ -92,29 +92,6 @@ func (a *ApkPostInstallChecksActivity) Execute(
 	return workflowengine.ActivityResult{}, a.NewActivityError(mobileAutomationDisabledError())
 }
 
-type UnlockEmulatorActivity struct {
-	workflowengine.BaseActivity
-}
-
-func NewUnlockEmulatorActivity() *UnlockEmulatorActivity {
-	return &UnlockEmulatorActivity{
-		BaseActivity: workflowengine.BaseActivity{
-			Name: "Unlock emulator",
-		},
-	}
-}
-
-func (a *UnlockEmulatorActivity) Name() string {
-	return a.BaseActivity.Name
-}
-
-func (a *UnlockEmulatorActivity) Execute(
-	ctx context.Context,
-	input workflowengine.ActivityInput,
-) (workflowengine.ActivityResult, error) {
-	return workflowengine.ActivityResult{}, a.NewActivityError(mobileAutomationDisabledError())
-}
-
 type StartIOSSimulatorActivity struct {
 	workflowengine.BaseActivity
 }

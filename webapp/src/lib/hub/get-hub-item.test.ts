@@ -2,27 +2,29 @@
 //
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
-import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { ClientResponseError } from 'pocketbase';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 const getOne = vi.fn();
+const walletsGetOne = vi.fn();
 const getFirstListItem = vi.fn();
 const filter = vi.fn((expr: string) => expr);
 
 vi.mock('@/pocketbase', () => ({
 	pb: {
 		filter: (...args: unknown[]) => filter(...args),
-		collection: () => ({
-			getOne: (...args: unknown[]) => getOne(...args),
+		collection: (name: string) => ({
+			getOne: (...args: unknown[]) => (name === 'wallets' ? walletsGetOne : getOne)(...args),
 			getFirstListItem: (...args: unknown[]) => getFirstListItem(...args)
 		})
 	}
 }));
 
 import {
-	getHubItemById,
 	getHubItemByPath,
-	invalidateHubItemByIdCache,
-	invalidateHubItemByPathCache
+	getWalletHubItemById,
+	invalidateHubItemByPathCache,
+	invalidateWalletHubItemByIdCache
 } from './get-hub-item.js';
 
 describe('getHubItem cache (shared)', () => {
@@ -30,7 +32,7 @@ describe('getHubItem cache (shared)', () => {
 		getOne.mockReset();
 		getFirstListItem.mockReset();
 		filter.mockClear();
-		await invalidateHubItemByIdCache();
+		await invalidateWalletHubItemByIdCache();
 		await invalidateHubItemByPathCache();
 	});
 
@@ -44,9 +46,9 @@ describe('getHubItem cache (shared)', () => {
 		);
 
 		const pending = Promise.all([
-			getHubItemById('wallet-1'),
-			getHubItemById('wallet-1'),
-			getHubItemById('wallet-1')
+			getWalletHubItemById('wallet-1'),
+			getWalletHubItemById('wallet-1'),
+			getWalletHubItemById('wallet-1')
 		]);
 
 		await vi.waitFor(() => expect(getOne).toHaveBeenCalledTimes(1));
@@ -65,11 +67,11 @@ describe('getHubItem cache (shared)', () => {
 	it('reuses a successful lookup on later calls', async () => {
 		getOne.mockResolvedValue({ id: 'wallet-2', name: 'Cached Wallet' });
 
-		await expect(getHubItemById('wallet-2')).resolves.toEqual({
+		await expect(getWalletHubItemById('wallet-2')).resolves.toEqual({
 			id: 'wallet-2',
 			name: 'Cached Wallet'
 		});
-		await expect(getHubItemById('wallet-2')).resolves.toEqual({
+		await expect(getWalletHubItemById('wallet-2')).resolves.toEqual({
 			id: 'wallet-2',
 			name: 'Cached Wallet'
 		});
@@ -81,8 +83,8 @@ describe('getHubItem cache (shared)', () => {
 		getOne.mockRejectedValueOnce(new Error('429'));
 		getOne.mockResolvedValueOnce({ id: 'wallet-3', name: 'Recovered Wallet' });
 
-		await expect(getHubItemById('wallet-3')).rejects.toThrow('429');
-		await expect(getHubItemById('wallet-3')).resolves.toEqual({
+		await expect(getWalletHubItemById('wallet-3')).rejects.toThrow('429');
+		await expect(getWalletHubItemById('wallet-3')).resolves.toEqual({
 			id: 'wallet-3',
 			name: 'Recovered Wallet'
 		});
@@ -95,7 +97,10 @@ describe('getHubItem cache (shared)', () => {
 			.mockResolvedValueOnce({ id: 'a', name: 'A' })
 			.mockResolvedValueOnce({ id: 'b', name: 'B' });
 
-		const [left, right] = await Promise.all([getHubItemById('a'), getHubItemById('b')]);
+		const [left, right] = await Promise.all([
+			getWalletHubItemById('a'),
+			getWalletHubItemById('b')
+		]);
 
 		expect(left).toEqual({ id: 'a', name: 'A' });
 		expect(right).toEqual({ id: 'b', name: 'B' });
@@ -103,17 +108,17 @@ describe('getHubItem cache (shared)', () => {
 	});
 });
 
-describe('getHubItemById lookup', () => {
+describe('getWalletHubItemById lookup', () => {
 	beforeEach(async () => {
 		getOne.mockReset();
 		getFirstListItem.mockReset();
-		await invalidateHubItemByIdCache();
+		await invalidateWalletHubItemByIdCache();
 	});
 
 	it('resolves via collection getOne', async () => {
 		getOne.mockResolvedValue({ id: 'wallet-1', name: 'Demo Wallet' });
 
-		await expect(getHubItemById('wallet-1')).resolves.toEqual({
+		await expect(getWalletHubItemById('wallet-1')).resolves.toEqual({
 			id: 'wallet-1',
 			name: 'Demo Wallet'
 		});
@@ -123,6 +128,61 @@ describe('getHubItemById lookup', () => {
 			requestKey: null
 		});
 		expect(getFirstListItem).not.toHaveBeenCalled();
+	});
+});
+
+describe('getWalletHubItemById wallets fallback', () => {
+	const notFound = () =>
+		new ClientResponseError({
+			status: 404,
+			response: { message: "The requested resource wasn't found." }
+		});
+	const wallet = {
+		collectionId: 'wallets-id',
+		collectionName: 'wallets',
+		id: 'wallet-1',
+		name: 'Unpublished Wallet',
+		canonified_name: 'unpublished-wallet',
+		owner: 'org-1',
+		expand: { owner: { name: 'Org', canonified_name: 'org' } }
+	};
+
+	beforeEach(async () => {
+		vi.useFakeTimers();
+		getOne.mockReset();
+		walletsGetOne.mockReset();
+		await invalidateWalletHubItemByIdCache();
+	});
+
+	afterEach(() => {
+		vi.useRealTimers();
+	});
+
+	it('asks hub_items again once a wallets entry is older than 60 seconds', async () => {
+		getOne.mockRejectedValueOnce(notFound());
+		walletsGetOne.mockResolvedValue(wallet);
+
+		await expect(getWalletHubItemById('wallet-1')).resolves.toMatchObject({
+			collectionName: 'wallets',
+			path: 'wallets/org/unpublished-wallet'
+		});
+		vi.advanceTimersByTime(59_000);
+		await getWalletHubItemById('wallet-1');
+		expect(getOne).toHaveBeenCalledTimes(1);
+
+		getOne.mockResolvedValueOnce({ id: 'wallet-1', collectionName: 'hub_items' });
+		vi.advanceTimersByTime(2_000);
+		await expect(getWalletHubItemById('wallet-1')).resolves.toEqual({
+			id: 'wallet-1',
+			collectionName: 'hub_items'
+		});
+		expect(getOne).toHaveBeenCalledTimes(2);
+		expect(walletsGetOne).toHaveBeenCalledTimes(1);
+
+		// A hub_items entry stays cached.
+		vi.advanceTimersByTime(3_600_000);
+		await getWalletHubItemById('wallet-1');
+		expect(getOne).toHaveBeenCalledTimes(2);
 	});
 });
 

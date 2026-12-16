@@ -14,13 +14,14 @@ env:
   workflow_id: [[.workflow_id]]
   run_id: [[.run_id]]
   action_id: [[.action_id | toString]]
+  mobile_flow_token: [[.mobile_flow_token]]
 
 tests:
   OPENID4VCI_WALLET:
     steps:
       - name: Create new config extraction session
         http:
-          url: https://capture-wallet.credimi.io/sessions
+          url: https://test-issuer-verifier.credimi.io/sessions
           method: POST
           json:
             issuer_configuration_id: eu-pid-device-bound
@@ -35,20 +36,21 @@ tests:
               jsonpath: $.deeplink
       - name: Extract config from wallet
         http:
-          url: https://credimi.io/api/pipeline/mobile-flow
+          url: "[[.app_url]]/api/pipeline/mobile-flow"
           method: POST
           json:
             workflow_id: ${{ env.workflow_id }}
             run_id: ${{ env.run_id }}
             organization_id: ${{ env.organization_id }}
             action_id: ${{ env.action_id }}
+            mobile_flow_token: ${{ env.mobile_flow_token }}
             action_parameters:
               deeplink: ${{ captures.fake_deeplink }}
           check:
             status: 200
       - name: Get config extraction results
         http:
-          url: https://capture-wallet.credimi.io/sessions/${{ captures.session_id }}
+          url: https://test-issuer-verifier.credimi.io/sessions/${{ captures.session_id }}
           method: GET
           check:
             status: 200
@@ -82,7 +84,7 @@ tests:
               jsonpath: $.observed.redirect_uri.value
       - name: Get wallet holder-binding JWKS
         http:
-          url: https://capture-wallet.credimi.io/sessions/${{ captures.session_id }}/jwks
+          url: https://test-issuer-verifier.credimi.io/sessions/${{ captures.session_id }}/jwks
           method: GET
           check:
             status: 200

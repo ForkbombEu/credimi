@@ -5,7 +5,7 @@ SPDX-License-Identifier: AGPL-3.0-or-later
 -->
 
 <script lang="ts">
-	import { Menu } from '@lucide/svelte';
+	import { ChevronDown, Menu } from '@lucide/svelte';
 	import { onNavigate } from '$app/navigation';
 
 	import type { LinkWithIcon } from '@/components/types';
@@ -16,7 +16,7 @@ SPDX-License-Identifier: AGPL-3.0-or-later
 	import * as Sheet from '@/components/ui/sheet';
 	import { m } from '@/i18n';
 
-	import NavExtrasGroup from './nav-extras-group.svelte';
+	import NavExtrasList from './nav-extras-list.svelte';
 	import NavLink from './nav-link.svelte';
 
 	interface Props {
@@ -35,13 +35,13 @@ SPDX-License-Identifier: AGPL-3.0-or-later
 <Sheet.Root bind:open>
 	<Sheet.Trigger>
 		{#snippet child({ props })}
-			<Button variant="ghost" size="icon" class="md:hidden" aria-label={m.Menu()} {...props}>
+			<Button variant="ghost" size="icon" class="lg:hidden" aria-label={m.Menu()} {...props}>
 				<Icon src={Menu} />
 			</Button>
 		{/snippet}
 	</Sheet.Trigger>
 
-	<Sheet.Content side="right" class="w-80 p-4">
+	<Sheet.Content side="right" class="w-full max-w-sm overflow-y-auto p-4">
 		<Sheet.Header class="border-b pb-4">
 			<Sheet.Title>
 				<AppLogo />
@@ -56,13 +56,15 @@ SPDX-License-Identifier: AGPL-3.0-or-later
 					badge={item.href?.endsWith('/my/tests/new') ? m.Beta() : undefined}
 				/>
 			{/each}
-			<div class="mt-2 border-t pt-2">
-				<NavExtrasGroup
-					onNavigate={() => {
-						open = false;
-					}}
-				/>
-			</div>
+			<details class="group">
+				<summary
+					class="flex cursor-pointer items-center justify-between rounded-sm px-4 py-2 text-sm font-medium text-primary hover:bg-muted"
+				>
+					{m.Extras()}
+					<ChevronDown class="size-4 transition-transform group-open:rotate-180" />
+				</summary>
+				<NavExtrasList onclick={() => (open = false)} />
+			</details>
 		</div>
 	</Sheet.Content>
 </Sheet.Root>

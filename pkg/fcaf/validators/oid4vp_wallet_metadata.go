@@ -101,6 +101,13 @@ func (OID4VPUnencryptedRequestObjectRejectedValidator) Validate(
 	if !ok {
 		return Result{Status: StatusFail, Message: "Wallet did not POST to the Request URI"}
 	}
+	if payload["wallet_metadata"] == nil {
+		return Result{
+			Status: StatusNotApplicable,
+			Message: "the Wallet posted no wallet_metadata, so it publishes no jwks and does " +
+				"not require an encrypted Request Object",
+		}
+	}
 	metadata, err := decodeWalletMetadata(payload["wallet_metadata"])
 	if err != nil {
 		return Result{Status: StatusFail, Message: err.Error()}

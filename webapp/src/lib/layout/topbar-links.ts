@@ -2,69 +2,96 @@
 //
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
-import type { Link } from '@/components/types';
+import {
+	BookOpenCheck,
+	Earth,
+	Network,
+	QrCode,
+	Search,
+	ShieldCheck,
+	TicketX,
+	WalletCards
+} from '@lucide/svelte';
 
 import { m } from '@/i18n';
 
-//
-
-export type ExtraLink = Link & { description: string };
-
-export type ExtraGroup = {
-	label: string;
-	items: ExtraLink[];
-};
-
-export const leftItems: Link[] = [
+export const extraGroups = [
 	{
-		href: '/hub',
-		title: m.Hub()
+		label: m.extras_debugging,
+		tools: [
+			{
+				title: m.extra_test_issuer_verifier,
+				description: m.extras_test_exchange,
+				href: 'https://test-issuer-verifier.credimi.io/',
+				icon: QrCode,
+				iconClass: 'bg-blue-100 [&_rect]:fill-current'
+			},
+			{
+				title: m.extra_headless_wallet,
+				description: m.extras_headless_exchange,
+				href: 'https://headless-wallet.credimi.io/',
+				icon: WalletCards,
+				iconClass: 'bg-purple-100'
+			}
+		]
 	},
 	{
-		href: '/scoreboard',
-		title: m.Scoreboard()
+		label: m.extras_analysis,
+		tools: [
+			{
+				title: m.extra_issuer_verifier_inspector,
+				description: m.extras_inspect_request,
+				href: 'https://capture-issuer-verifier.credimi.io/',
+				icon: Search,
+				iconClass: 'bg-green-100'
+			},
+			{
+				title: m.extra_trust_inspector,
+				description: m.extras_check_lists,
+				href: 'https://trust-inspector.credimi.io/',
+				icon: ShieldCheck,
+				iconClass: 'bg-amber-100'
+			}
+		]
+	},
+	{
+		label: m.extras_infrastructure,
+		tools: [
+			{
+				title: m.extra_lote,
+				description: m.extras_publish_lists,
+				href: 'https://lote.credimi.io/',
+				icon: Network,
+				iconClass: 'bg-orange-100'
+			},
+			{
+				title: m.extra_token_status_list,
+				description: m.extras_revoke,
+				href: 'https://tsl.credimi.io/',
+				icon: TicketX,
+				iconClass: 'bg-red-100'
+			},
+			{
+				title: m.extra_attestation_rulebook,
+				description: m.extras_rules,
+				href: 'https://attestbook.credimi.io/',
+				icon: BookOpenCheck,
+				iconClass: 'bg-teal-100'
+			}
+		]
+	},
+	{
+		label: m.extras_standards,
+		tools: [
+			{
+				title: m.extra_eudi_atlas,
+				description: m.extras_trace_sources,
+				href: 'https://atlas.credimi.io/',
+				icon: Earth,
+				iconClass: 'bg-secondary'
+			}
+		]
 	}
 ];
 
-const tools: ExtraLink[] = [
-	{
-		href: 'https://capture-wallet.credimi.io/',
-		title: m.extra_wallet_metadata_extractor(),
-		description: m.extra_wallet_metadata_extractor_description()
-	},
-	{
-		href: 'https://capture-issuer-verifier.credimi.io/',
-		title: m.extra_issuer_verifier_metadata_extractor(),
-		description: m.extra_issuer_verifier_metadata_extractor_description()
-	},
-	{
-		href: 'https://trust-inspector.credimi.io/',
-		title: m.extra_trust_inspector(),
-		description: m.extra_trust_inspector_description()
-	},
-	{
-		href: 'https://lote.credimi.io/',
-		title: m.extra_tl_lote_onboarding_catalogue(),
-		description: m.extra_tl_lote_onboarding_catalogue_description()
-	},
-	{
-		href: 'https://tsl.credimi.io/',
-		title: m.extra_token_status_list_console(),
-		description: m.extra_token_status_list_console_description()
-	}
-];
-
-const docs: ExtraLink[] = [
-	{
-		href: 'https://atlas.credimi.io/',
-		title: m.extra_eudi_atlas(),
-		description: m.extra_eudi_atlas_description()
-	}
-];
-
-export const extraGroups: ExtraGroup[] = [
-	{ label: m.tools(), items: tools },
-	{ label: m.Docs(), items: docs }
-];
-
-export const extras: ExtraLink[] = extraGroups.flatMap((group) => group.items);
+export const extras = extraGroups.flatMap((group) => group.tools);

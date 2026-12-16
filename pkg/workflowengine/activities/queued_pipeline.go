@@ -25,7 +25,6 @@ import (
 	"github.com/forkbombeu/credimi/pkg/workflowengine/mobiledevicesemaphore"
 	"github.com/pocketbase/pocketbase/core"
 	enumspb "go.temporal.io/api/enums/v1"
-	"go.temporal.io/api/workflowservice/v1"
 	"go.temporal.io/sdk/activity"
 	"go.temporal.io/sdk/client"
 	"go.temporal.io/sdk/temporal"
@@ -126,10 +125,10 @@ type temporalWorkflowStarter interface {
 		workflow interface{},
 		args ...interface{},
 	) (client.WorkflowRun, error)
-	DescribeWorkflowExecution(
+	DescribeWorkflow(
 		ctx context.Context,
 		workflowID, runID string,
-	) (*workflowservice.DescribeWorkflowExecutionResponse, error)
+	) (*client.WorkflowExecutionDescription, error)
 	SignalWorkflow(
 		ctx context.Context,
 		workflowID, runID, signalName string,
@@ -364,10 +363,15 @@ func (a *StartQueuedPipelineActivity) Execute(
 
 // actionAuthorSessionExecutionTimeout bounds a session: its agent child has a
 // 2h timeout, plus device preparation and cleanup.
-const actionAuthorSessionExecutionTimeout = 3 * time.Hour
+// fcafActionAuthorSessionExecutionTimeout bounds an FCAF session, whose agent
+// child has 8h (authorsession.fcafAuthorExecutionTimeout).
+const (
+	actionAuthorSessionExecutionTimeout     = 3 * time.Hour
+	fcafActionAuthorSessionExecutionTimeout = 9 * time.Hour
+)
 
 // startActionAuthorSession starts the "Action author session" of a granted
-// action_author ticket in the runner's agent namespace the ticket names
+// action_author ticket in the runner's namespace the ticket names
 // (runner-<record id>), for the ticket owner's organization. It accepts only a ticket that
 // Credimi signed (ticket_grant), starts the session with Credimi's grant of
 // it instead, and then signals the run Credimi's run grant
@@ -393,7 +397,7 @@ func (a *StartQueuedPipelineActivity) startActionAuthorSession(
 	if err != nil {
 		return result, a.NewMissingOrInvalidPayloadError(err)
 	}
-	// A session runs in its runner's agent namespace, for the organization
+	// A session runs in its runner's namespace, for the organization
 	// that owns the ticket.
 	if !strings.HasPrefix(start.Namespace, canonify.RunnerNamespacePrefix) {
 		return result, a.NewCodedError(errorcodes.MissingOrInvalidPayload, false, fmt.Errorf(
@@ -439,11 +443,15 @@ func (a *StartQueuedPipelineActivity) startActionAuthorSession(
 	sessionInput["grant"] = grant
 
 	config := map[string]any{}
+	executionTimeout := actionAuthorSessionExecutionTimeout
+	if start.Mode == actionauthor.SessionModeFCAF {
+		executionTimeout = fcafActionAuthorSessionExecutionTimeout
+	}
 	applySemaphoreTicketMetadata(config, payload)
 	options := client.StartWorkflowOptions{
 		ID:                       sessionWorkflowID,
 		TaskQueue:                pipelineTaskQueue,
-		WorkflowExecutionTimeout: actionAuthorSessionExecutionTimeout,
+		WorkflowExecutionTimeout: executionTimeout,
 		WorkflowIDReusePolicy:    enumspb.WORKFLOW_ID_REUSE_POLICY_REJECT_DUPLICATE,
 		WorkflowIDConflictPolicy: enumspb.WORKFLOW_ID_CONFLICT_POLICY_FAIL,
 		TypedSearchAttributes: workflowengine.ActionAuthorSessionSearchAttributes(
@@ -590,7 +598,7 @@ func (a *StartQueuedPipelineActivity) startOrReuseWorkflow(
 		return workflowRun.GetID(), workflowRun.GetRunID(), nil
 	case temporal.IsWorkflowExecutionAlreadyStartedError(err):
 		// A retry after the ticket's run already closed: reuse that run.
-		desc, descErr := temporalClient.DescribeWorkflowExecution(ctx, options.ID, "")
+		desc, descErr := temporalclient.Describe(ctx, temporalClient, options.ID, "")
 		if descErr != nil {
 			return "", "", a.NewActivityError(
 				workflowengine.ActivityError{

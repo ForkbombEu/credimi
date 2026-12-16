@@ -16,7 +16,8 @@ const PUSH_RESULT_TITLE: Record<string, string> = {
 	success: 'completed',
 	failed: 'failed',
 	canceled: 'canceled',
-	start_failed: 'failed to start'
+	start_failed: 'failed to start',
+	authoring_done: 'session finished'
 };
 
 const FALLBACK_TITLE = 'finished';
@@ -29,6 +30,8 @@ type PushPayload = {
 	result: string;
 	duration?: string;
 	error?: string;
+	/** A ready body, used as is when set. */
+	summary?: string;
 	url: string;
 };
 
@@ -49,6 +52,8 @@ sw.addEventListener('push', (event) => {
 });
 
 function buildPushBody(payload: PushPayload): string {
+	if (payload.summary) return payload.summary;
+
 	const context: string[] = [];
 	if (payload.organization) context.push(`in ${payload.organization}`);
 	if (payload.duration) context.push(`after ${payload.duration}`);
@@ -92,6 +97,7 @@ function parsePushPayload(raw: string | undefined): PushPayload | null {
 			result: data.result ?? '',
 			duration: typeof data.duration === 'string' ? data.duration : undefined,
 			error: typeof data.error === 'string' ? data.error : undefined,
+			summary: typeof data.summary === 'string' ? data.summary : undefined,
 			url: data.url
 		};
 	} catch {
