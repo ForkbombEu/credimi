@@ -112,7 +112,7 @@ Important related dependencies:
 - `github.com/forkbombeu/eudi-conformance-evidence`: evidence generation and parsing for EUDI conformance artifacts.
 - `github.com/forkbombeu/avdctl`: Android virtual device support used through the mobile automation stack.
 - `github.com/ForkbombEu/stepci-captured-runner`: external binary downloaded into `.bin/` by `make tools`.
-- `github.com/ForkbombEu/medusa-wallet`: headless holder wallet CLI, built from a pinned commit into `.bin/medusa-wallet` (Askar library in `.bin/medusa-wallet-lib/`) by `scripts/build-medusa-wallet.sh`, run by `make tools` and the Dockerfile.
+- `github.com/ForkbombEu/medusa-wallet`: headless holder wallet CLI, installed from a pinned GitHub release by mise and linked into `.bin/medusa-wallet` by `make tools` and the Dockerfile (Linux x64 and ARM64).
 - `github.com/forkbombeu/credimi_plugins`: ecosystem plugins/resources referenced by the product.
 
 Rules:

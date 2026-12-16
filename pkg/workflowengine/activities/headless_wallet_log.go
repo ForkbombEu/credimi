@@ -40,7 +40,7 @@ type StoreHeadlessWalletLogInput struct {
 // the run's pipeline result: the wallet's counterpart of a device log.
 type StoreHeadlessWalletLogActivity struct {
 	workflowengine.BaseActivity
-	headlessWallets
+	dir func(context.Context, string) string
 	app core.App
 }
 
@@ -48,9 +48,9 @@ type StoreHeadlessWalletLogActivity struct {
 // when it runs.
 func NewStoreHeadlessWalletLogActivity(app core.App) *StoreHeadlessWalletLogActivity {
 	return &StoreHeadlessWalletLogActivity{
-		BaseActivity:    workflowengine.BaseActivity{Name: StoreHeadlessWalletLogActivityName},
-		headlessWallets: newHeadlessWallets(app),
-		app:             app,
+		BaseActivity: workflowengine.BaseActivity{Name: StoreHeadlessWalletLogActivityName},
+		dir:          walletDirectory(app),
+		app:          app,
 	}
 }
 
@@ -75,12 +75,8 @@ func (a *StoreHeadlessWalletLogActivity) Execute(
 		return result, a.NewCodedError(errorcodes.MissingOrInvalidPayload, false, err)
 	}
 
-	if _, err := os.Stat(
-		filepath.Join(a.root(), payload.WalletID),
-	); errors.Is(
-		err,
-		os.ErrNotExist,
-	) {
+	dir := a.dir(ctx, payload.WalletID)
+	if _, err := os.Stat(dir); errors.Is(err, os.ErrNotExist) {
 		result.Output = map[string]any{"stored": false, "reason": "no wallet step ran"}
 		return result, nil
 	}
@@ -93,7 +89,7 @@ func (a *StoreHeadlessWalletLogActivity) Execute(
 		return result, a.NewCodedError(errorcodes.DatabaseOperationFailed, true, err)
 	}
 
-	cli, err := a.openCLI(ctx, &a.BaseActivity, payload.WalletID)
+	cli, err := openMedusaCLI(&a.BaseActivity, dir)
 	if err != nil {
 		return result, err
 	}

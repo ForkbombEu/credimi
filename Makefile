@@ -302,7 +302,10 @@ tools: generate $(BIN)
 	mise install -y
 	ln -sf "$$(mise which stepci-captured-runner)" "$(BIN)/stepci-captured-runner"
 	test -x "$(BIN)/stepci-captured-runner"
-	./scripts/build-medusa-wallet.sh "$(BIN)"
+ifeq ($(shell uname -s),Linux)
+	ln -sf "$$(mise which medusa-wallet)" "$(BIN)/medusa-wallet"
+	test -x "$(BIN)/medusa-wallet"
+endif
 
 ## Help:
 help: ## Show this help.

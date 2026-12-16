@@ -24,8 +24,7 @@ func TestStoreHeadlessWalletLog(t *testing.T) {
 	// The fake lists exchanges e2 and e1 once it has been listed before.
 	require.NoError(t, os.WriteFile(filepath.Join(filepath.Dir(f.runsLog), "state"), nil, 0o600))
 	act := NewStoreHeadlessWalletLogActivity(app)
-	act.root = func() string { return f.runs }
-	act.walletKey = func(context.Context, string) (string, error) { return "k", nil }
+	act.dir = f.directory
 	input := func(workflowID string) workflowengine.ActivityInput {
 		return workflowengine.ActivityInput{Payload: StoreHeadlessWalletLogInput{
 			WalletID:   testHeadlessWalletID,

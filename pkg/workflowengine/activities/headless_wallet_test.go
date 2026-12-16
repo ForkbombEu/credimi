@@ -14,13 +14,10 @@ import (
 
 	"github.com/forkbombeu/credimi/pkg/internal/errorcodes"
 	pipelineinternal "github.com/forkbombeu/credimi/pkg/internal/pipeline"
-	"github.com/forkbombeu/credimi/pkg/internal/signedtoken"
 	"github.com/forkbombeu/credimi/pkg/workflowengine"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
-	"go.temporal.io/sdk/activity"
 	"go.temporal.io/sdk/temporal"
-	"go.temporal.io/sdk/testsuite"
 )
 
 // medusaFakeScript stands in for the medusa CLI: it logs its arguments and
@@ -29,7 +26,7 @@ import (
 // $MEDUSA_STDERR and $MEDUSA_EXIT.
 const medusaFakeScript = `#!/bin/sh
 echo "$*" >> "$MEDUSA_RUNS_LOG"
-echo "MEDUSA_WALLET_KEY=$MEDUSA_WALLET_KEY LIB_ASKAR_PATH=$LIB_ASKAR_PATH PROBE=$CREDIMI_SECRET_PROBE" >> "$MEDUSA_ENV_LOG"
+echo "PROBE=$CREDIMI_SECRET_PROBE" >> "$MEDUSA_ENV_LOG"
 case "$3 $4" in
 "exchanges list")
 	if [ -f "$MEDUSA_STATE" ] && [ -n "$MEDUSA_LIST_FAIL" ]; then echo "error: store locked" >&2; exit 1; fi
@@ -57,11 +54,6 @@ func setupMedusaFake(t *testing.T) medusaFixture {
 	bin := t.TempDir()
 	runs := t.TempDir()
 	logs := t.TempDir()
-	require.NoError(t, os.MkdirAll(filepath.Join(bin, "medusa-wallet-lib"), 0o755))
-	require.NoError(
-		t,
-		os.WriteFile(filepath.Join(bin, "medusa-wallet-lib", "libaries_askar.so"), nil, 0o644),
-	)
 	f := medusaFixture{
 		bin:     bin,
 		runs:    runs,
@@ -110,10 +102,13 @@ func (f medusaFixture) runLines(t *testing.T) []string {
 	return strings.Split(strings.TrimSpace(string(data)), "\n")
 }
 
+func (f medusaFixture) directory(_ context.Context, id string) string {
+	return filepath.Join(f.runs, id)
+}
+
 func (f medusaFixture) activity() *HeadlessWalletActivity {
 	a := NewHeadlessWalletActivity(nil)
-	a.root = func() string { return f.runs }
-	a.walletKey = func(context.Context, string) (string, error) { return "k", nil }
+	a.dir = f.directory
 	return a
 }
 
@@ -178,11 +173,7 @@ func TestHeadlessWalletReceive(t *testing.T) {
 
 	env, err := os.ReadFile(f.envLog)
 	require.NoError(t, err)
-	assert.Contains(
-		t,
-		string(env),
-		"MEDUSA_WALLET_KEY=k LIB_ASKAR_PATH="+filepath.Join(f.bin, "medusa-wallet-lib")+" PROBE=\n",
-	)
+	assert.Contains(t, string(env), "PROBE=\n")
 	assert.NotContains(t, string(env), "leaked")
 
 	output, ok := result.Output.(map[string]any)
@@ -350,19 +341,15 @@ func TestHeadlessWalletRejectsBadInput(t *testing.T) {
 }
 
 func TestHeadlessWalletNotInstalled(t *testing.T) {
-	for _, missing := range []string{"medusa-wallet", "medusa-wallet-lib"} {
-		t.Run(missing, func(t *testing.T) {
-			f := setupMedusaFake(t)
-			require.NoError(t, os.RemoveAll(filepath.Join(f.bin, missing)))
-			_, err := f.activity().Execute(context.Background(), walletInput(
-				HeadlessWalletActivityPayload{Operation: "receive", Deeplink: "dl"},
-			))
-			appErr, failure := walletFailure(t, err)
-			assert.True(t, appErr.NonRetryable())
-			assert.Equal(t, errorcodes.Codes[errorcodes.CommandExecutionFailed].Code, appErr.Type())
-			assert.Contains(t, failure.Message, "run make tools")
-		})
-	}
+	f := setupMedusaFake(t)
+	require.NoError(t, os.Remove(filepath.Join(f.bin, "medusa-wallet")))
+	_, err := f.activity().Execute(context.Background(), walletInput(
+		HeadlessWalletActivityPayload{Operation: "receive", Deeplink: "dl"},
+	))
+	appErr, failure := walletFailure(t, err)
+	assert.True(t, appErr.NonRetryable())
+	assert.Equal(t, errorcodes.Codes[errorcodes.CommandExecutionFailed].Code, appErr.Type())
+	assert.Contains(t, failure.Message, "run make tools")
 }
 
 func TestHeadlessWalletFailuresAfterTheOperation(t *testing.T) {
@@ -399,7 +386,7 @@ func TestHeadlessWalletFailuresAfterTheOperation(t *testing.T) {
 func TestDeleteHeadlessWallet(t *testing.T) {
 	runs := t.TempDir()
 	activity := NewDeleteHeadlessWalletActivity(nil)
-	activity.root = func() string { return runs }
+	activity.dir = medusaFixture{runs: runs}.directory
 	dir := filepath.Join(runs, testHeadlessWalletID)
 	require.NoError(t, os.MkdirAll(filepath.Join(dir, "store"), 0o700))
 	input := workflowengine.ActivityInput{
@@ -425,7 +412,7 @@ func TestDeleteHeadlessWallet(t *testing.T) {
 func TestDeleteHeadlessWalletSweepsStaleWallets(t *testing.T) {
 	runs := t.TempDir()
 	activity := NewDeleteHeadlessWalletActivity(nil)
-	activity.root = func() string { return runs }
+	activity.dir = medusaFixture{runs: runs}.directory
 	old := time.Now().Add(-headlessWalletStaleAfter - time.Hour)
 	stale := filepath.Join(runs, HeadlessWalletID("ns/stale"))
 	fresh := filepath.Join(runs, HeadlessWalletID("ns/fresh"))
@@ -446,26 +433,11 @@ func TestDeleteHeadlessWalletSweepsStaleWallets(t *testing.T) {
 	assert.DirExists(t, other)
 }
 
-func TestHeadlessWalletKeyBindsTheNamespace(t *testing.T) {
-	app := newCredimiTestApp(t)
-	act := NewHeadlessWalletActivity(app)
-	var suite testsuite.WorkflowTestSuite
-	env := suite.NewTestActivityEnvironment()
-	type derived struct{ Namespace, Key string }
-	env.RegisterActivityWithOptions(func(ctx context.Context) (derived, error) {
-		key, err := act.walletKey(ctx, testHeadlessWalletID)
-		return derived{activity.GetInfo(ctx).Namespace, key}, err
-	}, activity.RegisterOptions{Name: "derive"})
-
-	value, err := env.ExecuteActivity("derive")
-	require.NoError(t, err)
-	var got derived
-	require.NoError(t, value.Get(&got))
-
-	appKey, err := signedtoken.Key(app, HeadlessWalletKeyLabel)
-	require.NoError(t, err)
-	assert.Equal(t, headlessWalletKey(appKey, got.Namespace, testHeadlessWalletID), got.Key)
-	assert.NotEqual(t, headlessWalletKey(appKey, "another-org", testHeadlessWalletID), got.Key)
+func TestHeadlessWalletDirectoryBindsTheNamespace(t *testing.T) {
+	first := walletDirectoryName("one", testHeadlessWalletID)
+	second := walletDirectoryName("two", testHeadlessWalletID)
+	assert.NotEqual(t, first, second)
+	assert.Regexp(t, headlessWalletIDPattern, first)
 }
 
 func TestHeadlessWalletStrictAreas(t *testing.T) {

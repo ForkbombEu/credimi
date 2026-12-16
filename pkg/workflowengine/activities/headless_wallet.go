@@ -7,7 +7,6 @@ package activities
 import (
 	"bytes"
 	"context"
-	"crypto/hmac"
 	"crypto/sha256"
 	"encoding/hex"
 	"encoding/json"
@@ -25,7 +24,6 @@ import (
 
 	"github.com/forkbombeu/credimi/pkg/internal/errorcodes"
 	pipelineinternal "github.com/forkbombeu/credimi/pkg/internal/pipeline"
-	"github.com/forkbombeu/credimi/pkg/internal/signedtoken"
 	"github.com/forkbombeu/credimi/pkg/utils"
 	"github.com/forkbombeu/credimi/pkg/workflowengine"
 	"github.com/pocketbase/pocketbase/core"
@@ -40,9 +38,6 @@ const (
 	// HeadlessWalletIDConfigKey names the step config key holding the run's
 	// wallet ID, written by the pipeline setup.
 	HeadlessWalletIDConfigKey = "headless_wallet_id"
-	// HeadlessWalletKeyLabel is the signedtoken label the wallet store keys
-	// derive from.
-	HeadlessWalletKeyLabel = "credimi/headless-wallet/v1"
 	// HeadlessWalletDeeplinkPlaceholder is the deeplink the composer writes when
 	// no earlier step provides one.
 	HeadlessWalletDeeplinkPlaceholder = "<deeplink-placeholder>"
@@ -83,18 +78,16 @@ func HeadlessWalletID(runIdentifier string) string {
 	return hex.EncodeToString(sum[:])
 }
 
-// headlessWalletKey returns the store key of a wallet. It binds the worker's
-// namespace, which a pipeline cannot choose, so a wallet ID taken from another
-// organization's run opens nothing.
-func headlessWalletKey(key []byte, namespace, walletID string) string {
-	mac := hmac.New(sha256.New, key)
-	mac.Write([]byte(namespace + "\x00" + walletID))
-	return hex.EncodeToString(mac.Sum(nil))
+func walletDirectoryName(namespace, walletID string) string {
+	return HeadlessWalletID(namespace + "\x00" + walletID)
 }
 
-// headlessWalletRoot returns the directory holding every run's wallet.
-func headlessWalletRoot(app core.App) string {
-	return filepath.Join(app.DataDir(), "headless-wallets")
+// Bind the directory to the worker namespace, not just the supplied wallet ID.
+func walletDirectory(app core.App) func(context.Context, string) string {
+	return func(ctx context.Context, walletID string) string {
+		name := walletDirectoryName(activity.GetInfo(ctx).Namespace, walletID)
+		return filepath.Join(app.DataDir(), "headless-wallets", name)
+	}
 }
 
 // HeadlessWalletActivityPayload is the input of the credimi-headless-wallet step.
@@ -277,34 +270,14 @@ func sortedKeys[V any](m map[string]V) []string {
 // on the pipeline run's wallet.
 type HeadlessWalletActivity struct {
 	workflowengine.BaseActivity
-	headlessWallets
-}
-
-// headlessWallets locates the runs' wallets and derives their store keys.
-type headlessWallets struct {
-	root      func() string
-	walletKey func(ctx context.Context, walletID string) (string, error)
-}
-
-func newHeadlessWallets(app core.App) headlessWallets {
-	return headlessWallets{
-		root: func() string { return headlessWalletRoot(app) },
-		// The key binds the worker's namespace, which a pipeline cannot choose.
-		walletKey: func(ctx context.Context, walletID string) (string, error) {
-			key, err := signedtoken.Key(app, HeadlessWalletKeyLabel)
-			if err != nil {
-				return "", err
-			}
-			return headlessWalletKey(key, activity.GetInfo(ctx).Namespace, walletID), nil
-		},
-	}
+	dir func(context.Context, string) string
 }
 
 // NewHeadlessWalletActivity returns the activity; app is read only when it runs.
 func NewHeadlessWalletActivity(app core.App) *HeadlessWalletActivity {
 	return &HeadlessWalletActivity{
-		BaseActivity:    workflowengine.BaseActivity{Name: HeadlessWalletActivityName},
-		headlessWallets: newHeadlessWallets(app),
+		BaseActivity: workflowengine.BaseActivity{Name: HeadlessWalletActivityName},
+		dir:          walletDirectory(app),
 	}
 }
 
@@ -465,7 +438,7 @@ func (a *HeadlessWalletActivity) prepareCLI(
 	payload HeadlessWalletActivityPayload,
 	walletID string,
 ) (*medusaCLI, error) {
-	dir := filepath.Join(a.root(), walletID)
+	dir := a.dir(ctx, walletID)
 	if err := os.MkdirAll(dir, 0o700); err != nil {
 		errCode := errorcodes.Codes[errorcodes.MkdirFailed]
 		return nil, a.NewActivityError(workflowengine.ActivityError{
@@ -492,43 +465,30 @@ func (a *HeadlessWalletActivity) prepareCLI(
 			Message: err.Error(),
 		})
 	}
-	return a.openCLI(ctx, &a.BaseActivity, walletID)
+	return openMedusaCLI(&a.BaseActivity, dir)
 }
 
-// openCLI finds the installed CLI and builds its environment for a wallet;
-// failures are reported as act's errors.
-func (w headlessWallets) openCLI(
-	ctx context.Context,
-	act *workflowengine.BaseActivity,
-	walletID string,
-) (*medusaCLI, error) {
+// openMedusaCLI passes only allow-listed environment variables to the release binary.
+func openMedusaCLI(act *workflowengine.BaseActivity, dir string) (*medusaCLI, error) {
 	binDir, err := filepath.Abs(utils.GetEnvironmentVariable("BIN", ".bin"))
 	if err != nil {
 		return nil, act.NewActivityError(commandFailure(err.Error(), nil))
 	}
 	binPath := filepath.Join(binDir, "medusa-wallet")
-	libDir := filepath.Join(binDir, "medusa-wallet-lib")
-	libs, _ := filepath.Glob(filepath.Join(libDir, "libaries_askar.*"))
 	if info, statErr := os.Stat(binPath); statErr != nil || !info.Mode().IsRegular() ||
-		info.Mode().Perm()&0o111 == 0 || len(libs) == 0 {
+		info.Mode().Perm()&0o111 == 0 {
 		return nil, act.NewNonRetryableActivityError(commandFailure(
 			fmt.Sprintf("medusa-wallet is not installed in %s: run make tools", binDir),
 			nil,
 		))
 	}
-	key, err := w.walletKey(ctx, walletID)
-	if err != nil {
-		return nil, act.NewActivityError(
-			commandFailure("cannot derive the wallet key: "+err.Error(), nil),
-		)
-	}
-	env := []string{"MEDUSA_WALLET_KEY=" + key, "LIB_ASKAR_PATH=" + libDir}
+	env := make([]string, 0, len(headlessWalletEnvPassthrough))
 	for _, name := range headlessWalletEnvPassthrough {
 		if value, ok := os.LookupEnv(name); ok {
 			env = append(env, name+"="+value)
 		}
 	}
-	return &medusaCLI{binPath: binPath, dir: filepath.Join(w.root(), walletID), env: env}, nil
+	return &medusaCLI{binPath: binPath, dir: dir, env: env}, nil
 }
 
 // medusaCLI runs CLI commands on one wallet.
@@ -641,7 +601,7 @@ type DeleteHeadlessWalletInput struct {
 // the wallets no step touched for headlessWalletStaleAfter.
 type DeleteHeadlessWalletActivity struct {
 	workflowengine.BaseActivity
-	root func() string
+	dir func(context.Context, string) string
 }
 
 // NewDeleteHeadlessWalletActivity returns the activity; app is read only when
@@ -649,7 +609,7 @@ type DeleteHeadlessWalletActivity struct {
 func NewDeleteHeadlessWalletActivity(app core.App) *DeleteHeadlessWalletActivity {
 	return &DeleteHeadlessWalletActivity{
 		BaseActivity: workflowengine.BaseActivity{Name: DeleteHeadlessWalletActivityName},
-		root:         func() string { return headlessWalletRoot(app) },
+		dir:          walletDirectory(app),
 	}
 }
 
@@ -662,7 +622,7 @@ func (a *DeleteHeadlessWalletActivity) Name() string {
 // stale wallets of runs whose cleanup never ran. Stale wallets that cannot be
 // deleted are listed in the output and do not fail the run's cleanup.
 func (a *DeleteHeadlessWalletActivity) Execute(
-	_ context.Context,
+	ctx context.Context,
 	input workflowengine.ActivityInput,
 ) (workflowengine.ActivityResult, error) {
 	var result workflowengine.ActivityResult
@@ -678,11 +638,14 @@ func (a *DeleteHeadlessWalletActivity) Execute(
 			Message: err.Error(),
 		})
 	}
-	root := a.root()
-	if err := os.RemoveAll(filepath.Join(root, payload.WalletID)); err != nil {
+	dir := a.dir(ctx, payload.WalletID)
+	if err := os.RemoveAll(dir); err != nil {
 		return result, a.NewActivityError(commandFailure(err.Error(), nil))
 	}
-	swept, sweepErrors := sweepStaleHeadlessWallets(root, time.Now().Add(-headlessWalletStaleAfter))
+	swept, sweepErrors := sweepStaleHeadlessWallets(
+		filepath.Dir(dir),
+		time.Now().Add(-headlessWalletStaleAfter),
+	)
 	output := map[string]any{"deleted": true, "stale_deleted": swept}
 	if len(sweepErrors) > 0 {
 		output["stale_errors"] = sweepErrors
