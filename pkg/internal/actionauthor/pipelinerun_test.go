@@ -5,7 +5,6 @@
 package actionauthor
 
 import (
-	"fmt"
 	"strings"
 	"testing"
 
@@ -73,47 +72,6 @@ func TestParsePipelineRunReference(t *testing.T) {
 			)
 		})
 	}
-}
-
-func TestMaestroOutputTail(t *testing.T) {
-	t.Run("noise removed", func(t *testing.T) {
-		stdout := strings.Join([]string{
-			"WARNING: A restricted method in java.lang.System has been called",
-			"SLF4J: No SLF4J providers were found.",
-			"kotlin-logging: initializing",
-			"Running on emulator-5554",
-			"",
-			"Launch app \"eu.wallet\"... COMPLETED",
-			"Assert that \"MY WALLET\" is visible... FAILED",
-			"   ",
-			"Element not found: Text matching regex: MY WALLET\r",
-		}, "\n")
-		assert.Equal(t, strings.Join([]string{
-			"Running on emulator-5554",
-			"Launch app \"eu.wallet\"... COMPLETED",
-			"Assert that \"MY WALLET\" is visible... FAILED",
-			"Element not found: Text matching regex: MY WALLET",
-		}, "\n"), MaestroOutputTail(stdout))
-	})
-
-	t.Run("noise only and long output", func(t *testing.T) {
-		assert.Empty(t, MaestroOutputTail("WARNING: x\nSLF4J: y\n"))
-
-		lines := make([]string, 0, 60)
-		for i := range 60 {
-			lines = append(lines, fmt.Sprintf("line %d", i))
-		}
-		assert.Equal(
-			t,
-			strings.Join(lines[20:], "\n"),
-			MaestroOutputTail(strings.Join(lines, "\n")),
-		)
-
-		long := strings.Repeat(strings.Repeat("é", 199)+"\n", 30) + "end"
-		tail := MaestroOutputTail(long)
-		assert.Len(t, []rune(tail), 4000)
-		assert.True(t, strings.HasSuffix(long, tail))
-	})
 }
 
 func TestSlotForCategory(t *testing.T) {

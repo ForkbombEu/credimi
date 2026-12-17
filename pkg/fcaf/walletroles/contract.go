@@ -58,7 +58,8 @@ type ScreenshotCondition string
 const (
 	// ScreenshotGated is top-level, after a non-optional check passed.
 	ScreenshotGated ScreenshotCondition = "gated"
-	// ScreenshotWhileScreen is inside a runFlow with when:.
+	// ScreenshotWhileScreen is inside a runFlow with when:; ScreenshotTake.NamesScreen says
+	// whether that when names a screen.
 	ScreenshotWhileScreen ScreenshotCondition = "while-screen"
 	// ScreenshotUnconditional is top-level, before any non-optional check.
 	ScreenshotUnconditional ScreenshotCondition = "unconditional"
@@ -442,22 +443,33 @@ var strictChecks = []string{
 	"extendedWaitUntil",
 }
 
+// ScreenshotTake is one takeScreenshot command of a flow: its condition and, for a
+// ScreenshotWhileScreen one, whether an enclosing runFlow when names a particular screen.
+type ScreenshotTake struct {
+	Condition   ScreenshotCondition
+	NamesScreen bool
+}
+
 // ScreenshotConditions returns, for every screenshot a Maestro flow stores,
-// the condition of each takeScreenshot command of that name. guard bounds the
-// walk (yamlwalk.New): an alias cycle is skipped, and a walk that spends the
+// each takeScreenshot command of that name. guard bounds the walk
+// (yamlwalk.New): an alias cycle is skipped, and a walk that spends the
 // budget returns what it found until then, with guard.Stopped() true.
 func ScreenshotConditions(
 	guard *yamlwalk.Guard,
 	code string,
-) (map[string][]ScreenshotCondition, error) {
+) (map[string][]ScreenshotTake, error) {
 	commands, err := flowCommandList(code)
 	if err != nil {
 		return nil, err
 	}
-	conditions := map[string][]ScreenshotCondition{}
+	walk := screenshotWalk{
+		guard:   guard,
+		takes:   map[string][]ScreenshotTake{},
+		screens: map[*yaml.Node]bool{},
+	}
 	strict := false
-	walkScreenshots(guard, commands, &strict, false, conditions)
-	return conditions, nil
+	walk.walk(commands, &strict, false, false)
+	return walk.takes, nil
 }
 
 // flowCommandList returns the YAML sequence node of a Maestro flow's
@@ -549,13 +561,25 @@ func strictCheckHolds(options *yaml.Node) bool {
 	return optional == nil || isPlainFalse(optional)
 }
 
-func walkScreenshots(
-	guard *yamlwalk.Guard,
-	commands *yaml.Node,
-	strict *bool,
-	inWhen bool,
-	conditions map[string][]ScreenshotCondition,
-) {
+// screenshotWalk collects a flow's screenshots for ScreenshotConditions.
+type screenshotWalk struct {
+	guard   *yamlwalk.Guard
+	takes   map[string][]ScreenshotTake
+	screens map[*yaml.Node]bool // whenNamesScreen per when node; aliases reach one node many times
+}
+
+// namesScreen is whenNamesScreen(when), judged once per node.
+func (w *screenshotWalk) namesScreen(when *yaml.Node) bool {
+	names, ok := w.screens[when]
+	if !ok {
+		names = whenNamesScreen(when)
+		w.screens[when] = names
+	}
+	return names
+}
+
+func (w *screenshotWalk) walk(commands *yaml.Node, strict *bool, inWhen, namesScreen bool) {
+	guard := w.guard
 	if commands == nil || !guard.Enter(commands) {
 		return
 	}
@@ -586,22 +610,25 @@ func walkScreenshots(
 				case *strict:
 					condition = ScreenshotGated
 				}
-				conditions[name] = append(conditions[name], condition)
+				w.takes[name] = append(w.takes[name], ScreenshotTake{
+					Condition:   condition,
+					NamesScreen: namesScreen,
+				})
 			case key == "runFlow":
 				nested := nestedCommands(value)
-				if mappingValue(value, "when") != nil {
+				if when := mappingValue(value, "when"); when != nil {
 					branch := *strict
-					walkScreenshots(guard, nested, &branch, true, conditions)
+					w.walk(nested, &branch, true, namesScreen || w.namesScreen(when))
 					continue
 				}
-				walkScreenshots(guard, nested, strict, inWhen, conditions)
+				w.walk(nested, strict, inWhen, namesScreen)
 			case key == "retry":
-				walkScreenshots(guard, nestedCommands(value), strict, inWhen, conditions)
+				w.walk(nestedCommands(value), strict, inWhen, namesScreen)
 			case key == "repeat":
 				// A repeat body may never run, so its checks prove nothing
 				// for later commands.
 				body := *strict
-				walkScreenshots(guard, nestedCommands(value), &body, inWhen, conditions)
+				w.walk(nestedCommands(value), &body, inWhen, namesScreen)
 			case slices.Contains(strictChecks, key):
 				if !inWhen && strictCheckHolds(value) {
 					*strict = true

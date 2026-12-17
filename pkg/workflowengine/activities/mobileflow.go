@@ -634,7 +634,7 @@ func (a *RunMobileFlowActivity) Execute(
 		ctx,
 		input.Payload,
 		func(failure workflowengine.ActivityError) error {
-			withFlowReport(failure.Details)
+			withMaestroFacts(failure.Details, "stdout")
 			return a.NewActivityError(failure)
 		},
 		map[string]mobile.ErrorCode{
@@ -654,18 +654,22 @@ func (a *RunMobileFlowActivity) Execute(
 	if err != nil {
 		return workflowengine.ActivityResult{}, err
 	}
-	withFlowReport(res)
+	withMaestroFacts(res, "output")
 
 	return workflowengine.ActivityResult{
 		Output: res,
 	}, nil
 }
 
-// withFlowReport replaces credimi-extra's flow report in a run's output or
-// failure details with Credimi's maestroflow.Report.
-func withFlowReport(m map[string]any) {
+// withMaestroFacts replaces credimi-extra's flow report in a run's output or failure details
+// with Credimi's maestroflow.Report, and adds maestroflow.OutputTailKey, the tail of Maestro's
+// stdout (under stdoutKey: "output" in an output, "stdout" in failure details) when Maestro ran.
+func withMaestroFacts(m map[string]any, stdoutKey string) {
 	if report, ok := m[mobile.FlowReportKey].(*mobile.FlowReport); ok {
 		m[maestroflow.ReportKey] = flowReport(report)
+	}
+	if stdout, ok := m[stdoutKey].(string); ok {
+		m[maestroflow.OutputTailKey] = maestroflow.OutputTail(stdout)
 	}
 }
 

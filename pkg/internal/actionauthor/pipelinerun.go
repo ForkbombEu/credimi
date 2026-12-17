@@ -45,8 +45,6 @@ const ExternalSourceVersion = "installed_from_external_source"
 const (
 	pipelineWorkflowIDPrefix = "Pipeline-"
 	runsPathMarker           = "/my/tests/runs/"
-	maestroTailLines         = 40
-	maestroTailChars         = 4000
 	httpBodyOutputMarker     = ".outputs.body."
 	notOwnedNote             = "this action belongs to another organization: save a fixed copy under a new name, then change the pipeline to use it"
 	otherWalletNote          = "this action is not of the session's wallet: start a session on %s"
@@ -59,8 +57,6 @@ const (
 var (
 	// pipelinePathMarkers are the webapp paths of a pipeline.
 	pipelinePathMarkers = []string{"/my/pipelines/", "/hub/pipelines/"}
-	// maestroNoise matches the JVM warnings Maestro prints on every start.
-	maestroNoise = regexp.MustCompile(`^(WARNING:|kotlin-logging:|SLF4J)`)
 	// stepOutputReference is a parameter value that is exactly one step's outputs.
 	stepOutputReference = regexp.MustCompile(
 		`^\$\{\{\s*([A-Za-z0-9_-]+)\.outputs(?:\.[^}]*)?\s*\}\}$`,
@@ -140,27 +136,6 @@ func pipelinePath(text string) (string, bool) {
 	return text, true
 }
 
-// MaestroOutputTail returns the last 40 non-empty lines of Maestro's stdout
-// that are not JVM noise, at most 4000 characters, keeping the end.
-func MaestroOutputTail(stdout string) string {
-	kept := []string{}
-	for _, line := range strings.Split(stdout, "\n") {
-		line = strings.TrimRight(line, "\r")
-		if strings.TrimSpace(line) == "" || maestroNoise.MatchString(line) {
-			continue
-		}
-		kept = append(kept, line)
-	}
-	if len(kept) > maestroTailLines {
-		kept = kept[len(kept)-maestroTailLines:]
-	}
-	tail := []rune(strings.Join(kept, "\n"))
-	if len(tail) > maestroTailChars {
-		tail = tail[len(tail)-maestroTailChars:]
-	}
-	return string(tail)
-}
-
 // SlotForCategory returns the slot whose actions are saved with category.
 func SlotForCategory(category string) (string, bool) {
 	for slot, rule := range Slots {
@@ -219,7 +194,7 @@ func DescribeFailedStep(
 		Message:    failure.Message,
 		Notes:      []string{},
 	}
-	described.OutputTail = MaestroOutputTail(failure.Stdout)
+	described.OutputTail = maestroflow.OutputTail(failure.Stdout)
 	if failure.Flow != nil {
 		described.FailedCommand = failure.Flow.FailedCommand
 	}

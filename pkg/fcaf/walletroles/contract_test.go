@@ -275,12 +275,12 @@ func TestScreenshotConditions(t *testing.T) {
 	for _, testCase := range []struct {
 		name     string
 		commands string
-		want     map[string][]ScreenshotCondition
+		want     map[string][]ScreenshotTake
 	}{
 		{
 			name:     "unconditional screenshot",
 			commands: "- takeScreenshot: launch\n",
-			want:     map[string][]ScreenshotCondition{"launch": {ScreenshotUnconditional}},
+			want:     map[string][]ScreenshotTake{"launch": {{Condition: ScreenshotUnconditional}}},
 		},
 		{
 			name: "optional wait does not gate",
@@ -291,12 +291,12 @@ func TestScreenshotConditions(t *testing.T) {
 - takeScreenshot:
     path: home
 `,
-			want: map[string][]ScreenshotCondition{"home": {ScreenshotUnconditional}},
+			want: map[string][]ScreenshotTake{"home": {{Condition: ScreenshotUnconditional}}},
 		},
 		{
 			name:     "strict assertion gates",
 			commands: "- assertVisible: Done\n- takeScreenshot: done\n",
-			want:     map[string][]ScreenshotCondition{"done": {ScreenshotGated}},
+			want:     map[string][]ScreenshotTake{"done": {{Condition: ScreenshotGated}}},
 		},
 		{
 			name: "screenshot inside when",
@@ -306,7 +306,58 @@ func TestScreenshotConditions(t *testing.T) {
     commands:
       - takeScreenshot: error
 `,
-			want: map[string][]ScreenshotCondition{"error": {ScreenshotWhileScreen}},
+			want: map[string][]ScreenshotTake{
+				"error": {{Condition: ScreenshotWhileScreen, NamesScreen: true}},
+			},
+		},
+		{
+			name: "when that names no screen",
+			commands: `- runFlow:
+    when:
+      platform: Android
+    commands:
+      - takeScreenshot: error
+`,
+			want: map[string][]ScreenshotTake{"error": {{Condition: ScreenshotWhileScreen}}},
+		},
+		{
+			name: "pattern when",
+			commands: `- runFlow:
+    when:
+      visible: ".*"
+    commands:
+      - takeScreenshot: error
+`,
+			want: map[string][]ScreenshotTake{"error": {{Condition: ScreenshotWhileScreen}}},
+		},
+		{
+			name: "literal id",
+			commands: `- runFlow:
+    when:
+      visible:
+        id: "notice"
+    commands:
+      - takeScreenshot: error
+`,
+			want: map[string][]ScreenshotTake{
+				"error": {{Condition: ScreenshotWhileScreen, NamesScreen: true}},
+			},
+		},
+		{
+			name: "outer when names the screen",
+			commands: `- runFlow:
+    when:
+      visible: Error
+    commands:
+      - runFlow:
+          when:
+            platform: Android
+          commands:
+            - takeScreenshot: error
+`,
+			want: map[string][]ScreenshotTake{
+				"error": {{Condition: ScreenshotWhileScreen, NamesScreen: true}},
+			},
 		},
 		{
 			name: "strict check inside when does not gate later screenshots",
@@ -317,12 +368,12 @@ func TestScreenshotConditions(t *testing.T) {
       - assertVisible: Error
 - takeScreenshot: after
 `,
-			want: map[string][]ScreenshotCondition{"after": {ScreenshotUnconditional}},
+			want: map[string][]ScreenshotTake{"after": {{Condition: ScreenshotUnconditional}}},
 		},
 		{
 			name:     "scalar commands are ignored",
 			commands: "- \"stopApp\"\n- takeScreenshot: stopped\n",
-			want:     map[string][]ScreenshotCondition{"stopped": {ScreenshotUnconditional}},
+			want:     map[string][]ScreenshotTake{"stopped": {{Condition: ScreenshotUnconditional}}},
 		},
 		{
 			name: "strict check inside repeat does not gate later screenshots",
@@ -332,7 +383,7 @@ func TestScreenshotConditions(t *testing.T) {
       - assertVisible: Done
 - takeScreenshot: after
 `,
-			want: map[string][]ScreenshotCondition{"after": {ScreenshotUnconditional}},
+			want: map[string][]ScreenshotTake{"after": {{Condition: ScreenshotUnconditional}}},
 		},
 		{
 			name: "optional yes does not gate",
@@ -341,7 +392,7 @@ func TestScreenshotConditions(t *testing.T) {
     optional: yes
 - takeScreenshot: after
 `,
-			want: map[string][]ScreenshotCondition{"after": {ScreenshotUnconditional}},
+			want: map[string][]ScreenshotTake{"after": {{Condition: ScreenshotUnconditional}}},
 		},
 		{
 			name: "quoted optional false does not gate",
@@ -350,7 +401,7 @@ func TestScreenshotConditions(t *testing.T) {
     optional: "false"
 - takeScreenshot: after
 `,
-			want: map[string][]ScreenshotCondition{"after": {ScreenshotUnconditional}},
+			want: map[string][]ScreenshotTake{"after": {{Condition: ScreenshotUnconditional}}},
 		},
 		{
 			name: "plain optional false gates",
@@ -359,7 +410,7 @@ func TestScreenshotConditions(t *testing.T) {
     optional: false
 - takeScreenshot: after
 `,
-			want: map[string][]ScreenshotCondition{"after": {ScreenshotGated}},
+			want: map[string][]ScreenshotTake{"after": {{Condition: ScreenshotGated}}},
 		},
 		{
 			name: "tagged optional false gates",
@@ -368,7 +419,7 @@ func TestScreenshotConditions(t *testing.T) {
     optional: !!bool false
 - takeScreenshot: after
 `,
-			want: map[string][]ScreenshotCondition{"after": {ScreenshotGated}},
+			want: map[string][]ScreenshotTake{"after": {{Condition: ScreenshotGated}}},
 		},
 	} {
 		t.Run(testCase.name, func(t *testing.T) {

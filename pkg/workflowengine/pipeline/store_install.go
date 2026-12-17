@@ -11,7 +11,6 @@ import (
 	"strings"
 	"time"
 
-	"github.com/forkbombeu/credimi/pkg/internal/actionauthor"
 	"github.com/forkbombeu/credimi/pkg/internal/errorcodes"
 	"github.com/forkbombeu/credimi/pkg/workflowengine"
 	"github.com/forkbombeu/credimi/pkg/workflowengine/activities"
@@ -234,7 +233,7 @@ func storeFlowFailure(err error) string {
 	report := maestroflow.Decode(failure.Details[maestroflow.ReportKey])
 	if report != nil && report.FailedCommand != "" {
 		stdout, _ := failure.Details["stdout"].(string)
-		return report.FailedCommand + "; last output lines:\n" + actionauthor.MaestroOutputTail(
+		return report.FailedCommand + "; last output lines:\n" + maestroflow.OutputTail(
 			stdout,
 		)
 	}

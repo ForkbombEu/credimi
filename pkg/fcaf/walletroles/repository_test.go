@@ -445,7 +445,11 @@ func requireReferenceMatches(t *testing.T, role Role, apps map[string]App) {
 			continue
 		}
 		for _, condition := range recorded {
-			assert.Equalf(t, shot.When, condition, "screenshot %q", shot.Name)
+			assert.Equalf(t, shot.When, condition.Condition, "screenshot %q", shot.Name)
+			if shot.When == ScreenshotWhileScreen {
+				assert.Truef(t, condition.NamesScreen,
+					"screenshot %q is taken under a when that names no screen", shot.Name)
+			}
 		}
 	}
 

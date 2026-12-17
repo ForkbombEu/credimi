@@ -3,9 +3,10 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
 // Package maestroflow is Credimi's reading of what Maestro reported about the
-// commands of one mobile flow run. It is produced by credimi-extra's
-// mobile.FlowReport through RunMobileFlowActivity, which converts it field by
-// field, so code built without the credimi_extra tag can read it.
+// commands of one mobile flow run, and the tail of its console output. The
+// report is produced by credimi-extra's mobile.FlowReport through
+// RunMobileFlowActivity, which converts it field by field, so code built
+// without the credimi_extra tag can read it.
 package maestroflow
 
 import "encoding/json"

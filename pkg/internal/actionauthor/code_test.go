@@ -1902,7 +1902,7 @@ func TestValidateCodeRefusesLooseWhileScreenScreenshots(t *testing.T) {
 		{`visible: ".*://.*"`, true},
 		{`visible: ".*not available.*"`, false},
 		{`visible: ".*zqx.*"`, true},     // too short between two `.*`
-		{`visible: ".*loading.*"`, true}, // in a sentence of codeAnyScreenProbes
+		{`visible: ".*loading.*"`, true}, // in a sentence of walletroles' anyScreenProbes
 		// A `|` the wallet shows is escaped; an escaped backslash before a `|` is no escape.
 		{`visible: "Error \\| retry"`, false},
 		{`visible: "Error\\\\|.*"`, true},

@@ -12,7 +12,6 @@ import (
 	"strings"
 	"time"
 
-	"github.com/forkbombeu/credimi/pkg/internal/actionauthor"
 	pipelineresults "github.com/forkbombeu/credimi/pkg/internal/pipeline_results"
 	"github.com/forkbombeu/credimi/pkg/utils"
 	"github.com/forkbombeu/credimi/pkg/workflowengine"
@@ -659,9 +658,9 @@ func runStepFailure(step workflowengine.WorkflowError) RunStepFailure {
 		entry.FailedCommand = capRunStepFailureText(redact(report.FailedCommand))
 	}
 	if stdout, _ := step.Details["stdout"].(string); stdout != "" {
-		entry.OutputTail = actionauthor.MaestroOutputTail(redact(stdout))
+		entry.OutputTail = maestroflow.OutputTail(redact(stdout))
 	} else if stderr, _ := step.Details["stderr"].(string); stderr != "" {
-		entry.OutputTail = actionauthor.MaestroOutputTail(redact(stderr))
+		entry.OutputTail = maestroflow.OutputTail(redact(stderr))
 	}
 	return entry
 }
