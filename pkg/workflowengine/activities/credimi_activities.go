@@ -53,6 +53,7 @@ func CredimiActivities(app core.App) []workflowengine.ExecutableActivity {
 		NewCheckActionAuthorProtocolOutcomeActivity(app),
 		NewListActionAuthorWalletActionsActivity(app),
 		NewCheckActionAuthorPlanActivity(app),
+		NewCheckActionAuthorCodeActivity(app),
 		NewReadActionAuthorPipelineRunActivity(app),
 		NewResolveActionAuthorReferenceActivity(app),
 		NewListActionAuthorFCAFRolesActivity(app),

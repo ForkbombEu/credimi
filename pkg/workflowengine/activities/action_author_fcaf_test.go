@@ -901,3 +901,92 @@ func TestDescribeActionAuthorFCAFRoleTwinsCredentialsForJWTProof(t *testing.T) {
 	var appErr *temporal.ApplicationError
 	require.False(t, errors.As(err, &appErr) && appErr.NonRetryable())
 }
+
+// Check action author code applies the FCAF role of the plan: a role's
+// reference flow passes, and a while-screen screenshot under a condition that
+// names no screen is loose.
+func TestCheckActionAuthorCodeAppliesTheFCAFRole(t *testing.T) {
+	setFCAFTestEnv(t)
+	app, session, _ := authorSaveFixture(t)
+	scope := testFCAFScope(t)
+	role, ok := scope.Contract.Role("fcaf-expect-no-matching-document")
+	require.True(t, ok)
+	slot, ok := actionauthor.SlotForCategory(role.Category)
+	require.True(t, ok)
+	plan := actionauthor.Spec{
+		Slot:     slot,
+		Outcome:  actionauthor.FCAFOutcome(role.Outcome),
+		FCAFRole: role.Name,
+	}
+	for _, name := range role.Parameters {
+		plan.Parameters = append(plan.Parameters, actionauthor.ParameterSpec{
+			Name: name,
+			Source: actionauthor.SourceSpec{
+				Kind:  actionauthor.SourceLiteral,
+				Value: "openid4vp://x",
+			},
+		})
+	}
+	plan = withStarts(plan, scope.Contract.StartsFrom(role))
+	check := func(code string) []string {
+		t.Helper()
+		a := NewCheckActionAuthorCodeActivity(app)
+		a.authorSessionLookup = fcafSessionLookup(t, app, session).lookup()
+		output, err := a.check(t.Context(), authorTestCaller(), CheckActionAuthorCodeInput{
+			Plan:      plan,
+			PackageID: "eu.europa.ec.euidi",
+			Code:      code,
+		})
+		require.NoError(t, err)
+		return output.Problems
+	}
+
+	require.Equal(t, []string{}, check(role.ReferenceCode))
+	const anchored = `visible: "The requested document is not available.*"`
+	require.Equal(t, 1, strings.Count(role.ReferenceCode, anchored))
+	require.Equal(t, []string{
+		"screenshot no-match-notice decides the verdict while its screen is shown: take it inside " +
+			"runFlow when: visible with that screen's own words or a literal id, not a pattern: each `|` " +
+			"alternative a literal of at least 3 characters (5 between a leading and a trailing `.*`) " +
+			"with ( ) [ ] { } . * + ? ^ $ | \\ escaped, at most a leading or trailing `.*`, matching no " +
+			"unrelated text",
+	}, check(strings.Replace(role.ReferenceCode, anchored, `visible: ".*"`, 1)))
+}
+
+// Check action author plan answers the apps an FCAF plan's code may target:
+// the wallet and, for a role that drives it, the contract's browser; no
+// store pages.
+func TestCheckActionAuthorPlanFCAFApps(t *testing.T) {
+	setFCAFTestEnv(t)
+	app, session, _ := authorSaveFixture(t)
+	scope := testFCAFScope(t)
+	role, ok := scope.Contract.Role("fcaf-dc-api-present")
+	require.True(t, ok)
+	slot, ok := actionauthor.SlotForCategory(role.Category)
+	require.True(t, ok)
+	plan := actionauthor.Spec{
+		Slot:     slot,
+		Outcome:  actionauthor.FCAFOutcome(role.Outcome),
+		FCAFRole: role.Name,
+	}
+	for _, name := range role.Parameters {
+		plan.Parameters = append(plan.Parameters, actionauthor.ParameterSpec{
+			Name: name,
+			Source: actionauthor.SourceSpec{
+				Kind:  actionauthor.SourceLiteral,
+				Value: "https://x.example",
+			},
+		})
+	}
+	plan = withStarts(plan, scope.Contract.StartsFrom(role))
+	a := NewCheckActionAuthorPlanActivity(app)
+	a.authorSessionLookup = fcafSessionLookup(t, app, session).lookup()
+	output, err := a.check(t.Context(), authorTestCaller(), CheckActionAuthorPlanInput{
+		Plan:      plan,
+		PackageID: "eu.europa.ec.euidi",
+	})
+	require.NoError(t, err)
+	require.Equal(t, []string{}, output.Problems)
+	require.Equal(t, []string{"eu.europa.ec.euidi", "com.android.chrome"}, output.AppIDs)
+	require.Equal(t, []string{}, output.StoreLinks)
+}

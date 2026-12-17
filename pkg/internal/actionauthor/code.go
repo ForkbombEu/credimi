@@ -23,7 +23,7 @@ import (
 // codeHeaderKeys are the keys the header document may carry.
 var codeHeaderKeys = []string{"appId", "env", "name", "tags"}
 
-// codeAllowedCommands is the Maestro command allowlist shared with the runner's validator.
+// codeAllowedCommands is the Maestro command allowlist.
 var codeAllowedCommands = map[string]bool{
 	"launchApp":             true,
 	"tapOn":                 true,
@@ -54,8 +54,8 @@ var codeAllowedCommands = map[string]bool{
 // codeNestedCommands are the commands whose inline `commands` are walked.
 var codeNestedCommands = map[string]bool{"runFlow": true, "retry": true, "repeat": true}
 
-// codeInteractions are the commands that act on the app; the runner's
-// validator uses the same list for the final assertion rule.
+// codeInteractions are the commands that act on the app, as the final
+// assertion rule reads them.
 var codeInteractions = map[string]bool{
 	"tapOn":              true,
 	"doubleTapOn":        true,
@@ -167,9 +167,59 @@ func FCAFAppIDs(role walletroles.Role, packages map[walletroles.App]string) []st
 	return ids
 }
 
+// ActionCodeScope returns the scope ValidateCode checks an action of the plan
+// spec in, for the selection whose app is packageID: the apps it may target,
+// the plan's parameters, the store pages it may open and its wait; for a plan
+// bound to an FCAF role, the role (CheckFCAFPlan against fcaf, the session's
+// FCAF scope, nil for chat) and its apps instead of store pages. An empty
+// plan (no slot) may target only packageID.
+func ActionCodeScope(
+	spec *Spec,
+	selection Selection,
+	packageID string,
+	fcaf *FCAFScope,
+) (CodeScope, *walletroles.Role, error) {
+	scope := CodeScope{
+		AppIDs:      AllowedAppIDs(packageID, spec.Slot, selection.Platform),
+		Parameters:  ParameterNames(spec.Parameters),
+		StoreLinks:  StoreLinks(spec.Slot, selection.Platform, packageID, selection.StoreURL),
+		WaitSeconds: spec.WaitSeconds,
+	}
+	if spec.FCAFRole == "" {
+		return scope, nil, nil
+	}
+	if fcaf == nil {
+		return CodeScope{}, nil, fmt.Errorf("%w: fcaf_role needs an FCAF session", ErrInvalid)
+	}
+	role, err := CheckFCAFPlan(fcaf, spec)
+	if err != nil {
+		return CodeScope{}, nil, err
+	}
+	packages := map[walletroles.App]string{
+		walletroles.AppWallet:  packageID,
+		walletroles.AppBrowser: fcaf.Contract.Reference.AppIDs[walletroles.AppBrowser],
+	}
+	scope.AppIDs = FCAFAppIDs(role, packages)
+	scope.StoreLinks = nil
+	scope.FCAF = &FCAFCodeScope{Role: role, Packages: packages}
+	return scope, &role, nil
+}
+
 // ValidateCode returns every reason a Maestro action cannot be accepted, once
 // each and in discovery order; an empty result means the action is valid.
 func ValidateCode(code string, scope CodeScope) []string {
+	return validateCode(code, scope, false)
+}
+
+// ValidateExploration returns every reason the agent may not run flow (a
+// header and a command list) while exploring: ValidateCode's rules except
+// those of a whole action (header name, FCAF header app, launch, start, state
+// condition, tap anchors, screenshots and the final command).
+func ValidateExploration(flow string, scope CodeScope) []string {
+	return validateCode(flow, scope, true)
+}
+
+func validateCode(code string, scope CodeScope, exploration bool) []string {
 	parameters := scope.Parameters
 	docs, err := codeDocuments(code)
 	if err != nil {
@@ -183,10 +233,11 @@ func ValidateCode(code string, scope CodeScope) []string {
 			"expected two YAML documents (header, `---`, command list), found %d", len(docs))}
 	}
 	v := codeValidator{
-		appIDs:     scope.AppIDs,
-		parameters: parameters,
-		storeLinks: scope.StoreLinks,
-		fcaf:       scope.FCAF,
+		appIDs:      scope.AppIDs,
+		parameters:  parameters,
+		storeLinks:  scope.StoreLinks,
+		fcaf:        scope.FCAF,
+		exploration: exploration,
 	}
 	header, commands := docs[0], docs[1]
 	if header == nil || header.Kind != yaml.MappingNode {
@@ -220,7 +271,7 @@ func ValidateCode(code string, scope CodeScope) []string {
 	}
 
 	v.header(header)
-	if scope.FCAF != nil {
+	if scope.FCAF != nil && !exploration {
 		v.fcafHeader(header, scope.FCAF)
 		v.fcafLaunch(header, commands, scope.FCAF)
 	}
@@ -229,7 +280,10 @@ func ValidateCode(code string, scope CodeScope) []string {
 	for _, problem := range codeForeignIDs(v.guard(yamlwalk.NewOnce()), commands, scope.AppIDs) {
 		v.add(problem)
 	}
-	if scope.FCAF != nil {
+	for _, key := range codeRepeatedKeys(v.guard(yamlwalk.NewOnce()), commands) {
+		v.add(codeRepeatedKeyProblem(key))
+	}
+	if scope.FCAF != nil && !exploration {
 		if codeStateCondition(v.guard(yamlwalk.NewOnce()), commands) {
 			v.add(fcafStateConditionProblem)
 		}
@@ -237,7 +291,9 @@ func ValidateCode(code string, scope CodeScope) []string {
 		v.fcafTapAnchors(commands, scope.FCAF.Role)
 	}
 
-	v.final(code, commands, scope)
+	if !exploration {
+		v.final(code, commands, scope)
+	}
 	if slices.ContainsFunc(v.guards, (*yamlwalk.Guard).Stopped) {
 		v.problems.last(CodeTooLargeProblem)
 	}
@@ -271,7 +327,7 @@ func (v *codeValidator) final(code string, commands *yaml.Node, scope CodeScope)
 			v.add(codeWaitProblem(waitSeconds))
 		}
 		if commands != nil {
-			v.fcafScreenshots(code, scope.FCAF.Role)
+			v.fcafScreenshots(code, commands, scope.FCAF.Role)
 		}
 	case waitSeconds > 0:
 		if !codeIsWait(lastName, lastArg, waitSeconds) {
@@ -302,14 +358,16 @@ func codeWaitProblem(waitSeconds int) string {
 }
 
 // codeValidator collects deduplicated problems for one action, and the
-// guards of its walks.
+// guards of its walks. exploration checks a flow the agent runs while
+// exploring rather than a whole action.
 type codeValidator struct {
-	appIDs     []string
-	parameters []string
-	storeLinks []string
-	fcaf       *FCAFCodeScope
-	problems   codeProblems
-	guards     []*yamlwalk.Guard
+	appIDs      []string
+	parameters  []string
+	storeLinks  []string
+	fcaf        *FCAFCodeScope
+	exploration bool
+	problems    codeProblems
+	guards      []*yamlwalk.Guard
 }
 
 func (v *codeValidator) add(problem string) {
@@ -359,9 +417,15 @@ func (p *codeProblems) full() bool {
 	return len(p.list) >= maxCodeProblems
 }
 
+// codeHeaderNameProblem refuses a header name in an action without an FCAF
+// role: Credimi stores the action's name, which a header name could contradict.
+const codeHeaderNameProblem = "the header must not set name: Credimi stores the action's " +
+	"name (describe_action action_name)"
+
 func (v *codeValidator) header(header *yaml.Node) {
 	var extra []string
 	var appID, env *yaml.Node
+	named := false
 	if header != nil {
 		for i := 0; i+1 < len(header.Content); i += 2 {
 			key := codeResolve(header.Content[i])
@@ -374,7 +438,9 @@ func (v *codeValidator) header(header *yaml.Node) {
 				appID = codeResolve(header.Content[i+1])
 			case "env":
 				env = codeResolve(header.Content[i+1])
-			case "name", "tags":
+			case "name":
+				named = true
+			case "tags":
 			default:
 				extra = append(extra, key.Value)
 			}
@@ -410,6 +476,9 @@ func (v *codeValidator) header(header *yaml.Node) {
 			sort.Strings(shadowed)
 			v.add("header env must not set session parameters: " + codeList(shadowed))
 		}
+	}
+	if named && v.fcaf == nil && !v.exploration {
+		v.add(codeHeaderNameProblem)
 	}
 }
 
@@ -876,6 +945,65 @@ func codeForeignIDs(guard *yamlwalk.Guard, commands *yaml.Node, appIDs []string)
 	return problems
 }
 
+// codeRepeatedKeyProblem refuses a key tap that directly follows a tap of the
+// same key without below: the second tap can match the character the screen
+// shows instead of the key.
+func codeRepeatedKeyProblem(key string) string {
+	return fmt.Sprintf(
+		`the second "%[1]s" key tap can match the "%[1]s" the screen shows; tap the key `+
+			`with below: a text between the field and the keyboard (e.g. tapOn: {text: "%[1]s", below: "<text>"})`,
+		key,
+	)
+}
+
+// codeKeyTap returns the character a keyboard key tap types: a tapOn whose
+// text (codeTapText) is exactly one character.
+func codeKeyTap(name string, arg *yaml.Node) (string, bool) {
+	text, ok := codeTapText(name, arg)
+	if !ok || utf8.RuneCountInString(text) != 1 {
+		return "", false
+	}
+	return text, true
+}
+
+// codeRepeatedKeys returns, once each and in discovery order, every character
+// whose key tap directly follows a tap of the same key without `below:`, in
+// any command list; a runFlow, retry or repeat body is a list of its own, whose
+// run never continues the outer one. `index:` is not enough: it picks the key
+// only while the screen still shows the character. guard bounds the walk; a
+// yamlwalk.NewOnce guard walks each list once.
+func codeRepeatedKeys(guard *yamlwalk.Guard, commands *yaml.Node) []string {
+	var keys []string
+	var visit func(*yaml.Node)
+	visit = func(list *yaml.Node) {
+		list = codeResolve(list)
+		if list == nil || list.Kind != yaml.SequenceNode || !guard.Enter(list) {
+			return
+		}
+		defer guard.Leave(list)
+		previous, tapped := "", false
+		for _, item := range list.Content {
+			if !guard.Pay(item) {
+				return
+			}
+			name, arg, _ := codeCommand(item)
+			key, isKey := codeKeyTap(name, arg)
+			mapping := arg != nil && arg.Kind == yaml.MappingNode
+			if isKey && tapped && key == previous &&
+				(!mapping || codeLookup(arg, "below") == nil) &&
+				!slices.Contains(keys, key) {
+				keys = append(keys, key)
+			}
+			previous, tapped = key, isKey
+			if codeNestedCommands[name] && mapping {
+				visit(codeLookup(arg, "commands"))
+			}
+		}
+	}
+	visit(commands)
+	return keys
+}
+
 // codeLookup returns the value of key in a mapping node, or nil.
 func codeLookup(mapping *yaml.Node, key string) *yaml.Node {
 	for i := 0; i+1 < len(mapping.Content); i += 2 {
@@ -901,7 +1029,7 @@ func codeIsNull(node *yaml.Node) bool {
 	return node == nil || (node.Kind == yaml.ScalarNode && node.Tag == "!!null")
 }
 
-// codeRepr renders a YAML value like the runner's Python messages: 'text' or None.
+// codeRepr renders a YAML value like Python: 'text' or None.
 func codeRepr(node *yaml.Node) string {
 	switch {
 	case node == nil || (node.Kind == yaml.ScalarNode && node.Tag == "!!null"):
@@ -1408,10 +1536,11 @@ var fcafScreenshotPhrases = map[walletroles.ScreenshotCondition]string{
 
 // fcafScreenshots checks the screenshots of an FCAF action against its role:
 // a silent role takes none, another role stores at least one unless it
-// waits, every contract screenshot is stored under its condition, and the
-// other names fit the role's diagnostic name budget. A walk that stops checks
+// waits, every contract screenshot is stored under its condition (a
+// while-screen one under a runFlow when that names a screen), and the other
+// names fit the role's diagnostic name budget. A walk that stops checks
 // nothing: a screenshot it did not reach would read as missing.
-func (v *codeValidator) fcafScreenshots(code string, role walletroles.Role) {
+func (v *codeValidator) fcafScreenshots(code string, commands *yaml.Node, role walletroles.Role) {
 	guard := v.guard(yamlwalk.New())
 	conditions, err := walletroles.ScreenshotConditions(guard, code)
 	if err != nil || guard.Stopped() {
@@ -1429,6 +1558,12 @@ func (v *codeValidator) fcafScreenshots(code string, role walletroles.Role) {
 			role.Name,
 		))
 	}
+	anchors := map[string][]bool{}
+	if slices.ContainsFunc(role.Screenshots, func(shot walletroles.Screenshot) bool {
+		return shot.When == walletroles.ScreenshotWhileScreen
+	}) {
+		codeWhileScreenAnchors(v.guard(yamlwalk.New()), commands, false, false, anchors)
+	}
 	contract := make(map[string]bool, len(role.Screenshots))
 	for _, shot := range role.Screenshots {
 		contract[shot.Name] = true
@@ -1438,14 +1573,18 @@ func (v *codeValidator) fcafScreenshots(code string, role walletroles.Role) {
 				role.Name, shot.Name, shot.When, shot.Screen))
 			continue
 		}
-		if slices.ContainsFunc(recorded, func(c walletroles.ScreenshotCondition) bool {
+		switch {
+		case slices.ContainsFunc(recorded, func(c walletroles.ScreenshotCondition) bool {
 			return c != shot.When
-		}) {
+		}):
 			phrase := fcafScreenshotPhrases[shot.When]
 			if strings.Contains(phrase, "%s") {
 				phrase = fmt.Sprintf(phrase, shot.Screen)
 			}
 			v.add(fmt.Sprintf("screenshot %s must be taken %s", shot.Name, phrase))
+		case shot.When == walletroles.ScreenshotWhileScreen &&
+			(len(anchors[shot.Name]) == 0 || slices.Contains(anchors[shot.Name], false)):
+			v.add(fcafLooseWhileScreenProblem(shot.Name))
 		}
 	}
 	names := make([]string, 0, len(conditions))
@@ -1462,6 +1601,177 @@ func (v *codeValidator) fcafScreenshots(code string, role walletroles.Role) {
 				name,
 				role.DiagnosticNameBudget,
 			))
+		}
+	}
+}
+
+// fcafLooseWhileScreenProblem refuses a while-screen contract screenshot not
+// taken under a runFlow when that names a screen: its condition decides the
+// verdict, so text on any screen must not satisfy it.
+func fcafLooseWhileScreenProblem(name string) string {
+	return "screenshot " + name + " decides the verdict while its screen is shown: take it inside " +
+		"runFlow when: visible with that screen's own words or a literal id, not a pattern: each `|` " +
+		"alternative a literal of at least 3 characters (5 between a leading and a trailing `.*`) " +
+		"with ( ) [ ] { } . * + ? ^ $ | \\ escaped, at most a leading or trailing `.*`, matching no " +
+		"unrelated text"
+}
+
+// codeLiteral is literal text: characters that are not regex syntax, or regex
+// syntax escaped.
+const codeLiteral = `(?:[^.^$*+?()\[\]{}|\\]|\\[.^$*+?()\[\]{}|\\])+`
+
+// codeWrappedLiteralMin is how many non-space characters a literal between a
+// leading and a trailing `.*` needs: such an alternative matches any text that
+// contains it.
+const codeWrappedLiteralMin = 5
+
+var (
+	codeLiteralText = regexp.MustCompile(`^(\.\*)?(` + codeLiteral + `)(\.\*)?$`)
+	codeLiteralID   = regexp.MustCompile(`^` + codeLiteral + `$`)
+	codeUnescape    = regexp.MustCompile(`\\(.)`)
+	// codeAnyScreenProbes are texts and ids of unrelated screens: a condition
+	// that fully matches one names no screen (Maestro matches text and id
+	// selectors as case-insensitive full-string regexes).
+	codeAnyScreenProbes = []string{
+		"", " ", "x", "0", "zq", "Lorem ipsum 123", "\n", "android:id/content",
+		"The information and settings are loading, please wait: https://example.com/notice",
+	}
+)
+
+// codeAlternatives splits pattern at each unescaped `|`.
+func codeAlternatives(pattern string) []string {
+	var parts []string
+	start := 0
+	for i := 0; i < len(pattern); i++ {
+		switch pattern[i] {
+		case '\\':
+			i++
+		case '|':
+			parts = append(parts, pattern[start:i])
+			start = i + 1
+		}
+	}
+	return append(parts, pattern[start:])
+}
+
+// codeNamesNoScreen reports whether a text (id: an id) selector names no
+// particular screen. It must be literal words: each `|` alternative of a text
+// a literal (with at most a leading and a trailing `.*`), an id one literal not
+// of `android:`, each of at least 3 non-space characters once unescaped
+// (codeWrappedLiteralMin between a leading and a trailing `.*`), and the whole
+// pattern must fully match none of codeAnyScreenProbes.
+func codeNamesNoScreen(pattern string, id bool) bool {
+	parts := []string{pattern}
+	if !id {
+		parts = codeAlternatives(pattern)
+	}
+	for _, part := range parts {
+		var literal string
+		wrapped := false
+		if id {
+			literal = codeLiteralID.FindString(part)
+		} else if m := codeLiteralText.FindStringSubmatch(part); m != nil {
+			literal, wrapped = m[2], m[1] != "" && m[3] != ""
+		}
+		minimum := 3
+		if wrapped {
+			minimum = codeWrappedLiteralMin
+		}
+		unescaped := strings.ReplaceAll(codeUnescape.ReplaceAllString(literal, "$1"), " ", "")
+		if utf8.RuneCountInString(unescaped) < minimum {
+			return true
+		}
+	}
+	if id && strings.HasPrefix(strings.ToLower(pattern), "android:") {
+		return true
+	}
+	compiled, err := regexp.Compile(`(?is)^(?:` + pattern + `)$`)
+	if err != nil {
+		return true
+	}
+	return slices.ContainsFunc(codeAnyScreenProbes, compiled.MatchString)
+}
+
+// codeAnchorsScreen reports whether a runFlow when checks that a particular
+// screen is shown: visible with a string text, or a string id, that names one.
+func codeAnchorsScreen(when *yaml.Node) bool {
+	if when == nil || when.Kind != yaml.MappingNode {
+		return false
+	}
+	visible := codeLookup(when, "visible")
+	if visible != nil && visible.Kind == yaml.MappingNode {
+		if id := codeLookup(visible, "id"); codeIsString(id) {
+			return !codeNamesNoScreen(id.Value, true)
+		}
+	}
+	text, ok := codeSelectorText(visible)
+	return ok && !codeNamesNoScreen(text, false)
+}
+
+// codeWhileScreenAnchors adds to found, for each takeScreenshot inside a
+// runFlow with when (inWhen), whether one of its enclosing when conditions
+// anchors a screen (codeAnchorsScreen), under the screenshot's name: its
+// string argument, else its string path, else "". guard bounds the walk.
+func codeWhileScreenAnchors(
+	guard *yamlwalk.Guard,
+	commands *yaml.Node,
+	inWhen, anchored bool,
+	found map[string][]bool,
+) {
+	commands = codeResolve(commands)
+	if commands == nil || commands.Kind != yaml.SequenceNode || !guard.Enter(commands) {
+		return
+	}
+	defer guard.Leave(commands)
+	for _, item := range commands.Content {
+		if !guard.Pay(item) {
+			return
+		}
+		item = codeResolve(item)
+		if item.Kind != yaml.MappingNode {
+			continue
+		}
+		for i := 0; i+1 < len(item.Content); i += 2 {
+			key, value := codeResolve(item.Content[i]), codeResolve(item.Content[i+1])
+			if !codeIsString(key) {
+				continue
+			}
+			var nested *yaml.Node
+			if value != nil && value.Kind == yaml.MappingNode {
+				nested = codeLookup(value, "commands")
+			}
+			switch key.Value {
+			case "takeScreenshot":
+				if !inWhen {
+					continue
+				}
+				name := value
+				if value != nil && value.Kind == yaml.MappingNode {
+					name = codeLookup(value, "path")
+				}
+				if !codeIsString(name) {
+					name = &yaml.Node{}
+				}
+				found[name.Value] = append(found[name.Value], anchored)
+			case "runFlow":
+				var when *yaml.Node
+				if value != nil && value.Kind == yaml.MappingNode {
+					when = codeLookup(value, "when")
+				}
+				if when == nil {
+					codeWhileScreenAnchors(guard, nested, inWhen, anchored, found)
+				} else {
+					codeWhileScreenAnchors(
+						guard,
+						nested,
+						true,
+						anchored || codeAnchorsScreen(when),
+						found,
+					)
+				}
+			case "retry", "repeat":
+				codeWhileScreenAnchors(guard, nested, inWhen, anchored, found)
+			}
 		}
 	}
 }

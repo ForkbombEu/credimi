@@ -781,39 +781,16 @@ func validateAcceptedAction(in *SaveRequest, selection Selection) (*walletroles.
 	if err := CheckFCAFResult(in.FCAFResult, in.Spec.FCAFRole); err != nil {
 		return nil, err
 	}
-	scope := CodeScope{
-		AppIDs:     AllowedAppIDs(in.PackageID, in.Spec.Slot, selection.Platform),
-		Parameters: ParameterNames(in.Spec.Parameters),
-		StoreLinks: StoreLinks(
-			in.Spec.Slot,
-			selection.Platform,
-			in.PackageID,
-			selection.StoreURL,
-		),
-		WaitSeconds: in.Spec.WaitSeconds,
+	scope, role, err := ActionCodeScope(&in.Spec, selection, in.PackageID, in.FCAF)
+	if err != nil {
+		return nil, err
 	}
-	var role *walletroles.Role
-	if in.Spec.FCAFRole != "" {
-		if in.FCAF == nil {
-			return nil, fmt.Errorf("%w: fcaf_role needs an FCAF session", ErrInvalid)
-		}
-		checked, err := CheckFCAFPlan(in.FCAF, &in.Spec)
-		if err != nil {
-			return nil, err
-		}
-		if in.Name != checked.Name {
-			return nil, fmt.Errorf(
-				"%w: an FCAF action is named after its role: %s", ErrInvalid, checked.Name,
-			)
-		}
-		role = &checked
-		packages := map[walletroles.App]string{
-			walletroles.AppWallet:  in.PackageID,
-			walletroles.AppBrowser: in.FCAF.Contract.Reference.AppIDs[walletroles.AppBrowser],
-		}
-		scope.AppIDs = FCAFAppIDs(checked, packages)
-		scope.StoreLinks = nil
-		scope.FCAF = &FCAFCodeScope{Role: checked, Packages: packages}
+	if role != nil && in.Name != role.Name {
+		return nil, fmt.Errorf(
+			"%w: an FCAF action is named after its role: %s",
+			ErrInvalid,
+			role.Name,
+		)
 	}
 	if err := CheckFCAFReplays(in.FCAF, in.FCAFReplays, in.Spec.FCAFRole); err != nil {
 		return nil, err

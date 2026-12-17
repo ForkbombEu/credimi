@@ -19,10 +19,12 @@ import (
 	"github.com/pocketbase/pocketbase/core"
 )
 
-// Action author activities the Python agent calls to plan an action.
+// Action author activities the Python agent calls to plan an action and check
+// its code.
 const (
 	ListActionAuthorWalletActionsActivityName = "List action author wallet actions"
 	CheckActionAuthorPlanActivityName         = "Check action author plan"
+	CheckActionAuthorCodeActivityName         = "Check action author code"
 	ResolveActionAuthorReferenceActivityName  = "Resolve action author reference"
 )
 
@@ -231,15 +233,19 @@ func (a *ListActionAuthorWalletActionsActivity) list(
 	return ListActionAuthorWalletActionsOutput{Actions: actions}, nil
 }
 
-// CheckActionAuthorPlanInput is the plan the agent sets.
+// CheckActionAuthorPlanInput is the plan the agent sets, and optionally the
+// session's app (PackageID, Save's package_id) its code would target.
 type CheckActionAuthorPlanInput struct {
-	Plan actionauthor.Spec `json:"plan"`
+	Plan      actionauthor.Spec `json:"plan"`
+	PackageID string            `json:"package_id,omitempty"`
 }
 
 // CheckActionAuthorPlanOutput lists the plan's problems or, when it has
 // none, the normalized plan with its summary, resolved prerequisites,
-// parameters and the action it replaces, with its current code. Its lists
-// are never null; with problems the plan and its replaced action are null.
+// parameters and the action it replaces, with its current code, and the apps
+// and store pages its code may use (actionauthor.ActionCodeScope for the
+// input's PackageID, empty without one). Its lists are never null; with
+// problems the plan and its replaced action are null.
 type CheckActionAuthorPlanOutput struct {
 	Problems      []string                            `json:"problems"`
 	Plan          *actionauthor.Spec                  `json:"plan"`
@@ -247,6 +253,8 @@ type CheckActionAuthorPlanOutput struct {
 	Prerequisites []actionauthor.ResolvedPrerequisite `json:"prerequisites"`
 	Parameters    []actionauthor.ParameterInfo        `json:"parameters"`
 	Replaces      *actionauthor.ReplaceTarget         `json:"replaces"` // null without a replacement or with problems
+	AppIDs        []string                            `json:"app_ids"`
+	StoreLinks    []string                            `json:"store_links"`
 	// MissingStart is the prerequisite listed before a stored action it
 	// starts from (actionauthor.MissingStartError), when that is the problem.
 	MissingStart *CheckActionAuthorPlanMissingStart `json:"missing_start,omitempty"`
@@ -266,6 +274,8 @@ func checkPlanProblems(problems ...string) CheckActionAuthorPlanOutput {
 		Summary:       []string{},
 		Prerequisites: []actionauthor.ResolvedPrerequisite{},
 		Parameters:    []actionauthor.ParameterInfo{},
+		AppIDs:        []string{},
+		StoreLinks:    []string{},
 	}
 }
 
@@ -345,6 +355,22 @@ func (a *CheckActionAuthorPlanActivity) check(
 			Code:     checked.target.GetString("code"),
 		}
 	}
+	appIDs, storeLinks := []string{}, []string{}
+	if payload.PackageID != "" {
+		codeScope, _, err := actionauthor.ActionCodeScope(
+			&plan,
+			selection,
+			payload.PackageID,
+			scope,
+		)
+		if err != nil {
+			return CheckActionAuthorPlanOutput{}, actionAuthorError(&a.BaseActivity, err)
+		}
+		appIDs = codeScope.AppIDs
+		if codeScope.StoreLinks != nil {
+			storeLinks = codeScope.StoreLinks
+		}
+	}
 	return CheckActionAuthorPlanOutput{
 		Problems:      []string{},
 		Plan:          &plan,
@@ -352,7 +378,114 @@ func (a *CheckActionAuthorPlanActivity) check(
 		Prerequisites: checked.prerequisites,
 		Parameters:    actionauthor.ParameterInfos(plan),
 		Replaces:      replaces,
+		AppIDs:        appIDs,
+		StoreLinks:    storeLinks,
 	}, nil
+}
+
+// CheckActionAuthorCodeInput is code the agent checks before it submits or
+// runs it: an action of Plan, or with Exploration the flow maestro_run runs
+// (Plan empty while exploring without an action). PackageID is the session's
+// app, Save's package_id.
+type CheckActionAuthorCodeInput struct {
+	Plan        actionauthor.Spec `json:"plan"`
+	PackageID   string            `json:"package_id"`
+	Code        string            `json:"code"`
+	Exploration bool              `json:"exploration,omitempty"`
+}
+
+// CheckActionAuthorCodeOutput lists the code's problems; never null, empty
+// when Save's code check would accept it.
+type CheckActionAuthorCodeOutput struct {
+	Problems []string `json:"problems"`
+}
+
+// CheckActionAuthorCodeActivity checks code the agent wrote for the caller's
+// session by the rules Save applies.
+type CheckActionAuthorCodeActivity struct {
+	workflowengine.BaseActivity
+	authorSessionLookup
+	app core.App
+}
+
+// NewCheckActionAuthorCodeActivity binds the code check to the application.
+func NewCheckActionAuthorCodeActivity(app core.App) *CheckActionAuthorCodeActivity {
+	return &CheckActionAuthorCodeActivity{
+		BaseActivity:        workflowengine.BaseActivity{Name: CheckActionAuthorCodeActivityName},
+		authorSessionLookup: newAuthorSessionLookup(app),
+		app:                 app,
+	}
+}
+
+// Name returns the registered Temporal activity name.
+func (a *CheckActionAuthorCodeActivity) Name() string { return a.BaseActivity.Name }
+
+// Execute checks the code for the activity's actual caller.
+func (a *CheckActionAuthorCodeActivity) Execute(
+	ctx context.Context,
+	in workflowengine.ActivityInput,
+) (workflowengine.ActivityResult, error) {
+	var result workflowengine.ActivityResult
+	payload, err := workflowengine.DecodePayload[CheckActionAuthorCodeInput](in.Payload)
+	if err != nil {
+		return result, a.NewMissingOrInvalidPayloadError(err)
+	}
+	output, err := a.check(ctx, activityCaller(ctx), payload)
+	if err != nil {
+		return result, err
+	}
+	result.Output = output
+	return result, nil
+}
+
+// check checks the code as Save does: the plan normalized (an empty plan is
+// left as is), its scope from actionauthor.ActionCodeScope. An invalid plan
+// is the single problem.
+func (a *CheckActionAuthorCodeActivity) check(
+	ctx context.Context,
+	caller authorCaller,
+	payload CheckActionAuthorCodeInput,
+) (CheckActionAuthorCodeOutput, error) {
+	selection, fcaf, err := a.sessionScope(ctx, &a.BaseActivity, a.app, caller)
+	if err != nil {
+		return CheckActionAuthorCodeOutput{}, err
+	}
+	problems, err := codeProblems(selection, payload, fcaf)
+	if errors.Is(err, actionauthor.ErrInvalid) {
+		return CheckActionAuthorCodeOutput{Problems: []string{
+			strings.TrimPrefix(err.Error(), actionauthor.ErrInvalid.Error()+": "),
+		}}, nil
+	}
+	if err != nil {
+		return CheckActionAuthorCodeOutput{}, actionAuthorError(&a.BaseActivity, err)
+	}
+	if problems == nil {
+		problems = []string{}
+	}
+	return CheckActionAuthorCodeOutput{Problems: problems}, nil
+}
+
+// codeProblems returns the problems of the payload's code in the scope of
+// its plan for selection; fcaf is the session's FCAF scope, nil for chat.
+func codeProblems(
+	selection actionauthor.Selection,
+	payload CheckActionAuthorCodeInput,
+	fcaf *actionauthor.FCAFScope,
+) ([]string, error) {
+	plan := payload.Plan
+	if plan.Slot != "" {
+		if err := plan.Normalize(); err != nil {
+			return nil, err
+		}
+	}
+	scope, _, err := actionauthor.ActionCodeScope(&plan, selection, payload.PackageID, fcaf)
+	if err != nil {
+		return nil, err
+	}
+	if payload.Exploration {
+		return actionauthor.ValidateExploration(payload.Code, scope), nil
+	}
+	return actionauthor.ValidateCode(payload.Code, scope), nil
 }
 
 // checkedPlan is a plan's resolved prerequisites and the action it replaces,
