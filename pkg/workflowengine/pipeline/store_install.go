@@ -15,6 +15,7 @@ import (
 	"github.com/forkbombeu/credimi/pkg/internal/errorcodes"
 	"github.com/forkbombeu/credimi/pkg/workflowengine"
 	"github.com/forkbombeu/credimi/pkg/workflowengine/activities"
+	"github.com/forkbombeu/credimi/pkg/workflowengine/maestroflow"
 	"github.com/forkbombeu/credimi/pkg/workflowengine/mobiledevice"
 	"go.temporal.io/sdk/temporal"
 	"go.temporal.io/sdk/workflow"
@@ -230,10 +231,12 @@ func stopPlayStore(
 // Maestro reported no failed command.
 func storeFlowFailure(err error) string {
 	failure := workflowengine.ParseWorkflowError(err)
-	if stdout, _ := failure.Details["stdout"].(string); stdout != "" {
-		if command, tail := actionauthor.MaestroFailure(stdout); command != "" {
-			return command + "; last output lines:\n" + tail
-		}
+	report := maestroflow.Decode(failure.Details[maestroflow.ReportKey])
+	if report != nil && report.FailedCommand != "" {
+		stdout, _ := failure.Details["stdout"].(string)
+		return report.FailedCommand + "; last output lines:\n" + actionauthor.MaestroOutputTail(
+			stdout,
+		)
 	}
 	return cmp.Or(failure.Message, err.Error())
 }

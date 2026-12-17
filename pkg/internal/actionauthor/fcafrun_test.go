@@ -21,6 +21,7 @@ import (
 	"github.com/forkbombeu/credimi/pkg/fcaf/walletroles"
 	"github.com/forkbombeu/credimi/pkg/internal/errorcodes"
 	"github.com/forkbombeu/credimi/pkg/internal/pipeline"
+	"github.com/forkbombeu/credimi/pkg/workflowengine/maestroflow"
 	"github.com/pocketbase/pocketbase/core"
 	"github.com/pocketbase/pocketbase/tests"
 	"github.com/pocketbase/pocketbase/tools/filesystem"
@@ -49,6 +50,20 @@ func composed(ids ...string) map[string]any {
 	return map[string]any{"actions": actions}
 }
 
+// label is the top-level row of the runFlow block of action id
+// (fcafRunPrefix + id) in a composed flow's report.
+func label(id, status string) maestroflow.Command {
+	return maestroflow.Command{
+		Description: pipeline.ActionFlowLabelPrefix + fcafRunPrefix + id,
+		Status:      status,
+	}
+}
+
+// failedFlow is the report of a flow that failed at command, after rows.
+func failedFlow(command string, rows ...maestroflow.Command) *maestroflow.Report {
+	return &maestroflow.Report{Commands: rows, FailedCommand: command}
+}
+
 // TestFCAFRoleOutcomesOf reads a run where the prelude completed, a composed
 // flow failed (CRE315) in its second action, a step linked after a failed
 // producer never ran and a step failed for another reason than its flow.
@@ -72,21 +87,28 @@ func TestFCAFRoleOutcomesOf(t *testing.T) {
 		// Another wallet's action is not this wallet's.
 		fcafRunStep("other-step", "", map[string]any{"action_id": "other/wallet/fcaf-share"}),
 	}}
-	stdout := "Running on emulator-5554\n" +
-		" > Flow composed\n" +
-		"action " + fcafRunPrefix + "fcaf-reset-and-onboard...\n" +
-		"  Launch app \"eu.wallet\"... COMPLETED\n" +
-		"action " + fcafRunPrefix + "fcaf-reset-and-onboard... COMPLETED\n" +
-		"action " + fcafRunPrefix + "fcaf-issue-pid...\n" +
-		"  Tap on \"Accept\"... FAILED\n" +
-		"action " + fcafRunPrefix + "fcaf-issue-pid... FAILED\n"
+	flow := failedFlow(
+		`Tap on "Accept"`,
+		label("fcaf-reset-and-onboard", maestroflow.StatusCompleted),
+		maestroflow.Command{
+			Description: `Launch app "eu.wallet"`,
+			Status:      maestroflow.StatusCompleted,
+			Depth:       1,
+		},
+		label("fcaf-issue-pid", maestroflow.StatusFailed),
+		maestroflow.Command{
+			Description: `Tap on "Accept"`,
+			Status:      maestroflow.StatusFailed,
+			Depth:       1,
+		},
+	)
 	results := map[string]FCAFStepResult{
 		"onboard-reference-wallet": {Completed: true},
 		"haip-vp-12345678-create":  {Completed: true},
 		"haip-vp-12345678-present": {
 			Failed: true,
 			Code:   errorcodes.MobileAutomationStepError,
-			Stdout: stdout,
+			Flow:   flow,
 		},
 		"dc-api-abcdef01-create": {Failed: true, Code: "CRE101"},
 		"dc-api-abcdef01-again":  {Failed: true, Code: "CRE228"},
@@ -153,7 +175,7 @@ func TestFCAFRoleOutcomesOfASingleActionAndAnUnlabeledFlow(t *testing.T) {
 	failed := FCAFStepResult{
 		Failed: true,
 		Code:   errorcodes.MobileAutomationStepError,
-		Stdout: "Assert that \"Shared\" is visible... FAILED\n",
+		Flow:   failedFlow(`Assert that "Shared" is visible`),
 	}
 	outcomes := FCAFRoleOutcomesOf(
 		definition,
@@ -182,17 +204,19 @@ func TestFCAFRoleOutcomesOfARunnerFlowFailure(t *testing.T) {
 		fcafRunStep("present", "", composed("fcaf-issue-pid", "fcaf-share")),
 		fcafRunStep("unreachable", "", map[string]any{"action_id": fcafRunPrefix + "fcaf-share"}),
 	}}
-	stdout := "action " + fcafRunPrefix + "fcaf-issue-pid... COMPLETED\n" +
-		"  Assert that \"Closed and archived\" is visible... FAILED\n" +
-		"action " + fcafRunPrefix + "fcaf-share... FAILED\n"
+	flow := failedFlow(`Assert that "Closed and archived" is visible`,
+		label("fcaf-issue-pid", maestroflow.StatusCompleted),
+		label("fcaf-share", maestroflow.StatusFailed),
+	)
 	outcomes := FCAFRoleOutcomesOf(
 		definition,
 		map[string]FCAFStepResult{
-			"present": {Failed: true, Code: errorcodes.CommandExecutionFailed, Stdout: stdout},
+			"present": {Failed: true, Code: errorcodes.CommandExecutionFailed, Flow: flow},
+			// The runner could not run the flow at all: no failed command.
 			"unreachable": {
 				Failed: true,
 				Code:   errorcodes.CommandExecutionFailed,
-				Stdout: "adb: device offline\n",
+				Flow:   &maestroflow.Report{},
 			},
 		},
 		nil,
@@ -237,15 +261,14 @@ func TestFCAFRoleOutcomesOfARepeatedAction(t *testing.T) {
 	definition := &pipeline.WorkflowDefinition{Steps: []pipeline.StepDefinition{
 		fcafRunStep("present", "", composed("fcaf-issue-pid", "fcaf-issue-pid", "fcaf-share")),
 	}}
-	stdout := "action " + fcafRunPrefix + "fcaf-issue-pid...\n" +
-		"action " + fcafRunPrefix + "fcaf-issue-pid... COMPLETED\n" +
-		"action " + fcafRunPrefix + "fcaf-issue-pid...\n" +
-		"  Tap on \"Accept\"... FAILED\n" +
-		"action " + fcafRunPrefix + "fcaf-issue-pid... FAILED\n"
+	flow := failedFlow(`Tap on "Accept"`,
+		label("fcaf-issue-pid", maestroflow.StatusCompleted),
+		label("fcaf-issue-pid", maestroflow.StatusFailed),
+	)
 	outcomes := FCAFRoleOutcomesOf(definition, map[string]FCAFStepResult{"present": {
 		Failed: true,
 		Code:   errorcodes.MobileAutomationStepError,
-		Stdout: stdout,
+		Flow:   flow,
 	}}, nil, nil, nil, nil)
 	require.NotNil(t, outcomes)
 	statuses := make([]string, 0, len(outcomes.Steps))
@@ -699,8 +722,8 @@ func TestFCAFCoverageReadsARunThatEndedWithoutAReport(t *testing.T) {
 			Finished: true,
 			Status:   "failed",
 			Failures: map[string]StepFailure{"onboard-reference-wallet": {
-				Code:   errorcodes.MobileAutomationStepError,
-				Stdout: "Launch app \"eu.wallet\"... FAILED\n",
+				Code: errorcodes.MobileAutomationStepError,
+				Flow: failedFlow(`Launch app "eu.wallet"`),
 			}},
 		},
 		"running": {Status: "running"},
@@ -753,8 +776,7 @@ func TestFCAFCoverageReadsAPreludeLostToInfrastructure(t *testing.T) {
 			Finished: true,
 			Status:   "failed",
 			Failures: map[string]StepFailure{"onboard-reference-wallet": {
-				Code:   errorcodes.MobileDeviceDisconnected,
-				Stdout: "adb: device offline\n",
+				Code: errorcodes.MobileDeviceDisconnected,
 			}},
 		},
 	}

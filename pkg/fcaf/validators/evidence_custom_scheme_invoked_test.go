@@ -16,13 +16,17 @@ const (
 		"engagement_eu_eaap_6cbe4a87_invoke_wallet_fcaf_engagement_eu_eaap_invoked_a1b2c3d4e5.png"
 	euEAAPOnboardURL = "https://credimi.io/api/files/pipeline_results/e34qcz24hpcfode/" +
 		"engagement_eu_eaap_6cbe4a87_invoke_wallet_pid_issued_a1b2c3d4e5.png"
-	// What `am start` answers, and Maestro's openLink reports, for a link no
-	// installed app handles.
-	euEAAPUnresolved = "Open eu-eaap://?client_id=x509_hash%3Aabc... FAILED\n" +
-		"Activity not started, unable to resolve Intent { act=android.intent.action.VIEW " +
-		"dat=eu-eaap://?client_id=x509_hash:abc&request_uri=https://test-issuer-verifier.credimi.io/r " +
-		"flg=0x10000000 }\n"
 )
+
+// unhandledLink is the flow report's unhandled_link of an openLink of
+// ${deeplink} under scheme that no installed app handles.
+func unhandledLink(scheme string) map[string]any {
+	return map[string]any{
+		"command":    "Open ${deeplink}",
+		"parameters": []any{"deeplink"},
+		"scheme":     scheme,
+	}
+}
 
 func TestEvidenceCustomSchemeInvokedValidator(t *testing.T) {
 	params := map[string]any{"name": "fcaf-engagement-eu-eaap-invoked", "scheme": "eu-eaap://"}
@@ -40,34 +44,32 @@ func TestEvidenceCustomSchemeInvokedValidator(t *testing.T) {
 			wantStatus: StatusPass,
 		},
 		{
-			name:   "an unresolvable intent in stdout fails without screenshots",
+			name:   "an unhandled link fails without screenshots",
 			params: params,
 			value: map[string]any{
 				"wallet_screenshots": nil,
-				"maestro_output":     euEAAPUnresolved,
+				"unhandled_link":     unhandledLink("eu-eaap"),
 			},
 			wantStatus: StatusFail,
 			wantMessage: "the wallet registers no handler for eu-eaap://: " +
-				"Android could not resolve the intent (Activity not started, unable to resolve Intent",
+				"Android could not resolve the intent of Open ${deeplink}",
 		},
 		{
-			name:   "an unresolvable intent in stderr fails beside other screenshots",
+			name:   "an unhandled link of another case fails beside other screenshots",
 			params: params,
 			value: map[string]any{
 				"wallet_screenshots": []any{euEAAPOnboardURL},
-				"maestro_stderr": "maestro.android.AndroidOperationFailedException: " +
-					"Activity not started, unable to resolve Intent { dat=EU-EAAP://?x }",
+				"unhandled_link":     unhandledLink("EU-EAAP"),
 			},
 			wantStatus:  StatusFail,
 			wantMessage: "the wallet registers no handler for eu-eaap://",
 		},
 		{
-			name:   "no screenshot and no console output stays blocked",
+			name:   "no screenshot and no unhandled link stays blocked",
 			params: params,
 			value: map[string]any{
 				"wallet_screenshots": nil,
-				"maestro_output":     nil,
-				"maestro_stderr":     nil,
+				"unhandled_link":     nil,
 			},
 			wantStatus:  StatusBlocked,
 			wantMessage: ScreenshotEvidenceMissingMessage,
@@ -77,17 +79,15 @@ func TestEvidenceCustomSchemeInvokedValidator(t *testing.T) {
 			params: params,
 			value: map[string]any{
 				"wallet_screenshots": []any{},
-				"maestro_output":     "Assertion is false: \"Home\" is visible\n",
 			},
 			wantStatus:  StatusBlocked,
 			wantMessage: ScreenshotEvidenceMissingMessage,
 		},
 		{
-			name:   "an unresolvable intent for another scheme stays blocked",
+			name:   "an unhandled link of another scheme stays blocked",
 			params: params,
 			value: map[string]any{
-				"maestro_output": "Activity not started, unable to resolve Intent " +
-					"{ dat=openid-credential-offer://?credential_offer_uri=x }\n",
+				"unhandled_link": unhandledLink("openid-credential-offer"),
 			},
 			wantStatus:  StatusBlocked,
 			wantMessage: ScreenshotEvidenceMissingMessage,
@@ -109,7 +109,7 @@ func TestEvidenceCustomSchemeInvokedValidator(t *testing.T) {
 		{
 			name:        "name is required",
 			params:      map[string]any{"scheme": "eu-eaap://"},
-			value:       map[string]any{"maestro_output": euEAAPUnresolved},
+			value:       map[string]any{"unhandled_link": unhandledLink("eu-eaap")},
 			wantStatus:  StatusError,
 			wantMessage: "name param is required",
 		},

@@ -6,13 +6,13 @@ package actionauthor
 
 import (
 	"slices"
-	"strings"
 	"testing"
 
 	"github.com/forkbombeu/credimi/pkg/fcaf/validators"
 	"github.com/forkbombeu/credimi/pkg/fcaf/walletroles"
 	"github.com/forkbombeu/credimi/pkg/internal/errorcodes"
 	"github.com/forkbombeu/credimi/pkg/internal/pipeline"
+	"github.com/forkbombeu/credimi/pkg/workflowengine/maestroflow"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 )
@@ -325,7 +325,7 @@ func fetched(record any) FCAFStepResult {
 // TestFCAFRoleOutcomesOfVerdicts pins the facts and the verdict recorded for
 // a wallet step: the wallet fact from Capture's record of the session its
 // link opened (with the run's adjustments) and whether its step opened that
-// link (OpenedLinks), where the action stopped, and the verdict of its
+// link (the flow report's opened links), where the action stopped, and the verdict of its
 // role's outcome; the wallet step and its session fetch are unreached when
 // the verdict is unjudged or the action failed before its link was
 // delivered.
@@ -335,12 +335,12 @@ func TestFCAFRoleOutcomesOfVerdicts(t *testing.T) {
 		offer    = "getcredential-generic-credential-without-authentication"
 		rejected = "fcaf-expect-request-rejected"
 		observe  = "fcaf-observe-request"
-		review   = "Assert that \"Review the request\" is visible... FAILED\n"
-		tapShare = "Tap on \"Share\"... FAILED\n"
+		review   = `Assert that "Review the request" is visible`
+		tapShare = `Tap on "Share"`
 	)
-	opened := map[string]FCAFOpenedLink{"deeplink": {}}
-	browser := map[string]FCAFOpenedLink{"deeplink": {Browser: true}}
-	none := map[string]FCAFOpenedLink{}
+	opened := map[string]maestroflow.OpenedLink{"deeplink": {}}
+	browser := map[string]maestroflow.OpenedLink{"deeplink": {Browser: true}}
+	none := map[string]maestroflow.OpenedLink{}
 	byValue := verifierRecord("created")
 	byValue["request_delivery"] = "by_value"
 	dcAPI := verifierRecord("created")
@@ -362,10 +362,10 @@ func TestFCAFRoleOutcomesOfVerdicts(t *testing.T) {
 		name   string
 		role   string
 		more   []pipeline.StepDefinition
-		record any // the fetched record; nil: the fetch failed
-		stdout string
+		record any    // the fetched record; nil: the fetch failed
+		failed string // the flow's failed command
 		// links the step opened; nil: unknown.
-		links   map[string]FCAFOpenedLink
+		links   map[string]maestroflow.OpenedLink
 		passed  bool
 		wallet  validators.CaptureWallet
 		stop    string
@@ -373,102 +373,102 @@ func TestFCAFRoleOutcomesOfVerdicts(t *testing.T) {
 	}{
 		{
 			name: "by value, received in the link", role: present, record: byValue,
-			stdout: review, links: opened,
+			failed: review, links: opened,
 			wallet: validators.CaptureWalletSilent, stop: FCAFStopCheck,
 			verdict: FCAFStepWalletFinding,
 		},
 		{
 			name: "by value, link not opened", role: present, record: byValue,
-			stdout: review, links: none,
+			failed: review, links: none,
 			wallet: validators.CaptureWalletNotReceived, stop: FCAFStopBeforeDelivery,
 			verdict: FCAFStepBroken,
 		},
 		{
 			name: "by value, a link opened with another value is not the link", role: present,
-			record: byValue, stdout: review,
-			links:  map[string]FCAFOpenedLink{"other": {}},
+			record: byValue, failed: review,
+			links:  map[string]maestroflow.OpenedLink{"other": {}},
 			wallet: validators.CaptureWalletNotReceived, stop: FCAFStopBeforeDelivery,
 			verdict: FCAFStepBroken,
 		},
 		{
 			name: "by value, unknown open fact", role: present, record: byValue,
-			stdout: review,
+			failed: review,
 			wallet: validators.CaptureWalletNotReceived, stop: FCAFStopCheck,
 			verdict: FCAFStepUnjudged,
 		},
 		{
 			name: "by value, opened in the browser", role: present, record: byValue,
-			stdout: review, links: browser,
+			failed: review, links: browser,
 			wallet: validators.CaptureWalletNotReceived, stop: FCAFStopBeforeDelivery,
 			verdict: FCAFStepBroken,
 		},
 		{
 			name: "DC API, opened in the browser", role: present, record: dcAPI,
-			stdout: tapShare, links: browser,
+			failed: tapShare, links: browser,
 			wallet: validators.CaptureWalletNotReceived, stop: FCAFStopInteraction,
 			verdict: FCAFStepUnjudged,
 		},
 		{
 			name: "issued, link not opened", role: offer,
-			record: issuerRecord("credential_issued"), stdout: review, links: none,
+			record: issuerRecord("credential_issued"), failed: review, links: none,
 			wallet: validators.CaptureWalletUnknown, stop: FCAFStopCheck,
 			verdict: FCAFStepUnjudged,
 		},
 		{
 			name: "retrieved, link not opened", role: present,
-			record: verifierRecord("request_retrieved"), stdout: review, links: none,
+			record: verifierRecord("request_retrieved"), failed: review, links: none,
 			wallet: validators.CaptureWalletSilent, stop: FCAFStopCheck,
 			verdict: FCAFStepWalletFinding,
 		},
 		{
 			name: "by reference, never retrieved", role: present, record: verifierRecord("created"),
-			stdout: review, links: opened,
+			failed: review, links: opened,
 			wallet: validators.CaptureWalletNotReceived, stop: FCAFStopCheck,
 			verdict: FCAFStepUnjudged,
 		},
 		{
 			name: "retrieved, stopped at a check", role: present,
-			record: verifierRecord("request_retrieved"), stdout: review, links: opened,
+			record: verifierRecord("request_retrieved"), failed: review, links: opened,
 			wallet: validators.CaptureWalletSilent, stop: FCAFStopCheck,
 			verdict: FCAFStepWalletFinding,
 		},
 		{
 			name: "retrieved, stopped at a tap", role: present,
-			record: verifierRecord("request_retrieved"), stdout: tapShare, links: opened,
+			record: verifierRecord("request_retrieved"), failed: tapShare, links: opened,
 			wallet: validators.CaptureWalletSilent, stop: FCAFStopInteraction,
 			verdict: FCAFStepBroken,
 		},
 		{
 			name: "validated, stopped at a tap", role: present,
-			record: verifierRecord("presentation_validated"), stdout: tapShare, links: opened,
+			record: verifierRecord("presentation_validated"), failed: tapShare, links: opened,
 			wallet: validators.CaptureWalletCompleted, stop: FCAFStopInteraction,
 			verdict: FCAFStepBroken,
 		},
 		{
-			name: "no record", role: present, stdout: review, links: opened,
+			name: "no record", role: present, failed: review, links: opened,
 			stop: FCAFStopCheck, verdict: FCAFStepUnjudged,
 		},
 		{
 			name: "issued, the run notifies elsewhere", role: offer, more: notified,
-			record: issuerRecord("credential_issued"), stdout: review, links: opened,
+			record: issuerRecord("credential_issued"), failed: review, links: opened,
 			wallet: validators.CaptureWalletDeclined, stop: FCAFStopCheck,
 			verdict: FCAFStepWalletFinding,
 		},
 		{
 			name: "issued, the run never notifies", role: offer,
-			record: issuerRecord("credential_issued"), stdout: review, links: opened,
+			record: issuerRecord("credential_issued"), failed: review, links: opened,
 			wallet: validators.CaptureWalletUnknown, stop: FCAFStopCheck,
 			verdict: FCAFStepUnjudged,
 		},
 		{
 			name: "issuer refused", role: offer,
-			record: issuerRecord("created", tokenRejected), stdout: review, links: opened,
+			record: issuerRecord("created", tokenRejected), failed: review, links: opened,
 			wallet: validators.CaptureWalletDeclined, stop: FCAFStopCheck,
 			verdict: FCAFStepWalletFinding,
 		},
 		{
 			name: "rejection: validated", role: rejected,
-			record: verifierRecord("presentation_validated"), stdout: review, links: opened,
+			record: verifierRecord("presentation_validated"), failed: review, links: opened,
 			wallet: validators.CaptureWalletCompleted, stop: FCAFStopCheck,
 			verdict: FCAFStepWalletFinding,
 		},
@@ -491,7 +491,7 @@ func TestFCAFRoleOutcomesOfVerdicts(t *testing.T) {
 		},
 		{
 			name: "tolerant: retrieved", role: observe,
-			record: verifierRecord("request_retrieved"), stdout: review, links: opened,
+			record: verifierRecord("request_retrieved"), failed: review, links: opened,
 			wallet: validators.CaptureWalletSilent, stop: FCAFStopCheck,
 			verdict: FCAFStepBroken,
 		},
@@ -503,10 +503,9 @@ func TestFCAFRoleOutcomesOfVerdicts(t *testing.T) {
 			results := map[string]FCAFStepResult{
 				"create": {Completed: true},
 				"wallet": {
-					Failed:      true,
-					Code:        errorcodes.MobileAutomationStepError,
-					Stdout:      tc.stdout,
-					OpenedLinks: tc.links,
+					Failed: true,
+					Code:   errorcodes.MobileAutomationStepError,
+					Flow:   &maestroflow.Report{FailedCommand: tc.failed, OpenedLinks: tc.links},
 				},
 				"fetch":    {Failed: true},
 				"create-2": {Completed: true},
@@ -514,7 +513,10 @@ func TestFCAFRoleOutcomesOfVerdicts(t *testing.T) {
 				"fetch-2":  fetched(acceptedIssuance()),
 			}
 			if tc.passed {
-				results["wallet"] = FCAFStepResult{Completed: true, OpenedLinks: tc.links}
+				results["wallet"] = FCAFStepResult{
+					Completed: true,
+					Flow:      &maestroflow.Report{OpenedLinks: tc.links},
+				}
 			}
 			if tc.record != nil {
 				results["fetch"] = fetched(tc.record)
@@ -541,35 +543,16 @@ func TestFCAFRoleOutcomesOfVerdicts(t *testing.T) {
 	}
 }
 
-// TestDecodeFCAFOpenedLinks pins how a step's opened_links read back from
-// history: absent or malformed is unknown (nil), a present empty object
-// says no link opened.
-func TestDecodeFCAFOpenedLinks(t *testing.T) {
-	assert.Nil(t, DecodeFCAFOpenedLinks(nil))
-	assert.Nil(t, DecodeFCAFOpenedLinks("deeplink"))
-	empty := DecodeFCAFOpenedLinks(map[string]any{})
-	assert.NotNil(t, empty)
-	assert.Empty(t, empty)
-	assert.Equal(t,
-		map[string]FCAFOpenedLink{"a": {}, "b": {Browser: true}},
-		DecodeFCAFOpenedLinks(map[string]any{
-			"a": map[string]any{"browser": false},
-			"b": map[string]any{"browser": true},
-			"c": true,
-		}),
-	)
-}
-
 // TestFCAFLinkOpened pins the open fact of a link: a direct open always
 // opens it in the wallet, a browser open only for a DC API request, and
 // unknown opened links are not known and count as opened only for an action
 // that passed.
 func TestFCAFLinkOpened(t *testing.T) {
 	dcAPI := validators.CaptureFacts{Delivery: validators.CaptureDeliveryDCAPI}
-	links := map[string]FCAFOpenedLink{"direct": {}, "browser": {Browser: true}}
+	links := map[string]maestroflow.OpenedLink{"direct": {}, "browser": {Browser: true}}
 	for _, tc := range []struct {
 		name          string
-		links         map[string]FCAFOpenedLink
+		links         map[string]maestroflow.OpenedLink
 		key           string
 		passed        bool
 		facts         validators.CaptureFacts
@@ -603,24 +586,23 @@ func TestFCAFRoleOutcomesOfAStoredCredentialOffer(t *testing.T) {
 		}),
 	}}
 	contract := fcafTestScope(t).Contract
-	review := "Assert that \"Review the request\" is visible... FAILED\n"
+	review := `Assert that "Review the request" is visible`
 	for _, tc := range []struct {
 		name          string
-		links         map[string]FCAFOpenedLink
+		links         map[string]maestroflow.OpenedLink
 		stop, verdict string
 	}{
-		{"opened", map[string]FCAFOpenedLink{"deeplink": {}}, FCAFStopCheck, FCAFStepUnjudged},
-		{"not opened", map[string]FCAFOpenedLink{}, FCAFStopBeforeDelivery, FCAFStepBroken},
+		{"opened", map[string]maestroflow.OpenedLink{"deeplink": {}}, FCAFStopCheck, FCAFStepUnjudged},
+		{"not opened", map[string]maestroflow.OpenedLink{}, FCAFStopBeforeDelivery, FCAFStepBroken},
 		{"unknown", nil, FCAFStopCheck, FCAFStepUnjudged},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			results := map[string]FCAFStepResult{
 				"offer": {Completed: true},
 				"wallet": {
-					Failed:      true,
-					Code:        errorcodes.MobileAutomationStepError,
-					Stdout:      review,
-					OpenedLinks: tc.links,
+					Failed: true,
+					Code:   errorcodes.MobileAutomationStepError,
+					Flow:   &maestroflow.Report{FailedCommand: review, OpenedLinks: tc.links},
 				},
 			}
 			step := FCAFRoleOutcomesOf(definition, results, nil, nil, contract, nil).Steps[0]
@@ -639,7 +621,7 @@ func TestFCAFRoleOutcomesOfAWalletCheck(t *testing.T) {
 		"wallet": {
 			Failed: true,
 			Code:   errorcodes.MobileAutomationStepError,
-			Stdout: "Assert that \"Share\" is not visible... FAILED\n",
+			Flow:   failedFlow(`Assert that "Share" is not visible`),
 		},
 		"fetch": fetched(verifierRecord("request_retrieved")),
 	}
@@ -676,16 +658,20 @@ func TestFCAFRoleOutcomesOfAComposedFlow(t *testing.T) {
 		sessionFetch("fetch", "create"),
 		sessionFetch("fetch-2", "create-2"),
 	}}
-	stdout := "action " + fcafRunPrefix + "fcaf-reset-and-onboard... COMPLETED\n" +
-		"action " + fcafRunPrefix + "fcaf-issue-pid... COMPLETED\n" +
-		"  Tap on \"Scan\"... FAILED\n" +
-		"action " + fcafRunPrefix + "fcaf-engagement-haip-vp... FAILED\n"
+	flow := func(links map[string]maestroflow.OpenedLink) *maestroflow.Report {
+		report := failedFlow(`Tap on "Scan"`,
+			label("fcaf-reset-and-onboard", maestroflow.StatusCompleted),
+			label("fcaf-issue-pid", maestroflow.StatusCompleted),
+			label("fcaf-engagement-haip-vp", maestroflow.StatusFailed),
+		)
+		report.OpenedLinks = links
+		return report
+	}
 	outcomes := FCAFRoleOutcomesOf(definition, map[string]FCAFStepResult{
 		"present": {
-			Failed:      true,
-			Code:        errorcodes.MobileAutomationStepError,
-			Stdout:      stdout,
-			OpenedLinks: map[string]FCAFOpenedLink{"action_1_deeplink": {}},
+			Failed: true,
+			Code:   errorcodes.MobileAutomationStepError,
+			Flow:   flow(map[string]maestroflow.OpenedLink{"action_1_deeplink": {}}),
 		},
 		"fetch":   fetched(verifierRecord("request_retrieved")),
 		"fetch-2": fetched(verifierRecord("created")),
@@ -706,10 +692,9 @@ func TestFCAFRoleOutcomesOfAComposedFlow(t *testing.T) {
 	} {
 		outcomes := FCAFRoleOutcomesOf(definition, map[string]FCAFStepResult{
 			"present": {
-				Failed:      true,
-				Code:        errorcodes.MobileAutomationStepError,
-				Stdout:      stdout,
-				OpenedLinks: map[string]FCAFOpenedLink{key: {}},
+				Failed: true,
+				Code:   errorcodes.MobileAutomationStepError,
+				Flow:   flow(map[string]maestroflow.OpenedLink{key: {}}),
 			},
 			"fetch":   fetched(verifierRecord("request_retrieved")),
 			"fetch-2": fetched(verifierRecord("created")),
@@ -718,24 +703,26 @@ func TestFCAFRoleOutcomesOfAComposedFlow(t *testing.T) {
 	}
 }
 
-// unhandledOpenStdout is what Maestro 2.13 prints when the openLink of
-// parameter name finds no app that handles the link (production run of
-// 11/12/2026, eu-eaap:// on the EUDI wallet): no FAILED line, the stack trace
-// after Android's error.
-func unhandledOpenStdout(labels []string, open string) string {
-	var out strings.Builder
-	for _, label := range labels {
-		out.WriteString("action " + fcafRunPrefix + label + "... COMPLETED\n")
+// unhandledFlow is the report of a flow whose labels completed ran, then
+// whose next action's openLink found no app that handles the link of
+// parameters: its label and the open stay RUNNING, and no command failed.
+func unhandledFlow(completed []string, next string, parameters ...string) *maestroflow.Report {
+	report := &maestroflow.Report{
+		OpenedLinks: map[string]maestroflow.OpenedLink{"action_1_deeplink": {}},
+		UnhandledLink: &maestroflow.UnhandledLink{
+			Command: "Open ${deeplink}", Parameters: parameters, Scheme: "eu-eaap",
+		},
 	}
-	out.WriteString("  Launch app \"eu.europa.ec.euidi\"... COMPLETED\n")
-	out.WriteString("  " + open + "...maestro.android.AndroidOperationFailedException: " +
-		"shell command failed (exit 1): Starting: Intent { act=android.intent.action.VIEW " +
-		"dat=eu-eaap:///... }\n")
-	out.WriteString("Error: Activity not started, unable to resolve Intent " +
-		"{ act=android.intent.action.VIEW dat=eu-eaap:///... flg=0x10000000 xflg=0x4 }\n\n")
-	out.WriteString("\tat maestro.drivers.AndroidDriver.openLink(AndroidDriver.kt:562)\n")
-	out.WriteString("\t... 12 more\n")
-	return out.String()
+	for _, id := range completed {
+		report.Commands = append(report.Commands, label(id, maestroflow.StatusCompleted))
+	}
+	if next != "" {
+		report.Commands = append(report.Commands, label(next, maestroflow.StatusRunning))
+	}
+	report.Commands = append(report.Commands, maestroflow.Command{
+		Description: "Open ${deeplink}", Status: maestroflow.StatusRunning, Depth: 1,
+	})
+	return report
 }
 
 // deeplinkOutput is the output of a session-creating step that returned link.
@@ -747,12 +734,10 @@ func deeplinkOutput(link string) FCAFStepResult {
 
 // TestFCAFRoleOutcomesOfAnUnhandledLink pins that an action whose direct
 // openLink of its own link ended the flow because no app on the device
-// handles the link's scheme (Maestro prints no FAILED line) fails there as a
+// handles the link (the flow report's unhandled_link) fails there as a
 // wallet finding, in a composed flow after the actions that completed and in
-// a single-action step, so its tests are not read as unreached; and that any
-// other output (another parameter, another scheme, an open in the browser, a
-// later crash or result, labels that do not name the actions before it, no
-// Android error) changes nothing.
+// a single-action step, so its tests are not read as unreached; and that the
+// open of another parameter changes nothing.
 func TestFCAFRoleOutcomesOfAnUnhandledLink(t *testing.T) {
 	contract := fcafTestScope(t).Contract
 	definition := &pipeline.WorkflowDefinition{Steps: []pipeline.StepDefinition{
@@ -773,15 +758,14 @@ func TestFCAFRoleOutcomesOfAnUnhandledLink(t *testing.T) {
 		sessionFetch("fetch-2", "create-2"),
 	}}
 	labels := []string{"fcaf-reset-and-onboard", "fcaf-issue-pid"}
-	results := func(stdout, link string) map[string]FCAFStepResult {
+	results := func(flow *maestroflow.Report) map[string]FCAFStepResult {
 		return map[string]FCAFStepResult{
 			"create":   deeplinkOutput("openid-credential-offer://?credential_offer=x"),
-			"create-2": deeplinkOutput(link),
+			"create-2": deeplinkOutput("eu-eaap://?client_id=x"),
 			"invoke": {
-				Failed:      true,
-				Code:        errorcodes.CommandExecutionFailed,
-				Stdout:      stdout,
-				OpenedLinks: map[string]FCAFOpenedLink{"action_1_deeplink": {}},
+				Failed: true,
+				Code:   errorcodes.CommandExecutionFailed,
+				Flow:   flow,
 			},
 			"fetch":   fetched(issuerRecord("credential_issued")),
 			"fetch-2": fetched(verifierRecord("created")),
@@ -794,124 +778,40 @@ func TestFCAFRoleOutcomesOfAnUnhandledLink(t *testing.T) {
 		}
 		return out
 	}
-	const eaap = "eu-eaap://?client_id=x"
 
-	for name, open := range map[string]string{
-		"direct":            "Open ${deeplink}",
-		"auto verification": "Open ${deeplink} with auto verification",
-	} {
-		for _, newline := range []string{"\n", "\r\n"} {
-			stdout := strings.ReplaceAll(unhandledOpenStdout(labels, open), "\n", newline)
-			outcomes := FCAFRoleOutcomesOf(
-				definition,
-				results(stdout, eaap),
-				nil,
-				nil,
-				contract,
-				nil,
-			)
-			require.Len(t, outcomes.Steps, 3, name)
-			assert.Equal(
-				t,
-				[]string{FCAFRunOK, FCAFRunOK, FCAFRunFailing},
-				statuses(outcomes),
-				name,
-			)
-			step := outcomes.Steps[2]
-			assert.Equal(t, open, step.FailedCommand, name)
-			assert.Equal(t, FCAFStopUnhandledLink, step.Stop, name)
-			assert.Equal(t, FCAFStepWalletFinding, step.Verdict, name)
-			assert.Empty(t, FCAFUnreachedSteps(definition, outcomes), name)
-		}
-	}
-
-	completedLabels := "action " + fcafRunPrefix + "fcaf-reset-and-onboard... COMPLETED\n" +
-		"action " + fcafRunPrefix + "fcaf-issue-pid... COMPLETED\n"
-	forgedPair := completedLabels + "  Input text x\n  Open ${deeplink}...maestro.android." +
-		"AndroidOperationFailedException: y\nError: Activity not started, unable to resolve " +
-		"Intent { act=android.intent.action.VIEW dat=eu-eaap:///...\n"
-	for name, tc := range map[string]struct {
-		stdout, link string
-		want         []string
-	}{
-		// The actions before it ran; the open of another parameter is not
-		// the action's own link.
-		"another parameter": {
-			unhandledOpenStdout(labels, "Open ${other}"), eaap,
-			[]string{FCAFRunOK, FCAFRunOK, FCAFRunNotRun},
-		},
-		// The action's link has another scheme: the open was not its link.
-		"another scheme": {
-			unhandledOpenStdout(labels, "Open ${deeplink}"), "haip-vp://?x",
-			[]string{FCAFRunOK, FCAFRunOK, FCAFRunNotRun},
-		},
-		// The browser failing to start says nothing about the wallet.
-		"in browser": {
-			unhandledOpenStdout(labels, "Open ${deeplink} in browser"), eaap,
-			[]string{FCAFRunNotRun, FCAFRunNotRun, FCAFRunNotRun},
-		},
-		"no android error": {
-			strings.Replace(unhandledOpenStdout(labels, "Open ${deeplink}"),
-				"unable to resolve Intent", "permission denied", 1), eaap,
-			[]string{FCAFRunNotRun, FCAFRunNotRun, FCAFRunNotRun},
-		},
-		// Text printed earlier cannot stand in for the crash the flow
-		// ended on: another command's crash, or a result after it.
-		"later crash": {
-			forgedPair +
-				"  Clear state of eu.europa.ec.euidi...maestro.android." +
-				"AndroidOperationFailedException: z\n",
-			eaap,
-			[]string{FCAFRunNotRun, FCAFRunNotRun, FCAFRunNotRun},
-		},
-		// A label ending in a line break prints its real crash with an empty
-		// command; it is still the last crash.
-		"empty crash command": {
-			forgedPair + "...maestro.android.AndroidOperationFailedException: z dat=bogus:///... }\n" +
-				"Error: Activity not started, unable to resolve Intent " +
-				"{ act=android.intent.action.VIEW dat=bogus:///... }\n",
-			eaap,
-			[]string{FCAFRunNotRun, FCAFRunNotRun, FCAFRunNotRun},
-		},
-		"later result": {
-			forgedPair + "  Tap on \"Share\"... COMPLETED\n", eaap,
-			[]string{FCAFRunNotRun, FCAFRunNotRun, FCAFRunNotRun},
-		},
-		// A nested label shifts the count: the completed labels must name
-		// the actions before the failing one.
-		"nested label": {
-			"  action sheet closed... COMPLETED\n" +
-				unhandledOpenStdout(labels[:1], "Open ${deeplink}"),
-			eaap,
-			[]string{FCAFRunNotRun, FCAFRunNotRun, FCAFRunNotRun},
-		},
-	} {
-		outcomes := FCAFRoleOutcomesOf(
-			definition,
-			results(tc.stdout, tc.link),
-			nil,
-			nil,
-			contract,
-			nil,
-		)
-		require.Len(t, outcomes.Steps, 3, name)
-		assert.Equal(t, tc.want, statuses(outcomes), name)
-		assert.NotEqual(t, FCAFStopUnhandledLink, outcomes.Steps[2].Stop, name)
-	}
-
-	// A crash in an earlier action of the flow is that action's.
 	outcomes := FCAFRoleOutcomesOf(definition,
-		results(unhandledOpenStdout(labels[:1], "Open ${deeplink}"), eaap), nil, nil, contract, nil)
+		results(unhandledFlow(labels, "fcaf-engagement-eu-eaap", "action_2_deeplink")),
+		nil, nil, contract, nil)
 	require.Len(t, outcomes.Steps, 3)
+	assert.Equal(t, []string{FCAFRunOK, FCAFRunOK, FCAFRunFailing}, statuses(outcomes))
+	step := outcomes.Steps[2]
+	assert.Equal(t, "Open ${deeplink}", step.FailedCommand)
+	assert.Equal(t, FCAFStopUnhandledLink, step.Stop)
+	assert.Equal(t, FCAFStepWalletFinding, step.Verdict)
+	assert.Empty(t, FCAFUnreachedSteps(definition, outcomes))
+
+	// The open of another parameter is not the action's own link; the
+	// actions before it ran.
+	outcomes = FCAFRoleOutcomesOf(definition,
+		results(unhandledFlow(labels, "fcaf-engagement-eu-eaap", "other")),
+		nil, nil, contract, nil)
+	assert.Equal(t, []string{FCAFRunOK, FCAFRunOK, FCAFRunNotRun}, statuses(outcomes))
+	assert.NotEqual(t, FCAFStopUnhandledLink, outcomes.Steps[2].Stop)
+
+	// A crash in an earlier action of the flow is that action's, whose own
+	// link it is not.
+	outcomes = FCAFRoleOutcomesOf(definition,
+		results(unhandledFlow(labels[:1], "fcaf-issue-pid", "action_2_deeplink")),
+		nil, nil, contract, nil)
 	assert.Equal(t, []string{FCAFRunOK, FCAFRunNotRun, FCAFRunNotRun}, statuses(outcomes))
 
 	single := verdictRun("fcaf-engagement-eu-eaap")
 	outcomes = FCAFRoleOutcomesOf(single, map[string]FCAFStepResult{
-		"create": deeplinkOutput(eaap),
+		"create": deeplinkOutput("eu-eaap://?client_id=x"),
 		"wallet": {
 			Failed: true,
 			Code:   errorcodes.MobileAutomationStepError,
-			Stdout: unhandledOpenStdout(nil, "Open ${deeplink}"),
+			Flow:   unhandledFlow(nil, "", "deeplink"),
 		},
 		"fetch": fetched(verifierRecord("created")),
 	}, nil, nil, contract, nil)
@@ -940,9 +840,9 @@ func TestFCAFUnreachedStepsOfActionsThatDidNotRun(t *testing.T) {
 			map[string]any{"action_id": fcafRunPrefix + "fcaf-engagement-haip-vp"},
 		),
 	}}
-	stdout := "  Tap on \"Accept\"... FAILED\naction " + fcafRunPrefix + "fcaf-issue-pid... FAILED\n"
+	flow := failedFlow(`Tap on "Accept"`, label("fcaf-issue-pid", maestroflow.StatusFailed))
 	outcomes := FCAFRoleOutcomesOf(definition, map[string]FCAFStepResult{
-		"present": {Failed: true, Code: errorcodes.MobileAutomationStepError, Stdout: stdout},
+		"present": {Failed: true, Code: errorcodes.MobileAutomationStepError, Flow: flow},
 		"done":    {Completed: true},
 	}, nil, nil, nil, nil)
 	assert.Equal(t, map[string]string{"present": "present", "fetch": "present"},
@@ -1033,20 +933,24 @@ func TestFCAFRoleOutcomesOfCascadesAFailedScenarioStep(t *testing.T) {
 			issuance:              issued,
 			issuance + "-fetch":   fetched(issuerRecord("created")),
 			p + "-present": {
-				Failed:      true,
-				Code:        errorcodes.MobileAutomationStepError,
-				Stdout:      "Assert that \"Review the request\" is visible... FAILED\n",
-				OpenedLinks: map[string]FCAFOpenedLink{"deeplink": {}},
+				Failed: true,
+				Code:   errorcodes.MobileAutomationStepError,
+				Flow: &maestroflow.Report{
+					FailedCommand: `Assert that "Review the request" is visible`,
+					OpenedLinks:   map[string]maestroflow.OpenedLink{"deeplink": {}},
+				},
 			},
 			p + "-fetch": fetched(verifierRecord("request_retrieved")),
 		}
 		return definition, results
 	}
 	failedIssuance := FCAFStepResult{
-		Failed:      true,
-		Code:        errorcodes.MobileAutomationStepError,
-		Stdout:      "Tap on \"Accept\"... FAILED\n",
-		OpenedLinks: map[string]FCAFOpenedLink{"deeplink": {}},
+		Failed: true,
+		Code:   errorcodes.MobileAutomationStepError,
+		Flow: &maestroflow.Report{
+			FailedCommand: `Tap on "Accept"`,
+			OpenedLinks:   map[string]maestroflow.OpenedLink{"deeplink": {}},
+		},
 	}
 	present := func(outcomes *FCAFRoleOutcomes) FCAFStepOutcome {
 		t.Helper()

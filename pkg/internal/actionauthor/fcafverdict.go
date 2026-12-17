@@ -15,6 +15,7 @@ import (
 	"github.com/forkbombeu/credimi/pkg/fcaf/walletroles"
 	"github.com/forkbombeu/credimi/pkg/internal/pipeline"
 	"github.com/forkbombeu/credimi/pkg/internal/pipelineexpr"
+	"github.com/forkbombeu/credimi/pkg/workflowengine/maestroflow"
 )
 
 // Where a failed action stopped (FCAFStepOutcome.Stop); "" for an action
@@ -183,36 +184,6 @@ func fcafSessionRecord(fetches []string, results map[string]FCAFStepResult) any 
 	return nil
 }
 
-// FCAFOpenedLink says that a completed Maestro openLink of a run opened
-// exactly the value of a step parameter; Browser that it opened it only in
-// the browser (a direct open wins).
-type FCAFOpenedLink struct {
-	Browser bool `json:"browser"`
-}
-
-// DecodeFCAFOpenedLinks reads the opened_links a mobile step returned
-// (keyed by step parameter): nil (unknown) when raw is not an object, else
-// one entry per key whose value is an object, so a present empty object
-// says that no parameter's link opened.
-func DecodeFCAFOpenedLinks(raw any) map[string]FCAFOpenedLink {
-	switch value := raw.(type) {
-	case map[string]FCAFOpenedLink:
-		return value
-	case map[string]any:
-		links := make(map[string]FCAFOpenedLink, len(value))
-		for key, entry := range value {
-			fields, ok := entry.(map[string]any)
-			if !ok {
-				continue
-			}
-			browser, _ := fields["browser"].(bool)
-			links[key] = FCAFOpenedLink{Browser: browser}
-		}
-		return links
-	}
-	return nil
-}
-
 // FCAFLinkOpened reports whether the link of step parameter key opened in
 // the wallet, given the run's opened links, whether the action passed and
 // the facts of the session it opens: a direct open always does; a browser
@@ -221,7 +192,7 @@ func DecodeFCAFOpenedLinks(raw any) map[string]FCAFOpenedLink {
 // action that passed counts as having opened its link, since nothing
 // contradicts it, so an unknown open fact never makes a step broken.
 func FCAFLinkOpened(
-	links map[string]FCAFOpenedLink,
+	links map[string]maestroflow.OpenedLink,
 	key string,
 	passed bool,
 	facts validators.CaptureFacts,
@@ -342,26 +313,6 @@ func (j *fcafStepJudge) record(parameters map[string]any) any {
 	return fcafSessionRecord(j.fetches[createID], j.results)
 }
 
-// linkScheme is the scheme of the link an action's parameters open, when
-// that link is the deeplink its session-creating step returned (the link of
-// every FCAF scenario's session); "" when that step did not complete or
-// returned none, so an action whose link is another value never qualifies
-// for unhandled_link.
-func (j *fcafStepJudge) linkScheme(parameters map[string]any) string {
-	createID := walletroles.SessionCreateStep(parameters)
-	if createID == "" || !j.results[createID].Completed {
-		return ""
-	}
-	output, _ := j.results[createID].Output.(map[string]any)
-	body, _ := output["body"].(map[string]any)
-	deeplink, _ := body["deeplink"].(string)
-	scheme, _, found := strings.Cut(deeplink, ":")
-	if !found {
-		return ""
-	}
-	return scheme
-}
-
 // judge sets the facts and the verdict of an ok or failing outcome of an
 // action with parameters, whose link is the step parameter key, given the
 // links its step opened (nil: unknown, which never alone stops an action
@@ -371,7 +322,7 @@ func (j *fcafStepJudge) judge(
 	outcome *FCAFStepOutcome,
 	parameters map[string]any,
 	key string,
-	links map[string]FCAFOpenedLink,
+	links map[string]maestroflow.OpenedLink,
 	unhandled bool,
 ) {
 	if outcome.Status != FCAFRunOK && outcome.Status != FCAFRunFailing {

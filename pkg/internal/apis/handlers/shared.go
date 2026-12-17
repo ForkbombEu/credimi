@@ -16,6 +16,7 @@ import (
 	pipelineresults "github.com/forkbombeu/credimi/pkg/internal/pipeline_results"
 	"github.com/forkbombeu/credimi/pkg/utils"
 	"github.com/forkbombeu/credimi/pkg/workflowengine"
+	"github.com/forkbombeu/credimi/pkg/workflowengine/maestroflow"
 	commonpb "go.temporal.io/api/common/v1"
 	"go.temporal.io/api/enums/v1"
 	"go.temporal.io/sdk/client"
@@ -654,12 +655,13 @@ func runStepFailure(step workflowengine.WorkflowError) RunStepFailure {
 		Code:   step.Code,
 		Cause:  capRunStepFailureText(redact(cause)),
 	}
+	if report := maestroflow.Decode(step.Details[maestroflow.ReportKey]); report != nil {
+		entry.FailedCommand = capRunStepFailureText(redact(report.FailedCommand))
+	}
 	if stdout, _ := step.Details["stdout"].(string); stdout != "" {
-		stdout = redact(stdout)
-		entry.FailedCommand = capRunStepFailureText(actionauthor.FailedMaestroCommand(stdout))
-		_, entry.OutputTail = actionauthor.MaestroFailure(stdout)
+		entry.OutputTail = actionauthor.MaestroOutputTail(redact(stdout))
 	} else if stderr, _ := step.Details["stderr"].(string); stderr != "" {
-		_, entry.OutputTail = actionauthor.MaestroFailure(redact(stderr))
+		entry.OutputTail = actionauthor.MaestroOutputTail(redact(stderr))
 	}
 	return entry
 }

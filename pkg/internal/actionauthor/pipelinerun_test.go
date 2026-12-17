@@ -10,6 +10,7 @@ import (
 	"testing"
 
 	"github.com/forkbombeu/credimi/pkg/internal/pipeline"
+	"github.com/forkbombeu/credimi/pkg/workflowengine/maestroflow"
 	"github.com/pocketbase/pocketbase/core"
 	"github.com/pocketbase/pocketbase/tests"
 	"github.com/stretchr/testify/assert"
@@ -74,8 +75,8 @@ func TestParsePipelineRunReference(t *testing.T) {
 	}
 }
 
-func TestMaestroFailure(t *testing.T) {
-	t.Run("failed command", func(t *testing.T) {
+func TestMaestroOutputTail(t *testing.T) {
+	t.Run("noise removed", func(t *testing.T) {
 		stdout := strings.Join([]string{
 			"WARNING: A restricted method in java.lang.System has been called",
 			"SLF4J: No SLF4J providers were found.",
@@ -84,41 +85,32 @@ func TestMaestroFailure(t *testing.T) {
 			"",
 			"Launch app \"eu.wallet\"... COMPLETED",
 			"Assert that \"MY WALLET\" is visible... FAILED",
-			"Tap on \"Continue\"... FAILED",
 			"   ",
 			"Element not found: Text matching regex: MY WALLET\r",
 		}, "\n")
-		command, tail := MaestroFailure(stdout)
-		assert.Equal(t, `Assert that "MY WALLET" is visible`, command)
 		assert.Equal(t, strings.Join([]string{
 			"Running on emulator-5554",
 			"Launch app \"eu.wallet\"... COMPLETED",
 			"Assert that \"MY WALLET\" is visible... FAILED",
-			"Tap on \"Continue\"... FAILED",
 			"Element not found: Text matching regex: MY WALLET",
-		}, "\n"), tail)
-	})
-
-	t.Run("no failed command", func(t *testing.T) {
-		command, tail := MaestroFailure("Launch app... COMPLETED\nTap on \"OK\"... WARNED\n")
-		assert.Empty(t, command)
-		assert.Equal(t, "Launch app... COMPLETED\nTap on \"OK\"... WARNED", tail)
+		}, "\n"), MaestroOutputTail(stdout))
 	})
 
 	t.Run("noise only and long output", func(t *testing.T) {
-		command, tail := MaestroFailure("WARNING: x\nSLF4J: y\n")
-		assert.Empty(t, command)
-		assert.Empty(t, tail)
+		assert.Empty(t, MaestroOutputTail("WARNING: x\nSLF4J: y\n"))
 
 		lines := make([]string, 0, 60)
 		for i := range 60 {
 			lines = append(lines, fmt.Sprintf("line %d", i))
 		}
-		_, tail = MaestroFailure(strings.Join(lines, "\n"))
-		assert.Equal(t, strings.Join(lines[20:], "\n"), tail)
+		assert.Equal(
+			t,
+			strings.Join(lines[20:], "\n"),
+			MaestroOutputTail(strings.Join(lines, "\n")),
+		)
 
 		long := strings.Repeat(strings.Repeat("é", 199)+"\n", 30) + "end"
-		_, tail = MaestroFailure(long)
+		tail := MaestroOutputTail(long)
 		assert.Len(t, []rune(tail), 4000)
 		assert.True(t, strings.HasSuffix(long, tail))
 	})
@@ -305,6 +297,7 @@ func TestSuggestPlanFromAStorePipeline(t *testing.T) {
 		Code:    "CRE301",
 		Message: "Maestro flow failed.",
 		Stdout:  "Tap on \"Add\"... FAILED\n",
+		Flow:    &maestroflow.Report{FailedCommand: `Tap on "Add"`},
 	})
 	require.NoError(t, err)
 	assert.Equal(t, PipelineRunFailure{

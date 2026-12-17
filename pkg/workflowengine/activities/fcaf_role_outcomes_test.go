@@ -159,6 +159,24 @@ func outcomeHistory(t *testing.T, pidSDJWT string) []*historypb.HistoryEvent {
 			Details: map[string]any{
 				"stdout":  stdout,
 				"step_id": prefix + "-present",
+				"flow_report": map[string]any{
+					"failed_command": `Tap on "Share"`,
+					"commands": []any{
+						map[string]any{
+							"description": "action " + outcomeWallet + "fcaf-issue-pid",
+							"status":      "COMPLETED",
+						},
+						map[string]any{
+							"description": `Tap on "Share"`,
+							"status":      "FAILED",
+							"depth":       1,
+						},
+						map[string]any{
+							"description": "action " + outcomeWallet + "fcaf-engagement-haip-vp",
+							"status":      "FAILED",
+						},
+					},
+				},
 			},
 		})),
 		{

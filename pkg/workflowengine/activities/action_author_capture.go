@@ -15,6 +15,7 @@ import (
 	"github.com/forkbombeu/credimi/pkg/fcaf/walletroles"
 	"github.com/forkbombeu/credimi/pkg/internal/actionauthor"
 	"github.com/forkbombeu/credimi/pkg/workflowengine"
+	"github.com/forkbombeu/credimi/pkg/workflowengine/maestroflow"
 	"github.com/pocketbase/pocketbase/core"
 )
 
@@ -30,16 +31,16 @@ const captureSessionPath = "/sessions/${session_id}"
 // replay ran, the values captured when the fixture's parameter was
 // generated, and how the replay ended: Passed, the FailedCommand of a failed
 // replay, the step parameters whose link its flow opened (OpenedLinks, from
-// Maestro's command report, actionauthor.FCAFOpenedLink; nil when unknown),
+// Maestro's flow report; nil when unknown),
 // and the candidate's Code (for its wallet checks).
 type ReadActionAuthorCaptureSessionInput struct {
-	Plan          actionauthor.Spec                      `json:"plan"`
-	Fixture       string                                 `json:"fixture"`
-	Captures      map[string]string                      `json:"captures"`
-	Passed        bool                                   `json:"passed"`
-	FailedCommand string                                 `json:"failed_command"`
-	OpenedLinks   map[string]actionauthor.FCAFOpenedLink `json:"opened_links"`
-	Code          string                                 `json:"code"`
+	Plan          actionauthor.Spec                 `json:"plan"`
+	Fixture       string                            `json:"fixture"`
+	Captures      map[string]string                 `json:"captures"`
+	Passed        bool                              `json:"passed"`
+	FailedCommand string                            `json:"failed_command"`
+	OpenedLinks   map[string]maestroflow.OpenedLink `json:"opened_links"`
+	Code          string                            `json:"code"`
 }
 
 // ReadActionAuthorCaptureSessionOutput is the Capture session of a

@@ -14,6 +14,7 @@ import (
 	"github.com/forkbombeu/credimi/pkg/internal/errorcodes"
 	"github.com/forkbombeu/credimi/pkg/internal/temporalclient"
 	"github.com/forkbombeu/credimi/pkg/workflowengine"
+	"github.com/forkbombeu/credimi/pkg/workflowengine/maestroflow"
 	"github.com/forkbombeu/credimi/pkg/workflowengine/pipelinehistory"
 	"github.com/pocketbase/pocketbase/core"
 	commonpb "go.temporal.io/api/common/v1"
@@ -279,6 +280,7 @@ func (a *ReadActionAuthorPipelineRunActivity) readFailures(
 				Code:    stepError.Code,
 				Message: failureMessage(stepError),
 				Stdout:  stdout,
+				Flow:    maestroflow.Decode(stepError.Details[maestroflow.ReportKey]),
 			},
 		)
 		if err != nil {
@@ -328,7 +330,7 @@ func closeFailure(
 
 // FCAFRunState reads how the pipeline run workflowID/runID stands: whether
 // it closed, its status and, for a failed run, the step failures of its close
-// failure (workflowengine.StepFailures) with their Maestro output.
+// failure (workflowengine.StepFailures) with their Maestro flow reports.
 func FCAFRunState(
 	ctx context.Context,
 	c client.Client,
@@ -353,11 +355,10 @@ func FCAFRunState(
 	}
 	for _, step := range workflowengine.StepFailures(failure) {
 		stepID, _ := step.Details["step_id"].(string)
-		stdout, _ := step.Details["stdout"].(string)
 		state.Failures[stepID] = actionauthor.StepFailure{
 			Code:    step.Code,
 			Message: failureMessage(step),
-			Stdout:  stdout,
+			Flow:    maestroflow.Decode(step.Details[maestroflow.ReportKey]),
 		}
 	}
 	return state, nil

@@ -368,6 +368,9 @@ func TestPrepareDeviceWorkflowFailsAStoreInstall(t *testing.T) {
 				Details: map[string]any{
 					"stdout": "Open market://details?id=com.example.wallet... COMPLETED\n" +
 						"Assert that \"Install|Open|Update\" is visible... FAILED\n",
+					"flow_report": map[string]any{
+						"failed_command": `Assert that "Install|Open|Update" is visible`,
+					},
 				},
 			}),
 			wantMessage: "the store could not install com.example.wallet: " +

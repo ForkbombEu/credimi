@@ -10,13 +10,6 @@ import (
 	"strings"
 )
 
-// unresolvedIntentMarker is how Android's activity manager reports an intent
-// no installed app handles (`am start` prints `Error: Activity not started,
-// unable to resolve Intent { act=android.intent.action.VIEW dat=<link> ... }`).
-// Maestro's openLink raises it as AndroidOperationFailedException and stops the
-// flow even when the command is optional, so the flow output is the only trace.
-const unresolvedIntentMarker = "unable to resolve Intent"
-
 // EvidenceCustomSchemeInvokedValidator proves that opening a link under a
 // custom URL scheme invoked the Wallet. Like evidence.screenshot_named it
 // passes on the screenshot the flow takes only while the Wallet shows the
@@ -26,12 +19,12 @@ const unresolvedIntentMarker = "unable to resolve Intent"
 // evidence. Every other outcome is the screenshot_named verdict, so a step
 // that stored nothing for another reason still reports blocked.
 //
-// The evidence is an object pairing the mobile step's screenshots with its
-// Maestro console output:
+// The evidence is an object pairing the mobile step's screenshots with the
+// openLink its Maestro flow report says no app on the device handles:
 //
 //	wallet_screenshots: the step's flow_output.maestro_screenshot_urls
-//	maestro_output:     the step's flow_output.output (Maestro's stdout)
-//	maestro_stderr:     the step's flow_output.stderr (Maestro's stderr)
+//	unhandled_link:     the step's flow_output.flow_report.unhandled_link
+//	                    ({command, parameters, scheme}), absent when none
 type EvidenceCustomSchemeInvokedValidator struct{}
 
 // ID returns the validator identifier.
@@ -73,33 +66,19 @@ func (EvidenceCustomSchemeInvokedValidator) Validate(ctx context.Context, input 
 	if shown.Status == StatusPass || shown.Status == StatusError {
 		return shown
 	}
-	for _, key := range []string{"maestro_output", "maestro_stderr"} {
-		text, _ := evidence[key].(string)
-		if line, found := unresolvedSchemeIntent(text, scheme); found {
+	if unhandled, ok := normalizeJSONObject(evidence["unhandled_link"]); ok {
+		linkScheme, _ := unhandled["scheme"].(string)
+		command, _ := unhandled["command"].(string)
+		if strings.EqualFold(strings.TrimSuffix(scheme, ":"), linkScheme) {
 			return Result{
 				Status: StatusFail,
 				Message: fmt.Sprintf(
-					"the wallet registers no handler for %s//: Android could not resolve the intent (%s)",
+					"the wallet registers no handler for %s//: Android could not resolve the intent of %s",
 					scheme,
-					line,
+					command,
 				),
 			}
 		}
 	}
 	return shown
-}
-
-// unresolvedSchemeIntent returns the line of text where Android reports that
-// it could not resolve an intent for a link under scheme. The scheme must be
-// on the same line as the report, so a failure to open another link the flow
-// followed is not attributed to it.
-func unresolvedSchemeIntent(text, scheme string) (string, bool) {
-	scheme = strings.ToLower(scheme)
-	for line := range strings.Lines(text) {
-		if strings.Contains(line, unresolvedIntentMarker) &&
-			strings.Contains(strings.ToLower(line), scheme) {
-			return strings.TrimSpace(line), true
-		}
-	}
-	return "", false
 }

@@ -18,6 +18,7 @@ import (
 	"github.com/forkbombeu/credimi/pkg/internal/actionauthor"
 	"github.com/forkbombeu/credimi/pkg/internal/errorcodes"
 	"github.com/forkbombeu/credimi/pkg/workflowengine"
+	"github.com/forkbombeu/credimi/pkg/workflowengine/maestroflow"
 	"github.com/stretchr/testify/require"
 )
 
@@ -67,7 +68,7 @@ func TestReadActionAuthorCaptureSession(t *testing.T) {
 		Fixture:       fixture.ID,
 		Captures:      map[string]string{"session_id": "s1"},
 		FailedCommand: `Assert that "Share" is not visible`,
-		OpenedLinks:   map[string]actionauthor.FCAFOpenedLink{"deeplink": {}},
+		OpenedLinks:   map[string]maestroflow.OpenedLink{"deeplink": {}},
 		Code:          "appId: eu.example\n---\n- openLink: ${deeplink}\n",
 	}
 
@@ -95,7 +96,7 @@ func TestReadActionAuthorCaptureSession(t *testing.T) {
 	// A replay that never opened its link, on a request Capture records no
 	// wallet request for, stopped before delivery.
 	unopened := createdInput
-	unopened.OpenedLinks = map[string]actionauthor.FCAFOpenedLink{}
+	unopened.OpenedLinks = map[string]maestroflow.OpenedLink{}
 	beforeDelivery, err := read(unopened)
 	require.NoError(t, err)
 	require.Equal(t, actionauthor.FCAFStepBroken, beforeDelivery.Verdict)
@@ -103,7 +104,7 @@ func TestReadActionAuthorCaptureSession(t *testing.T) {
 
 	// A link opened under another parameter is not the action's link.
 	other := createdInput
-	other.OpenedLinks = map[string]actionauthor.FCAFOpenedLink{"other": {}}
+	other.OpenedLinks = map[string]maestroflow.OpenedLink{"other": {}}
 	otherRead, err := read(other)
 	require.NoError(t, err)
 	require.Equal(t, actionauthor.FCAFStepBroken, otherRead.Verdict)
@@ -112,7 +113,7 @@ func TestReadActionAuthorCaptureSession(t *testing.T) {
 	// is the action's, and Capture shows nothing to judge; a request by
 	// reference never reached the wallet.
 	browser := createdInput
-	browser.OpenedLinks = map[string]actionauthor.FCAFOpenedLink{"deeplink": {Browser: true}}
+	browser.OpenedLinks = map[string]maestroflow.OpenedLink{"deeplink": {Browser: true}}
 	browser.FailedCommand = `Tap on "Share"`
 	browserRead, err := read(browser)
 	require.NoError(t, err)
@@ -264,7 +265,7 @@ func TestReadActionAuthorCaptureSessionReadsIssuerSessions(t *testing.T) {
 	}
 	output := read(ReadActionAuthorCaptureSessionInput{
 		Passed:      true,
-		OpenedLinks: map[string]actionauthor.FCAFOpenedLink{"deeplink": {}},
+		OpenedLinks: map[string]maestroflow.OpenedLink{"deeplink": {}},
 	})
 	require.Equal(t, "GET /sessions/s1", fetched.Load())
 	require.Equal(t, "credential_issued", output.Status)
@@ -276,7 +277,7 @@ func TestReadActionAuthorCaptureSessionReadsIssuerSessions(t *testing.T) {
 	issued := read(ReadActionAuthorCaptureSessionInput{
 		Captures:      map[string]string{"session_id": "issued"},
 		FailedCommand: `Assert that "Credential added" is visible`,
-		OpenedLinks:   map[string]actionauthor.FCAFOpenedLink{},
+		OpenedLinks:   map[string]maestroflow.OpenedLink{},
 	})
 	require.Equal(t, "issued", issued.Wallet)
 	require.Equal(t, actionauthor.FCAFStepUnjudged, issued.Verdict)

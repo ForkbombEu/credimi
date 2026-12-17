@@ -30,6 +30,7 @@ import (
 	"github.com/forkbombeu/credimi/pkg/internal/pipelineexpr"
 	"github.com/forkbombeu/credimi/pkg/internal/temporalclient"
 	"github.com/forkbombeu/credimi/pkg/workflowengine"
+	"github.com/forkbombeu/credimi/pkg/workflowengine/maestroflow"
 	"github.com/forkbombeu/credimi/pkg/workflowengine/pipelinehistory"
 	"github.com/pocketbase/pocketbase/core"
 	"go.temporal.io/sdk/activity"
@@ -309,28 +310,22 @@ func fcafRoleOutcomesWith(
 }
 
 // fcafStepResults is how each main step of a run ended: completed with its
-// output (and the Maestro output and opened links of a mobile step), or
-// failed with its code, Maestro output and opened links.
+// output (and the Maestro flow report of a mobile step), or failed with its
+// code and flow report.
 func fcafStepResults(run *pipelinehistory.Run) map[string]actionauthor.FCAFStepResult {
 	results := make(map[string]actionauthor.FCAFStepResult, len(run.Outputs))
 	for id, output := range run.Outputs {
-		stdout, _ := mobileStepField(output, "output").(string)
 		results[id] = actionauthor.FCAFStepResult{
 			Completed: true,
 			Output:    output,
-			Stdout:    stdout,
-			OpenedLinks: actionauthor.DecodeFCAFOpenedLinks(
-				mobileStepField(output, mobileOpenedLinksKey),
-			),
+			Flow:      maestroflow.Decode(mobileStepField(output, maestroflow.ReportKey)),
 		}
 	}
 	for id, failure := range run.Failures {
-		stdout, _ := failure.Details["stdout"].(string)
 		results[id] = actionauthor.FCAFStepResult{
-			Failed:      true,
-			Code:        failure.Code,
-			Stdout:      stdout,
-			OpenedLinks: actionauthor.DecodeFCAFOpenedLinks(failure.Details[mobileOpenedLinksKey]),
+			Failed: true,
+			Code:   failure.Code,
+			Flow:   maestroflow.Decode(failure.Details[maestroflow.ReportKey]),
 		}
 	}
 	return results
