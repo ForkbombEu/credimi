@@ -83,7 +83,12 @@ type Screenshot struct {
 
 // Role is one wallet action the FCAF suites run.
 type Role struct {
-	Name                 string       `yaml:"name"                        json:"name"`
+	Name string `yaml:"name" json:"name"`
+	// Revision counts the changes to what the role's action must do that no
+	// other field records, such as a reference flow now starting by stopping
+	// the app. It is part of SHA256: bumping it marks every wallet's action for
+	// the role stale. 0 when absent.
+	Revision             int          `yaml:"revision,omitempty"          json:"revision,omitempty"`
 	Summary              string       `yaml:"summary"                     json:"summary"`
 	Suites               []string     `yaml:"suites"                      json:"suites"`
 	Outcome              Outcome      `yaml:"outcome"                     json:"outcome"`
@@ -101,11 +106,10 @@ type Role struct {
 	Screenshots          []Screenshot `yaml:"screenshots"                 json:"screenshots"`
 	// Category is the wallet action category of the reference manifest.
 	Category string `yaml:"-" json:"category"`
-	// ReferenceCode is the reference flow source. It is part of SHA256, recorded
-	// in every saved action as fcaf_role_sha256, comments included: any edit to a
-	// reference flow, even a comment, marks every wallet's action for that role
-	// stale. Correct stale comments in the README instead, or edit flows together
-	// with a real contract change (TestReferenceFlowsKeepTheirRoleHashes).
+	// ReferenceCode is the reference flow source. It is not part of SHA256:
+	// editing a reference flow, comments included, leaves saved actions
+	// current; a change to what every wallet's action must do that no other
+	// field records bumps Revision.
 	ReferenceCode string `yaml:"-" json:"reference_code"`
 	// AuthoringPrimary names the role's authoring fixture, the first one the action
 	// author replays, instead of the one AuthoringFixture's rule picks. Not part of
@@ -143,10 +147,18 @@ type Contract struct {
 	fixtureSuites map[suiteKey]*suiteScenarios
 }
 
-// SHA256 is the lowercase hex sha256 of the role's JSON encoding: every
-// field counts, so an edited contract entry or reference flow changes it.
+// SHA256 is the lowercase hex sha256 of what the role's action must do: the
+// role's JSON encoding without its prose (summary, fails_when, the screen of
+// each screenshot), its suites and its reference flow (the authoring pins are
+// never encoded). Revision stands for the rest of the job.
 func (r Role) SHA256() string {
-	data, err := json.Marshal(r)
+	job := r
+	job.Summary, job.FailsWhen, job.Suites, job.ReferenceCode = "", "", nil, ""
+	job.Screenshots = make([]Screenshot, len(r.Screenshots))
+	for i, shot := range r.Screenshots {
+		job.Screenshots[i] = Screenshot{Name: shot.Name, When: shot.When}
+	}
+	data, err := json.Marshal(job)
 	if err != nil {
 		// A Role holds only strings, ints, bools and slices of them.
 		panic(fmt.Sprintf("walletroles: encode role %s: %v", r.Name, err))

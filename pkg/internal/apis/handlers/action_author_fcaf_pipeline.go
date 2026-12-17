@@ -51,8 +51,8 @@ type ActionAuthorFCAFPipelineResponse struct {
 	WorkflowID  string `json:"workflow_id,omitempty"`
 	RunID       string `json:"run_id,omitempty"`
 	RunURL      string `json:"run_url,omitempty"`
-	// Skipped are the scenarios left out because the wallet has no written,
-	// up-to-date action for some of their roles; never null.
+	// Skipped are the scenarios left out because the wallet has no written
+	// action (current, incomplete or stale) for some of their roles; never null.
 	Skipped   []aggregate.SkippedScenario `json:"skipped"`
 	TestCount int                         `json:"test_count"`
 }

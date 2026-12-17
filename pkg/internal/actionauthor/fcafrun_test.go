@@ -1286,15 +1286,19 @@ func TestFCAFCoverageMatchesRunsByActionPath(t *testing.T) {
 }
 
 func TestFCAFWrittenActions(t *testing.T) {
-	assert.Equal(t, map[string]string{"a": "o/w/a", "b": "o/w/b-1"}, FCAFWrittenActions(
-		[]FCAFRoleCoverage{
-			{Role: "a", Status: FCAFCurrent, Action: "o/w/a"},
-			{Role: "b", Status: FCAFIncomplete, Action: "o/w/b-1"},
-			{Role: "c", Status: FCAFStale, Action: "o/w/c"},
-			{Role: "d", Status: FCAFMissing},
-			{Role: "e", Status: FCAFUnmanaged, Action: "o/w/e"},
-		},
-	))
+	assert.Equal(
+		t,
+		map[string]string{"a": "o/w/a", "b": "o/w/b-1", "c": "o/w/c"},
+		FCAFWrittenActions(
+			[]FCAFRoleCoverage{
+				{Role: "a", Status: FCAFCurrent, Action: "o/w/a"},
+				{Role: "b", Status: FCAFIncomplete, Action: "o/w/b-1"},
+				{Role: "c", Status: FCAFStale, Action: "o/w/c"},
+				{Role: "d", Status: FCAFMissing},
+				{Role: "e", Status: FCAFUnmanaged, Action: "o/w/e"},
+			},
+		),
+	)
 }
 
 // TestFCAFCoverageReadiness pins the readiness of a run's roles: a broken

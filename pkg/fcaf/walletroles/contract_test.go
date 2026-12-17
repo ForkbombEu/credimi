@@ -93,6 +93,54 @@ func TestLoadValidContract(t *testing.T) {
 	require.Equal(t, "issue", contract.Injected(InjectedIssuance).Name)
 }
 
+func TestRoleSHA256CoversOnlyTheJob(t *testing.T) {
+	contract, err := Load(writeFixture(t, fixtureContract))
+	require.NoError(t, err)
+	issue, found := contract.Role("issue")
+	require.True(t, found)
+	issue.Screenshots = []Screenshot{
+		{Name: "added", When: ScreenshotGated, Screen: "the confirmation"},
+	}
+	hash := issue.SHA256()
+
+	prose := issue
+	prose.Summary = "Takes an offer."
+	prose.FailsWhen = "the wallet shows no credential"
+	prose.Suites = []string{"wallet_solution/attestation_provider"}
+	prose.ReferenceCode += "# comment\n"
+	prose.AuthoringPrimary = "scenario#step"
+	prose.AuthoringFixtures = []string{"scenario#other"}
+	prose.Screenshots = []Screenshot{
+		{Name: "added", When: ScreenshotGated, Screen: "the credential list"},
+	}
+	require.Equal(t, hash, prose.SHA256())
+	require.Equal(
+		t,
+		"the confirmation",
+		issue.Screenshots[0].Screen,
+		"SHA256 leaves the receiver's screenshots alone",
+	)
+
+	revised := issue
+	revised.Revision = 1
+	require.NotEqual(t, hash, revised.SHA256())
+	rejection := issue
+	rejection.Outcome = OutcomeRejection
+	require.NotEqual(t, hash, rejection.SHA256())
+	whileScreen := issue
+	whileScreen.Screenshots = []Screenshot{
+		{Name: "added", When: ScreenshotWhileScreen, Screen: "the confirmation"},
+	}
+	require.NotEqual(t, hash, whileScreen.SHA256())
+
+	contract, err = Load(writeFixture(t, strings.Replace(fixtureContract,
+		issueRoleStart, issueRoleStart+"    revision: 2\n", 1)))
+	require.NoError(t, err)
+	issue, found = contract.Role("issue")
+	require.True(t, found)
+	require.Equal(t, 2, issue.Revision)
+}
+
 const issueRoleStart = "  - name: issue\n"
 
 func TestLoadRejectsInvalidContract(t *testing.T) {

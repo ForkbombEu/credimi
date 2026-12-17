@@ -1165,13 +1165,15 @@ func readStoredFCAFReport(app core.App, record *core.Record) (storedFCAFReport, 
 	return report, nil
 }
 
-// FCAFWrittenActions maps each role whose action is written and up to date
-// (current or incomplete) to the action's path; a stale, missing or
-// unmanaged role has none.
+// FCAFWrittenActions maps each role whose action is written (current,
+// incomplete or stale) to the action's path; a missing or unmanaged role has
+// none. A stale action runs until a campaign writes it again; coverage keeps
+// it out_of_date whatever the run shows.
 func FCAFWrittenActions(coverage []FCAFRoleCoverage) map[string]string {
 	written := make(map[string]string, len(coverage))
 	for _, role := range coverage {
-		if role.Action != "" && (role.Status == FCAFCurrent || role.Status == FCAFIncomplete) {
+		switch role.Status {
+		case FCAFCurrent, FCAFIncomplete, FCAFStale:
 			written[role.Role] = role.Action
 		}
 	}
