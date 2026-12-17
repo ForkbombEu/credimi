@@ -38,6 +38,7 @@ func TestCredimiActivitiesRegistersEveryNameOnce(t *testing.T) {
 		ListActionAuthorFCAFRolesActivityName,
 		DescribeActionAuthorFCAFRoleActivityName,
 		CheckActionAuthorFCAFEvidenceActivityName,
+		CheckActionAuthorFCAFProfileActivityName,
 		ReadActionAuthorCaptureSessionActivityName,
 		NotifyActionAuthorCampaignActivityName,
 		DeletePipelineStepScreenshotsActivityName,

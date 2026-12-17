@@ -375,6 +375,7 @@ var runnerNamespaceActivityNames = []string{
 	activities.ListActionAuthorFCAFRolesActivityName,
 	activities.DescribeActionAuthorFCAFRoleActivityName,
 	activities.CheckActionAuthorFCAFEvidenceActivityName,
+	activities.CheckActionAuthorFCAFProfileActivityName,
 	activities.ReadActionAuthorCaptureSessionActivityName,
 	activities.NotifyActionAuthorCampaignActivityName,
 }
@@ -398,6 +399,7 @@ func runnerNamespaceActivities(app core.App) []workflowengine.ExecutableActivity
 		activities.NewListActionAuthorFCAFRolesActivity(app),
 		activities.NewDescribeActionAuthorFCAFRoleActivity(app),
 		activities.NewCheckActionAuthorFCAFEvidenceActivity(app),
+		activities.NewCheckActionAuthorFCAFProfileActivity(app),
 		activities.NewReadActionAuthorCaptureSessionActivity(app),
 		activities.NewNotifyActionAuthorCampaignActivity(app),
 	}

@@ -149,6 +149,9 @@ type FCAFCodeScope struct {
 	Packages map[walletroles.App]string
 }
 
+// HeaderAppID is the package an FCAF action's header appId must name.
+func (s *FCAFCodeScope) HeaderAppID() string { return s.Packages[s.Role.HeaderApp] }
+
 // FCAFAppIDs returns the apps an FCAF role's action may target: the wallet
 // package, plus the browser package when the role's header or launches name
 // the browser. An empty package is left out.
@@ -1071,7 +1074,7 @@ func (v *codeValidator) fcafHeader(header *yaml.Node, scope *FCAFCodeScope) {
 		return
 	}
 	appID := codeLookup(header, "appId")
-	want := scope.Packages[scope.Role.HeaderApp]
+	want := scope.HeaderAppID()
 	if codeIsString(appID) && appID.Value != want {
 		v.add(fmt.Sprintf("header appId must be '%s' for the FCAF role %s, found '%s'",
 			want, scope.Role.Name, appID.Value))

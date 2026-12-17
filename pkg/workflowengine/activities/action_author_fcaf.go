@@ -32,6 +32,7 @@ const (
 	ListActionAuthorFCAFRolesActivityName     = "List action author FCAF roles"
 	DescribeActionAuthorFCAFRoleActivityName  = "Describe action author FCAF role"
 	CheckActionAuthorFCAFEvidenceActivityName = "Check action author FCAF evidence"
+	CheckActionAuthorFCAFProfileActivityName  = "Check action author FCAF profile"
 )
 
 const (
@@ -73,16 +74,22 @@ func (l authorSessionLookup) fcafSession(
 // authoring rules, the coverage of every role of the suite in the session
 // wallet (in a fix session with the roles it fixes marked fix, with the
 // fixtures their action failed on in the wallet's last FCAF run and the
-// command it failed at; actionauthor.FCAFFixCoverage), the newest saved
-// FCAF profile, null when none, and the FCAF findings about the wallet that
+// command it failed at; actionauthor.FCAFFixCoverage), each role whose
+// action FCAF pipelines run (actionauthor.FCAFWrittenActions: current,
+// incomplete or stale) to its path, which the agent's plans start from, the
+// newest saved FCAF profile, null when none, the wallet's credential issuer
+// that profile records (actionauthor.FCAFProfileCredentialIssuer:
+// key-attestation without one) and the FCAF findings about the wallet that
 // profile implies (actionauthor.FCAFWarnings), which the wallet's coverage
 // shows.
 type ListActionAuthorFCAFRolesOutput struct {
-	Suite    string                          `json:"suite"`
-	Rules    []string                        `json:"rules"`
-	Roles    []actionauthor.FCAFRoleCoverage `json:"roles"`
-	Profile  map[string]any                  `json:"profile"`
-	Warnings []string                        `json:"warnings"`
+	Suite            string                          `json:"suite"`
+	Rules            []string                        `json:"rules"`
+	Roles            []actionauthor.FCAFRoleCoverage `json:"roles"`
+	WrittenActions   map[string]string               `json:"written_actions"`
+	Profile          map[string]any                  `json:"profile"`
+	CredentialIssuer string                          `json:"credential_issuer"`
+	Warnings         []string                        `json:"warnings"`
 }
 
 // ListActionAuthorFCAFRolesActivity lists the FCAF roles of the caller
@@ -153,11 +160,13 @@ func (a *ListActionAuthorFCAFRolesActivity) list(
 		return ListActionAuthorFCAFRolesOutput{}, actionAuthorError(&a.BaseActivity, err)
 	}
 	return ListActionAuthorFCAFRolesOutput{
-		Suite:    scope.Suite,
-		Rules:    nonNil(scope.Contract.Rules),
-		Roles:    nonNil(roles),
-		Profile:  profile,
-		Warnings: actionauthor.FCAFWarnings(profile),
+		Suite:            scope.Suite,
+		Rules:            nonNil(scope.Contract.Rules),
+		Roles:            nonNil(roles),
+		WrittenActions:   actionauthor.FCAFWrittenActions(roles),
+		Profile:          profile,
+		CredentialIssuer: actionauthor.FCAFProfileCredentialIssuer(profile),
+		Warnings:         actionauthor.FCAFWarnings(profile),
 	}, nil
 }
 
@@ -215,7 +224,8 @@ type DescribeActionAuthorFCAFRoleOutput struct {
 // source is then that credential_offer). Setup is what
 // the start state holds beyond StartsFrom, never nil; Complete is set when it
 // holds all of it. Fix is set, in a fix session, on the fixtures the role's
-// action failed on in the wallet's last FCAF run.
+// action failed on in the wallet's last FCAF run. Required: a verdict needs
+// a replay on it (actionauthor.FCAFFixturesRequired).
 type FCAFFixtureOption struct {
 	ID           string                     `json:"id"`
 	Scenario     string                     `json:"scenario"`
@@ -229,6 +239,7 @@ type FCAFFixtureOption struct {
 	Setup        []walletroles.FixtureSetup `json:"setup"`
 	Complete     bool                       `json:"complete"`
 	Fix          bool                       `json:"fix,omitempty"`
+	Required     bool                       `json:"required"`
 	Plan         actionauthor.Spec          `json:"plan"`
 }
 
@@ -475,6 +486,7 @@ func describeFCAFRole(
 			Setup:        setup,
 			Complete:     fixture.Complete,
 			Fix:          slices.Contains(scope.Fix[role.Name], fixture.ID),
+			Required:     actionauthor.FCAFFixturesRequired(role),
 			Plan:         fixturePlan(role, fixture),
 		})
 	}
@@ -537,6 +549,79 @@ func httpSourceRequest(request walletroles.FixtureRequest) *actionauthor.HTTPSou
 		Headers: request.Headers,
 		Body:    request.Body,
 	}
+}
+
+// CheckActionAuthorFCAFProfileInput is a wallet profile the agent would
+// record.
+type CheckActionAuthorFCAFProfileInput struct {
+	Profile map[string]any `json:"profile"`
+}
+
+// CheckActionAuthorFCAFProfileOutput is the profile as
+// actionauthor.FitFCAFProfile fits it, null with problems, or the problems
+// Save would refuse it for; problems is never null.
+type CheckActionAuthorFCAFProfileOutput struct {
+	Profile  map[string]any `json:"profile"`
+	Problems []string       `json:"problems"`
+}
+
+// CheckActionAuthorFCAFProfileActivity fits and checks a wallet profile for
+// the caller's FCAF session by the rules Save applies.
+type CheckActionAuthorFCAFProfileActivity struct {
+	workflowengine.BaseActivity
+	authorSessionLookup
+	app core.App
+}
+
+// NewCheckActionAuthorFCAFProfileActivity binds the profile check to the application.
+func NewCheckActionAuthorFCAFProfileActivity(app core.App) *CheckActionAuthorFCAFProfileActivity {
+	return &CheckActionAuthorFCAFProfileActivity{
+		BaseActivity: workflowengine.BaseActivity{
+			Name: CheckActionAuthorFCAFProfileActivityName,
+		},
+		authorSessionLookup: newAuthorSessionLookup(app),
+		app:                 app,
+	}
+}
+
+// Name returns the registered Temporal activity name.
+func (a *CheckActionAuthorFCAFProfileActivity) Name() string { return a.BaseActivity.Name }
+
+// Execute checks the profile for the activity's actual caller.
+func (a *CheckActionAuthorFCAFProfileActivity) Execute(
+	ctx context.Context,
+	in workflowengine.ActivityInput,
+) (workflowengine.ActivityResult, error) {
+	var result workflowengine.ActivityResult
+	payload, err := workflowengine.DecodePayload[CheckActionAuthorFCAFProfileInput](in.Payload)
+	if err != nil {
+		return result, a.NewMissingOrInvalidPayloadError(err)
+	}
+	output, err := a.check(ctx, activityCaller(ctx), payload)
+	if err != nil {
+		return result, err
+	}
+	result.Output = output
+	return result, nil
+}
+
+// check fits the profile (actionauthor.FitFCAFProfile) in an FCAF session;
+// a profile Save would refuse is the single problem.
+func (a *CheckActionAuthorFCAFProfileActivity) check(
+	ctx context.Context,
+	caller authorCaller,
+	payload CheckActionAuthorFCAFProfileInput,
+) (CheckActionAuthorFCAFProfileOutput, error) {
+	if _, _, _, err := a.fcafSession(ctx, &a.BaseActivity, a.app, caller); err != nil {
+		return CheckActionAuthorFCAFProfileOutput{}, err
+	}
+	fitted, err := actionauthor.FitFCAFProfile(payload.Profile)
+	if err != nil {
+		return CheckActionAuthorFCAFProfileOutput{Problems: []string{
+			strings.TrimPrefix(err.Error(), actionauthor.ErrInvalid.Error()+": "),
+		}}, nil
+	}
+	return CheckActionAuthorFCAFProfileOutput{Profile: fitted, Problems: []string{}}, nil
 }
 
 // CheckActionAuthorFCAFEvidenceInput is a candidate's plan, the fixture its

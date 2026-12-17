@@ -966,19 +966,26 @@ func CheckFCAFReplays(scope *FCAFScope, replays []FCAFReplay, fcafRole string) e
 	return nil
 }
 
+// FCAFFixturesRequired reports whether a verdict on the role's action needs a
+// replay on every fixture Describe lists: a role with parameters that is not
+// injected. The injected PID issuance's fixtures are alternative PID issuers,
+// of which one suffices.
+func FCAFFixturesRequired(role walletroles.Role) bool {
+	return role.Injected == "" && len(role.Parameters) > 0
+}
+
 // fcafMissingFixtures returns the fixtures of the role's authoring set that
 // no replay covers, in authoring set order, never nil, the current class of
 // each fixture of the set, nil when the set was not read (no replays and
-// none can be missing), and the size of the set, 0 when not read. The
-// injected PID issuance needs none: its fixtures are alternative PID
-// issuers.
+// none can be missing), and the size of the set, 0 when not read. A role
+// whose fixtures are not required (FCAFFixturesRequired) needs none.
 func fcafMissingFixtures(
 	scope *FCAFScope,
 	role walletroles.Role,
 	replays []FCAFReplay,
 ) ([]string, map[string]string, int, error) {
 	missing := []string{}
-	needed := role.Injected == "" && len(role.Parameters) > 0
+	needed := FCAFFixturesRequired(role)
 	if !needed && len(replays) == 0 {
 		return missing, nil, 0, nil
 	}

@@ -233,11 +233,16 @@ func (a *ListActionAuthorWalletActionsActivity) list(
 	return ListActionAuthorWalletActionsOutput{Actions: actions}, nil
 }
 
-// CheckActionAuthorPlanInput is the plan the agent sets, and optionally the
-// session's app (PackageID, Save's package_id) its code would target.
+// CheckActionAuthorPlanInput is the plan the agent sets, optionally the
+// session's app (PackageID, Save's package_id) its code would target, the
+// candidate the plan describes (Key, "" for a new one) and each session
+// candidate's prerequisite refs, in order: a stored action's path or a
+// candidate's key (actionauthor.CheckCandidateStarts).
 type CheckActionAuthorPlanInput struct {
-	Plan      actionauthor.Spec `json:"plan"`
-	PackageID string            `json:"package_id,omitempty"`
+	Plan       actionauthor.Spec   `json:"plan"`
+	PackageID  string              `json:"package_id,omitempty"`
+	Key        string              `json:"key"`
+	Candidates map[string][]string `json:"candidates"`
 }
 
 // CheckActionAuthorPlanOutput lists the plan's problems or, when it has
@@ -255,6 +260,10 @@ type CheckActionAuthorPlanOutput struct {
 	Replaces      *actionauthor.ReplaceTarget         `json:"replaces"` // null without a replacement or with problems
 	AppIDs        []string                            `json:"app_ids"`
 	StoreLinks    []string                            `json:"store_links"`
+	// HeaderAppID is the package the header appId of the code must name
+	// (actionauthor.FCAFCodeScope.HeaderAppID), empty for a plan without
+	// fcaf_role, without package_id, or with problems.
+	HeaderAppID string `json:"header_app_id"`
 	// MissingStart is the prerequisite listed before a stored action it
 	// starts from (actionauthor.MissingStartError), when that is the problem.
 	MissingStart *CheckActionAuthorPlanMissingStart `json:"missing_start,omitempty"`
@@ -330,6 +339,9 @@ func (a *CheckActionAuthorPlanActivity) check(
 	}
 	plan := payload.Plan
 	checked, err := checkPlan(a.app, selection, &plan, scope)
+	if err == nil {
+		err = actionauthor.CheckCandidateStarts(&plan, payload.Key, payload.Candidates)
+	}
 	if errors.Is(err, actionauthor.ErrInvalid) {
 		output := checkPlanProblems(
 			strings.TrimPrefix(err.Error(), actionauthor.ErrInvalid.Error()+": "),
@@ -355,7 +367,7 @@ func (a *CheckActionAuthorPlanActivity) check(
 			Code:     checked.target.GetString("code"),
 		}
 	}
-	appIDs, storeLinks := []string{}, []string{}
+	appIDs, storeLinks, headerAppID := []string{}, []string{}, ""
 	if payload.PackageID != "" {
 		codeScope, _, err := actionauthor.ActionCodeScope(
 			&plan,
@@ -370,6 +382,9 @@ func (a *CheckActionAuthorPlanActivity) check(
 		if codeScope.StoreLinks != nil {
 			storeLinks = codeScope.StoreLinks
 		}
+		if codeScope.FCAF != nil {
+			headerAppID = codeScope.FCAF.HeaderAppID()
+		}
 	}
 	return CheckActionAuthorPlanOutput{
 		Problems:      []string{},
@@ -380,6 +395,7 @@ func (a *CheckActionAuthorPlanActivity) check(
 		Replaces:      replaces,
 		AppIDs:        appIDs,
 		StoreLinks:    storeLinks,
+		HeaderAppID:   headerAppID,
 	}, nil
 }
 

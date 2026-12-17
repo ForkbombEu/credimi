@@ -608,7 +608,7 @@ func TestCheckActionAuthorPlan(t *testing.T) {
 	require.NoError(t, err)
 	require.JSONEq(t, `{"problems": ["prerequisites: the get-credential slot needs at least `+
 		`one prerequisite"], "plan": null, "summary": [], "prerequisites": [], "parameters": [], `+
-		`"replaces": null, "app_ids": [], "store_links": []}`,
+		`"replaces": null, "app_ids": [], "store_links": [], "header_app_id": ""}`,
 		string(encoded))
 
 	missing := plan
@@ -712,7 +712,53 @@ func TestCheckActionAuthorPlan(t *testing.T) {
 	require.Empty(t, output.Problems)
 	encoded, err = json.Marshal(output)
 	require.NoError(t, err)
-	require.Contains(t, string(encoded), `"app_ids":[],"store_links":[]`)
+	require.Contains(t, string(encoded), `"app_ids":[],"store_links":[],"header_app_id":""`)
+
+	// Candidate prerequisites are checked against the session's candidates.
+	candidates := map[string][]string{"a1": {}, "a2": {"a1"}}
+	unordered := plan
+	unordered.Prerequisites = []actionauthor.PrerequisiteSpec{{Candidate: "a2"}}
+	for key, want := range map[string]string{
+		"a3": "prerequisite a2 starts from a1: list it before a2",
+		"a1": "prerequisite a2 starts from this action",
+	} {
+		a := NewCheckActionAuthorPlanActivity(app)
+		a.authorSessionLookup = buildSessionLookup(t, app, session).lookup()
+		output, err = a.check(t.Context(), caller, CheckActionAuthorPlanInput{
+			Plan:       unordered,
+			PackageID:  "eu.wallet",
+			Key:        key,
+			Candidates: candidates,
+		})
+		require.NoError(t, err)
+		require.Equal(t, problems(want), output, key)
+	}
+
+	// An FCAF plan names the package its header appId must name.
+	serveTestCaptureTwins(t)
+	scope := testFCAFScope(t)
+	fcafCheck := func(role string) CheckActionAuthorPlanOutput {
+		t.Helper()
+		described, err := describeFCAFRole(t.Context(), scope, role, "")
+		require.NoError(t, err)
+		rolePlan := described.Plan
+		if rolePlan == nil {
+			rolePlan = &described.Fixtures[0].Plan
+		}
+		a := NewCheckActionAuthorPlanActivity(app)
+		a.authorSessionLookup = fcafSessionLookup(t, app, session).lookup()
+		output, err := a.check(t.Context(), caller, CheckActionAuthorPlanInput{
+			Plan:       withStarts(*rolePlan, described.StartsFrom),
+			PackageID:  "eu.wallet",
+			Key:        "a3",
+			Candidates: candidates,
+		})
+		require.NoError(t, err)
+		require.Empty(t, output.Problems)
+		return output
+	}
+	require.Equal(t, "com.android.chrome", fcafCheck("fcaf-dc-api-present").HeaderAppID)
+	require.Equal(t, "eu.wallet", fcafCheck("fcaf-reset-and-onboard").HeaderAppID)
 }
 
 func TestResolveActionAuthorReference(t *testing.T) {

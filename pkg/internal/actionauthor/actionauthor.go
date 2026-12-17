@@ -13,6 +13,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"maps"
 	"net/url"
 	"regexp"
 	"slices"
@@ -661,11 +662,19 @@ const (
 // walletroles.CredentialIssuers, an optional request_scheme, only walletroles.OpenID4VPRequestScheme, and
 // nothing else.
 func CheckFCAFProfile(profile map[string]any, fcafRole string) error {
+	if profile != nil && fcafRole == "" {
+		return fmt.Errorf("%w: fcaf_profile is only for FCAF actions, at most 8 KiB", ErrInvalid)
+	}
+	return checkFCAFProfile(profile)
+}
+
+// checkFCAFProfile is CheckFCAFProfile of an FCAF action's profile.
+func checkFCAFProfile(profile map[string]any) error {
 	if profile == nil {
 		return nil
 	}
 	encoded, err := json.Marshal(profile)
-	if fcafRole == "" || err != nil || len(encoded) > maxFCAFProfileBytes {
+	if err != nil || len(encoded) > maxFCAFProfileBytes {
 		return fmt.Errorf("%w: fcaf_profile is only for FCAF actions, at most 8 KiB", ErrInvalid)
 	}
 	if !validFCAFProfile(profile) {
@@ -676,6 +685,28 @@ func CheckFCAFProfile(profile map[string]any, fcafRole string) error {
 		)
 	}
 	return nil
+}
+
+// FitFCAFProfile drops profile's oldest notes until at most 20 remain and
+// its JSON encoding fits 8 KiB, then checks it as Save does
+// (checkFCAFProfile). Notes are dropped only when each is a string of 1-300
+// characters, so a refused note is reported, never dropped. It returns a new
+// map and never changes profile.
+func FitFCAFProfile(profile map[string]any) (map[string]any, error) {
+	fitted := maps.Clone(profile)
+	if notes, ok := fitted["notes"].([]any); ok && validFCAFNoteValues(notes) {
+		notes = notes[max(0, len(notes)-maxFCAFProfileNotes):]
+		for len(notes) > 0 {
+			fitted["notes"] = notes
+			encoded, err := json.Marshal(fitted)
+			if err != nil || len(encoded) <= maxFCAFProfileBytes {
+				break
+			}
+			notes = notes[1:]
+		}
+		fitted["notes"] = notes
+	}
+	return fitted, checkFCAFProfile(fitted)
 }
 
 func validFCAFProfile(profile map[string]any) bool {
@@ -708,9 +739,12 @@ func validFCAFProfile(profile map[string]any) bool {
 
 func validFCAFProfileNotes(value any) bool {
 	notes, ok := value.([]any)
-	if !ok || len(notes) > maxFCAFProfileNotes {
-		return false
-	}
+	return ok && len(notes) <= maxFCAFProfileNotes && validFCAFNoteValues(notes)
+}
+
+// validFCAFNoteValues reports whether each note is a string of 1-300
+// characters.
+func validFCAFNoteValues(notes []any) bool {
 	for _, raw := range notes {
 		note, ok := raw.(string)
 		length := utf8.RuneCountInString(note)

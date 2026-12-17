@@ -7,6 +7,7 @@ package activities
 import (
 	"encoding/json"
 	"errors"
+	"fmt"
 	"maps"
 	"net/http"
 	"net/http/httptest"
@@ -108,6 +109,8 @@ func TestActionAuthorFCAFActivitiesRefuseChatSessions(t *testing.T) {
 	describe.authorSessionLookup = lookup()
 	check := NewCheckActionAuthorFCAFEvidenceActivity(app)
 	check.authorSessionLookup = lookup()
+	profile := NewCheckActionAuthorFCAFProfileActivity(app)
+	profile.authorSessionLookup = lookup()
 
 	for name, run := range map[string]func() error{
 		"list": func() error {
@@ -124,6 +127,10 @@ func TestActionAuthorFCAFActivitiesRefuseChatSessions(t *testing.T) {
 			_, err := check.check(t.Context(), caller, CheckActionAuthorFCAFEvidenceInput{})
 			return err
 		},
+		"profile": func() error {
+			_, err := profile.check(t.Context(), caller, CheckActionAuthorFCAFProfileInput{})
+			return err
+		},
 	} {
 		t.Run(name, func(t *testing.T) {
 			err := run()
@@ -138,6 +145,7 @@ func TestActionAuthorFCAFActivitiesRejectCallersOutsideASession(t *testing.T) {
 		"list":     NewListActionAuthorFCAFRolesActivity(nil),
 		"describe": NewDescribeActionAuthorFCAFRoleActivity(nil),
 		"evidence": NewCheckActionAuthorFCAFEvidenceActivity(nil),
+		"profile":  NewCheckActionAuthorFCAFProfileActivity(nil),
 	} {
 		// The test environment's caller is a workflow of another type.
 		_, err := executeActivity(t, a, map[string]any{})
@@ -161,7 +169,9 @@ func TestListActionAuthorFCAFRoles(t *testing.T) {
 	require.Equal(t, actionauthor.FCAFRelyingPartySuite, output.Suite)
 	require.Equal(t, scope.Contract.Rules, output.Rules)
 	require.Nil(t, output.Profile)
+	require.Equal(t, walletroles.CredentialIssuerKeyAttestation, output.CredentialIssuer)
 	require.Equal(t, []string{}, output.Warnings)
+	require.Equal(t, map[string]string{}, output.WrittenActions)
 	require.NotEmpty(t, output.Roles)
 	require.Equal(t, scope.Contract.Injected(walletroles.InjectedReset).Name, output.Roles[0].Role)
 	require.Equal(
@@ -190,6 +200,18 @@ func TestListActionAuthorFCAFRoles(t *testing.T) {
 		require.NoError(t, err, issuer)
 		require.Equal(t, profile, output.Profile, issuer)
 		require.Equal(t, warnings, output.Warnings, issuer)
+		require.Equal(t, issuer, output.CredentialIssuer, issuer)
+		require.Equal(
+			t,
+			actionauthor.FCAFWrittenActions(output.Roles),
+			output.WrittenActions,
+			issuer,
+		)
+		// The reset's action is written: the agent's plans start from it.
+		resetEntry := output.Roles[0]
+		require.NotEqual(t, actionauthor.FCAFMissing, resetEntry.Status, issuer)
+		require.NotEmpty(t, resetEntry.Action, issuer)
+		require.Equal(t, resetEntry.Action, output.WrittenActions[reset], issuer)
 	}
 
 	// A profile stored under the former pid_issuer key is not the wallet's profile.
@@ -202,6 +224,40 @@ func TestListActionAuthorFCAFRoles(t *testing.T) {
 	require.NoError(t, err)
 	require.Nil(t, output.Profile)
 	require.Equal(t, []string{}, output.Warnings)
+	require.Equal(t, walletroles.CredentialIssuerKeyAttestation, output.CredentialIssuer)
+}
+
+func TestCheckActionAuthorFCAFProfile(t *testing.T) {
+	setFCAFTestEnv(t)
+	app, session, _ := authorSaveFixture(t)
+	check := func(profile map[string]any) CheckActionAuthorFCAFProfileOutput {
+		a := NewCheckActionAuthorFCAFProfileActivity(app)
+		a.authorSessionLookup = fcafSessionLookup(t, app, session).lookup()
+		output, err := a.check(t.Context(), authorTestCaller(), CheckActionAuthorFCAFProfileInput{
+			Profile: profile,
+		})
+		require.NoError(t, err)
+		return output
+	}
+
+	// The oldest of 21 notes is dropped, as Save takes at most 20.
+	notes := make([]any, 21)
+	for i := range notes {
+		notes[i] = fmt.Sprintf("note %d", i)
+	}
+	fitted := check(map[string]any{"pin": "135792", "notes": notes})
+	require.Equal(t, []string{}, fitted.Problems)
+	require.Equal(t, map[string]any{"pin": "135792", "notes": notes[1:]}, fitted.Profile)
+	encoded, err := json.Marshal(fitted)
+	require.NoError(t, err)
+	require.Contains(t, string(encoded), `"problems":[]`)
+
+	refused := check(map[string]any{"pin": "12"})
+	require.Nil(t, refused.Profile)
+	require.Equal(t, []string{
+		"fcaf_profile: must be {pin: 4-8 digits, notes: at most 20 notes of up to 300 characters, " +
+			"credential_issuer: key-attestation or jwt-proof, request_scheme: openid4vp://}",
+	}, refused.Problems)
 }
 
 func TestDescribeActionAuthorFCAFRole(t *testing.T) {
@@ -233,6 +289,7 @@ func TestDescribeActionAuthorFCAFRole(t *testing.T) {
 	require.True(t, ok)
 	require.Equal(t, authoring.ID, rejected.Fixtures[0].ID)
 	require.Equal(t, authoring.Class, rejected.Fixtures[0].Class)
+	require.True(t, rejected.Fixtures[0].Required)
 	first := rejected.Fixtures[0]
 	require.NotEmpty(t, first.TestIDs)
 	require.Equal(t, "fcaf-expect-request-rejected", first.Plan.FCAFRole)
@@ -298,6 +355,10 @@ func TestDescribeActionAuthorFCAFRole(t *testing.T) {
 	}, issuers)
 	for _, fixture := range rejected.Fixtures {
 		require.Empty(t, fixture.PIDIssuer, fixture.ID)
+	}
+	// The PID issuance's fixtures are alternative PID issuers: none is required.
+	for _, fixture := range pid.Fixtures {
+		require.False(t, fixture.Required, fixture.ID)
 	}
 
 	for name, tc := range map[string]struct {
@@ -969,11 +1030,13 @@ func TestCheckActionAuthorPlanFCAFApps(t *testing.T) {
 	a := NewCheckActionAuthorPlanActivity(app)
 	a.authorSessionLookup = fcafSessionLookup(t, app, session).lookup()
 	output, err := a.check(t.Context(), authorTestCaller(), CheckActionAuthorPlanInput{
-		Plan:      plan,
-		PackageID: "eu.europa.ec.euidi",
+		Plan:       plan,
+		PackageID:  "eu.europa.ec.euidi",
+		Candidates: map[string][]string{"a1": {}, "a2": {"a1"}},
 	})
 	require.NoError(t, err)
 	require.Equal(t, []string{}, output.Problems)
 	require.Equal(t, []string{"eu.europa.ec.euidi", "com.android.chrome"}, output.AppIDs)
 	require.Equal(t, []string{}, output.StoreLinks)
+	require.Equal(t, "com.android.chrome", output.HeaderAppID)
 }

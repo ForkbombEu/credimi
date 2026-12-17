@@ -5,6 +5,7 @@
 package actionauthor
 
 import (
+	"cmp"
 	"crypto/sha256"
 	"database/sql"
 	"encoding/hex"
@@ -340,7 +341,7 @@ func resolvePrerequisiteRecords(
 		if err != nil {
 			return nil, err
 		}
-		missing, ok := missingStart(starts, records[:i])
+		missing, ok := missingInOrder(starts, records[:i], savedStart.matches)
 		if !ok {
 			continue
 		}
@@ -360,13 +361,17 @@ func resolvePrerequisiteRecords(
 	return records, nil
 }
 
-// missingStart returns the first of starts that the earlier prerequisite
-// records (nil for an unsaved candidate) don't list in the same relative
-// order; ok is false when none is missing.
-func missingStart(starts []savedStart, earlier []*core.Record) (missing savedStart, ok bool) {
+// missingInOrder returns the first of starts that the earlier prerequisites
+// don't list in the same relative order, as matches compares a start with
+// one; ok is false when none is missing.
+func missingInOrder[S, E any](
+	starts []S,
+	earlier []E,
+	matches func(S, E) bool,
+) (missing S, ok bool) {
 	next := 0
 	for _, start := range starts {
-		for next < len(earlier) && !start.matches(earlier[next]) {
+		for next < len(earlier) && !matches(start, earlier[next]) {
 			next++
 		}
 		if next == len(earlier) {
@@ -374,7 +379,61 @@ func missingStart(starts []savedStart, earlier []*core.Record) (missing savedSta
 		}
 		next++
 	}
-	return savedStart{}, false
+	return missing, false
+}
+
+// CheckCandidateStarts checks the spec's candidate prerequisites against the
+// session's candidates (their prerequisite refs by key: a stored action's
+// path or a candidate's key, in order): each must be a candidate other than
+// key (the candidate the spec describes, "" for a new one), must not start
+// from key, directly or through other candidates, and must be listed after
+// the actions it starts from, in the same order. It wraps ErrInvalid.
+func CheckCandidateStarts(spec *Spec, key string, candidates map[string][]string) error {
+	refs := make([]string, len(spec.Prerequisites))
+	for i, prerequisite := range spec.Prerequisites {
+		refs[i] = cmp.Or(prerequisite.Action, prerequisite.Candidate)
+	}
+	for i, prerequisite := range spec.Prerequisites {
+		ref := prerequisite.Candidate
+		if ref == "" {
+			continue
+		}
+		starts, ok := candidates[ref]
+		switch {
+		case !ok || ref == key:
+			return invalidf("prerequisite %s is not an action of this session", ref)
+		case key != "" && startsFrom(candidates, ref, key):
+			return invalidf("prerequisite %s starts from this action", ref)
+		}
+		if missing, ok := missingInOrder(starts, refs[:i], equalRefs); ok {
+			return invalidf("prerequisite %s starts from %s: list it before %s", ref, missing, ref)
+		}
+	}
+	return nil
+}
+
+func equalRefs(start, earlier string) bool { return start == earlier }
+
+// startsFrom reports whether the candidate ref starts from the candidate
+// key, directly or through other candidates. The refs come from the agent,
+// so a cycle among them ends the walk too.
+func startsFrom(candidates map[string][]string, ref, key string) bool {
+	visited := map[string]bool{ref: true}
+	pending := []string{ref}
+	for len(pending) > 0 {
+		current := pending[len(pending)-1]
+		pending = pending[:len(pending)-1]
+		for _, start := range candidates[current] {
+			if start == key {
+				return true
+			}
+			if !visited[start] {
+				visited[start] = true
+				pending = append(pending, start)
+			}
+		}
+	}
+	return false
 }
 
 // missingStartPath names a missing starting action by its current path, as

@@ -1674,6 +1674,49 @@ func TestCheckFCAFProfile(t *testing.T) {
 	}
 }
 
+func TestFitFCAFProfile(t *testing.T) {
+	const schema = "fcaf_profile: must be {pin: 4-8 digits, notes: at most 20 notes of up to 300 characters, " +
+		"credential_issuer: key-attestation or jwt-proof, request_scheme: openid4vp://}"
+	numbered := func(n int) []any {
+		notes := make([]any, n)
+		for i := range notes {
+			notes[i] = strings.Repeat(string(rune('a'+i)), 3)
+		}
+		return notes
+	}
+
+	// At most 20 notes: the newest are kept.
+	notes := numbered(25)
+	fitted, err := FitFCAFProfile(map[string]any{"pin": "135792", "notes": notes})
+	require.NoError(t, err)
+	require.Equal(t, map[string]any{"pin": "135792", "notes": notes[5:]}, fitted)
+
+	// Go escapes '>' to 6 bytes: 5 such notes exceed 8 KiB, 4 fit.
+	escaped := make([]any, 5)
+	for i := range escaped {
+		escaped[i] = strings.Repeat(">", 299) + string(rune('a'+i))
+	}
+	fitted, err = FitFCAFProfile(map[string]any{"pin": "135792", "notes": escaped})
+	require.NoError(t, err)
+	require.Equal(t, map[string]any{"pin": "135792", "notes": escaped[1:]}, fitted)
+
+	// A refused note is reported, not dropped.
+	long := append(numbered(20), strings.Repeat("x", 301))
+	_, err = FitFCAFProfile(map[string]any{"notes": long})
+	require.ErrorIs(t, err, ErrInvalid)
+	require.EqualError(t, err, ErrInvalid.Error()+": "+schema)
+
+	_, err = FitFCAFProfile(map[string]any{"pin": "12"})
+	require.ErrorIs(t, err, ErrInvalid)
+	require.EqualError(t, err, ErrInvalid.Error()+": "+schema)
+
+	// The profile passed in is never changed.
+	profile := map[string]any{"pin": "1234", "notes": numbered(21)}
+	_, err = FitFCAFProfile(profile)
+	require.NoError(t, err)
+	require.Equal(t, map[string]any{"pin": "1234", "notes": numbered(21)}, profile)
+}
+
 // Save checks the resolved starting actions of an FCAF action against the
 // contract: a candidate that resolves to another action is refused.
 func TestAuthoringSaveFCAFActionChecksItsResolvedStarts(t *testing.T) {
