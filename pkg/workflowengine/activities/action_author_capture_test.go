@@ -164,10 +164,8 @@ func TestReadActionAuthorCaptureSession(t *testing.T) {
 	require.NoError(t, err)
 	require.Equal(t, "declined", answered.Wallet)
 
-	// A wallet that completed a request it should refuse, at a check that is
-	// not the action's wallet check, is a finding only once the same code
-	// passed on another fixture: on its only fixture the stop may be the
-	// action's own mistake.
+	// A wallet that completed a request it should refuse, at a check, is a
+	// finding.
 	validatedInput := valid
 	validatedInput.Captures = map[string]string{"session_id": "validated"}
 	validated, err := read(validatedInput)
@@ -176,12 +174,25 @@ func TestReadActionAuthorCaptureSession(t *testing.T) {
 		Status:  "presentation_validated",
 		Wallet:  "completed",
 		Stop:    actionauthor.FCAFStopCheck,
-		Verdict: actionauthor.FCAFStepUnjudged,
+		Verdict: actionauthor.FCAFStepWalletFinding,
 	}, validated)
-	validatedInput.PassedElsewhere = true
-	validated, err = read(validatedInput)
-	require.NoError(t, err)
-	require.Equal(t, actionauthor.FCAFStepWalletFinding, validated.Verdict)
+
+	// A failed replay whose flow report gives it no stop of its own (an
+	// unhandled link of another parameter, or no report) is not judged, as a
+	// pipeline counts it not run, and nothing is fetched.
+	foreign := createdInput
+	foreign.Flow = &maestroflow.Report{UnhandledLink: &maestroflow.UnhandledLink{
+		Command: "Open ${other}", Parameters: []string{"other"},
+	}}
+	noReport := createdInput
+	noReport.Flow = nil
+	for _, in := range []ReadActionAuthorCaptureSessionInput{foreign, noReport} {
+		fetched.Store("")
+		unstopped, err := read(in)
+		require.NoError(t, err)
+		require.Equal(t, ReadActionAuthorCaptureSessionOutput{}, unstopped)
+		require.Empty(t, fetched.Load())
+	}
 
 	// An openLink of the action's own link that no app handles is the
 	// wallet's, on any fixture.

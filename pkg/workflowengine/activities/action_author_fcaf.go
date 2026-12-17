@@ -550,33 +550,14 @@ type CheckActionAuthorFCAFEvidenceInput struct {
 }
 
 // CheckActionAuthorFCAFEvidenceOutput is the verdict of the fixture's FCAF
-// tests on the replay: "no_tests" when the fixture runs none, else the
-// report's status ("passed" or "failed").
+// tests on the replay: Status "no_tests" when the fixture runs none, else
+// "failed" when a test failed, errored, was blocked or inconclusive and
+// "passed" otherwise; Tests how many ran; and the replay's verdict
+// (actionauthor.JudgeFCAFEvidence).
 type CheckActionAuthorFCAFEvidenceOutput struct {
-	Status string                   `json:"status"`
-	Tests  []FCAFEvidenceTestResult `json:"tests"`
-}
-
-// FCAFEvidenceTestResult is one test's verdict and its assertions that did
-// not pass.
-type FCAFEvidenceTestResult struct {
-	ID       string                  `json:"id"`
-	Status   string                  `json:"status"`
-	Message  string                  `json:"message,omitempty"`
-	Problems []FCAFEvidenceAssertion `json:"problems"`
-}
-
-// FCAFEvidenceAssertion is an assertion of a test. Screenshot is the
-// screenshot an evidence.screenshot_named assertion did not find
-// (validators.DetailScreenshot); MissingEvidence says it is blocked because
-// the evidence it reads was not captured (engine.BlockedMissingEvidence).
-type FCAFEvidenceAssertion struct {
-	ID              string `json:"id"`
-	Validator       string `json:"validator"`
-	Status          string `json:"status"`
-	Message         string `json:"message"`
-	Screenshot      string `json:"screenshot,omitempty"`
-	MissingEvidence bool   `json:"missing_evidence,omitempty"`
+	Status string `json:"status"`
+	Tests  int    `json:"tests"`
+	actionauthor.FCAFEvidenceJudgement
 }
 
 // CheckActionAuthorFCAFEvidenceActivity runs the FCAF validators of a
@@ -664,10 +645,12 @@ func (a *CheckActionAuthorFCAFEvidenceActivity) checkEvidence(
 	if err := checkEvidenceInput(fixture, payload); err != nil {
 		return CheckActionAuthorFCAFEvidenceOutput{}, err
 	}
+	// fcafEvidenceFixture found the fixture, so the contract knows the role.
+	role, _ := scope.Contract.Role(plan.FCAFRole)
 	if len(fixture.TestIDs) == 0 {
 		return CheckActionAuthorFCAFEvidenceOutput{
-			Status: fcafEvidenceNoTests,
-			Tests:  []FCAFEvidenceTestResult{},
+			Status:                fcafEvidenceNoTests,
+			FCAFEvidenceJudgement: actionauthor.JudgeFCAFEvidence(role, nil),
 		}, nil
 	}
 	dataCtx, err := a.evidenceContext(ctx, fixture, payload)
@@ -701,7 +684,7 @@ func (a *CheckActionAuthorFCAFEvidenceActivity) checkEvidence(
 		return CheckActionAuthorFCAFEvidenceOutput{}, fmt.Errorf("run the FCAF tests: %w", err)
 	}
 	report.PopulateDerivedViews()
-	return evidenceOutput(report), nil
+	return evidenceOutput(report, role), nil
 }
 
 // fcafEvidenceFixture returns the fixture id of the role.
@@ -842,43 +825,36 @@ func (a *CheckActionAuthorFCAFEvidenceActivity) evidenceContext(
 	return dataCtx, nil
 }
 
-// evidenceOutput is the verdict of every test of report and its assertions
-// that did not pass. Its status is "failed" only when a test failed, errored,
-// was blocked or inconclusive: unlike the pipeline report, a test that is
-// skipped or not applicable is not a wallet finding.
-func evidenceOutput(report engine.Report) CheckActionAuthorFCAFEvidenceOutput {
-	output := CheckActionAuthorFCAFEvidenceOutput{
-		Status: "passed",
-		Tests:  make([]FCAFEvidenceTestResult, 0, len(report.Tests)),
-	}
+// evidenceOutput is the verdict of report on a replay of role's action,
+// from the assertions that did not pass. Its status is "failed" only when a
+// test failed, errored, was blocked or inconclusive.
+func evidenceOutput(
+	report engine.Report,
+	role walletroles.Role,
+) CheckActionAuthorFCAFEvidenceOutput {
+	output := CheckActionAuthorFCAFEvidenceOutput{Status: "passed", Tests: len(report.Tests)}
+	var problems []actionauthor.FCAFEvidenceProblem
 	for _, test := range report.Tests {
-		result := FCAFEvidenceTestResult{
-			ID:       test.ID,
-			Status:   string(test.Status),
-			Message:  test.Message,
-			Problems: []FCAFEvidenceAssertion{},
-		}
 		for _, assertion := range test.Assertions {
 			if assertion.Status == validators.StatusPass {
 				continue
 			}
 			screenshot, _ := assertion.Details[validators.DetailScreenshot].(string)
-			result.Problems = append(result.Problems, FCAFEvidenceAssertion{
-				ID:              assertion.ID,
-				Validator:       assertion.Validator,
-				Status:          string(assertion.Status),
-				Message:         assertion.Message,
-				Screenshot:      screenshot,
-				MissingEvidence: assertion.Details[engine.DetailBlocked] == engine.BlockedMissingEvidence,
+			problems = append(problems, actionauthor.FCAFEvidenceProblem{
+				Test:       test.ID,
+				Validator:  assertion.Validator,
+				Status:     assertion.Status,
+				Message:    assertion.Message,
+				Screenshot: screenshot,
 			})
 		}
-		output.Tests = append(output.Tests, result)
 		switch test.Status {
 		case validators.StatusPass, validators.StatusSkipped, validators.StatusNotApplicable:
 		default:
 			output.Status = "failed"
 		}
 	}
+	output.FCAFEvidenceJudgement = actionauthor.JudgeFCAFEvidence(role, problems)
 	return output
 }
 

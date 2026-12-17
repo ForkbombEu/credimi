@@ -167,6 +167,64 @@ func TestFCAFRoleOutcomesOf(t *testing.T) {
 	}, outcomes.Steps)
 }
 
+// TestFCAFFlowStop pins where a failed action stopped from its flow
+// report: the failed command first, else its own unhandled link.
+func TestFCAFFlowStop(t *testing.T) {
+	type stop struct {
+		command   string
+		unhandled bool
+		ok        bool
+	}
+	unhandled := func(parameter string) *maestroflow.UnhandledLink {
+		return &maestroflow.UnhandledLink{
+			Command:    "Open ${" + parameter + "}",
+			Parameters: []string{parameter},
+		}
+	}
+	for _, tc := range []struct {
+		name string
+		flow *maestroflow.Report
+		key  string
+		want stop
+	}{
+		{"nil", nil, "deeplink", stop{}},
+		{"empty", &maestroflow.Report{}, "deeplink", stop{}},
+		{"failed command", &maestroflow.Report{FailedCommand: "Tap on \"Share\""}, "deeplink", stop{"Tap on \"Share\"", false, true}},
+		{
+			"failed command wins",
+			&maestroflow.Report{FailedCommand: "Tap on \"Share\"", UnhandledLink: unhandled("deeplink")},
+			"deeplink", stop{"Tap on \"Share\"", false, true},
+		},
+		{"own unhandled link", &maestroflow.Report{UnhandledLink: unhandled("deeplink")}, "deeplink", stop{"Open ${deeplink}", true, true}},
+		{
+			"own composed unhandled link",
+			&maestroflow.Report{UnhandledLink: unhandled("action_2_deeplink")},
+			"action_2_deeplink", stop{"Open ${action_2_deeplink}", true, true},
+		},
+		{"no link of its own", &maestroflow.Report{UnhandledLink: unhandled("deeplink")}, "", stop{}},
+		{"another parameter", &maestroflow.Report{UnhandledLink: unhandled("other")}, "deeplink", stop{}},
+	} {
+		var got stop
+		got.command, got.unhandled, got.ok = FCAFFlowStop(tc.flow, tc.key)
+		assert.Equal(t, tc.want, got, tc.name)
+	}
+}
+
+// TestFCAFTestKind pins what each executed test status counts as.
+func TestFCAFTestKind(t *testing.T) {
+	for status, want := range map[string]string{
+		"passed":         FCAFVerdictPassed,
+		"failed":         FCAFVerdictFinding,
+		"blocked":        FCAFVerdictBlocked,
+		"inconclusive":   FCAFVerdictBlocked,
+		"skipped":        "",
+		"not_applicable": "",
+		"":               "",
+	} {
+		assert.Equal(t, want, FCAFTestKind(status), status)
+	}
+}
+
 func TestFCAFRoleOutcomesOfASingleActionAndAnUnlabeledFlow(t *testing.T) {
 	definition := &pipeline.WorkflowDefinition{Steps: []pipeline.StepDefinition{
 		fcafRunStep("single", "", map[string]any{"action_id": fcafRunPrefix + "fcaf-share"}),

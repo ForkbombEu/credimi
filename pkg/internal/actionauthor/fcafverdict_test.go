@@ -350,32 +350,95 @@ func TestJudgeFCAFStepFacts(t *testing.T) {
 	}
 }
 
-// TestJudgeFCAFReplay pins that a replay's wallet finding counts at the
-// action's wallet check, and elsewhere only once the same code passed on
-// another fixture of the role.
-func TestJudgeFCAFReplay(t *testing.T) {
-	opened := map[string]maestroflow.OpenedLink{"deeplink": {}}
-	completed := validators.CaptureFacts{Wallet: validators.CaptureWalletCompleted}
-	rejection := func(failed string, checks ...string) FCAFStepFacts {
-		return FCAFStepFacts{
-			Outcome: walletroles.OutcomeRejection, Link: true, FailedCommand: failed,
-			WalletChecks: checks, Capture: completed, OpenedLinks: opened, LinkKey: "deeplink",
+// TestJudgeFCAFEvidence pins the verdict of a passed replay's FCAF
+// evidence: a missing screenshot is the action's defect except a tolerant
+// role's while-screen one, a failed assertion is the wallet's finding and a
+// blocked test is none.
+func TestJudgeFCAFEvidence(t *testing.T) {
+	strict := walletroles.Role{
+		Name:    "fcaf-present",
+		Outcome: walletroles.OutcomeSuccess,
+		Screenshots: []walletroles.Screenshot{
+			{Name: "shared", When: walletroles.ScreenshotWhileScreen, Screen: "Shared"},
+		},
+	}
+	tolerant := walletroles.Role{
+		Name:    "fcaf-expect-no-matching-document",
+		Outcome: walletroles.OutcomeTolerant,
+		Screenshots: []walletroles.Screenshot{
+			{
+				Name:   "no-match-notice",
+				When:   walletroles.ScreenshotWhileScreen,
+				Screen: "No matching document",
+			},
+			{Name: "start", When: walletroles.ScreenshotUnconditional},
+		},
+	}
+	named := validators.EvidenceScreenshotNamedValidator{}.ID()
+	shot := func(status validators.Status, screenshot string) FCAFEvidenceProblem {
+		return FCAFEvidenceProblem{
+			Test: "T1", Validator: named, Status: status, Message: "none", Screenshot: screenshot,
 		}
 	}
-	const share = `Assert that "Share" is not visible`
-	assert.Equal(t, FCAFStepWalletFinding, JudgeFCAFReplay(rejection(share, share), false).Verdict)
-	assert.Equal(t, FCAFStepUnjudged, JudgeFCAFReplay(rejection(share), false).Verdict)
-	assert.Equal(t, FCAFStepWalletFinding, JudgeFCAFReplay(rejection(share), true).Verdict)
-	broken := rejection(share)
-	broken.Capture = validators.CaptureFacts{Wallet: validators.CaptureWalletDeclined}
-	for _, elsewhere := range []bool{false, true} {
-		assert.Equal(t, FCAFStepBroken, JudgeFCAFReplay(broken, elsewhere).Verdict)
+	other := func(status validators.Status) FCAFEvidenceProblem {
+		return FCAFEvidenceProblem{
+			Test: "T1", Validator: "dcql.query", Status: status, Message: "no claim",
+		}
 	}
-	passed := FCAFStepFacts{
-		Outcome: walletroles.OutcomeSuccess, Link: true, Passed: true,
-		Capture: completed, OpenedLinks: opened, LinkKey: "deeplink",
+	judgement := func(verdict string) FCAFEvidenceJudgement {
+		return FCAFEvidenceJudgement{
+			Verdict: verdict, Findings: []string{}, Defects: []string{},
+			ScreenCheck: []FCAFScreenCheck{}, Unseen: []string{}, Blocked: []string{},
+		}
 	}
-	assert.Equal(t, FCAFStepWorks, JudgeFCAFReplay(passed, false).Verdict)
+	broken := judgement(FCAFStepBroken)
+	broken.Defects = []string{"T1: none"}
+	failed := judgement(FCAFStepWalletFinding)
+	failed.Findings = []string{"T1 fail: no claim"}
+	errored := judgement(FCAFStepWalletFinding)
+	errored.Findings = []string{"T1 error: no claim"}
+	blocked := judgement(FCAFStepWorks)
+	blocked.Blocked = []string{"T1"}
+	for _, tc := range []struct {
+		name     string
+		role     walletroles.Role
+		problems []FCAFEvidenceProblem
+		want     FCAFEvidenceJudgement
+	}{
+		{"strict missing screenshot", strict, []FCAFEvidenceProblem{shot(validators.StatusFail, "shared")}, broken},
+		{
+			"tolerant while-screen screenshot", tolerant,
+			[]FCAFEvidenceProblem{
+				shot(validators.StatusFail, "no-match-notice"),
+				shot(validators.StatusFail, "no-match-notice"),
+			},
+			FCAFEvidenceJudgement{
+				Verdict:     FCAFStepWalletFinding,
+				Findings:    []string{"T1 fail: none", "T1 fail: none"},
+				Defects:     []string{},
+				ScreenCheck: []FCAFScreenCheck{{Screenshot: "no-match-notice", Screen: "No matching document"}},
+				Unseen:      []string{"T1: none", "T1: none"},
+				Blocked:     []string{},
+			},
+		},
+		{"tolerant unnamed screenshot", tolerant, []FCAFEvidenceProblem{shot(validators.StatusFail, "")}, broken},
+		{"tolerant unconditional screenshot", tolerant, []FCAFEvidenceProblem{shot(validators.StatusFail, "start")}, broken},
+		{"failed assertion", strict, []FCAFEvidenceProblem{other(validators.StatusFail)}, failed},
+		{"errored assertion", strict, []FCAFEvidenceProblem{other(validators.StatusError)}, errored},
+		{
+			"blocked and inconclusive", strict,
+			[]FCAFEvidenceProblem{other(validators.StatusBlocked), other(validators.StatusInconclusive)},
+			blocked,
+		},
+		{
+			"skipped and not applicable", strict,
+			[]FCAFEvidenceProblem{other(validators.StatusSkipped), other(validators.StatusNotApplicable)},
+			judgement(FCAFStepWorks),
+		},
+		{"no problems", strict, nil, judgement(FCAFStepWorks)},
+	} {
+		assert.Equal(t, tc.want, JudgeFCAFEvidence(tc.role, tc.problems), tc.name)
+	}
 }
 
 // verdictRun is a pipeline that creates a Capture session, runs one action

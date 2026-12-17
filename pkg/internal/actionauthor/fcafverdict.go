@@ -10,6 +10,7 @@ import (
 	"slices"
 	"strings"
 
+	"github.com/forkbombeu/credimi/pkg/fcaf/engine"
 	"github.com/forkbombeu/credimi/pkg/fcaf/validators"
 	"github.com/forkbombeu/credimi/pkg/fcaf/walletroles"
 	"github.com/forkbombeu/credimi/pkg/internal/pipeline"
@@ -86,10 +87,10 @@ type FCAFStepJudgement struct {
 }
 
 // JudgeFCAFStep judges one wallet step from its facts: the report
-// (FCAFRoleOutcomesOf) and the authoring replay (JudgeFCAFReplay) both call
-// it, so the same facts give the same verdict. An issued credential without
-// a notification is silent (received, never acknowledged) when RunNotifies,
-// else unknown; it proves delivery either way.
+// (FCAFRoleOutcomesOf) and the authoring replay (Read action author capture
+// session) both call it, so the same facts give the same verdict. An issued
+// credential without a notification is silent (received, never
+// acknowledged) when RunNotifies, else unknown; it proves delivery either way.
 func JudgeFCAFStep(f FCAFStepFacts) FCAFStepJudgement {
 	var j FCAFStepJudgement
 	delivered := false
@@ -114,19 +115,117 @@ func JudgeFCAFStep(f FCAFStepFacts) FCAFStepJudgement {
 	return j
 }
 
-// JudgeFCAFReplay judges an authoring replay: JudgeFCAFStep, except that a
-// wallet finding at a stop other than the action's wallet check or an
-// unhandled link is unjudged until the same code passed on another fixture
-// of the role (passedElsewhere): on its only fixture such a stop may be the
-// action's own mistake, while a wallet check or a link no app handles is
-// the wallet's.
-func JudgeFCAFReplay(f FCAFStepFacts, passedElsewhere bool) FCAFStepJudgement {
-	j := JudgeFCAFStep(f)
-	if j.Verdict == FCAFStepWalletFinding && !passedElsewhere &&
-		j.Stop != FCAFStopWalletCheck && j.Stop != FCAFStopUnhandledLink {
-		j.Verdict = FCAFStepUnjudged
+// FCAFEvidenceProblem is an assertion of an FCAF test that did not pass on
+// an authoring replay: its Test, Validator, Status and Message, and the
+// Screenshot an evidence.screenshot_named assertion did not find
+// (validators.DetailScreenshot).
+type FCAFEvidenceProblem struct {
+	Test       string
+	Validator  string
+	Status     validators.Status
+	Message    string
+	Screenshot string
+}
+
+// FCAFScreenCheck is a while-screen verdict screenshot of a tolerant role
+// the replay did not take, and the screen its role names.
+type FCAFScreenCheck struct {
+	Screenshot string `json:"screenshot"`
+	Screen     string `json:"screen"`
+}
+
+// FCAFEvidenceJudgement is the verdict of a passed authoring replay's FCAF
+// evidence (JudgeFCAFEvidence): Verdict FCAFStepWorks, FCAFStepWalletFinding
+// or FCAFStepBroken; Findings ("<test> <status>: <message>") the wallet's
+// failed assertions; Defects ("<test>: <message>") the action's missing or
+// misnamed screenshots; ScreenCheck the tolerant role's while-screen
+// screenshots not taken, once each, and Unseen ("<test>: <message>") their
+// failed assertions; Blocked the IDs of the blocked or inconclusive tests,
+// once each. Lists are never nil.
+type FCAFEvidenceJudgement struct {
+	Verdict     string            `json:"verdict"`
+	Findings    []string          `json:"findings"`
+	Defects     []string          `json:"defects"`
+	ScreenCheck []FCAFScreenCheck `json:"screen_check"`
+	Unseen      []string          `json:"unseen"`
+	Blocked     []string          `json:"blocked"`
+}
+
+// JudgeFCAFEvidence judges the problems of a passed replay of role's action
+// as FCAFRoleRun.judge counts a role's tests (FCAFTestKind): a failed or
+// errored assertion is a finding, a blocked or inconclusive one blocked, a
+// skipped or not applicable one nothing. An evidence.screenshot_named
+// assertion is the action's defect instead (the pipeline cannot see
+// screenshots), except for a tolerant role's while-screen screenshot: the
+// wallet may never show that screen, so it is a finding, with a screen check
+// when it failed. Any defect makes the replay broken, else any finding a
+// wallet finding, else it works.
+func JudgeFCAFEvidence(
+	role walletroles.Role,
+	problems []FCAFEvidenceProblem,
+) FCAFEvidenceJudgement {
+	j := FCAFEvidenceJudgement{
+		Findings:    []string{},
+		Defects:     []string{},
+		ScreenCheck: []FCAFScreenCheck{},
+		Unseen:      []string{},
+		Blocked:     []string{},
+	}
+	screenshotNamed := validators.EvidenceScreenshotNamedValidator{}.ID()
+	for _, p := range problems {
+		kind := FCAFTestKind(engine.ExecutionStatus(p.Status))
+		if kind != FCAFVerdictFinding && kind != FCAFVerdictBlocked {
+			continue
+		}
+		if p.Validator != screenshotNamed {
+			if kind == FCAFVerdictFinding {
+				j.Findings = append(
+					j.Findings,
+					fmt.Sprintf("%s %s: %s", p.Test, p.Status, p.Message),
+				)
+			} else if !slices.Contains(j.Blocked, p.Test) {
+				j.Blocked = append(j.Blocked, p.Test)
+			}
+			continue
+		}
+		shot, whileScreen := fcafWhileScreenShot(role, p.Screenshot)
+		if !whileScreen {
+			j.Defects = append(j.Defects, fmt.Sprintf("%s: %s", p.Test, p.Message))
+			continue
+		}
+		j.Findings = append(j.Findings, fmt.Sprintf("%s %s: %s", p.Test, p.Status, p.Message))
+		if p.Status != validators.StatusFail {
+			continue
+		}
+		j.Unseen = append(j.Unseen, fmt.Sprintf("%s: %s", p.Test, p.Message))
+		check := FCAFScreenCheck{Screenshot: shot.Name, Screen: shot.Screen}
+		if !slices.Contains(j.ScreenCheck, check) {
+			j.ScreenCheck = append(j.ScreenCheck, check)
+		}
+	}
+	switch {
+	case len(j.Defects) > 0:
+		j.Verdict = FCAFStepBroken
+	case len(j.Findings) > 0:
+		j.Verdict = FCAFStepWalletFinding
+	default:
+		j.Verdict = FCAFStepWorks
 	}
 	return j
+}
+
+// fcafWhileScreenShot is the while-screen screenshot name of a tolerant
+// role; ok is false for any other role or screenshot.
+func fcafWhileScreenShot(role walletroles.Role, name string) (walletroles.Screenshot, bool) {
+	if role.Outcome != walletroles.OutcomeTolerant || name == "" {
+		return walletroles.Screenshot{}, false
+	}
+	for _, shot := range role.Screenshots {
+		if shot.Name == name && shot.When == walletroles.ScreenshotWhileScreen {
+			return shot, true
+		}
+	}
+	return walletroles.Screenshot{}, false
 }
 
 // judgeFCAFStep is the verdict on one wallet step of an action whose role

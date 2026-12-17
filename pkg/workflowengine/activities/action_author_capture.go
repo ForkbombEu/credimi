@@ -31,23 +31,24 @@ const captureSessionPath = "/sessions/${session_id}"
 // replay ran, the values captured when the fixture's parameter was
 // generated, how the replay ended (Passed, and Flow, the replay's Maestro
 // flow report: its failed command, the links it opened and the link no app
-// handled; nil when unknown), PassedElsewhere (the same code passed on
-// another fixture of the role in this session) and the candidate's Code
-// (for its wallet checks).
+// handled; nil when unknown) and the candidate's Code (for its wallet
+// checks).
 type ReadActionAuthorCaptureSessionInput struct {
-	Plan            actionauthor.Spec   `json:"plan"`
-	Fixture         string              `json:"fixture"`
-	Captures        map[string]string   `json:"captures"`
-	Passed          bool                `json:"passed"`
-	PassedElsewhere bool                `json:"passed_elsewhere"`
-	Flow            *maestroflow.Report `json:"flow_report"`
-	Code            string              `json:"code"`
+	Plan     actionauthor.Spec   `json:"plan"`
+	Fixture  string              `json:"fixture"`
+	Captures map[string]string   `json:"captures"`
+	Passed   bool                `json:"passed"`
+	Flow     *maestroflow.Report `json:"flow_report"`
+	Code     string              `json:"code"`
 }
 
 // ReadActionAuthorCaptureSessionOutput is the Capture session of a
 // fixture's session fetch (captureSessionPath): Status the session's status,
-// Wallet, Stop and Verdict the replay's judgement
-// (actionauthor.JudgeFCAFReplay); all empty for a fixture without that fetch.
+// Wallet, Stop and Verdict the replay's judgement (actionauthor.JudgeFCAFStep,
+// as a pipeline step without a run-level notification); all empty for a
+// fixture without that fetch and for a failed replay whose flow report gives
+// it no stop of its own (actionauthor.FCAFFlowStop), which a pipeline counts
+// not run.
 type ReadActionAuthorCaptureSessionOutput struct {
 	Status  string `json:"status"`
 	Wallet  string `json:"wallet"`
@@ -142,6 +143,30 @@ func (a *ReadActionAuthorCaptureSessionActivity) readSession(
 	if !ok {
 		return output, nil
 	}
+	// fcafEvidenceFixture found the fixture, so the contract knows the role.
+	role, _ := scope.Contract.Role(plan.FCAFRole)
+	facts := actionauthor.FCAFStepFacts{
+		Outcome: role.Outcome,
+		Link:    len(role.Parameters) > 0,
+		Passed:  payload.Passed,
+	}
+	if facts.Link {
+		facts.LinkKey = role.Parameters[0]
+	}
+	if !payload.Passed {
+		var stopped bool
+		facts.FailedCommand, facts.UnhandledLink, stopped = actionauthor.FCAFFlowStop(
+			payload.Flow, facts.LinkKey,
+		)
+		if !stopped {
+			// As a pipeline counts it not run: no stop of its own to judge.
+			return output, nil
+		}
+		facts.WalletChecks = actionauthor.WalletCheckFailureCommands(payload.Code, role.Outcome)
+	}
+	if payload.Flow != nil {
+		facts.OpenedLinks = payload.Flow.OpenedLinks
+	}
 	sessionID, err := fcafCapturedSessionID(payload.Captures)
 	if err != nil {
 		return ReadActionAuthorCaptureSessionOutput{}, err
@@ -152,29 +177,8 @@ func (a *ReadActionAuthorCaptureSessionActivity) readSession(
 	}
 	body, _ := response["body"].(map[string]any)
 	output.Status, _ = body["status"].(string)
-	// fcafEvidenceFixture found the fixture, so the contract knows the role.
-	role, _ := scope.Contract.Role(plan.FCAFRole)
-	facts := actionauthor.FCAFStepFacts{
-		Outcome: role.Outcome,
-		Link:    len(role.Parameters) > 0,
-		Passed:  payload.Passed,
-		Capture: validators.DescribeCaptureSession(body),
-	}
-	if facts.Link {
-		facts.LinkKey = role.Parameters[0]
-	}
-	if flow := payload.Flow; flow != nil {
-		facts.OpenedLinks = flow.OpenedLinks
-		facts.FailedCommand = flow.FailedCommand
-		if flow.FailedCommand == "" && flow.UnhandledLink != nil {
-			facts.FailedCommand = flow.UnhandledLink.Command
-			facts.UnhandledLink = slices.Contains(flow.UnhandledLink.Parameters, facts.LinkKey)
-		}
-	}
-	if !payload.Passed {
-		facts.WalletChecks = actionauthor.WalletCheckFailureCommands(payload.Code, role.Outcome)
-	}
-	judged := actionauthor.JudgeFCAFReplay(facts, payload.PassedElsewhere)
+	facts.Capture = validators.DescribeCaptureSession(body)
+	judged := actionauthor.JudgeFCAFStep(facts)
 	output.Wallet, output.Stop, output.Verdict = string(judged.Wallet), judged.Stop, judged.Verdict
 	return output, nil
 }

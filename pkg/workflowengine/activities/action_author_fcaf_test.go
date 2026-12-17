@@ -478,18 +478,6 @@ func TestCheckActionAuthorFCAFEvidence(t *testing.T) {
 		a.transport = hostRewrite{host: serverURL.Host, next: server.Client().Transport}
 		return a.check(t.Context(), authorTestCaller(), payload)
 	}
-	screenshotProblems := func(output CheckActionAuthorFCAFEvidenceOutput) []FCAFEvidenceAssertion {
-		var problems []FCAFEvidenceAssertion
-		for _, test := range output.Tests {
-			require.NotNil(t, test.Problems)
-			for _, problem := range test.Problems {
-				if problem.Validator == "evidence.screenshot_named" {
-					problems = append(problems, problem)
-				}
-			}
-		}
-		return problems
-	}
 	valid := CheckActionAuthorFCAFEvidenceInput{
 		Plan:        plan,
 		Fixture:     fixture.ID,
@@ -501,21 +489,19 @@ func TestCheckActionAuthorFCAFEvidence(t *testing.T) {
 	require.NoError(t, err)
 	// The fixture's fetches read back the captured session.
 	require.Contains(t, fetched.Load(), "GET /openid4vp/sessions/s1")
-	require.NotEmpty(t, refused.Tests)
+	require.Positive(t, refused.Tests)
 	require.Contains(t, []string{"passed", "failed"}, refused.Status)
-	require.Empty(t, screenshotProblems(refused))
+	require.NotEqual(t, actionauthor.FCAFStepBroken, refused.Verdict)
+	require.Empty(t, refused.Defects)
 
+	// A strict role's missing screenshot is the action's defect.
 	other := valid
 	other.Screenshots = []string{"other"}
 	wrong, err := check(other)
 	require.NoError(t, err)
-	problems := screenshotProblems(wrong)
-	require.NotEmpty(t, problems)
-	for _, problem := range problems {
-		require.Equal(t, "fail", problem.Status)
-		require.Equal(t, "request-refused", problem.Screenshot)
-	}
 	require.Equal(t, "failed", wrong.Status)
+	require.Equal(t, actionauthor.FCAFStepBroken, wrong.Verdict)
+	require.NotEmpty(t, wrong.Defects)
 
 	chatPlan := actionauthor.Spec{Slot: "onboarding"}
 	for name, tc := range map[string]struct {
@@ -573,35 +559,39 @@ func TestCheckActionAuthorFCAFEvidence(t *testing.T) {
 	}
 }
 
-// TestEvidenceOutputNamesWhatIsMissing pins the structured fields of an
-// evidence problem: the screenshot a screenshot_named assertion did not find
-// and an assertion blocked because its evidence was not captured.
-func TestEvidenceOutputNamesWhatIsMissing(t *testing.T) {
-	output := evidenceOutput(engine.Report{Tests: []engine.TestResult{{
-		ID:     "T1",
-		Status: validators.StatusBlocked,
-		Assertions: []engine.AssertionResult{
-			{ID: "pass", Status: validators.StatusPass},
-			{
-				ID: "shot", Validator: "evidence.screenshot_named", Status: validators.StatusFail,
-				Details: map[string]any{validators.DetailScreenshot: "request-refused"},
+// TestEvidenceOutputJudgesTheReplay pins that the evidence check judges
+// the report's assertions that did not pass with JudgeFCAFEvidence.
+func TestEvidenceOutputJudgesTheReplay(t *testing.T) {
+	output := evidenceOutput(engine.Report{Tests: []engine.TestResult{
+		{
+			ID:     "T1",
+			Status: validators.StatusFail,
+			Assertions: []engine.AssertionResult{
+				{ID: "pass", Status: validators.StatusPass},
+				{
+					ID:        "shot",
+					Validator: "evidence.screenshot_named",
+					Status:    validators.StatusFail,
+					Message:   "no screenshot request-refused",
+					Details:   map[string]any{validators.DetailScreenshot: "request-refused"},
+				},
 			},
-			{
+		},
+		{
+			ID:     "T2",
+			Status: validators.StatusBlocked,
+			Assertions: []engine.AssertionResult{{
 				ID: "missing", Status: validators.StatusBlocked,
 				Details: map[string]any{engine.DetailBlocked: engine.BlockedMissingEvidence},
-			},
+			}},
 		},
-	}}})
+	}}, walletroles.Role{Outcome: walletroles.OutcomeRejection})
 	require.Equal(t, "failed", output.Status)
-	require.Equal(t, []FCAFEvidenceAssertion{
-		{
-			ID:         "shot",
-			Validator:  "evidence.screenshot_named",
-			Status:     "fail",
-			Screenshot: "request-refused",
-		},
-		{ID: "missing", Status: "blocked", MissingEvidence: true},
-	}, output.Tests[0].Problems)
+	require.Equal(t, 2, output.Tests)
+	require.Equal(t, actionauthor.FCAFStepBroken, output.Verdict)
+	require.Equal(t, []string{"T1: no screenshot request-refused"}, output.Defects)
+	require.Equal(t, []string{"T2"}, output.Blocked)
+	require.Empty(t, output.Findings)
 }
 
 // A test reading a field of the response that created the request (test 064
@@ -645,11 +635,7 @@ func TestCheckActionAuthorFCAFEvidenceReadsTheCreateStepFields(t *testing.T) {
 	const redirect = "https://verifier.example/openid4vp/redirect"
 	output, err := check(map[string]string{"session_id": "s1", "redirect_uri": redirect})
 	require.NoError(t, err)
-	ids := make([]string, 0, len(output.Tests))
-	for _, test := range output.Tests {
-		ids = append(ids, test.ID)
-	}
-	require.Contains(t, ids, "WS_RP_IA_MainInteraction__064")
+	require.Equal(t, len(fixture.TestIDs), output.Tests)
 
 	// The engine gets the captured redirect_uri as test 064's callback evidence.
 	contractFixture, err := fcafEvidenceFixture(scope, role, fixture.ID)
@@ -787,7 +773,7 @@ func TestFCAFEvidenceStatusIgnoresNotApplicableAndSkippedTests(t *testing.T) {
 	// applicable or skipped test is not a wallet finding.
 	require.Equal(t, "passed", evidenceOutput(report(
 		validators.StatusPass, validators.StatusNotApplicable, validators.StatusSkipped,
-	)).Status)
+	), walletroles.Role{}).Status)
 	for _, status := range []validators.Status{
 		validators.StatusFail, validators.StatusBlocked, validators.StatusError,
 		validators.StatusInconclusive,
@@ -795,7 +781,7 @@ func TestFCAFEvidenceStatusIgnoresNotApplicableAndSkippedTests(t *testing.T) {
 		require.Equal(
 			t,
 			"failed",
-			evidenceOutput(report(validators.StatusPass, status)).Status,
+			evidenceOutput(report(validators.StatusPass, status), walletroles.Role{}).Status,
 			status,
 		)
 	}

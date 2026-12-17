@@ -201,7 +201,7 @@ func FCAFRoleOutcomesOf(
 	for index, step := range definition.Steps {
 		ids := stepActionIDs(step)
 		result := results[step.ID]
-		statuses, failedCommand := actionStatuses(ids, result)
+		statuses := actionStatuses(ids, result)
 		_, composed := step.With.Payload[mobileActionsKey]
 		composed = composed &&
 			strings.TrimSpace(stringValue(step.With.Payload[mobileActionIDKey])) == ""
@@ -223,16 +223,14 @@ func FCAFRoleOutcomesOf(
 			}
 			key := fcafOpenedLinkKey(contract, outcome.Role, composed, i)
 			unhandledLink := false
-			if outcome.Status == FCAFRunFailing && result.Flow.FailedCommand == "" {
-				// Only the action's own link proves the wallet lacks a
-				// handler; any other unhandled open stays unexplained.
-				unhandledLink = slices.Contains(result.Flow.UnhandledLink.Parameters, key)
-				if !unhandledLink {
+			if outcome.Status == FCAFRunFailing {
+				var stopped bool
+				outcome.FailedCommand, unhandledLink, stopped = FCAFFlowStop(result.Flow, key)
+				if !stopped {
+					// Only the action's own link proves the wallet lacks a
+					// handler; any other unhandled open stays unexplained.
 					outcome.Status = FCAFRunNotRun
 				}
-			}
-			if outcome.Status == FCAFRunFailing {
-				outcome.FailedCommand = failedCommand
 			}
 			var links map[string]maestroflow.OpenedLink
 			if result.Flow != nil {
@@ -272,14 +270,13 @@ func stepActionIDs(step pipeline.StepDefinition) []string {
 	return ids
 }
 
-// actionStatuses returns the status of each of a step's actions and the
-// Maestro command the failing one stopped at. A completed step ran every
-// action. A failed step whose code can carry a Maestro failure
-// (maestroStepError) and whose flow report names a failed command or an
-// unhandled openLink failed in one action: a single action's, and in a
-// composed flow the one failedAction finds; the actions before it ran, those
-// after it did not. Any other end leaves every action not run.
-func actionStatuses(ids []string, result FCAFStepResult) ([]string, string) {
+// actionStatuses returns the status of each of a step's actions. A
+// completed step ran every action. A failed step whose code can carry a
+// Maestro failure (maestroStepError) and whose flow report names a failed
+// command or an unhandled openLink failed in one action: a single action's,
+// and in a composed flow the one failedAction finds; the actions before it
+// ran, those after it did not. Any other end leaves every action not run.
+func actionStatuses(ids []string, result FCAFStepResult) []string {
 	statuses := make([]string, len(ids))
 	fill := func(status string) {
 		for i := range statuses {
@@ -288,29 +285,47 @@ func actionStatuses(ids []string, result FCAFStepResult) ([]string, string) {
 	}
 	if result.Completed {
 		fill(FCAFRunOK)
-		return statuses, ""
+		return statuses
 	}
 	fill(FCAFRunNotRun)
 	flow := result.Flow
 	if !result.Failed || !maestroStepError(result.Code) || flow == nil ||
 		(flow.FailedCommand == "" && flow.UnhandledLink == nil) {
-		return statuses, ""
+		return statuses
 	}
 	index := 0
 	if len(ids) > 1 {
 		index = failedAction(ids, flow.Commands)
 	}
 	if index < 0 {
-		return statuses, ""
+		return statuses
 	}
 	for i := range index {
 		statuses[i] = FCAFRunOK
 	}
 	statuses[index] = FCAFRunFailing
-	if flow.FailedCommand != "" {
-		return statuses, flow.FailedCommand
+	return statuses
+}
+
+// FCAFFlowStop is where a failed wallet action stopped, from its run's flow
+// report: the report's failed command, else the command of the openLink no
+// app handles when that link is the action's own (linkKey, the step
+// parameter of its link; "" for an action without one, which an unhandled
+// link never names), with unhandled set. ok is false when the report gives
+// the action no stop of its own (nil, neither a failed command nor an
+// unhandled link, or an unhandled link of another parameter): a pipeline
+// counts that action not run, and an authoring replay gets no verdict.
+func FCAFFlowStop(flow *maestroflow.Report, linkKey string) (command string, unhandled, ok bool) {
+	switch {
+	case flow == nil:
+		return "", false, false
+	case flow.FailedCommand != "":
+		return flow.FailedCommand, false, true
+	case flow.UnhandledLink != nil && linkKey != "" &&
+		slices.Contains(flow.UnhandledLink.Parameters, linkKey):
+		return flow.UnhandledLink.Command, true, true
 	}
-	return statuses, flow.UnhandledLink.Command
+	return "", false, false
 }
 
 // failedAction is the index, in ids, of the action of a composed flow that
@@ -390,6 +405,22 @@ const (
 	FCAFVerdictFinding = "finding"
 	FCAFVerdictBlocked = "blocked"
 )
+
+// FCAFTestKind is what an executed FCAF test status (engine.ExecutionStatus)
+// counts as in a verdict: FCAFVerdictFinding for failed, FCAFVerdictBlocked
+// for blocked or inconclusive, FCAFVerdictPassed for passed; "" for skipped
+// and not_applicable.
+func FCAFTestKind(status string) string {
+	switch status {
+	case "failed":
+		return FCAFVerdictFinding
+	case "blocked", "inconclusive":
+		return FCAFVerdictBlocked
+	case "passed":
+		return FCAFVerdictPassed
+	}
+	return ""
+}
 
 // MaxFCAFFailedTests bounds FCAFRoleRun.FailedTests, MaxFCAFFailedFixtures
 // FCAFRoleRun.FailedFixtures.
@@ -488,14 +519,14 @@ func (r *FCAFRoleRun) judge(tests []string, statuses map[string]string) {
 	r.TestsRun = 0
 	blocked := false
 	for _, id := range tests {
-		switch statuses[id] {
-		case "passed":
-		case "failed":
+		switch FCAFTestKind(statuses[id]) {
+		case FCAFVerdictPassed:
+		case FCAFVerdictFinding:
 			r.TestsFailed++
 			if len(r.FailedTests) < MaxFCAFFailedTests {
 				r.FailedTests = append(r.FailedTests, id)
 			}
-		case "blocked", "inconclusive":
+		case FCAFVerdictBlocked:
 			blocked = true
 		default:
 			continue
@@ -850,16 +881,19 @@ func (r fcafFinishedRun) apply(
 	if base {
 		last.NotRun = &FCAFRoleRun{Status: FCAFRunNotRun, RunURL: r.url}
 	}
+	// The reset opens no link: only a failed command is its own stop.
 	if failure, failed := r.state.Failures[aggregate.PreludeStepID]; failed && resetAction != "" &&
-		maestroStepError(failure.Code) && failure.Flow != nil && failure.Flow.FailedCommand != "" {
-		last.Actions[resetAction] = FCAFRoleRun{
-			Status:        FCAFRunFailing,
-			FailedSteps:   1,
-			FailedCommand: failure.Flow.FailedCommand,
-			RunURL:        r.url,
+		maestroStepError(failure.Code) {
+		if command, _, stopped := FCAFFlowStop(failure.Flow, ""); stopped {
+			last.Actions[resetAction] = FCAFRoleRun{
+				Status:        FCAFRunFailing,
+				FailedSteps:   1,
+				FailedCommand: command,
+				RunURL:        r.url,
+			}
+			last.ranAt[resetAction] = r.result.GetDateTime("created")
+			delete(last.brokenScenarios, resetAction) // the prelude is no scenario
 		}
-		last.ranAt[resetAction] = r.result.GetDateTime("created")
-		delete(last.brokenScenarios, resetAction) // the prelude is no scenario
 	}
 }
 
