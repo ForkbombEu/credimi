@@ -15,16 +15,13 @@ SPDX-License-Identifier: AGPL-3.0-or-later
 	import type { FcafCoverage, FcafRoleCoverage } from './api';
 
 	import {
-		affectedScenarios,
 		brokenScenarios,
 		readinessBadge,
 		readinessHeadline,
 		readinessLabel,
 		readinessReason,
 		runDateTime,
-		runSummaryCounts,
-		shortFixture,
-		sortByReadiness
+		runSummaryCounts
 	} from './fcaf';
 	import FcafRoleNote from './fcaf-role-note.svelte';
 	import FcafRunForm from './fcaf-run-form.svelte';
@@ -57,9 +54,7 @@ SPDX-License-Identifier: AGPL-3.0-or-later
 		onDiscard
 	}: Props = $props();
 
-	const scenarios = $derived(affectedScenarios(coverage.roles));
 	const unreviewed = $derived(coverage.roles.filter((r) => r.unreviewed).length);
-	const roles = $derived(sortByReadiness(coverage.roles));
 </script>
 
 <div class="space-y-3 text-sm">
@@ -75,7 +70,11 @@ SPDX-License-Identifier: AGPL-3.0-or-later
 		</p>
 		{#if coverage.run_summary}
 			<p class="text-xs text-muted-foreground" data-testid="fcaf-last-run">
-				{m.Fcaf_last_pipeline_run({ date: runDateTime(coverage.run_summary.created) })}
+				{#if coverage.run_summary.subset}
+					{m.Fcaf_last_rerun({ date: runDateTime(coverage.run_summary.created) })}
+				{:else}
+					{m.Fcaf_last_full_run({ date: runDateTime(coverage.run_summary.created) })}
+				{/if}
 				· {runSummaryCounts(coverage.run_summary)}
 				{#if coverage.run_url}
 					·
@@ -103,21 +102,26 @@ SPDX-License-Identifier: AGPL-3.0-or-later
 		<p class="text-xs text-muted-foreground">{m.Fcaf_run_owners_only()}</p>
 	{/if}
 
-	{#if scenarios.length && isOwner}
+	{#if coverage.rerun_scenarios.length && isOwner}
 		<div class="space-y-2 rounded-md border p-3">
 			<p class="font-medium">{m.Fcaf_rerun_affected()}</p>
 			<p class="text-xs text-muted-foreground">
 				{m.Fcaf_rerun_affected_description()}
 			</p>
 			<p class="text-xs break-words">
-				{scenarios.map(shortFixture).join(' · ')}
+				{coverage.rerun_scenarios.map((s) => s.name).join(' · ')}
 			</p>
-			<FcafRunForm {wallet} {walletOwner} {scenarios} label={m.Fcaf_rerun_scenarios()} />
+			<FcafRunForm
+				{wallet}
+				{walletOwner}
+				scenarios={coverage.rerun_scenarios.map((s) => s.file)}
+				label={m.Fcaf_rerun_scenarios()}
+			/>
 		</div>
 	{/if}
 
 	<ul class="space-y-2">
-		{#each roles as role (role.role)}
+		{#each coverage.roles as role (role.role)}
 			{@const badge = readinessBadge(role.readiness)}
 			{@const reason = readinessReason(role)}
 			{@const command = role.readiness_detail.failed_command}
@@ -154,7 +158,7 @@ SPDX-License-Identifier: AGPL-3.0-or-later
 				{#if where}
 					<p class="text-xs break-words text-muted-foreground">{where}</p>
 				{/if}
-				{#if (role.readiness === 'broken' || role.readiness === 'cannot_judge') && role.readiness_detail.run_url}
+				{#if role.readiness_detail.run_url}
 					<a
 						href={role.readiness_detail.run_url}
 						target="_blank"

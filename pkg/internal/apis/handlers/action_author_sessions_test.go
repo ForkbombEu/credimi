@@ -11,6 +11,7 @@ import (
 	"fmt"
 	"io"
 	"net/http"
+	"slices"
 	"strings"
 	"sync/atomic"
 	"testing"
@@ -1469,6 +1470,7 @@ func TestActionAuthorFCAFCoverage(t *testing.T) {
 		ExpectedStatus: http.StatusOK,
 		ExpectedContent: []string{
 			`"warnings":[]`,
+			`"rerun_scenarios":[]`,
 		},
 		NotExpectedContent: []string{`"profile"`},
 		TestAppFactory:     setupActionAuthorApp,
@@ -1478,7 +1480,13 @@ func TestActionAuthorFCAFCoverage(t *testing.T) {
 	}).Test(t)
 	require.Equal(t, actionauthor.FCAFRelyingPartySuite, response.Suite)
 	require.NotEmpty(t, response.Roles)
-	require.Equal(t, "fcaf-reset-and-onboard", response.Roles[0].Role)
+	require.True(
+		t,
+		slices.IsSortedFunc(response.Roles, func(a, b actionauthor.FCAFRoleCoverage) int {
+			return strings.Compare(a.Role, b.Role)
+		}),
+		"every role is to_write: sorted by name",
+	)
 	for _, role := range response.Roles {
 		require.Equal(t, actionauthor.FCAFMissing, role.Status, role.Role)
 	}

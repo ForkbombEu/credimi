@@ -251,8 +251,9 @@ var FCAFReadinessStates = []string{
 // cannot_judge: UnjudgedSteps (every unjudged step), StepsRun, Scenarios,
 // RunURL and RunDate; for ready: FindingSteps (the wallet findings),
 // StepsRun, RunURL and RunDate; for partly_checked: CheckedKinds of
-// TotalKinds (the role's current authoring set); for not_possible: Note.
-// Other fields are empty; Scenarios is never nil.
+// TotalKinds (the role's current authoring set); for not_possible: Note;
+// for not_run: AgentChecked, whether the agent replayed the action or
+// recorded a verdict on it. Other fields are empty; Scenarios is never nil.
 type FCAFReadinessDetail struct {
 	FailedCommand  string `json:"failed_command"`
 	BrokenSteps    int    `json:"broken_steps"`
@@ -277,7 +278,17 @@ type FCAFReadinessDetail struct {
 	// readable text (fcafReadableNote), set for a role with an action and a
 	// note that no run ran since its last save, other than not_possible: the
 	// agent's observations, which no pipeline verified.
-	Notes string `json:"notes"`
+	Notes        string `json:"notes"`
+	AgentChecked bool   `json:"agent_checked"`
+}
+
+// FCAFRerunScenario is a scenario to run again after a fix
+// (FCAFLastRun.RerunScenarios): File, its base name without .yaml, as
+// POST /api/action-author/fcaf-pipeline takes it, and Name, its readable
+// name (fcafScenarioNames).
+type FCAFRerunScenario struct {
+	File string `json:"file"`
+	Name string `json:"name"`
 }
 
 // maxFCAFReadinessNote bounds FCAFReadinessDetail.Note, in runes.
@@ -409,13 +420,14 @@ func fcafReadinessState(
 		detail.StepsRun = evidence.run.StepsRun
 		return FCAFReadinessReady, detail
 	}
+	detail.AgentChecked = len(entry.Replays) > 0 || entry.Result != ""
 	return FCAFReadinessNotRun, detail
 }
 
 // fcafScenarioNames looks up the readable name of a scenario of suite in
 // names (walletroles Contract.ScenarioNames, keyed by file base name), by its
 // base name or by its short form without the suite's file prefix
-// ("fcaf-<aggregate.SuiteSlug>-", as the webapp's shortFixture shows it), and
+// ("fcaf-<aggregate.SuiteSlug>-", as agents' notes may write it), and
 // reports whether it found it; an unknown scenario is its short form with
 // dashes spelled as spaces.
 func fcafScenarioNames(names map[string]string, suite string) func(string) (string, bool) {
@@ -536,6 +548,20 @@ func FCAFReadinessCounts(coverage []FCAFRoleCoverage) map[string]int {
 		counts[entry.Readiness]++
 	}
 	return counts
+}
+
+// SortFCAFByReadiness sorts coverage the way the coverage sheet lists it: by
+// readiness in FCAFReadinessStates order, then by role name.
+func SortFCAFByReadiness(coverage []FCAFRoleCoverage) {
+	slices.SortStableFunc(coverage, func(a, b FCAFRoleCoverage) int {
+		return cmp.Or(
+			cmp.Compare(
+				slices.Index(FCAFReadinessStates, a.Readiness),
+				slices.Index(FCAFReadinessStates, b.Readiness),
+			),
+			strings.Compare(a.Role, b.Role),
+		)
+	})
 }
 
 // Where FCAFRoleCoverage.Verdict comes from.
@@ -752,6 +778,24 @@ func fcafCoverageWithRun(
 			lastRun.evidence(entry.Action, savedAt[entry.Action]),
 			scenarioName,
 		)
+		if entry.Run != nil && entry.Run.Status == FCAFRunFailing &&
+			(entry.Status == FCAFCurrent || entry.Status == FCAFIncomplete) &&
+			!lastRun.RanAfter(entry.Action, savedAt[entry.Action]) {
+			for _, base := range lastRun.brokenScenarios[entry.Action] {
+				if !slices.ContainsFunc(lastRun.RerunScenarios, func(s FCAFRerunScenario) bool {
+					return s.File == base
+				}) {
+					name, _ := scenarioName(base)
+					lastRun.RerunScenarios = append(lastRun.RerunScenarios,
+						FCAFRerunScenario{File: base, Name: name})
+				}
+			}
+		}
+	}
+	if lastRun != nil {
+		slices.SortFunc(lastRun.RerunScenarios, func(a, b FCAFRerunScenario) int {
+			return strings.Compare(a.File, b.File)
+		})
 	}
 	return coverage, savedAt, profile, lastRun, nil
 }

@@ -17,14 +17,7 @@ SPDX-License-Identifier: AGPL-3.0-or-later
 	import T from '@/components/ui-custom/t.svelte';
 	import { m } from '@/i18n';
 
-	import {
-		listBuilds,
-		listDevices,
-		runFcafPipeline,
-		type AuthorDevice,
-		type BuildOption,
-		type FcafPipelineRun
-	} from './api';
+	import { listBuilds, runFcafPipeline, type BuildOption, type FcafPipelineRun } from './api';
 	import { buildLabel, buildsForPlatform, walletBuilds, walletPath } from './builds';
 	import {
 		fcafDeviceRecords,
@@ -47,11 +40,11 @@ SPDX-License-Identifier: AGPL-3.0-or-later
 
 	let { wallet, walletOwner, scenarios, label }: Props = $props();
 
-	type Options = { builds: BuildOption[]; devices: AuthorDevice[] };
+	type Options = { builds: BuildOption[]; devices: DeviceRecord[] };
 
 	let expanded = $state(false);
 	let options = $state<Promise<Options>>();
-	let selectedDevice = $state<AuthorDevice>();
+	let selectedDevice = $state<string>();
 	let selectedBuild = $state('');
 	let running = $state(false);
 	let runError = $state('');
@@ -62,18 +55,19 @@ SPDX-License-Identifier: AGPL-3.0-or-later
 
 	async function loadOptions(): Promise<Options> {
 		const id = ++loadId;
-		const [devices, builds] = await Promise.all([listDevices(), listBuilds()]);
+		const [devices, builds] = await Promise.all([Pipeline.Device.fetchRecords(), listBuilds()]);
 		if (devices.isErr) throw new Error(devices.error.message);
 		if (builds.isErr) throw new Error(builds.error.message);
+		const records = fcafDeviceRecords(devices.value);
 		const androidBuilds = buildsForPlatform(
 			walletBuilds(builds.value, walletPath(walletOwner, wallet)),
 			'android'
 		);
 		if (id === loadId) {
-			selectedDevice = fcafPreferredDevice(devices.value);
+			selectedDevice = fcafPreferredDevice(records)?.path;
 			selectedBuild = androidBuilds[0]?.identifier ?? '';
 		}
-		return { builds: androidBuilds, devices: devices.value };
+		return { builds: androidBuilds, devices: records };
 	}
 
 	function toggle() {
@@ -84,15 +78,11 @@ SPDX-License-Identifier: AGPL-3.0-or-later
 		options = loadOptions();
 	}
 
-	function selectDevice(record: DeviceRecord, opts: Options) {
-		selectedDevice = opts.devices.find((d) => d.path === record.path);
-	}
-
 	async function run() {
 		if (!selectedDevice || !selectedBuild || running) return;
 		running = true;
 		runError = '';
-		const res = await runFcafPipeline(selectedBuild, selectedDevice.path, scenarios);
+		const res = await runFcafPipeline(selectedBuild, selectedDevice, scenarios);
 		running = false;
 		if (res.isErr) {
 			runError = res.error.message;
@@ -119,7 +109,7 @@ SPDX-License-Identifier: AGPL-3.0-or-later
 				</div>
 			{:then opts}
 				{#if opts}
-					{@const records = fcafDeviceRecords(opts.devices)}
+					{@const records = opts.devices}
 					{#if opts.builds.length === 0}
 						<T class="text-sm text-muted-foreground">{m.Fcaf_run_no_build()}</T>
 					{:else if records.length === 0}
@@ -130,8 +120,8 @@ SPDX-License-Identifier: AGPL-3.0-or-later
 								presentation="run"
 								foundDevices={records}
 								catalogLoading={false}
-								selectedDevice={selectedDevice?.path}
-								onSelect={(record) => selectDevice(record, opts)}
+								{selectedDevice}
+								onSelect={(record) => (selectedDevice = record.path)}
 							/>
 						</div>
 

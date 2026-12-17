@@ -307,6 +307,8 @@ func TestFCAFReadiness(t *testing.T) {
 	falsePass := run(FCAFRunFailing, 2, 5)
 	falsePass.run.FailedCommand = ""
 	falsePass.run.FalsePassSteps = 2
+	replayed := entry(FCAFCurrent, "")
+	replayed.Replays = []FCAFReplay{{Fixture: "x#1"}}
 	finding := run(FCAFRunFinding, 0, 3)
 	finding.run.FindingSteps = 2
 	cases := []struct {
@@ -365,10 +367,13 @@ func TestFCAFReadiness(t *testing.T) {
 		{"wallet finding in a run", entry(FCAFCurrent, FCAFResultFinding),
 			finding, FCAFReadinessReady, findings},
 		{"not run in the run, after an authoring pass", entry(FCAFCurrent, FCAFResultPassed),
-			run(FCAFRunNotRun, 0, 0), FCAFReadinessNotRun, empty},
+			run(FCAFRunNotRun, 0, 0), FCAFReadinessNotRun,
+			FCAFReadinessDetail{Scenarios: []string{}, AgentChecked: true}},
 		{"lost device: failing steps not counted", entry(FCAFCurrent, ""),
 			run(FCAFRunNotRun, 2, 0), FCAFReadinessNotRun, empty},
 		{"never run", entry(FCAFCurrent, ""), nil, FCAFReadinessNotRun, empty},
+		{"never run, replayed by the agent", replayed, nil, FCAFReadinessNotRun,
+			FCAFReadinessDetail{Scenarios: []string{}, AgentChecked: true}},
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
@@ -377,6 +382,29 @@ func TestFCAFReadiness(t *testing.T) {
 			assert.Equal(t, tc.detail, detail)
 		})
 	}
+}
+
+func TestSortFCAFByReadiness(t *testing.T) {
+	inState := func(role, readiness string) FCAFRoleCoverage {
+		return FCAFRoleCoverage{Role: role, Readiness: readiness}
+	}
+	coverage := []FCAFRoleCoverage{
+		inState("z", FCAFReadinessReady),
+		inState("b", FCAFReadinessNotRun),
+		inState("a", FCAFReadinessNotRun),
+		inState("c", FCAFReadinessNotPossible),
+		inState("d", FCAFReadinessPartlyChecked),
+		inState("e", FCAFReadinessOutOfDate),
+		inState("f", FCAFReadinessToWrite),
+		inState("h", FCAFReadinessCannotJudge),
+		inState("g", FCAFReadinessBroken),
+	}
+	SortFCAFByReadiness(coverage)
+	roles := make([]string, len(coverage))
+	for i, entry := range coverage {
+		roles[i] = entry.Role
+	}
+	assert.Equal(t, []string{"g", "h", "f", "e", "d", "c", "a", "b", "z"}, roles)
 }
 
 // TestFCAFLastRunEvidence pins that the pipeline's outcome is evidence only

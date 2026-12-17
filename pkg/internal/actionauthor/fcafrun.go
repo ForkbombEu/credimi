@@ -532,6 +532,9 @@ type FCAFRunSummary struct {
 	Pipeline      string `json:"pipeline"`
 	Created       string `json:"created"`
 	Status        string `json:"status"`
+	// Subset: the summary is of a subset run, as the wallet has no finished
+	// complete run among those read.
+	Subset bool `json:"subset"`
 }
 
 // FCAFLastRun is the wallet's last finished FCAF run: its summary, link and
@@ -550,6 +553,12 @@ type FCAFLastRun struct {
 	// unjudged steps when it has none broken, uncapped, once each in step
 	// order (roleRunOf).
 	brokenScenarios map[string][]string
+	// RerunScenarios are the scenarios to run again after a fix, set by
+	// fcafCoverageWithRun: every scenario of a broken step (brokenScenarios,
+	// uncapped) of each current or incomplete action whose outcome is failing
+	// and that was saved since the run that gave it (RanAfter false), once
+	// each, sorted by File; never nil.
+	RerunScenarios []FCAFRerunScenario
 }
 
 // Run is how the wallet action at path did in the last run; nil when the
@@ -730,6 +739,7 @@ func ReadFCAFLastRun(
 		Actions:         map[string]FCAFRoleRun{},
 		ranAt:           map[string]types.DateTime{},
 		brokenScenarios: map[string][]string{},
+		RerunScenarios:  []FCAFRerunScenario{},
 	}
 	if shown.report != nil {
 		last.Summary = shown.report.Summary
@@ -741,6 +751,7 @@ func ReadFCAFLastRun(
 		shown.pipeline.GetString("canonified_name")
 	summary.Created = shown.result.GetDateTime("created").String()
 	summary.Status = shown.state.Status
+	summary.Subset = shown.subset
 	// Oldest first, so the newest run of each action and test wins.
 	statuses := map[string]string{}
 	roles := map[string]string{}

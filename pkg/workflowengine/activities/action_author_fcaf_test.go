@@ -757,7 +757,8 @@ func TestSaveAuthoredWalletActionBindsTheFCAFProfileAndResult(t *testing.T) {
 		requireActivityError(t, err, errorcodes.RecordNotAccessible, true)
 		require.ErrorContains(t, err, "approval is for another result", name)
 	}
-	// The approval binds the replays the review showed; none for an older runner.
+	// The approval binds the replays the review showed; an approval without
+	// replays refuses a save that carries them.
 	withReplays := payload
 	withReplays.FCAFReplays = []actionauthor.FCAFReplay{
 		{Fixture: "s#a", Class: "dc+sd-jwt, haip-vp://", Status: actionauthor.FCAFReplayPassed},

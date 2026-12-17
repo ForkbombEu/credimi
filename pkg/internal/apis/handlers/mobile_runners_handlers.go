@@ -52,6 +52,10 @@ type MobileDeviceListItem struct {
 	IsOwned     bool   `json:"is_owned"`
 	IsOnline    bool   `json:"is_online"`
 	RunsAhead   *int   `json:"runs_ahead,omitempty"`
+	// Platform is android or ios (ios_simulator), the platform Credimi
+	// authors and runs FCAF pipelines on for the device's type
+	// (actionAuthorPlatform); empty for other types.
+	Platform string `json:"platform,omitempty"`
 }
 
 type MobileRunnerListItem struct {
@@ -124,7 +128,7 @@ var MobileDevicesPublicRoutes = routing.RouteGroup{
 			Handler:        HandleListMobileDevices,
 			ResponseSchema: ListMobileDevicesPublicResponseSchema{},
 			Summary:        "List available mobile devices",
-			Description:    "Lists independently schedulable mobile devices visible to the caller, grouped by their hosting runner through runner context fields. Online devices report runs_ahead: the runs on the device's semaphore, running or waiting, that a new run waits for. serial is given only for the caller's own devices (every device for superusers).",
+			Description:    "Lists independently schedulable mobile devices visible to the caller, grouped by their hosting runner through runner context fields. Online devices report runs_ahead: the runs on the device's semaphore, running or waiting, that a new run waits for. serial is given only for the caller's own devices (every device for superusers). platform (android or ios) is given for the device types Credimi authors actions and runs FCAF pipelines on.",
 			Middlewares: []*hook.Handler[*core.RequestEvent]{
 				middlewares.RequireInternalAdminOrAuth(),
 			},
@@ -396,6 +400,7 @@ func mobileDeviceListItem(
 		IsPublished: runner.GetBool("published"),
 		IsOwned:     callerOrgID != "" && device.GetString("owner") == callerOrgID,
 		IsOnline:    runnerOnline && device.GetBool("online"),
+		Platform:    actionAuthorPlatform(device.GetString("type")),
 	}
 	// Serials identify hardware: only the device's organization (and
 	// superusers, with an empty callerOrgID) see them.

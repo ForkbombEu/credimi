@@ -2,23 +2,22 @@
 //
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
+import type { DeviceRecord } from '$lib/pipeline/device/types';
+
 import { describe, expect, it } from 'vitest';
 
 import type {
-	AuthorDevice,
 	FcafCoverageStatus,
 	FcafPipelineRun,
 	FcafReadiness,
 	FcafReadinessDetail,
 	FcafRoleCoverage,
 	FcafRoleProgress,
-	FcafRoleRun,
 	FcafRoleStatus,
 	FcafRunSummary
 } from './api';
 
 import {
-	affectedScenarios,
 	brokenScenarios,
 	fcafDeviceRecords,
 	fcafPreferredDevice,
@@ -34,9 +33,7 @@ import {
 	replayStatusVariant,
 	roleStatusLabel,
 	roleStatusVariant,
-	runSummaryCounts,
-	shortFixture,
-	sortByReadiness
+	runSummaryCounts
 } from './fcaf';
 
 function progress(role: string, status: FcafRoleStatus): FcafRoleProgress {
@@ -58,104 +55,42 @@ function detail(fields: Partial<FcafReadinessDetail> = {}): FcafReadinessDetail 
 		total_kinds: 0,
 		note: '',
 		notes: '',
+		agent_checked: false,
 		...fields
 	};
 }
 
-/**
- * A coverage entry whose verdict and readiness follow the backend: the run's when it covered a
- * written action (as if it ran after the save), else the agent's.
- */
-function coverage(
-	role: string,
-	status: FcafCoverageStatus,
-	result: FcafRoleCoverage['result'] = '',
-	run: FcafRoleRun | null = null
-): FcafRoleCoverage {
-	const written = status === 'current' || status === 'incomplete';
-	const verified = written && run !== null && run.verdict !== 'not_run';
-	let readiness: FcafReadiness = 'not_run';
-	if (!written) readiness = status === 'stale' ? 'out_of_date' : 'to_write';
-	else if (!verified && result === 'unsupported') readiness = 'not_possible';
-	else if (verified && run.status === 'failing') readiness = 'broken';
-	else if (status === 'incomplete') readiness = 'partly_checked';
-	else if (verified) readiness = 'ready';
+/** A coverage entry as the backend sends it, not run. */
+function coverage(role: string, status: FcafCoverageStatus): FcafRoleCoverage {
 	return {
 		role,
 		summary: '',
 		status,
 		action: '',
-		result,
-		note: '',
-		missing_fixtures: [],
-		fcaf_replays: [],
-		run,
-		verdict_source: verified ? 'pipeline' : written && result ? 'authoring' : '',
 		unreviewed: false,
 		discard_restores: false,
 		discard_blocked: false,
-		readiness,
+		readiness: 'not_run',
 		readiness_detail: detail()
 	};
 }
 
-function roleRun(
-	status: FcafRoleRun['status'],
-	verdict: FcafRoleRun['verdict'] = status === 'ok' ? 'passed' : status,
-	failedTests: string[] = []
-): FcafRoleRun {
-	return {
-		status,
-		verdict,
-		failed_steps: 0,
-		false_pass_steps: 0,
-		failed_command: '',
-		fixture_id: '',
-		failed_fixtures: [],
-		finding_steps: 0,
-		finding_fixtures: [],
-		unjudged_steps: 0,
-		unjudged_fixtures: [],
-		steps_run: 0,
-		failed_tests: failedTests,
-		tests_failed: failedTests.length,
-		tests_run: failedTests.length,
-		run_url: ''
-	};
-}
-
+/** A device of GET /api/mobile-devices. */
 function device(
 	path: string,
-	platform: string,
-	opts: Partial<Pick<AuthorDevice, 'is_online' | 'agent_available' | 'runs_ahead'>> = {}
-): AuthorDevice {
+	platform: string | undefined,
+	opts: Partial<Pick<DeviceRecord, 'isOnline' | 'runsAhead'>> = {}
+): DeviceRecord {
 	return {
 		path,
 		name: path,
-		runner_name: 'runner',
-		runner_owner: 'org',
-		model: 'model',
-		type: 'android_phone',
+		isOwned: false,
+		isPublished: true,
+		isOnline: true,
 		platform,
-		is_online: true,
-		agent_available: true,
 		...opts
 	};
 }
-
-describe('row helpers', () => {
-	it('shortens fixture IDs of both suites', () => {
-		expect(
-			shortFixture(
-				'fcaf-wallet-solution-relying-party-status-reference-rejection#offer-missing-uri-credential'
-			)
-		).toBe('status-reference-rejection#offer-missing-uri-credential');
-		expect(shortFixture('fcaf-wallet-solution-attestation-provider-par.yaml#jar')).toBe(
-			'par#jar'
-		);
-		expect(shortFixture('other#x')).toBe('other#x');
-	});
-});
 
 /** A role in a readiness state with its detail. */
 function inState(
@@ -242,7 +177,7 @@ describe('readiness', () => {
 				'The agent found the wallet cannot do this role.'
 			],
 			[
-				{ ...inState('a', 'not_run'), result: 'passed' },
+				inState('a', 'not_run', { agent_checked: true }),
 				'Not run yet',
 				'secondary',
 				'Checked by the agent; not run in a pipeline yet.'
@@ -291,31 +226,6 @@ describe('readiness', () => {
 		expect(brokenScenarios(inState('a', 'ready', { scenarios: ['Alpha'] }))).toBeUndefined();
 	});
 
-	it('sorts what needs work first, then by name', () => {
-		const roles = [
-			inState('z', 'ready'),
-			inState('b', 'not_run'),
-			inState('a', 'not_run'),
-			inState('c', 'not_possible'),
-			inState('d', 'partly_checked'),
-			inState('e', 'out_of_date'),
-			inState('f', 'to_write'),
-			inState('h', 'cannot_judge'),
-			inState('g', 'broken')
-		];
-		expect(sortByReadiness(roles).map((r) => r.role)).toEqual([
-			'g',
-			'h',
-			'f',
-			'e',
-			'd',
-			'c',
-			'a',
-			'b',
-			'z'
-		]);
-	});
-
 	it('heads the sheet with the ready roles and what is left, leaving out zero counts', () => {
 		const counts: Record<FcafReadiness, number> = {
 			broken: 2,
@@ -359,7 +269,8 @@ describe('runSummaryCounts', () => {
 		total: 12,
 		pipeline: 'org/fcaf-relying-party-validation-w',
 		created: '2026-11-25 10:00:00.000Z',
-		status: ''
+		status: '',
+		subset: false
 	};
 
 	it('counts passed and failed tests, and blocked ones only when some are', () => {
@@ -405,31 +316,36 @@ describe('queueStatusLabel', () => {
 });
 
 describe('fcafDeviceRecords', () => {
-	it('keeps the Android devices, whether their agent runs or not', () => {
+	it('keeps the Android devices with their own online status', () => {
 		const records = fcafDeviceRecords([
-			device('a', 'android', { agent_available: false }),
+			device('a', 'android'),
 			device('i', 'ios'),
-			device('b', 'android', { is_online: false })
+			device('none', undefined),
+			device('b', 'android', { isOnline: false })
 		]);
 		expect(records.map((r) => r.path)).toEqual(['a', 'b']);
-		expect(records[0].unavailableReason).toBeUndefined();
+		expect(records.every((r) => r.statusKnown)).toBe(true);
 		expect(records[1].isOnline).toBe(false);
 	});
 });
 
 describe('fcafPreferredDevice', () => {
-	it('prefers an online Android device with the fewest runs ahead, agent or not', () => {
-		const preferred = fcafPreferredDevice([
-			device('i', 'ios', { runs_ahead: 0 }),
-			device('off', 'android', { is_online: false, runs_ahead: 0 }),
-			device('busy', 'android', { runs_ahead: 2 }),
-			device('free', 'android', { agent_available: false, runs_ahead: 0 })
+	it('prefers an online device with the fewest runs ahead', () => {
+		const records = fcafDeviceRecords([
+			device('i', 'ios', { runsAhead: 0 }),
+			device('off', 'android', { isOnline: false, runsAhead: 0 }),
+			device('busy', 'android', { runsAhead: 2 }),
+			device('free', 'android', { runsAhead: 0 })
 		]);
-		expect(preferred?.path).toBe('free');
+		expect(fcafPreferredDevice(records)?.path).toBe('free');
 	});
 
 	it('finds none without an online Android device', () => {
-		expect(fcafPreferredDevice([device('i', 'ios')])).toBeUndefined();
+		const records = fcafDeviceRecords([
+			device('i', 'ios'),
+			device('off', 'android', { isOnline: false })
+		]);
+		expect(fcafPreferredDevice(records)).toBeUndefined();
 	});
 });
 
@@ -499,58 +415,5 @@ describe('replayStatusLabel and replayStatusVariant', () => {
 	it('keeps an unknown status as is', () => {
 		expect(replayStatusLabel('blocked')).toBe('blocked');
 		expect(replayStatusVariant('blocked')).toBe('outline');
-	});
-});
-
-/** A role whose action was saved after the last run: the run stays, verdict and readiness are the agent's. */
-function savedAfterRun(role: FcafRoleCoverage): FcafRoleCoverage {
-	const readiness = role.status === 'incomplete' ? 'partly_checked' : 'not_run';
-	return {
-		...role,
-		verdict_source: role.result ? 'authoring' : '',
-		readiness:
-			role.status === 'current' || role.status === 'incomplete' ? readiness : role.readiness
-	};
-}
-
-describe('affectedScenarios', () => {
-	it('lists the unique, sorted scenarios where fixed roles failed', () => {
-		const roles = [
-			savedAfterRun(
-				coverage('a', 'current', 'passed', {
-					...roleRun('failing'),
-					failed_steps: 3,
-					failed_fixtures: ['b-scenario#s1', 'a-scenario#s2', 'b-scenario#s3']
-				})
-			),
-			savedAfterRun(
-				coverage('b', 'incomplete', '', {
-					...roleRun('failing'),
-					failed_steps: 3,
-					failed_fixtures: ['a-scenario#s1', '#orphan', 'c-scenario']
-				})
-			)
-		];
-		expect(affectedScenarios(roles)).toEqual(['a-scenario', 'b-scenario', 'c-scenario']);
-	});
-
-	it('leaves out pipeline-verified, non-failing, unwritten and unrun roles', () => {
-		const failing = { ...roleRun('failing'), failed_steps: 1, failed_fixtures: ['x#s1'] };
-		const roles = [
-			coverage('a', 'current', 'passed', failing),
-			savedAfterRun(
-				coverage('b', 'current', 'passed', { ...roleRun('ok'), failed_fixtures: ['y#s1'] })
-			),
-			savedAfterRun(coverage('c', 'stale', 'passed', failing)),
-			savedAfterRun(coverage('d', 'current', 'passed'))
-		];
-		expect(affectedScenarios(roles)).toEqual([]);
-	});
-
-	it('leaves out roles whose run is a wallet finding', () => {
-		const finding = { ...roleRun('finding'), finding_steps: 1, finding_fixtures: ['x#s1'] };
-		expect(
-			affectedScenarios([savedAfterRun(coverage('a', 'current', 'passed', finding))])
-		).toEqual([]);
 	});
 });

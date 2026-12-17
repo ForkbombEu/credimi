@@ -22,7 +22,8 @@ const deviceWireSchema = z.object({
 	is_online: z.boolean(),
 	url: z.string().optional(),
 	type: z.string().optional(),
-	runs_ahead: z.number().optional()
+	runs_ahead: z.number().optional(),
+	platform: z.string().optional()
 });
 
 const listResponseSchema = z.object({
@@ -41,7 +42,8 @@ function mapWireToRecord(wire: z.infer<typeof deviceWireSchema>): DeviceRecord {
 		isOnline: wire.is_online,
 		url: wire.url,
 		type: wire.type,
-		runsAhead: wire.runs_ahead
+		runsAhead: wire.runs_ahead,
+		platform: wire.platform
 	};
 }
 

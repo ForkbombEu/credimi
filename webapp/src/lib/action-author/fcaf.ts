@@ -14,7 +14,6 @@ import { m } from '@/i18n';
 import { createSessionStorageHandlers } from '@/utils/storage';
 
 import type {
-	AuthorDevice,
 	AuthoringMode,
 	FcafPipelineRun,
 	FcafReadiness,
@@ -24,8 +23,6 @@ import type {
 	FcafRunStatus,
 	FcafRunSummary
 } from './api';
-
-import { toDeviceRecords } from './builds';
 
 //
 
@@ -94,26 +91,6 @@ export function replayStatusVariant(status: string): BadgeVariant {
 	return Object.hasOwn(REPLAY_VARIANTS, status)
 		? REPLAY_VARIANTS[status as FcafReplay['status']]
 		: 'outline';
-}
-
-/** The readiness states in the coverage sheet's order: what needs work first. */
-export const READINESS_ORDER: readonly FcafReadiness[] = [
-	'broken',
-	'cannot_judge',
-	'to_write',
-	'out_of_date',
-	'partly_checked',
-	'not_possible',
-	'not_run',
-	'ready'
-];
-
-/** The roles sorted by readiness (READINESS_ORDER), then by name. */
-export function sortByReadiness(roles: FcafRoleCoverage[]): FcafRoleCoverage[] {
-	const rank = (r: FcafRoleCoverage) => READINESS_ORDER.indexOf(r.readiness);
-	return [...roles].sort(
-		(a, b) => rank(a) - rank(b) || (a.role < b.role ? -1 : a.role > b.role ? 1 : 0)
-	);
 }
 
 const READINESS_LABELS: Record<FcafReadiness, () => string> = {
@@ -210,7 +187,7 @@ export function readinessReason(role: FcafRoleCoverage): string {
 				: m.Fcaf_reason_ready({ date });
 		}
 		case 'not_run':
-			return role.fcaf_replays.length > 0 || role.result !== ''
+			return detail.agent_checked
 				? m.Fcaf_reason_not_run_checked()
 				: m.Fcaf_reason_not_run_written();
 	}
@@ -264,41 +241,6 @@ export function runSummaryCounts(summary: FcafRunSummary): string {
 		: counts;
 }
 
-/** The suite prefixes of fixture IDs, which every fixture of the suite repeats. */
-const FIXTURE_PREFIXES = [
-	'fcaf-wallet-solution-relying-party-',
-	'fcaf-wallet-solution-attestation-provider-'
-];
-
-/**
- * A fixture ID without its suite prefix and without the `.yaml` of its scenario file:
- * `fcaf-wallet-solution-relying-party-status-reference-rejection#offer` becomes
- * `status-reference-rejection#offer`.
- */
-export function shortFixture(id: string): string {
-	const prefix = FIXTURE_PREFIXES.find((p) => id.startsWith(p));
-	const short = prefix ? id.slice(prefix.length) : id;
-	return short.replace(/\.yaml#/, '#');
-}
-
-/**
- * The scenarios to run again after a fix: those of the fixtures where the last FCAF run failed
- * roles whose current or incomplete action was saved after that run (run failing, verdict not
- * from the pipeline). Unique and sorted.
- */
-export function affectedScenarios(roles: FcafRoleCoverage[]): string[] {
-	const scenarios = new Set<string>();
-	for (const role of roles) {
-		if (role.status !== 'current' && role.status !== 'incomplete') continue;
-		if (role.run?.verdict !== 'failing' || role.verdict_source === 'pipeline') continue;
-		for (const fixture of role.run.failed_fixtures ?? []) {
-			const scenario = fixture.split('#')[0];
-			if (scenario) scenarios.add(scenario);
-		}
-	}
-	return [...scenarios].sort();
-}
-
 const QUEUE_STATUS_LABELS: Record<QueueStatus, () => string> = {
 	queued: m.Fcaf_queue_status_queued,
 	starting: m.Fcaf_queue_status_starting,
@@ -320,20 +262,23 @@ export function pipelineRunLink(run: FcafPipelineRun): string {
 	return run.run_url || run.pipeline_url;
 }
 
-/** The devices an FCAF validation can run on: Android ones; a pipeline needs no agent, only an online device. */
-export function fcafDeviceRecords(devices: AuthorDevice[]): DeviceRecord[] {
-	return toDeviceRecords(devices, new Set(['android'])).map((record) => ({
-		...record,
-		unavailableReason: undefined
-	}));
+/**
+ * The devices an FCAF validation can run on: the Android ones of GET /api/mobile-devices; a
+ * pipeline needs no agent, only an online device, and the list carries its own heartbeat online
+ * status.
+ */
+export function fcafDeviceRecords(devices: DeviceRecord[]): DeviceRecord[] {
+	return devices
+		.filter((d) => d.platform === 'android')
+		.map((d) => ({ ...d, statusKnown: true }));
 }
 
-/** The device an FCAF validation should use: an online Android one, fewest runs ahead first; ties keep list order. */
-export function fcafPreferredDevice(devices: AuthorDevice[]): AuthorDevice | undefined {
-	let preferred: AuthorDevice | undefined;
-	for (const d of devices) {
-		if (d.platform !== 'android' || !d.is_online) continue;
-		if (!preferred || (d.runs_ahead ?? 0) < (preferred.runs_ahead ?? 0)) preferred = d;
+/** The device an FCAF validation should use: an online one, fewest runs ahead first; ties keep list order. */
+export function fcafPreferredDevice(records: DeviceRecord[]): DeviceRecord | undefined {
+	let preferred: DeviceRecord | undefined;
+	for (const d of records) {
+		if (!d.isOnline) continue;
+		if (!preferred || (d.runsAhead ?? 0) < (preferred.runsAhead ?? 0)) preferred = d;
 	}
 	return preferred;
 }

@@ -817,6 +817,7 @@ func TestFCAFCoverageKeepsTheCompleteRunUnderNewerSubsets(t *testing.T) {
 	require.NotNil(t, lastRun)
 	assert.Equal(t, 20, lastRun.Summary.Pass)
 	assert.Contains(t, lastRun.RunURL, "/complete/")
+	assert.False(t, lastRun.Summary.Subset)
 	assert.Equal(t, FCAFRunFailing, byRole["fcaf-issue-pid"].Run.Status)
 	assert.Contains(t, byRole["fcaf-issue-pid"].Run.RunURL, "/subset-new/")
 	assert.Equal(t, FCAFRunFailing, byRole["fcaf-reset-and-onboard"].Run.Status)
@@ -843,6 +844,7 @@ func TestFCAFCoverageMergesSubsetsWithoutACompleteRun(t *testing.T) {
 	require.NotNil(t, lastRun)
 	assert.Equal(t, 4, lastRun.Summary.Pass)
 	assert.Contains(t, lastRun.RunURL, "/other/")
+	assert.True(t, lastRun.Summary.Subset)
 	assert.Equal(
 		t,
 		f.namespace+"/"+f.other.GetString("canonified_name"),
@@ -868,6 +870,54 @@ func TestFCAFCoverageMergesSubsetsWithoutACompleteRun(t *testing.T) {
 	assert.Equal(t, FCAFRunOK, byRole["fcaf-reset-and-onboard"].Run.Status)
 	assert.Contains(t, byRole["fcaf-reset-and-onboard"].Run.RunURL, "/subset-old/")
 	assert.Contains(t, byRole["fcaf-issue-pid"].Run.RunURL, "/other/")
+}
+
+// TestFCAFCoverageRerunsTheScenariosOfRolesSavedSinceTheirFailingRun pins
+// the re-run list: every scenario of every broken step, uncapped, once each
+// and sorted, of the failing actions saved since the run that gave their
+// outcome; failing actions not saved since and passing ones add nothing, and
+// without a save the list is empty, never nil.
+func TestFCAFCoverageRerunsTheScenariosOfRolesSavedSinceTheirFailingRun(t *testing.T) {
+	f := newFCAFRunFixture(t)
+	const haip, pid, reset = "fcaf-engagement-haip-vp", "fcaf-issue-pid", "fcaf-reset-and-onboard"
+	const scenarios, steps = 34, 40
+	require.Greater(t, steps, MaxFCAFFailedFixtures)
+	scenario := func(i int) string {
+		return fmt.Sprintf("fcaf-wallet-solution-relying-party-s%02d", i%scenarios+1)
+	}
+	broken := make([]FCAFStepOutcome, 0, steps)
+	for i := range steps {
+		// Scenarios in descending order, so the list must be sorted.
+		broken = append(broken, failingAt(f.outcome(haip, FCAFRunFailing),
+			`Tap on "Share"`, scenario(2*scenarios-1-i)+".yaml#x")...)
+	}
+	attachFCAFRun(t, f.app, f.selection.Organization.Id, f.complete, "rerun", f.report(1, f.prefix,
+		f.outcome(reset, FCAFRunOK),
+		failingAt(f.outcome(pid, FCAFRunFailing), `Tap on "Accept"`,
+			"fcaf-wallet-solution-relying-party-pid.yaml#x"),
+		broken,
+	))
+
+	_, lastRun := f.coverage(t, nil)
+	require.NotNil(t, lastRun)
+	assert.NotNil(t, lastRun.RerunScenarios)
+	assert.Empty(t, lastRun.RerunScenarios, "no action was saved since the run")
+
+	time.Sleep(5 * time.Millisecond)
+	for _, role := range []string{haip, reset} {
+		record, err := f.app.FindFirstRecordByData("wallet_actions", "name", role)
+		require.NoError(t, err)
+		saved := savedProvenance(record)
+		saved.SavedAt = time.Now().UTC().Format(time.RFC3339Nano)
+		record.Set("authoring_provenance", saved)
+		require.NoError(t, f.app.Save(record))
+	}
+	_, lastRun = f.coverage(t, nil)
+	want := make([]FCAFRerunScenario, scenarios)
+	for i := range want {
+		want[i] = FCAFRerunScenario{File: scenario(i), Name: fmt.Sprintf("s%02d", i+1)}
+	}
+	assert.Equal(t, want, lastRun.RerunScenarios)
 }
 
 // TestFCAFCoverageJudgesRolesOnTheirTests pins the pipeline verdicts: a
