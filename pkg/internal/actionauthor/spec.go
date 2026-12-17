@@ -355,9 +355,7 @@ func resolvePrerequisiteRecords(
 		if err != nil {
 			return nil, err
 		}
-		action := spec.Prerequisites[i].Action
-		return nil, invalidf("prerequisite %s starts from %s: list it before %s",
-			action, start, action)
+		return nil, &MissingStartError{Action: spec.Prerequisites[i].Action, Start: start}
 	}
 	return records, nil
 }
@@ -401,6 +399,20 @@ func missingStartPath(
 	}
 	return storedStartPath(app, orgID, holderOwner, start.Path)
 }
+
+// MissingStartError refuses a prerequisite (Action) listed before a stored
+// action it starts from (Start); it wraps ErrInvalid.
+type MissingStartError struct {
+	Action string
+	Start  string
+}
+
+func (e *MissingStartError) Error() string {
+	return fmt.Sprintf("%s: prerequisite %s starts from %s: list it before %s",
+		ErrInvalid, e.Action, e.Start, e.Action)
+}
+
+func (e *MissingStartError) Unwrap() error { return ErrInvalid }
 
 func invalidf(format string, args ...any) error {
 	return fmt.Errorf("%w: "+format, append([]any{ErrInvalid}, args...)...)

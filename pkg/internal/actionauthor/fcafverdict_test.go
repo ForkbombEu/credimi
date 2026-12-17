@@ -66,7 +66,6 @@ func TestJudgeFCAFStep(t *testing.T) {
 		silent      = validators.CaptureWalletSilent
 		notReceived = validators.CaptureWalletNotReceived
 		unknown     = validators.CaptureWalletUnknown
-		issued      = validators.CaptureWalletIssued
 	)
 	cases := []struct {
 		name    string
@@ -136,7 +135,6 @@ func TestJudgeFCAFStep(t *testing.T) {
 			FCAFStepUnjudged,
 		},
 		{"success check, unknown", success, true, false, FCAFStopCheck, unknown, FCAFStepUnjudged},
-		{"success check, issued", success, true, false, FCAFStopCheck, issued, FCAFStepUnjudged},
 		{
 			"success interaction, completed",
 			success,
@@ -277,10 +275,107 @@ func TestJudgeFCAFStep(t *testing.T) {
 			assert.Equal(
 				t,
 				tc.want,
-				JudgeFCAFStep(tc.outcome, tc.link, tc.passed, tc.stop, tc.wallet),
+				judgeFCAFStep(tc.outcome, tc.link, tc.passed, tc.stop, tc.wallet),
 			)
 		})
 	}
+}
+
+// TestJudgeFCAFStepFacts pins how the facts of a step become its wallet,
+// stop and verdict: an issued credential without a notification is silent
+// when the run notifies elsewhere (a stop at a tap is then the action's) and
+// unknown otherwise; an unhandled link of the action's own link is a wallet
+// finding; a link that never opened, on a session Capture records no wallet
+// request for, stopped before delivery.
+func TestJudgeFCAFStepFacts(t *testing.T) {
+	const (
+		check = `Assert that "Credential added" is visible`
+		tap   = `Tap on "Accept"`
+	)
+	issued := validators.CaptureFacts{Wallet: validators.CaptureWalletIssued}
+	opened := map[string]maestroflow.OpenedLink{"deeplink": {}}
+	facts := func(outcome walletroles.Outcome, capture validators.CaptureFacts, failed string,
+		links map[string]maestroflow.OpenedLink, notifies, unhandled bool,
+	) FCAFStepFacts {
+		return FCAFStepFacts{
+			Outcome:       outcome,
+			Link:          true,
+			FailedCommand: failed,
+			Capture:       capture,
+			OpenedLinks:   links,
+			LinkKey:       "deeplink",
+			RunNotifies:   notifies,
+			UnhandledLink: unhandled,
+		}
+	}
+	for _, tc := range []struct {
+		name  string
+		facts FCAFStepFacts
+		want  FCAFStepJudgement
+	}{
+		{
+			"issued, notifies, check",
+			facts(walletroles.OutcomeSuccess, issued, check, opened, true, false),
+			FCAFStepJudgement{validators.CaptureWalletSilent, FCAFStopCheck, FCAFStepWalletFinding},
+		},
+		{
+			"issued, notifies, tap",
+			facts(walletroles.OutcomeSuccess, issued, tap, opened, true, false),
+			FCAFStepJudgement{validators.CaptureWalletSilent, FCAFStopInteraction, FCAFStepBroken},
+		},
+		{
+			"issued, never notifies, check",
+			facts(walletroles.OutcomeSuccess, issued, check, opened, false, false),
+			FCAFStepJudgement{validators.CaptureWalletUnknown, FCAFStopCheck, FCAFStepUnjudged},
+		},
+		{
+			"rejection, issued, notifies, tap",
+			facts(walletroles.OutcomeRejection, issued, tap, opened, true, false),
+			FCAFStepJudgement{validators.CaptureWalletSilent, FCAFStopInteraction, FCAFStepBroken},
+		},
+		{
+			"unhandled link",
+			facts(walletroles.OutcomeSuccess, validators.CaptureFacts{Wallet: validators.CaptureWalletNotReceived},
+				"Open ${deeplink}", map[string]maestroflow.OpenedLink{}, false, true),
+			FCAFStepJudgement{validators.CaptureWalletNotReceived, FCAFStopUnhandledLink, FCAFStepWalletFinding},
+		},
+		{
+			"not opened, not received",
+			facts(walletroles.OutcomeSuccess, validators.CaptureFacts{Wallet: validators.CaptureWalletNotReceived},
+				check, map[string]maestroflow.OpenedLink{}, false, false),
+			FCAFStepJudgement{validators.CaptureWalletNotReceived, FCAFStopBeforeDelivery, FCAFStepBroken},
+		},
+	} {
+		assert.Equal(t, tc.want, JudgeFCAFStep(tc.facts), tc.name)
+	}
+}
+
+// TestJudgeFCAFReplay pins that a replay's wallet finding counts at the
+// action's wallet check, and elsewhere only once the same code passed on
+// another fixture of the role.
+func TestJudgeFCAFReplay(t *testing.T) {
+	opened := map[string]maestroflow.OpenedLink{"deeplink": {}}
+	completed := validators.CaptureFacts{Wallet: validators.CaptureWalletCompleted}
+	rejection := func(failed string, checks ...string) FCAFStepFacts {
+		return FCAFStepFacts{
+			Outcome: walletroles.OutcomeRejection, Link: true, FailedCommand: failed,
+			WalletChecks: checks, Capture: completed, OpenedLinks: opened, LinkKey: "deeplink",
+		}
+	}
+	const share = `Assert that "Share" is not visible`
+	assert.Equal(t, FCAFStepWalletFinding, JudgeFCAFReplay(rejection(share, share), false).Verdict)
+	assert.Equal(t, FCAFStepUnjudged, JudgeFCAFReplay(rejection(share), false).Verdict)
+	assert.Equal(t, FCAFStepWalletFinding, JudgeFCAFReplay(rejection(share), true).Verdict)
+	broken := rejection(share)
+	broken.Capture = validators.CaptureFacts{Wallet: validators.CaptureWalletDeclined}
+	for _, elsewhere := range []bool{false, true} {
+		assert.Equal(t, FCAFStepBroken, JudgeFCAFReplay(broken, elsewhere).Verdict)
+	}
+	passed := FCAFStepFacts{
+		Outcome: walletroles.OutcomeSuccess, Link: true, Passed: true,
+		Capture: completed, OpenedLinks: opened, LinkKey: "deeplink",
+	}
+	assert.Equal(t, FCAFStepWorks, JudgeFCAFReplay(passed, false).Verdict)
 }
 
 // verdictRun is a pipeline that creates a Capture session, runs one action
@@ -451,8 +546,19 @@ func TestFCAFRoleOutcomesOfVerdicts(t *testing.T) {
 		{
 			name: "issued, the run notifies elsewhere", role: offer, more: notified,
 			record: issuerRecord("credential_issued"), failed: review, links: opened,
-			wallet: validators.CaptureWalletDeclined, stop: FCAFStopCheck,
+			wallet: validators.CaptureWalletSilent, stop: FCAFStopCheck,
 			verdict: FCAFStepWalletFinding,
+		},
+		{
+			name:    "issued, the run notifies elsewhere, stopped at a tap",
+			role:    offer,
+			more:    notified,
+			record:  issuerRecord("credential_issued"),
+			failed:  tapShare,
+			links:   opened,
+			wallet:  validators.CaptureWalletSilent,
+			stop:    FCAFStopInteraction,
+			verdict: FCAFStepBroken,
 		},
 		{
 			name: "issued, the run never notifies", role: offer,
@@ -527,10 +633,10 @@ func TestFCAFRoleOutcomesOfVerdicts(t *testing.T) {
 			assert.Equal(t, tc.stop, step.Stop)
 			assert.Equal(t, tc.verdict, step.Verdict)
 
-			// Without a contract no verdict; the link is the session link,
-			// so the facts stay the same.
+			// Without a contract the step gets no facts and no verdict.
 			unjudged := FCAFRoleOutcomesOf(definition, results, nil, nil, nil, nil).Steps[0]
-			assert.Equal(t, step.Stop, unjudged.Stop)
+			assert.Empty(t, unjudged.Wallet)
+			assert.Empty(t, unjudged.Stop)
 			assert.Empty(t, unjudged.Verdict)
 
 			unreached := FCAFUnreachedSteps(definition, outcomes)
@@ -566,7 +672,7 @@ func TestFCAFLinkOpened(t *testing.T) {
 		{"unknown, failed", nil, "direct", false, dcAPI, false, false},
 		{"unknown, passed", nil, "direct", true, dcAPI, true, false},
 	} {
-		opened, known := FCAFLinkOpened(tc.links, tc.key, tc.passed, tc.facts)
+		opened, known := fcafLinkOpened(tc.links, tc.key, tc.passed, tc.facts)
 		assert.Equal(t, tc.opened, opened, tc.name)
 		assert.Equal(t, tc.known, known, tc.name)
 	}

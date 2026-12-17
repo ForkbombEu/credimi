@@ -735,6 +735,9 @@ func TestResolvePrerequisitesRequiresStartingActions(t *testing.T) {
 	require.ErrorIs(t, err, ErrInvalid)
 	assert.Equal(t, "invalid authoring request: prerequisite "+pathOf(getPID)+" starts from "+
 		pathOf(onboarding)+": list it before "+pathOf(getPID), err.Error())
+	var missing *MissingStartError
+	require.ErrorAs(t, err, &missing)
+	assert.Equal(t, MissingStartError{Action: pathOf(getPID), Start: pathOf(onboarding)}, *missing)
 	require.NoError(t, resolve(onboarding, getPID))
 	require.NoError(t, resolve(onboarding, handWritten, getPID, present))
 	err = resolve(handWritten, onboarding, present)

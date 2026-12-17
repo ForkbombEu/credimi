@@ -270,7 +270,9 @@ func TestFCAFValidationActivityStoresRoleOutcomes(t *testing.T) {
 			StepID: prefix + "-present", Action: outcomeWallet + "fcaf-engagement-haip-vp",
 			Role: "fcaf-engagement-haip-vp", FixtureID: fixture + "present",
 			Status: actionauthor.FCAFRunFailing, FailedCommand: `Tap on "Share"`,
-			Stop: actionauthor.FCAFStopInteraction, Verdict: actionauthor.FCAFStepBroken,
+			// The role opens a link, and no Capture session says what the
+			// wallet did with it.
+			Stop: actionauthor.FCAFStopInteraction, Verdict: actionauthor.FCAFStepUnjudged,
 		},
 		{
 			StepID: prefix + "-again", Action: outcomeWallet + "fcaf-expect-request-rejected",

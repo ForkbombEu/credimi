@@ -144,7 +144,7 @@ func TestFCAFRoleOutcomesOf(t *testing.T) {
 		{
 			StepID: "haip-vp-12345678-present", Action: fcafRunPrefix + "fcaf-issue-pid",
 			Role: "fcaf-issue-pid", FixtureID: "fcaf-haip-vp.yaml#present",
-			Status: FCAFRunFailing, FailedCommand: `Tap on "Accept"`, Stop: FCAFStopInteraction,
+			Status: FCAFRunFailing, FailedCommand: `Tap on "Accept"`,
 		},
 		{
 			StepID: "haip-vp-12345678-present", Action: fcafRunPrefix + "fcaf-engagement-haip-vp",

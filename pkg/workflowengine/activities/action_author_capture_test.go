@@ -44,6 +44,9 @@ func TestReadActionAuthorCaptureSession(t *testing.T) {
 			w.WriteHeader(http.StatusNotFound)
 		case strings.HasSuffix(r.URL.Path, "/answered"):
 			events = append(events, map[string]any{"type": "vp_presentation_response_received"})
+		case strings.HasSuffix(r.URL.Path, "/validated"):
+			events = append(events, map[string]any{"type": "vp_presentation_response_received"})
+			status = "presentation_validated"
 		case strings.HasSuffix(r.URL.Path, "/created"):
 			events, status = []map[string]any{{"type": "vp_session_created"}}, "created"
 		case strings.HasSuffix(r.URL.Path, "/dcapi"):
@@ -63,13 +66,18 @@ func TestReadActionAuthorCaptureSession(t *testing.T) {
 		a.transport = hostRewrite{host: serverURL.Host, next: server.Client().Transport}
 		return a.read(t.Context(), authorTestCaller(), payload)
 	}
+	// flow is a replay's flow report: the command it failed at and the links
+	// it opened (nil: unknown).
+	flow := func(failed string, links map[string]maestroflow.OpenedLink) *maestroflow.Report {
+		return &maestroflow.Report{FailedCommand: failed, OpenedLinks: links}
+	}
+	const notShared = `Assert that "Share" is not visible`
 	valid := ReadActionAuthorCaptureSessionInput{
-		Plan:          plan,
-		Fixture:       fixture.ID,
-		Captures:      map[string]string{"session_id": "s1"},
-		FailedCommand: `Assert that "Share" is not visible`,
-		OpenedLinks:   map[string]maestroflow.OpenedLink{"deeplink": {}},
-		Code:          "appId: eu.example\n---\n- openLink: ${deeplink}\n",
+		Plan:     plan,
+		Fixture:  fixture.ID,
+		Captures: map[string]string{"session_id": "s1"},
+		Flow:     flow(notShared, map[string]maestroflow.OpenedLink{"deeplink": {}}),
+		Code:     "appId: eu.example\n---\n- openLink: ${deeplink}\n",
 	}
 
 	// A strict-rejection replay that stopped at a check while the wallet
@@ -96,7 +104,7 @@ func TestReadActionAuthorCaptureSession(t *testing.T) {
 	// A replay that never opened its link, on a request Capture records no
 	// wallet request for, stopped before delivery.
 	unopened := createdInput
-	unopened.OpenedLinks = map[string]maestroflow.OpenedLink{}
+	unopened.Flow = flow(notShared, map[string]maestroflow.OpenedLink{})
 	beforeDelivery, err := read(unopened)
 	require.NoError(t, err)
 	require.Equal(t, actionauthor.FCAFStepBroken, beforeDelivery.Verdict)
@@ -104,7 +112,7 @@ func TestReadActionAuthorCaptureSession(t *testing.T) {
 
 	// A link opened under another parameter is not the action's link.
 	other := createdInput
-	other.OpenedLinks = map[string]maestroflow.OpenedLink{"other": {}}
+	other.Flow = flow(notShared, map[string]maestroflow.OpenedLink{"other": {}})
 	otherRead, err := read(other)
 	require.NoError(t, err)
 	require.Equal(t, actionauthor.FCAFStepBroken, otherRead.Verdict)
@@ -113,8 +121,10 @@ func TestReadActionAuthorCaptureSession(t *testing.T) {
 	// is the action's, and Capture shows nothing to judge; a request by
 	// reference never reached the wallet.
 	browser := createdInput
-	browser.OpenedLinks = map[string]maestroflow.OpenedLink{"deeplink": {Browser: true}}
-	browser.FailedCommand = `Tap on "Share"`
+	browser.Flow = flow(
+		`Tap on "Share"`,
+		map[string]maestroflow.OpenedLink{"deeplink": {Browser: true}},
+	)
 	browserRead, err := read(browser)
 	require.NoError(t, err)
 	require.Equal(t, actionauthor.FCAFStepBroken, browserRead.Verdict)
@@ -127,13 +137,12 @@ func TestReadActionAuthorCaptureSession(t *testing.T) {
 	// Unknown opened links (no command report) still read a verifier
 	// session, and never stop the action before delivery on their own.
 	old := valid
-	old.OpenedLinks = nil
+	old.Flow = flow(notShared, nil)
 	oldRead, err := read(old)
 	require.NoError(t, err)
 	require.Equal(t, "request_retrieved", oldRead.Status)
 	unknown := createdInput
-	unknown.OpenedLinks = nil
-	unknown.FailedCommand = `Assert that "Review the request" is visible`
+	unknown.Flow = flow(`Assert that "Review the request" is visible`, nil)
 	unknownRead, err := read(unknown)
 	require.NoError(t, err)
 	require.Equal(t, "created", unknownRead.Status)
@@ -142,7 +151,8 @@ func TestReadActionAuthorCaptureSession(t *testing.T) {
 
 	// A replay that passed while the wallet refused works.
 	passedInput := valid
-	passedInput.Passed, passedInput.FailedCommand = true, ""
+	passedInput.Passed = true
+	passedInput.Flow = flow("", map[string]maestroflow.OpenedLink{"deeplink": {}})
 	passed, err := read(passedInput)
 	require.NoError(t, err)
 	require.Equal(t, actionauthor.FCAFStepWorks, passed.Verdict)
@@ -153,6 +163,39 @@ func TestReadActionAuthorCaptureSession(t *testing.T) {
 	answered, err := read(answeredInput)
 	require.NoError(t, err)
 	require.Equal(t, "declined", answered.Wallet)
+
+	// A wallet that completed a request it should refuse, at a check that is
+	// not the action's wallet check, is a finding only once the same code
+	// passed on another fixture: on its only fixture the stop may be the
+	// action's own mistake.
+	validatedInput := valid
+	validatedInput.Captures = map[string]string{"session_id": "validated"}
+	validated, err := read(validatedInput)
+	require.NoError(t, err)
+	require.Equal(t, ReadActionAuthorCaptureSessionOutput{
+		Status:  "presentation_validated",
+		Wallet:  "completed",
+		Stop:    actionauthor.FCAFStopCheck,
+		Verdict: actionauthor.FCAFStepUnjudged,
+	}, validated)
+	validatedInput.PassedElsewhere = true
+	validated, err = read(validatedInput)
+	require.NoError(t, err)
+	require.Equal(t, actionauthor.FCAFStepWalletFinding, validated.Verdict)
+
+	// An openLink of the action's own link that no app handles is the
+	// wallet's, on any fixture.
+	unhandledInput := createdInput
+	unhandledInput.Flow = &maestroflow.Report{
+		OpenedLinks: map[string]maestroflow.OpenedLink{},
+		UnhandledLink: &maestroflow.UnhandledLink{
+			Command: "Open ${deeplink}", Parameters: []string{"deeplink"}, Scheme: "haip-vp",
+		},
+	}
+	unhandled, err := read(unhandledInput)
+	require.NoError(t, err)
+	require.Equal(t, actionauthor.FCAFStopUnhandledLink, unhandled.Stop)
+	require.Equal(t, actionauthor.FCAFStepWalletFinding, unhandled.Verdict)
 
 	// A fixture that fetches nothing has no session to read.
 	pid, err := describeFCAFRole(t.Context(), scope, "fcaf-issue-pid", "")
@@ -264,22 +307,24 @@ func TestReadActionAuthorCaptureSessionReadsIssuerSessions(t *testing.T) {
 		return output
 	}
 	output := read(ReadActionAuthorCaptureSessionInput{
-		Passed:      true,
-		OpenedLinks: map[string]maestroflow.OpenedLink{"deeplink": {}},
+		Passed: true,
+		Flow:   &maestroflow.Report{OpenedLinks: map[string]maestroflow.OpenedLink{"deeplink": {}}},
 	})
 	require.Equal(t, "GET /sessions/s1", fetched.Load())
 	require.Equal(t, "credential_issued", output.Status)
 	require.Equal(t, "completed", output.Wallet)
 	require.Equal(t, actionauthor.FCAFStepWorks, output.Verdict)
 
-	// An issued credential was delivered, opened or not: a stop at a check
-	// after it cannot be judged without the wallet's notification.
+	// An issued credential without a notification proves nothing on its own
+	// in a replay (no run notifies): a stop at a check cannot be judged.
 	issued := read(ReadActionAuthorCaptureSessionInput{
-		Captures:      map[string]string{"session_id": "issued"},
-		FailedCommand: `Assert that "Credential added" is visible`,
-		OpenedLinks:   map[string]maestroflow.OpenedLink{},
+		Captures: map[string]string{"session_id": "issued"},
+		Flow: &maestroflow.Report{
+			FailedCommand: `Assert that "Credential added" is visible`,
+			OpenedLinks:   map[string]maestroflow.OpenedLink{},
+		},
 	})
-	require.Equal(t, "issued", issued.Wallet)
+	require.Empty(t, issued.Wallet)
 	require.Equal(t, actionauthor.FCAFStepUnjudged, issued.Verdict)
 
 	// Unknown opened links still read the issuer session: a credential the

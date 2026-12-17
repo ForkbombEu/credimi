@@ -566,12 +566,17 @@ type FCAFEvidenceTestResult struct {
 	Problems []FCAFEvidenceAssertion `json:"problems"`
 }
 
-// FCAFEvidenceAssertion is an assertion of a test.
+// FCAFEvidenceAssertion is an assertion of a test. Screenshot is the
+// screenshot an evidence.screenshot_named assertion did not find
+// (validators.DetailScreenshot); MissingEvidence says it is blocked because
+// the evidence it reads was not captured (engine.BlockedMissingEvidence).
 type FCAFEvidenceAssertion struct {
-	ID        string `json:"id"`
-	Validator string `json:"validator"`
-	Status    string `json:"status"`
-	Message   string `json:"message"`
+	ID              string `json:"id"`
+	Validator       string `json:"validator"`
+	Status          string `json:"status"`
+	Message         string `json:"message"`
+	Screenshot      string `json:"screenshot,omitempty"`
+	MissingEvidence bool   `json:"missing_evidence,omitempty"`
 }
 
 // CheckActionAuthorFCAFEvidenceActivity runs the FCAF validators of a
@@ -857,11 +862,14 @@ func evidenceOutput(report engine.Report) CheckActionAuthorFCAFEvidenceOutput {
 			if assertion.Status == validators.StatusPass {
 				continue
 			}
+			screenshot, _ := assertion.Details[validators.DetailScreenshot].(string)
 			result.Problems = append(result.Problems, FCAFEvidenceAssertion{
-				ID:        assertion.ID,
-				Validator: assertion.Validator,
-				Status:    string(assertion.Status),
-				Message:   assertion.Message,
+				ID:              assertion.ID,
+				Validator:       assertion.Validator,
+				Status:          string(assertion.Status),
+				Message:         assertion.Message,
+				Screenshot:      screenshot,
+				MissingEvidence: assertion.Details[engine.DetailBlocked] == engine.BlockedMissingEvidence,
 			})
 		}
 		output.Tests = append(output.Tests, result)

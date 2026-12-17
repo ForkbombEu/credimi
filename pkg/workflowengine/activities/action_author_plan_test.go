@@ -615,9 +615,14 @@ func TestCheckActionAuthorPlan(t *testing.T) {
 	unchained.Prerequisites = []actionauthor.PrerequisiteSpec{{Action: getPID}}
 	output, err = check(unchained)
 	require.NoError(t, err)
-	require.Equal(t, problems(
-		"prerequisite "+getPID+" starts from "+onboarding+": list it before "+getPID,
-	), output)
+	missingStart := problems(
+		"prerequisite " + getPID + " starts from " + onboarding + ": list it before " + getPID,
+	)
+	missingStart.MissingStart = &CheckActionAuthorPlanMissingStart{
+		Action: getPID,
+		Start:  onboarding,
+	}
+	require.Equal(t, missingStart, output)
 
 	wait := actionauthor.Spec{
 		Slot:          "other",

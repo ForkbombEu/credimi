@@ -513,6 +513,7 @@ func TestCheckActionAuthorFCAFEvidence(t *testing.T) {
 	require.NotEmpty(t, problems)
 	for _, problem := range problems {
 		require.Equal(t, "fail", problem.Status)
+		require.Equal(t, "request-refused", problem.Screenshot)
 	}
 	require.Equal(t, "failed", wrong.Status)
 
@@ -570,6 +571,37 @@ func TestCheckActionAuthorFCAFEvidence(t *testing.T) {
 			require.ErrorContains(t, err, tc.want)
 		})
 	}
+}
+
+// TestEvidenceOutputNamesWhatIsMissing pins the structured fields of an
+// evidence problem: the screenshot a screenshot_named assertion did not find
+// and an assertion blocked because its evidence was not captured.
+func TestEvidenceOutputNamesWhatIsMissing(t *testing.T) {
+	output := evidenceOutput(engine.Report{Tests: []engine.TestResult{{
+		ID:     "T1",
+		Status: validators.StatusBlocked,
+		Assertions: []engine.AssertionResult{
+			{ID: "pass", Status: validators.StatusPass},
+			{
+				ID: "shot", Validator: "evidence.screenshot_named", Status: validators.StatusFail,
+				Details: map[string]any{validators.DetailScreenshot: "request-refused"},
+			},
+			{
+				ID: "missing", Status: validators.StatusBlocked,
+				Details: map[string]any{engine.DetailBlocked: engine.BlockedMissingEvidence},
+			},
+		},
+	}}})
+	require.Equal(t, "failed", output.Status)
+	require.Equal(t, []FCAFEvidenceAssertion{
+		{
+			ID:         "shot",
+			Validator:  "evidence.screenshot_named",
+			Status:     "fail",
+			Screenshot: "request-refused",
+		},
+		{ID: "missing", Status: "blocked", MissingEvidence: true},
+	}, output.Tests[0].Problems)
 }
 
 // A test reading a field of the response that created the request (test 064

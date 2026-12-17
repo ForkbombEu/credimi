@@ -98,7 +98,8 @@ type FCAFStepResult struct {
 // action, Wallet is what Capture proves the wallet did with the session its
 // link opened (validators.CaptureWallet, after the run's adjustments), Stop
 // where a failing action stopped (FCAFStop*), and Verdict the step's
-// verdict (JudgeFCAFStep; empty for a role the contract does not know). A
+// verdict (JudgeFCAFStep; all three empty for a role the contract does not
+// know). A
 // failing step is unjudged, whatever its facts, when an earlier wallet step
 // of its scenario failed or did not run: the wallet's state is then unknown.
 type FCAFStepOutcome struct {
@@ -220,7 +221,7 @@ func FCAFRoleOutcomesOf(
 			if parameters == nil {
 				parameters = stepActionParameters(step)
 			}
-			key := fcafOpenedLinkKey(contract, outcome.Role, parameters[i], composed, i)
+			key := fcafOpenedLinkKey(contract, outcome.Role, composed, i)
 			unhandledLink := false
 			if outcome.Status == FCAFRunFailing && result.Flow.FailedCommand == "" {
 				// Only the action's own link proves the wallet lacks a

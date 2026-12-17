@@ -247,6 +247,16 @@ type CheckActionAuthorPlanOutput struct {
 	Prerequisites []actionauthor.ResolvedPrerequisite `json:"prerequisites"`
 	Parameters    []actionauthor.ParameterInfo        `json:"parameters"`
 	Replaces      *actionauthor.ReplaceTarget         `json:"replaces"` // null without a replacement or with problems
+	// MissingStart is the prerequisite listed before a stored action it
+	// starts from (actionauthor.MissingStartError), when that is the problem.
+	MissingStart *CheckActionAuthorPlanMissingStart `json:"missing_start,omitempty"`
+}
+
+// CheckActionAuthorPlanMissingStart names a prerequisite (Action) listed
+// before the stored action it starts from (Start).
+type CheckActionAuthorPlanMissingStart struct {
+	Action string `json:"action"`
+	Start  string `json:"start"`
 }
 
 // checkPlanProblems is the output of a plan with problems.
@@ -311,9 +321,17 @@ func (a *CheckActionAuthorPlanActivity) check(
 	plan := payload.Plan
 	checked, err := checkPlan(a.app, selection, &plan, scope)
 	if errors.Is(err, actionauthor.ErrInvalid) {
-		return checkPlanProblems(
+		output := checkPlanProblems(
 			strings.TrimPrefix(err.Error(), actionauthor.ErrInvalid.Error()+": "),
-		), nil
+		)
+		var missing *actionauthor.MissingStartError
+		if errors.As(err, &missing) {
+			output.MissingStart = &CheckActionAuthorPlanMissingStart{
+				Action: missing.Action,
+				Start:  missing.Start,
+			}
+		}
+		return output, nil
 	}
 	if err != nil {
 		return CheckActionAuthorPlanOutput{}, actionAuthorError(&a.BaseActivity, err)

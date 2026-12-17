@@ -6,7 +6,6 @@ package actionauthor
 
 import (
 	"fmt"
-	"maps"
 	"path"
 	"slices"
 	"strings"
@@ -14,7 +13,6 @@ import (
 	"github.com/forkbombeu/credimi/pkg/fcaf/validators"
 	"github.com/forkbombeu/credimi/pkg/fcaf/walletroles"
 	"github.com/forkbombeu/credimi/pkg/internal/pipeline"
-	"github.com/forkbombeu/credimi/pkg/internal/pipelineexpr"
 	"github.com/forkbombeu/credimi/pkg/workflowengine/maestroflow"
 )
 
@@ -25,7 +23,7 @@ const (
 	// checks (WalletCheckFailureCommands of the code that ran).
 	FCAFStopWalletCheck = "wallet_check"
 	// FCAFStopBeforeDelivery: the action opens a link and failed before its
-	// link was delivered (FCAFLinkDelivered).
+	// link was delivered (fcafLinkDelivered).
 	FCAFStopBeforeDelivery = "before_delivery"
 	// FCAFStopUnhandledLink: the action's openLink of its own link parameter
 	// ended because no app on the device handles the link (Android: "unable
@@ -56,7 +54,82 @@ const (
 // (assertVisible, assertNotVisible, extendedWaitUntil, assertTrue).
 const maestroAssertionPrefix = "Assert that "
 
-// JudgeFCAFStep is the verdict on one wallet step of an action whose role
+// FCAFStepFacts are what one ok or failing wallet step of an action shows:
+// its role's Outcome and whether the role opens a link (Link: the role has
+// parameters), whether it Passed, the FailedCommand and the WalletChecks
+// (WalletCheckFailureCommands of the code that ran) of a failed step,
+// Capture (DescribeCaptureSession of the session the link opened), the
+// links the step opened (OpenedLinks, nil: unknown) under the step
+// parameter LinkKey, whether the run's wallet notified credential_accepted
+// for another issuer session (RunNotifies; always false for a replay) and
+// whether the failed step ended at an openLink of its own link no app
+// handles (UnhandledLink).
+type FCAFStepFacts struct {
+	Outcome       walletroles.Outcome
+	Link          bool
+	Passed        bool
+	FailedCommand string
+	WalletChecks  []string
+	Capture       validators.CaptureFacts
+	OpenedLinks   map[string]maestroflow.OpenedLink
+	LinkKey       string
+	RunNotifies   bool
+	UnhandledLink bool
+}
+
+// FCAFStepJudgement is the judged step: Wallet what Capture proves the
+// wallet did, Stop where a failed step stopped ("" for a pass), Verdict.
+type FCAFStepJudgement struct {
+	Wallet  validators.CaptureWallet
+	Stop    string
+	Verdict string
+}
+
+// JudgeFCAFStep judges one wallet step from its facts: the report
+// (FCAFRoleOutcomesOf) and the authoring replay (JudgeFCAFReplay) both call
+// it, so the same facts give the same verdict. An issued credential without
+// a notification is silent (received, never acknowledged) when RunNotifies,
+// else unknown; it proves delivery either way.
+func JudgeFCAFStep(f FCAFStepFacts) FCAFStepJudgement {
+	var j FCAFStepJudgement
+	delivered := false
+	if f.Link {
+		opened, known := fcafLinkOpened(f.OpenedLinks, f.LinkKey, f.Passed, f.Capture)
+		j.Wallet = fcafLinkWallet(f.Capture, opened)
+		delivered = fcafLinkDelivered(opened || !known, j.Wallet)
+		if j.Wallet == validators.CaptureWalletIssued {
+			j.Wallet = validators.CaptureWalletUnknown
+			if f.RunNotifies {
+				j.Wallet = validators.CaptureWalletSilent
+			}
+		}
+	}
+	if !f.Passed {
+		j.Stop = fcafStopOf(f.FailedCommand, f.WalletChecks, f.Link, delivered)
+		if f.UnhandledLink && f.Link {
+			j.Stop = FCAFStopUnhandledLink
+		}
+	}
+	j.Verdict = judgeFCAFStep(f.Outcome, f.Link, f.Passed, j.Stop, j.Wallet)
+	return j
+}
+
+// JudgeFCAFReplay judges an authoring replay: JudgeFCAFStep, except that a
+// wallet finding at a stop other than the action's wallet check or an
+// unhandled link is unjudged until the same code passed on another fixture
+// of the role (passedElsewhere): on its only fixture such a stop may be the
+// action's own mistake, while a wallet check or a link no app handles is
+// the wallet's.
+func JudgeFCAFReplay(f FCAFStepFacts, passedElsewhere bool) FCAFStepJudgement {
+	j := JudgeFCAFStep(f)
+	if j.Verdict == FCAFStepWalletFinding && !passedElsewhere &&
+		j.Stop != FCAFStopWalletCheck && j.Stop != FCAFStopUnhandledLink {
+		j.Verdict = FCAFStepUnjudged
+	}
+	return j
+}
+
+// judgeFCAFStep is the verdict on one wallet step of an action whose role
 // has outcome; link says the action opens a link (its role has parameters),
 // passed that its step ran it to the end, stop where it failed and wallet
 // what Capture proves the wallet did with the link's session.
@@ -64,7 +137,7 @@ const maestroAssertionPrefix = "Assert that "
 // Principle: a step is broken only with evidence that the wallet did its
 // part, or that the action failed before the request reached the wallet;
 // without evidence it can't be judged.
-func JudgeFCAFStep(
+func judgeFCAFStep(
 	outcome walletroles.Outcome,
 	link bool,
 	passed bool,
@@ -77,10 +150,6 @@ func JudgeFCAFStep(
 			return FCAFStepWorks
 		}
 		return FCAFStepBroken
-	}
-	if wallet == validators.CaptureWalletIssued {
-		// Issued without a notification proves nothing on its own.
-		wallet = validators.CaptureWalletUnknown
 	}
 	if passed {
 		switch {
@@ -184,14 +253,14 @@ func fcafSessionRecord(fetches []string, results map[string]FCAFStepResult) any 
 	return nil
 }
 
-// FCAFLinkOpened reports whether the link of step parameter key opened in
+// fcafLinkOpened reports whether the link of step parameter key opened in
 // the wallet, given the run's opened links, whether the action passed and
 // the facts of the session it opens: a direct open always does; a browser
 // open only for a DC API request, which the browser hands to the wallet.
 // known is false when the run's opened links are unknown (nil); then an
 // action that passed counts as having opened its link, since nothing
 // contradicts it, so an unknown open fact never makes a step broken.
-func FCAFLinkOpened(
+func fcafLinkOpened(
 	links map[string]maestroflow.OpenedLink,
 	key string,
 	passed bool,
@@ -211,46 +280,25 @@ func FCAFLinkOpened(
 func fcafOpenedLinkKey(
 	contract *walletroles.Contract,
 	roleName string,
-	parameters map[string]any,
 	composed bool,
 	index int,
 ) string {
-	name := fcafLinkName(contract, roleName, parameters)
+	name := fcafLinkName(contract, roleName)
 	if name == "" || !composed {
 		return name
 	}
 	return fmt.Sprintf("action_%d_%s", index, name)
 }
 
-// fcafLinkName is the name of the parameter that carries an action's link,
-// as the action's code names it: its role's first parameter, else
-// linkParameter; "" when the action has none.
-func fcafLinkName(
-	contract *walletroles.Contract,
-	roleName string,
-	parameters map[string]any,
-) string {
-	if contract != nil {
-		if role, ok := contract.Role(roleName); ok && len(role.Parameters) > 0 {
-			return role.Parameters[0]
-		}
+// fcafLinkName is the name of the parameter that carries an action's link:
+// its role's first parameter in the contract; "" when the role is unknown or
+// has no parameters.
+func fcafLinkName(contract *walletroles.Contract, roleName string) string {
+	if contract == nil {
+		return ""
 	}
-	return linkParameter(parameters)
-}
-
-// linkParameter is the parameter that carries an action's link: the session
-// link (walletroles.SessionLink), else the first parameter, by sorted key,
-// whose value is a pipeline expression, such as the deeplink a stored
-// credential's offer step returns (${{ <step>.outputs }}).
-func linkParameter(parameters map[string]any) string {
-	if key, _ := walletroles.SessionLink(parameters); key != "" {
-		return key
-	}
-	for _, key := range slices.Sorted(maps.Keys(parameters)) {
-		text, _ := parameters[key].(string)
-		if len(pipelineexpr.ExpressionRefs(text)) > 0 {
-			return key
-		}
+	if role, ok := contract.Role(roleName); ok && len(role.Parameters) > 0 {
+		return role.Parameters[0]
 	}
 	return ""
 }
@@ -314,10 +362,12 @@ func (j *fcafStepJudge) record(parameters map[string]any) any {
 }
 
 // judge sets the facts and the verdict of an ok or failing outcome of an
-// action with parameters, whose link is the step parameter key, given the
-// links its step opened (nil: unknown, which never alone stops an action
-// before delivery); unhandled says the failing action stopped at the
-// openLink of its own link because no app on the device handles it.
+// action of a role the contract knows (JudgeFCAFStep), whose link is the
+// step parameter key, given the links its step opened (nil: unknown, which
+// never alone stops an action before delivery); unhandled says the failing
+// action stopped at the openLink of its own link because no app on the
+// device handles it. A role the contract does not know gets no facts and no
+// verdict.
 func (j *fcafStepJudge) judge(
 	outcome *FCAFStepOutcome,
 	parameters map[string]any,
@@ -325,54 +375,40 @@ func (j *fcafStepJudge) judge(
 	links map[string]maestroflow.OpenedLink,
 	unhandled bool,
 ) {
-	if outcome.Status != FCAFRunOK && outcome.Status != FCAFRunFailing {
+	if (outcome.Status != FCAFRunOK && outcome.Status != FCAFRunFailing) || j.contract == nil {
 		return
 	}
-	passed := outcome.Status == FCAFRunOK
-	link := len(parameters) > 0
-	var role walletroles.Role
-	known := false
-	if j.contract != nil {
-		role, known = j.contract.Role(outcome.Role)
-	}
-	wallet := validators.CaptureWalletUnknown
-	delivered := false
-	if link {
-		facts := validators.DescribeCaptureSession(j.record(parameters))
-		opened, knownOpen := FCAFLinkOpened(links, key, passed, facts)
-		wallet = FCAFLinkWallet(facts, opened)
-		delivered = FCAFLinkDelivered(opened || !knownOpen, wallet)
-		if wallet == validators.CaptureWalletIssued {
-			// Issued without a notification is a refusal only when the
-			// wallet notifies acceptance elsewhere in the run.
-			wallet = validators.CaptureWalletUnknown
-			if j.notifies {
-				wallet = validators.CaptureWalletDeclined
-			}
-		}
-	}
-	if !passed {
-		var checks []string
-		if j.walletChecks != nil {
-			checks = j.walletChecks(outcome.Action)
-		}
-		outcome.Stop = FCAFStopOf(outcome.FailedCommand, checks, link, delivered)
-		if unhandled && link {
-			outcome.Stop = FCAFStopUnhandledLink
-		}
-	}
-	outcome.Wallet = string(wallet)
+	role, known := j.contract.Role(outcome.Role)
 	if !known {
 		return
 	}
-	outcome.Verdict = JudgeFCAFStep(role.Outcome, link, passed, outcome.Stop, wallet)
+	facts := FCAFStepFacts{
+		Outcome:       role.Outcome,
+		Link:          len(role.Parameters) > 0,
+		Passed:        outcome.Status == FCAFRunOK,
+		FailedCommand: outcome.FailedCommand,
+		OpenedLinks:   links,
+		LinkKey:       key,
+		RunNotifies:   j.notifies,
+		UnhandledLink: unhandled,
+	}
+	if facts.Link {
+		facts.Capture = validators.DescribeCaptureSession(j.record(parameters))
+	}
+	if !facts.Passed && j.walletChecks != nil {
+		facts.WalletChecks = j.walletChecks(outcome.Action)
+	}
+	judged := JudgeFCAFStep(facts)
+	outcome.Wallet, outcome.Stop, outcome.Verdict = string(
+		judged.Wallet,
+	), judged.Stop, judged.Verdict
 }
 
-// FCAFStopOf is where a failed action stopped at failedCommand: one of
+// fcafStopOf is where a failed action stopped at failedCommand: one of
 // checks (the wallet check failure commands of the code that ran), before
-// its link was delivered (link and not delivered, FCAFLinkDelivered), an
+// its link was delivered (link and not delivered, fcafLinkDelivered), an
 // assertion, or any other interaction.
-func FCAFStopOf(failedCommand string, checks []string, link, delivered bool) string {
+func fcafStopOf(failedCommand string, checks []string, link, delivered bool) string {
 	switch {
 	case slices.Contains(checks, failedCommand):
 		return FCAFStopWalletCheck
@@ -385,13 +421,13 @@ func FCAFStopOf(failedCommand string, checks []string, link, delivered bool) str
 	}
 }
 
-// FCAFLinkDelivered reports whether an action's link reached the wallet:
-// it opened (FCAFLinkOpened; callers pass true when that is unknown), or
+// fcafLinkDelivered reports whether an action's link reached the wallet:
+// it opened (fcafLinkOpened; callers pass true when that is unknown), or
 // Capture shows the wallet answered, held or was issued the session (wallet,
-// after FCAFLinkWallet and before an issued credential is read as accepted
+// after fcafLinkWallet and before an issued credential is read as accepted
 // or refused, is completed, declined, silent or issued), so Capture's
 // evidence wins over a missing open.
-func FCAFLinkDelivered(opened bool, wallet validators.CaptureWallet) bool {
+func fcafLinkDelivered(opened bool, wallet validators.CaptureWallet) bool {
 	switch wallet {
 	case validators.CaptureWalletCompleted,
 		validators.CaptureWalletDeclined,
@@ -402,12 +438,12 @@ func FCAFLinkDelivered(opened bool, wallet validators.CaptureWallet) bool {
 	return opened
 }
 
-// FCAFLinkWallet is what Capture proves the wallet did with the session an
+// fcafLinkWallet is what Capture proves the wallet did with the session an
 // action's link opened: facts.Wallet, except that a verifier request carried
 // in the link itself (any delivery but by_reference and dc_api) counts as
-// received (silent) once the link opened (FCAFLinkOpened), since Capture
+// received (silent) once the link opened (fcafLinkOpened), since Capture
 // cannot see it received.
-func FCAFLinkWallet(facts validators.CaptureFacts, opened bool) validators.CaptureWallet {
+func fcafLinkWallet(facts validators.CaptureFacts, opened bool) validators.CaptureWallet {
 	if facts.Wallet == validators.CaptureWalletNotReceived && opened &&
 		facts.Delivery != "" &&
 		facts.Delivery != validators.CaptureDeliveryByReference &&
