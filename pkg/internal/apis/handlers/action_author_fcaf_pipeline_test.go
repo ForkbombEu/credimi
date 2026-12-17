@@ -639,7 +639,7 @@ func serveFCAFCaptureTwins(t *testing.T, failing bool) {
 }
 
 // setupJWTProofFCAFPipelineApp is setupFCAFPipelineApp with every role written
-// and a reviewed profile saying the wallet lacks key attestation, plus, with
+// and a saved profile saying the wallet lacks key attestation, plus, with
 // twins, the published jwt-proof twin of every reference credential.
 func setupJWTProofFCAFPipelineApp(t testing.TB, twins bool) *tests.TestApp {
 	t.Helper()

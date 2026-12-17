@@ -29,8 +29,6 @@ import {
 	readinessHeadline,
 	readinessLabel,
 	readinessReason,
-	replayStatusLabel,
-	replayStatusVariant,
 	roleStatusLabel,
 	roleStatusVariant,
 	runSummaryCounts
@@ -67,9 +65,6 @@ function coverage(role: string, status: FcafCoverageStatus): FcafRoleCoverage {
 		summary: '',
 		status,
 		action: '',
-		unreviewed: false,
-		discard_restores: false,
-		discard_blocked: false,
 		readiness: 'not_run',
 		readiness_detail: detail()
 	};
@@ -399,21 +394,5 @@ describe('roleStatusLabel', () => {
 
 	it('labels a wallet finding', () => {
 		expect(roleStatusLabel('finding')).toBe('Wallet finding');
-	});
-});
-
-describe('replayStatusLabel and replayStatusVariant', () => {
-	it('labels and colours every replay status', () => {
-		expect(replayStatusLabel('passed')).toBe('Passed');
-		expect(replayStatusLabel('finding')).toBe('Wallet finding');
-		expect(replayStatusLabel('action_failed')).toBe('Action failed');
-		expect(replayStatusVariant('passed')).toBe('default');
-		expect(replayStatusVariant('finding')).toBe('destructive');
-		expect(replayStatusVariant('action_failed')).toBe('outline');
-	});
-
-	it('keeps an unknown status as is', () => {
-		expect(replayStatusLabel('blocked')).toBe('blocked');
-		expect(replayStatusVariant('blocked')).toBe('outline');
 	});
 });

@@ -8,11 +8,10 @@ SPDX-License-Identifier: AGPL-3.0-or-later
 	import type { OrganizationsResponse, WalletsResponse } from '@/pocketbase/types';
 
 	import Alert from '@/components/ui-custom/alert.svelte';
-	import Button from '@/components/ui-custom/button.svelte';
 	import { Badge } from '@/components/ui/badge';
 	import { m } from '@/i18n';
 
-	import type { FcafCoverage, FcafRoleCoverage } from './api';
+	import type { FcafCoverage } from './api';
 
 	import {
 		brokenScenarios,
@@ -35,26 +34,9 @@ SPDX-License-Identifier: AGPL-3.0-or-later
 		walletOwner: Pick<OrganizationsResponse, 'canonified_name'>;
 		/** Whether the caller owns their organization; undefined until known. */
 		isOwner: boolean | undefined;
-		/** The role whose unreviewed action is being kept or discarded, empty when none. */
-		reviewing: string;
-		/** Why keeping or discarding a role's action failed, per role. */
-		reviewErrors: Record<string, string>;
-		onKeep: (role: FcafRoleCoverage) => void;
-		onDiscard: (role: FcafRoleCoverage) => void;
 	};
 
-	let {
-		coverage,
-		wallet,
-		walletOwner,
-		isOwner,
-		reviewing,
-		reviewErrors,
-		onKeep,
-		onDiscard
-	}: Props = $props();
-
-	const unreviewed = $derived(coverage.roles.filter((r) => r.unreviewed).length);
+	let { coverage, wallet, walletOwner, isOwner }: Props = $props();
 </script>
 
 <div class="space-y-3 text-sm">
@@ -87,11 +69,6 @@ SPDX-License-Identifier: AGPL-3.0-or-later
 						{m.Fcaf_open_report()}
 					</a>
 				{/if}
-			</p>
-		{/if}
-		{#if unreviewed > 0}
-			<p class="text-xs text-muted-foreground">
-				{m.Fcaf_coverage_unreviewed({ count: unreviewed })}
 			</p>
 		{/if}
 	</div>
@@ -137,13 +114,6 @@ SPDX-License-Identifier: AGPL-3.0-or-later
 						<Badge variant={badge.variant} class={badge.class}>
 							{readinessLabel(role.readiness)}
 						</Badge>
-						{#if role.unreviewed}
-							<Badge
-								variant="outline"
-								class="border-yellow-600/50 text-yellow-600 dark:border-yellow-600"
-								>{m.Fcaf_not_reviewed()}</Badge
-							>
-						{/if}
 					</div>
 				</div>
 				<p class="text-sm break-words">
@@ -183,39 +153,6 @@ SPDX-License-Identifier: AGPL-3.0-or-later
 						<summary class="cursor-pointer">{m.Fcaf_row_what_it_checks()}</summary>
 						<p class="mt-1">{role.summary}</p>
 					</details>
-				{/if}
-				{#if role.unreviewed && isOwner}
-					<div class="flex flex-wrap justify-end gap-2 pt-1">
-						<Button
-							variant="outline"
-							size="sm"
-							disabled={reviewing !== ''}
-							onclick={() => onKeep(role)}
-						>
-							{m.Fcaf_keep_action()}
-						</Button>
-						{#if role.discard_blocked}
-							<p class="text-xs text-muted-foreground">
-								{m.Fcaf_discard_blocked()}
-							</p>
-						{:else}
-							<Button
-								variant="destructive"
-								size="sm"
-								disabled={reviewing !== ''}
-								onclick={() => onDiscard(role)}
-							>
-								{role.discard_restores
-									? m.Fcaf_discard_restore_action()
-									: m.Fcaf_discard_action()}
-							</Button>
-						{/if}
-					</div>
-					{#if reviewErrors[role.role]}
-						<p class="text-sm text-destructive" role="alert">
-							{reviewErrors[role.role]}
-						</p>
-					{/if}
 				{/if}
 			</li>
 		{/each}

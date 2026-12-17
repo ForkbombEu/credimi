@@ -31,9 +31,6 @@ function role(
 		summary: '',
 		status,
 		action: `org/wallet/${name}`,
-		unreviewed: false,
-		discard_restores: false,
-		discard_blocked: false,
 		readiness,
 		readiness_detail: {
 			failed_command: '',
@@ -111,11 +108,7 @@ function renderSheet(
 			coverage: coverage(roles, fields),
 			wallet: { id: 'w' } as WalletsResponse,
 			walletOwner: { canonified_name: 'org' },
-			isOwner,
-			reviewing: '',
-			reviewErrors: {},
-			onKeep: () => {},
-			onDiscard: () => {}
+			isOwner
 		}
 	});
 }

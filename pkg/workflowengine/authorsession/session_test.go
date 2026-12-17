@@ -771,17 +771,6 @@ func TestSessionFixModeReachesTheAgent(t *testing.T) {
 	require.True(t, h.childContext.FCAFFix)
 }
 
-func TestSessionAutoSaveReachesTheAgent(t *testing.T) {
-	h := newSessionHarness(t, "android_emulator")
-	session := fcafSessionInput()
-	session.FCAFAutoSave = true
-
-	require.NoError(t, h.run(session))
-
-	require.NotNil(t, h.childContext)
-	require.True(t, h.childContext.FCAFAutoSave)
-}
-
 func TestSessionRejectsInvalidMode(t *testing.T) {
 	tests := []struct {
 		name     string
@@ -789,7 +778,6 @@ func TestSessionRejectsInvalidMode(t *testing.T) {
 		mode     string
 		suite    string
 		fix      bool
-		autoSave bool
 		want     string
 	}{
 		{
@@ -817,12 +805,6 @@ func TestSessionRejectsInvalidMode(t *testing.T) {
 			fix:      true,
 			want:     "fcaf_fix needs mode fcaf",
 		},
-		{
-			name:     "auto save in a chat",
-			platform: actionauthor.PlatformAndroid,
-			autoSave: true,
-			want:     "fcaf_auto_save needs mode fcaf",
-		},
 	}
 	for _, tc := range tests {
 		t.Run(tc.name, func(t *testing.T) {
@@ -831,7 +813,6 @@ func TestSessionRejectsInvalidMode(t *testing.T) {
 			session.Mode = tc.mode
 			session.FCAFSuite = tc.suite
 			session.FCAFFix = tc.fix
-			session.FCAFAutoSave = tc.autoSave
 
 			require.ErrorContains(t, h.run(session), tc.want)
 			require.Nil(t, h.childContext)

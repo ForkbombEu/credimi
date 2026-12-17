@@ -201,14 +201,6 @@ type FCAFRoleCoverage struct {
 	Fix           bool     `json:"fix,omitempty"`
 	FixFixtures   []string `json:"fix_fixtures,omitempty"`
 	FailedCommand string   `json:"failed_command,omitempty"`
-	// Unreviewed is set when the role's action was saved automatically and
-	// no owner kept it yet; DiscardRestores when discarding it restores the
-	// version it replaced instead of deleting it.
-	Unreviewed      bool `json:"unreviewed"`
-	DiscardRestores bool `json:"discard_restores"`
-	// DiscardBlocked: the replaced version was too large to keep: Discard
-	// answers 409.
-	DiscardBlocked bool `json:"discard_blocked"`
 	// Readiness is whether the wallet's action can run the role in the FCAF
 	// pipeline (fcafReadiness): one of FCAFReadinessStates. Test results are
 	// not part of it: they live in the pipeline's report.
@@ -574,10 +566,9 @@ const (
 // first, the injected issuance second, then in contract order, with the
 // state of the caller organization's action of the same name for the
 // selected wallet, without reading any run (every Run is nil; see
-// FCAFCoverageWithRun). The second value is the FCAF profile of the reviewed
-// FCAF action whose provenance's saved_at is newest (ties: the latest
-// created) and that saved a valid one (CheckFCAFProfile), nil when none did:
-// an automatically saved profile counts once an owner keeps its action.
+// FCAFCoverageWithRun). The second value is the FCAF profile of the FCAF
+// action whose provenance's saved_at is newest (ties: the latest created)
+// and that saved a valid one (CheckFCAFProfile), nil when none did.
 func FCAFCoverage(
 	app core.App,
 	selection Selection,
@@ -613,7 +604,7 @@ func fcafCoverage(
 	for _, record := range records {
 		byName[record.GetString("name")] = record
 		provenance := savedProvenance(record)
-		if provenance.FCAFRole == "" || provenance.FCAFProfile == nil || provenance.Unreviewed ||
+		if provenance.FCAFRole == "" || provenance.FCAFProfile == nil ||
 			CheckFCAFProfile(provenance.FCAFProfile, provenance.FCAFRole) != nil {
 			continue
 		}
@@ -643,10 +634,6 @@ func fcafCoverage(
 			}
 			provenance := savedProvenance(record)
 			savedAt[entry.Action] = provenance.savedTime()
-			entry.Unreviewed = provenance.Unreviewed
-			entry.DiscardRestores = provenance.Previous != nil
-			entry.DiscardBlocked = provenance.Unreviewed && provenance.Previous == nil &&
-				provenance.ReplacedCodeSHA256 != ""
 			// An action saved without the IDs of its starting actions can't
 			// start a plan (resolvePrerequisiteRecords), so it is stale like
 			// one of an older contract: a campaign writes it again.

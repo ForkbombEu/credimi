@@ -1088,3 +1088,14 @@ Do not treat an entry here as approved policy until a human maintainer resolves 
 - decision: Credimi installs the checksum-pinned medusa release through mise on Linux x64 and ARM64. Each run gets a private directory under `<pb_data>/headless-wallets/`, named by the wallet ID (SHA-256 of `run_identifier`). The CLI stores SQLite data in clear. Cleanup deletes the directory and sweeps wallets untouched for 7 days. Strict mode covers all four areas (status, trust, issuance, presentation) unless `strict_areas` (pipeline-wide in `runtime.credimi_headless_wallet`, or per step) narrows it; an empty list turns it off. The full CLI output goes into Temporal history.
 - default risk: a run that leaves more than 7 days between two credimi-headless-wallet steps loses its wallet to the stale sweep. medusa reaches any URL from the Credimi host, as StepCI custom checks already do, and its exchange log (in the step output) carries the answer: a pipeline can read internal HTTP services (e.g. `temporal_ui_embedded`) until medusa gains a default-on block of private-network destinations. Wallets live on the worker's local disk, which works only while workers run in a single host process.
 - follow-up: ask the medusa maintainer for the private-network block, and never pass its opt-out flag in pipelines.
+
+### 2026-12-17 - FCAF sessions always save without a human review
+
+- status: resolved
+- owner: human maintainer (decided by the user)
+- context: the 2026-11-30 entry made the save without review an opt-out flag (`fcaf_auto_save`), with a "not reviewed" mark, Keep/Discard in the FCAF coverage and the replaced version kept for Discard. The user wants that machinery gone: every FCAF session saves its roles' actions at the end of its campaign, without a review; chat sessions keep their review and approval.
+- question: should FCAF sessions keep an optional review and Keep/Discard, or always save without one?
+- options considered: keep the `fcaf_auto_save` flag with Keep/Discard; always save without a review and drop the flag, the review of FCAF actions and Keep/Discard.
+- decision: FCAF sessions always save without a review, on any runner the user can use. The save records no approver; an FCAF session saves only actions of its roles and refuses to replace a published action (an owner unpublishes it first).
+- default risk: a shared runner's owner controls the agent and can write or replace any unpublished FCAF role action of the wallet, with no mark and no undo; its profile notes reach later sessions' prompts. Published actions are protected only by the save's refusal to replace them.
+- follow-up: none.

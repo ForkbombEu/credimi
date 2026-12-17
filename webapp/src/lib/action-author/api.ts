@@ -49,12 +49,6 @@ export type ReviewAction = {
 	replaces: string;
 	/** Why the previous Accept of this action did not save, empty when none. */
 	error: string;
-	/** The agent's note on the action (wallet findings, why the wallet cannot do the role). */
-	note?: string;
-	/** The agent's verdict on an FCAF action: passed, unsupported or finding; absent otherwise. */
-	fcaf_status?: 'passed' | 'unsupported' | 'finding';
-	/** An FCAF action's replays on the fixtures of its role's authoring set; absent otherwise. */
-	fcaf_replays?: FcafReplay[];
 	/** Candidate keys among the prerequisites of the action's plan. */
 	starts_from: string[];
 	/** Name of each key of starts_from: the review's action, else the one the session saved, else the key. */
@@ -66,10 +60,6 @@ export type ReviewAction = {
 /** The review waiting for the user's decisions, one action per tab. */
 export type PendingReview = {
 	tool_id: string;
-	/** FCAF wallet profile saved with every FCAF action of the review; an accept binds it. */
-	profile?: Record<string, unknown>;
-	/** The agent's FCAF findings about the wallet itself, in English; empty when none. */
-	warnings: string[];
 	actions: ReviewAction[];
 };
 
@@ -99,12 +89,6 @@ export type FcafRoleCoverage = {
 	summary: string;
 	status: FcafCoverageStatus;
 	action: string;
-	/** Whether an FCAF session saved the role's action without a review; an owner keeps or discards it. */
-	unreviewed: boolean;
-	/** Whether discarding the unreviewed action restores the version it replaced, instead of deleting it. */
-	discard_restores: boolean;
-	/** Whether the replaced version was too large to keep: Discard answers 409. */
-	discard_blocked: boolean;
 	/** Whether the wallet's action can run the role in the FCAF pipeline. Test results live in the pipeline's report. */
 	readiness: FcafReadiness;
 	readiness_detail: FcafReadinessDetail;
@@ -245,8 +229,6 @@ export type Session = {
 	closes_at: string;
 	pending_review: PendingReview | null;
 	mode: AuthoringMode;
-	/** Whether the FCAF session saves its actions without a review. */
-	fcaf_auto_save: boolean;
 	/** The campaign of an FCAF session while its chat runs, null otherwise. */
 	fcaf_progress: FcafProgress | null;
 };
@@ -284,16 +266,6 @@ export type StartedSession = { session_id: string; ticket_id: string; device_id:
 
 export type ApiFailure = { status: number; reason: string; message: string };
 
-/** The agent's verdict on an FCAF action, as the review showed it. */
-export type FcafResult = { status: 'passed' | 'unsupported' | 'finding'; note: string };
-
-/** How an FCAF action did on one fixture of its role's authoring set. */
-export type FcafReplay = {
-	fixture: string;
-	class: string;
-	status: 'passed' | 'finding' | 'action_failed';
-};
-
 export type Decision = 'accept' | 'refuse' | 'change';
 
 /** The user's decision on one action of a review. */
@@ -305,12 +277,6 @@ export type ReviewDecisionItem = {
 	/** What to change, only for a change decision. */
 	comment: string;
 	plan: Record<string, unknown> | null;
-	/** The FCAF profile the review showed, only for an accepted FCAF action. */
-	profile?: Record<string, unknown>;
-	/** The agent's verdict the review showed, only for an accepted FCAF action. */
-	fcaf_result?: FcafResult;
-	/** The replays the review showed, only for an accepted FCAF action. */
-	fcaf_replays?: FcafReplay[];
 };
 
 /** POST /api/action-author/reviews: the decisions on every action of a review. */
@@ -372,15 +338,13 @@ export async function listBuilds(): Promise<Result<BuildOption[], ApiFailure>> {
 
 /**
  * Starts an authoring session. fcafFix (FCAF mode only) makes the session work only on the roles
- * whose actions failed in the wallet's last FCAF run; fcafAutoSave (FCAF mode only) saves its
- * actions without a review, marked not reviewed.
+ * whose actions failed in the wallet's last FCAF run.
  */
 export function startSession(
 	deviceId: string,
 	walletVersionIdentifier: string,
 	mode: AuthoringMode,
-	fcafFix = false,
-	fcafAutoSave = false
+	fcafFix = false
 ): Promise<Result<StartedSession, ApiFailure>> {
 	return call<StartedSession>('/sessions', {
 		method: 'POST',
@@ -388,8 +352,7 @@ export function startSession(
 			device_id: deviceId,
 			wallet_version_identifier: walletVersionIdentifier,
 			mode,
-			...(mode === 'fcaf' && fcafFix ? { fcaf_fix: true } : {}),
-			...(mode === 'fcaf' && fcafAutoSave ? { fcaf_auto_save: true } : {})
+			...(mode === 'fcaf' && fcafFix ? { fcaf_fix: true } : {})
 		}
 	});
 }
@@ -411,29 +374,6 @@ export async function listSessions(
 export function getFcafCoverage(walletPath: string): Promise<Result<FcafCoverage, ApiFailure>> {
 	const params = new URLSearchParams({ wallet: walletPath });
 	return call<FcafCoverage>(`/fcaf-coverage?${params.toString()}`);
-}
-
-/** What keeping or discarding an unreviewed FCAF action did. */
-export type FcafActionReviewResult = { action: string; result: 'kept' | 'deleted' | 'restored' };
-
-/** Keeps an FCAF action saved without a review: it is no longer marked not reviewed. */
-export function keepFcafAction(
-	action: string
-): Promise<Result<FcafActionReviewResult, ApiFailure>> {
-	return call<FcafActionReviewResult>('/fcaf-actions/keep', { method: 'POST', body: { action } });
-}
-
-/**
- * Discards an FCAF action saved without a review: deletes it, or restores the version it
- * replaced.
- */
-export function discardFcafAction(
-	action: string
-): Promise<Result<FcafActionReviewResult, ApiFailure>> {
-	return call<FcafActionReviewResult>('/fcaf-actions/discard', {
-		method: 'POST',
-		body: { action }
-	});
 }
 
 /** Queues the wallet version's FCAF validation pipeline on an Android device; no scenarios runs every scenario. */

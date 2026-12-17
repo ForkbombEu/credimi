@@ -548,3 +548,53 @@ func TestFCAFReadinessNotes(t *testing.T) {
 	assert.Equal(t, `Saw "ProtocolMessages 076: empty DCQL metadata (exercise 2)".`,
 		fcafReadableNote(`Saw "dcql-meta-empty#exercise_2".`, scenarioName))
 }
+
+// seedFCAFProfile saves an FCAF action of role with profile, saved at
+// savedAt (RFC 3339), and returns its path.
+func seedFCAFProfile(
+	t *testing.T,
+	app core.App,
+	selection Selection,
+	role string,
+	profile map[string]any,
+	savedAt string,
+) string {
+	t.Helper()
+	record, path := seedWalletAction(
+		t,
+		app,
+		selection.Organization.Id,
+		selection.Wallet,
+		role,
+		"onboarding",
+		"appId: eu.europa.ec.euidi\n---\n- back\n",
+		false,
+	)
+	record.Set("authoring_provenance", Provenance{
+		FCAFRole:    role,
+		FCAFProfile: profile,
+		SavedAt:     savedAt,
+	})
+	require.NoError(t, app.Save(record))
+	return path
+}
+
+// TestFCAFCoverageTakesTheNewestValidProfile pins that the profile is the
+// one of the newest saved action, and that a stored profile off the schema
+// is skipped.
+func TestFCAFCoverageTakesTheNewestValidProfile(t *testing.T) {
+	app, request, namespace := authoringFixture(t)
+	selection, err := Select(app, namespace, request)
+	require.NoError(t, err)
+	scope := fcafTestScope(t)
+	seedFCAFProfile(t, app, selection, "fcaf-reset-and-onboard",
+		map[string]any{"pin": "111111"}, "2026-01-01T00:00:00Z")
+	seedFCAFProfile(t, app, selection, "fcaf-issue-pid",
+		map[string]any{"pin": "999999"}, "2026-02-01T00:00:00Z")
+	seedFCAFProfile(t, app, selection, "fcaf-engagement-haip-vp",
+		map[string]any{"pid_issuer": "jwt-proof"}, "2026-03-01T00:00:00Z")
+
+	_, profile, err := FCAFCoverage(app, selection, scope)
+	require.NoError(t, err)
+	require.Equal(t, map[string]any{"pin": "999999"}, profile)
+}

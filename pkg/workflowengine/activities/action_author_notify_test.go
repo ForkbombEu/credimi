@@ -60,7 +60,7 @@ func TestNotifyActionAuthorCampaignNotifiesTheSessionStarter(t *testing.T) {
 	savePushSubscription(t, app, other.Id, server.URL+"/other")
 
 	a := NewNotifyActionAuthorCampaignActivity(app)
-	a.authorSessionLookup = fcafAutoSaveSessionLookup(t, app, session).lookup()
+	a.authorSessionLookup = fcafSessionLookup(t, app, session).lookup()
 	output, err := a.notify(t.Context(), authorTestCaller(), NotifyActionAuthorCampaignInput{
 		Saved: 2, Blocked: 1, Skipped: 0,
 	})
@@ -69,7 +69,7 @@ func TestNotifyActionAuthorCampaignNotifiesTheSessionStarter(t *testing.T) {
 	require.Equal(t, []string{"/starter"}, paths)
 
 	// The campaign of a session is notified once.
-	a.authorSessionLookup = fcafAutoSaveSessionLookup(t, app, session).lookup()
+	a.authorSessionLookup = fcafSessionLookup(t, app, session).lookup()
 	_, err = a.notify(t.Context(), authorTestCaller(), NotifyActionAuthorCampaignInput{Saved: 2})
 	requireActivityError(t, err, errorcodes.RecordNotAccessible, true)
 	require.ErrorContains(t, err, "this session's campaign was already notified")
@@ -80,12 +80,6 @@ func TestNotifyActionAuthorCampaignNotifiesTheSessionStarter(t *testing.T) {
 	_, err = chat.notify(t.Context(), authorTestCaller(), NotifyActionAuthorCampaignInput{})
 	requireActivityError(t, err, errorcodes.RecordNotAccessible, true)
 	require.ErrorContains(t, err, "this session does not author FCAF actions")
-
-	reviewed := NewNotifyActionAuthorCampaignActivity(app)
-	reviewed.authorSessionLookup = fcafSessionLookup(t, app, session).lookup()
-	_, err = reviewed.notify(t.Context(), authorTestCaller(), NotifyActionAuthorCampaignInput{})
-	requireActivityError(t, err, errorcodes.RecordNotAccessible, true)
-	require.ErrorContains(t, err, "only a session started with fcaf_auto_save")
 	require.Equal(t, []string{"/starter"}, paths)
 }
 
@@ -114,7 +108,7 @@ func TestNotifyActionAuthorCampaignSendsOnceUnderConcurrentCalls(t *testing.T) {
 	activities := make([]*NotifyActionAuthorCampaignActivity, calls)
 	for i := range activities {
 		activities[i] = NewNotifyActionAuthorCampaignActivity(app)
-		activities[i].authorSessionLookup = fcafAutoSaveSessionLookup(t, app, session).lookup()
+		activities[i].authorSessionLookup = fcafSessionLookup(t, app, session).lookup()
 	}
 	errs := make([]error, calls)
 	var wg sync.WaitGroup
@@ -163,12 +157,12 @@ func TestNotifyActionAuthorCampaignRetriesAFailedSend(t *testing.T) {
 	savePushSubscription(t, app, session.ActorID, server.URL+"/starter")
 
 	a := NewNotifyActionAuthorCampaignActivity(app)
-	a.authorSessionLookup = fcafAutoSaveSessionLookup(t, app, session).lookup()
+	a.authorSessionLookup = fcafSessionLookup(t, app, session).lookup()
 	_, err := a.notify(t.Context(), authorTestCaller(), NotifyActionAuthorCampaignInput{Saved: 1})
 	require.ErrorContains(t, err, "send action author campaign notifications")
 
 	failing.Store(false)
-	a.authorSessionLookup = fcafAutoSaveSessionLookup(t, app, session).lookup()
+	a.authorSessionLookup = fcafSessionLookup(t, app, session).lookup()
 	output, err := a.notify(
 		t.Context(),
 		authorTestCaller(),

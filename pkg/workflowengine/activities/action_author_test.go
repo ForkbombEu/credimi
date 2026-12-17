@@ -136,7 +136,6 @@ func signedSessionHistory(
 		Mode:                    field("mode"),
 		FCAFSuite:               field("fcaf_suite"),
 		FCAFFix:                 input["fcaf_fix"] == true,
-		FCAFAutoSave:            input["fcaf_auto_save"] == true,
 	})
 	require.NoError(t, err)
 	signed := maps.Clone(input)

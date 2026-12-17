@@ -62,8 +62,6 @@ SPDX-License-Identifier: AGPL-3.0-or-later
 	let selectedDevice = $state<AuthorDevice>();
 	let selectedBuild = $state('');
 	let starting = $state(false);
-	/** FCAF mode: save the campaign's actions without a review, marked not reviewed. */
-	let fcafAutoSave = $state(true);
 	let startError = $state('');
 	let guidance = $state('');
 	let fcafFix = $state(false);
@@ -104,7 +102,6 @@ SPDX-License-Identifier: AGPL-3.0-or-later
 		mode = 'chat';
 		guidance = '';
 		fcafFix = false;
-		fcafAutoSave = true;
 		fixableCount = 0;
 		coverageId++;
 		options = loadOptions();
@@ -114,7 +111,6 @@ SPDX-License-Identifier: AGPL-3.0-or-later
 	function setMode(next: AuthoringMode, opts: Options) {
 		mode = next;
 		fcafFix = false;
-		fcafAutoSave = true;
 		fixableCount = 0;
 		coverageId++;
 		if (next === 'fcaf') void loadFixable();
@@ -142,8 +138,7 @@ SPDX-License-Identifier: AGPL-3.0-or-later
 			selectedDevice.path,
 			selectedBuild,
 			mode,
-			fcafFix && fixableCount > 0,
-			fcafAutoSave
+			fcafFix && fixableCount > 0
 		);
 		starting = false;
 		if (res.isErr) {
@@ -239,24 +234,6 @@ SPDX-License-Identifier: AGPL-3.0-or-later
 									<Label for="{wallet.id}-fcaf-fix">{m.Fcaf_fix_failing()}</Label>
 									<p class="text-xs text-muted-foreground">
 										{m.Fcaf_fix_failing_description({ count: fixableCount })}
-									</p>
-								</div>
-							</div>
-						{/if}
-
-						{#if mode === 'fcaf'}
-							<div class="flex items-start gap-2">
-								<Checkbox
-									id="{wallet.id}-fcaf-auto-save"
-									bind:checked={fcafAutoSave}
-									class="mt-0.5"
-								/>
-								<div class="space-y-0.5">
-									<Label for="{wallet.id}-fcaf-auto-save"
-										>{m.Fcaf_auto_save()}</Label
-									>
-									<p class="text-xs text-muted-foreground">
-										{m.Fcaf_auto_save_description()}
 									</p>
 								</div>
 							</div>

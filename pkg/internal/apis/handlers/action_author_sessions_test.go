@@ -17,7 +17,6 @@ import (
 	"testing"
 	"time"
 
-	"github.com/forkbombeu/credimi/pkg/fcaf/walletroles"
 	"github.com/forkbombeu/credimi/pkg/internal/actionauthor"
 	"github.com/forkbombeu/credimi/pkg/internal/mobilerunner"
 	"github.com/forkbombeu/credimi/pkg/internal/temporalclient"
@@ -326,11 +325,6 @@ func TestActionAuthorSessionReadsTheRunningChat(t *testing.T) {
 				"tool_name": "review_wallet_actions",
 				"tool_input": map[string]any{
 					"author_workflow_id": authoringSessionChat,
-					// A jwt-proof credential issuer misses FCAF's key attestation.
-					"profile": map[string]any{
-						"pin":               "123456",
-						"credential_issuer": walletroles.CredentialIssuerJWTProof,
-					},
 					"actions": []any{
 						map[string]any{
 							"key":              "a1",
@@ -341,15 +335,6 @@ func TestActionAuthorSessionReadsTheRunningChat(t *testing.T) {
 							"plan":             map[string]any{"slot": "install-app"},
 							"replaces":         "usera-s-organization/authoring-handler-wallet/install",
 							"error":            "save failed: try again",
-							"note":             "Wallet findings: dcql-1 failed: no match",
-							"fcaf_status":      "finding",
-							// Replays whose fields are not all strings are dropped.
-							"fcaf_replays": []any{
-								map[string]any{"fixture": "s#a", "class": "c", "status": "passed"},
-								map[string]any{"fixture": "s#b", "class": 1, "status": "passed"},
-							},
-							// A per-action profile is ignored: the review carries one.
-							"profile": map[string]any{"pin": "000000"},
 							// The agent's starts_from is ignored: the plan says it.
 							"starts_from": []any{"a7"},
 						},
@@ -371,8 +356,6 @@ func TestActionAuthorSessionReadsTheRunningChat(t *testing.T) {
 							},
 							"replaces":    "",
 							"error":       "",
-							"note":        strings.Repeat("é", 2001),
-							"fcaf_status": "bogus",
 							"starts_from": []any{},
 						},
 					},
@@ -466,11 +449,6 @@ func TestActionAuthorSessionReadsTheRunningChat(t *testing.T) {
 		ClosesAt:                "2026-01-02T04:00:00Z",
 		PendingReview: &ActionAuthorPendingReview{
 			ToolID: "tool-1",
-			Profile: map[string]any{
-				"pin":               "123456",
-				"credential_issuer": walletroles.CredentialIssuerJWTProof,
-			},
-			Warnings: []string{actionauthor.FCAFKeyAttestationFinding},
 			Actions: []ActionAuthorReviewAction{
 				{
 					Key:             "a1",
@@ -481,11 +459,6 @@ func TestActionAuthorSessionReadsTheRunningChat(t *testing.T) {
 					Plan:            map[string]any{"slot": "install-app"},
 					Replaces:        "usera-s-organization/authoring-handler-wallet/install",
 					Error:           "save failed: try again",
-					Note:            "Wallet findings: dcql-1 failed: no match",
-					FCAFStatus:      actionauthor.FCAFResultFinding,
-					FCAFReplays: []actionauthor.FCAFReplay{
-						{Fixture: "s#a", Class: "c", Status: actionauthor.FCAFReplayPassed},
-					},
 					StartsFrom:      []string{},
 					StartsFromNames: map[string]string{},
 					UsedBy:          2,
@@ -505,7 +478,6 @@ func TestActionAuthorSessionReadsTheRunningChat(t *testing.T) {
 							map[string]any{"candidate": "a5"},
 						},
 					},
-					Note:       strings.Repeat("é", 2000),
 					StartsFrom: []string{"a1", "a3", "a4", "a5"},
 					StartsFromNames: map[string]string{
 						"a1": "install",

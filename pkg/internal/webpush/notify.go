@@ -64,8 +64,8 @@ type subscriptionKeys struct {
 // could not start; it never got a Temporal run.
 const StartFailureResult = "start_failed"
 
-// CampaignResult is the push payload result of an action author campaign
-// that saved its actions automatically and ended.
+// CampaignResult is the push payload result of an FCAF session's campaign
+// that ended.
 const CampaignResult = "authoring_done"
 
 // CampaignRequest describes an ended action author campaign to notify the

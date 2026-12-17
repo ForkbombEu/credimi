@@ -5,6 +5,7 @@
 package activities
 
 import (
+	"database/sql"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -16,7 +17,6 @@ import (
 	"strings"
 	"sync/atomic"
 	"testing"
-	"time"
 
 	"github.com/forkbombeu/credimi/pkg/fcaf/engine"
 	"github.com/forkbombeu/credimi/pkg/fcaf/validators"
@@ -724,15 +724,17 @@ func TestCheckActionAuthorFCAFEvidenceReadsTheCreateStepFields(t *testing.T) {
 	require.ErrorContains(t, err, "captures.redirect_uri is required")
 }
 
-// Save refuses an FCAF profile or result other than the one the user approved.
-func TestSaveAuthoredWalletActionBindsTheFCAFProfileAndResult(t *testing.T) {
-	setFCAFTestEnv(t)
-	app, session, namespace := authorSaveFixture(t)
+// fcafResetSave is an unapproved save request of the injected reset role's
+// reference action for the session's build.
+func fcafResetSave(
+	t *testing.T,
+	app core.App,
+	session actionauthor.BuildRequest,
+	namespace string,
+) actionauthor.SaveRequest {
+	t.Helper()
 	build, err := actionauthor.Resolve(app, namespace, session)
 	require.NoError(t, err)
-	selection, err := actionauthor.Select(app, namespace, session)
-	require.NoError(t, err)
-	caller := authorTestCaller()
 	scope := testFCAFScope(t)
 	role := scope.Contract.Injected(walletroles.InjectedReset)
 	code := strings.ReplaceAll(
@@ -740,86 +742,137 @@ func TestSaveAuthoredWalletActionBindsTheFCAFProfileAndResult(t *testing.T) {
 		scope.Contract.Reference.AppIDs[walletroles.AppWallet],
 		"eu.wallet",
 	)
-	plan := actionauthor.Spec{
-		Slot:     "onboarding",
-		Outcome:  actionauthor.OutcomeSuccess,
-		FCAFRole: role.Name,
-	}
-	normalized, err := SessionPlan(app, selection, plan, scope)
-	require.NoError(t, err)
-	profile := map[string]any{"pin": "123456"}
-	result := &actionauthor.FCAFResult{
-		Status: actionauthor.FCAFResultUnsupported,
-		Note:   "no Deny button",
-	}
-	approval := func(profile map[string]any, result *actionauthor.FCAFResult) string {
-		token, err := actionauthor.SignApproval(app, actionauthor.Approval{
-			AuthorWorkflowID: caller.WorkflowID,
-			CandidateSHA256:  actionauthor.CodeSHA256(code),
-			ApproverID:       session.ActorID,
-			ApprovedAt:       time.Now().Unix(),
-			PlanSHA256:       actionauthor.PlanSHA256(normalized),
-			Key:              "a1",
-			ProfileSHA256:    actionauthor.ProfileSHA256(profile),
-			ResultSHA256:     actionauthor.FCAFResultSHA256(result),
-		})
-		require.NoError(t, err)
-		return token
-	}
-	payload := actionauthor.SaveRequest{
+	return actionauthor.SaveRequest{
 		Name:            role.Name,
 		Code:            code,
 		CandidateSHA256: actionauthor.CodeSHA256(code),
 		InstallerSHA256: build.InstallerSHA256,
 		PackageID:       "eu.wallet",
-		Spec:            plan,
-		BatchKey:        "a1",
-		FCAFProfile:     profile,
-		FCAFResult:      result,
+		Spec: actionauthor.Spec{
+			Slot:     "onboarding",
+			Outcome:  actionauthor.OutcomeSuccess,
+			FCAFRole: role.Name,
+		},
+		BatchKey: "a1",
+		FCAFResult: &actionauthor.FCAFResult{
+			Status: actionauthor.FCAFResultPassed,
+			Note:   "reset done",
+		},
 	}
-	save := func(payload actionauthor.SaveRequest) (actionauthor.Receipt, error) {
+}
+
+// An FCAF session saves its roles' actions without a review's approval and
+// records no approver; it refuses other actions and a published replacement.
+func TestFCAFSessionSavesWithoutApproval(t *testing.T) {
+	setFCAFTestEnv(t)
+	caller := authorTestCaller()
+	save := func(
+		app core.App,
+		session actionauthor.BuildRequest,
+		payload actionauthor.SaveRequest,
+	) (actionauthor.Receipt, error) {
 		return fcafSessionLookup(t, app, session).activity(t, app).
 			save(t.Context(), caller, payload)
 	}
+	const oldCode = "appId: eu.wallet\n---\n- launchApp\n"
 
-	for name, token := range map[string]string{
-		"no profile approved": approval(nil, result),
-		"another profile":     approval(map[string]any{"pin": "000000"}, result),
-	} {
-		refused := payload
-		refused.Approval = token
-		_, err := save(refused)
-		requireActivityError(t, err, errorcodes.RecordNotAccessible, true)
-		require.ErrorContains(t, err, "approval is for another profile", name)
-	}
-	for name, token := range map[string]string{
-		"no result approved": approval(profile, nil),
-		"another result": approval(profile, &actionauthor.FCAFResult{
-			Status: actionauthor.FCAFResultPassed, Note: "no Deny button",
-		}),
-	} {
-		refused := payload
-		refused.Approval = token
-		_, err := save(refused)
-		requireActivityError(t, err, errorcodes.RecordNotAccessible, true)
-		require.ErrorContains(t, err, "approval is for another result", name)
-	}
-	// The approval binds the replays the review showed; an approval without
-	// replays refuses a save that carries them.
-	withReplays := payload
-	withReplays.FCAFReplays = []actionauthor.FCAFReplay{
-		{Fixture: "s#a", Class: "dc+sd-jwt, haip-vp://", Status: actionauthor.FCAFReplayPassed},
-	}
-	withReplays.Approval = approval(profile, result)
-	_, err = save(withReplays)
-	requireActivityError(t, err, errorcodes.RecordNotAccessible, true)
-	require.ErrorContains(t, err, "approval is for another replay set")
+	t.Run("created without an approver", func(t *testing.T) {
+		app, session, namespace := authorSaveFixture(t)
+		payload := fcafResetSave(t, app, session, namespace)
+		payload.FCAFProfile = map[string]any{"pin": "123456"}
+		payload.FCAFResult = &actionauthor.FCAFResult{
+			Status: actionauthor.FCAFResultUnsupported,
+			Note:   "no Deny button",
+		}
 
-	payload.Approval = approval(profile, result)
-	receipt, err := save(payload)
-	require.NoError(t, err)
-	require.Equal(t, profile, receipt.Provenance.FCAFProfile)
-	require.Equal(t, result, receipt.Provenance.FCAFResult)
+		invalid := payload
+		invalid.FCAFResult = &actionauthor.FCAFResult{Status: "great"}
+		_, err := save(app, session, invalid)
+		require.ErrorContains(t, err, "fcaf_result: status must be passed, unsupported or finding")
+
+		receipt, err := save(app, session, payload)
+		require.NoError(t, err)
+		require.True(t, receipt.Created)
+		record, err := app.FindRecordById("wallet_actions", receipt.RecordID)
+		require.NoError(t, err)
+		var stored actionauthor.Provenance
+		require.NoError(
+			t,
+			json.Unmarshal([]byte(record.GetString("authoring_provenance")), &stored),
+		)
+		require.Equal(t, payload.FCAFProfile, stored.FCAFProfile)
+		require.Equal(t, payload.FCAFResult, stored.FCAFResult)
+		require.Empty(t, stored.ApproverID)
+		require.Empty(t, stored.ApprovedAt)
+	})
+
+	t.Run("only the actions of its roles", func(t *testing.T) {
+		app, session, namespace := authorSaveFixture(t)
+		payload := fcafResetSave(t, app, session, namespace)
+		payload.Name = "Install helper"
+		payload.Spec.FCAFRole = ""
+		payload.FCAFResult = nil
+		target := seedAuthorAction(t, app, session, "Onboard", oldCode)
+		replacing := payload
+		replacing.Spec.Replaces = &actionauthor.ReplaceSpec{Action: target}
+
+		for _, request := range []actionauthor.SaveRequest{payload, replacing} {
+			_, err := save(app, session, request)
+			requireActivityError(t, err, errorcodes.RecordNotAccessible, true)
+			require.ErrorContains(t, err, "an FCAF session saves only the actions of its roles")
+		}
+		_, err := app.FindFirstRecordByData("wallet_actions", "name", payload.Name)
+		require.ErrorIs(t, err, sql.ErrNoRows)
+		record, err := app.FindFirstRecordByData("wallet_actions", "name", "Onboard")
+		require.NoError(t, err)
+		require.Equal(t, oldCode, record.GetString("code"))
+	})
+
+	t.Run("replaces an unpublished action in place", func(t *testing.T) {
+		app, session, namespace := authorSaveFixture(t)
+		payload := fcafResetSave(t, app, session, namespace)
+		target := seedAuthorAction(t, app, session, payload.Name, oldCode)
+		recordProvenance(t, app, target, actionauthor.Provenance{Slot: "onboarding"})
+		seeded, err := app.FindFirstRecordByData("wallet_actions", "name", payload.Name)
+		require.NoError(t, err)
+		seeded.Set("tags", "mine, fcaf")
+		require.NoError(t, app.Save(seeded))
+		payload.Spec.Replaces = &actionauthor.ReplaceSpec{Action: target}
+
+		receipt, err := save(app, session, payload)
+		require.NoError(t, err)
+		require.True(t, receipt.Replaced)
+		require.Equal(t, seeded.Id, receipt.RecordID)
+		require.Equal(t, actionauthor.CodeSHA256(oldCode), receipt.Provenance.ReplacedCodeSHA256)
+		require.Empty(t, receipt.Provenance.ApproverID)
+		record, err := app.FindRecordById("wallet_actions", seeded.Id)
+		require.NoError(t, err)
+		require.Equal(t, payload.Code, record.GetString("code"))
+		require.Equal(t, "mine, fcaf, ws_rp, ws_ap", record.GetString("tags"))
+	})
+
+	t.Run("refuses to replace a published action", func(t *testing.T) {
+		app, session, namespace := authorSaveFixture(t)
+		payload := fcafResetSave(t, app, session, namespace)
+		target := seedAuthorAction(t, app, session, payload.Name, oldCode)
+		seeded, err := app.FindFirstRecordByData("wallet_actions", "name", payload.Name)
+		require.NoError(t, err)
+		seeded.Set("published", true)
+		require.NoError(t, app.Save(seeded))
+		payload.Spec.Replaces = &actionauthor.ReplaceSpec{Action: target}
+
+		_, err = save(app, session, payload)
+		requireActivityError(t, err, errorcodes.RecordNotAccessible, true)
+		require.ErrorContains(t, err, "unpublish it first")
+		record, err := app.FindRecordById("wallet_actions", seeded.Id)
+		require.NoError(t, err)
+		require.Equal(t, oldCode, record.GetString("code"))
+		require.Equal(
+			t,
+			seeded.GetDateTime("updated").String(),
+			record.GetDateTime("updated").String(),
+		)
+	})
 }
 
 func TestFCAFEvidenceStatusIgnoresNotApplicableAndSkippedTests(t *testing.T) {

@@ -40,8 +40,8 @@ const (
 	// StepID labels the prepared device in errors and run data.
 	StepID = "action-author"
 	// ReleaseDeviceSignal asks the session to clean and release its device
-	// while the agent keeps running (e.g. while the user reviews). A second
-	// signal is a no-op.
+	// while the agent keeps running (e.g. while an FCAF session's agent saves
+	// its actions). A second signal is a no-op.
 	ReleaseDeviceSignal = "action_author_release_device"
 
 	authorWorkflowIDSuffix     = activities.ActionAuthorWorkflowIDSuffix
@@ -92,12 +92,10 @@ type SessionInput struct {
 	// Mode is actionauthor.SessionModeFCAF for an FCAF authoring session,
 	// empty for chat; FCAFSuite is the suite an FCAF session authors;
 	// FCAFFix is set for an FCAF session that fixes the roles failing in the
-	// wallet's last FCAF pipeline run; FCAFAutoSave is set for an FCAF
-	// session that saves its actions without a review.
-	Mode         string `json:"mode,omitempty"`
-	FCAFSuite    string `json:"fcaf_suite,omitempty"`
-	FCAFFix      bool   `json:"fcaf_fix,omitempty"`
-	FCAFAutoSave bool   `json:"fcaf_auto_save,omitempty"`
+	// wallet's last FCAF pipeline run.
+	Mode      string `json:"mode,omitempty"`
+	FCAFSuite string `json:"fcaf_suite,omitempty"`
+	FCAFFix   bool   `json:"fcaf_fix,omitempty"`
 }
 
 // AuthoringBuild is the resolved build the agent authors against. Store
@@ -137,7 +135,6 @@ type AuthoringContext struct {
 	Mode                    string          `json:"mode,omitempty"`
 	FCAFSuite               string          `json:"fcaf_suite,omitempty"`
 	FCAFFix                 bool            `json:"fcaf_fix,omitempty"`
-	FCAFAutoSave            bool            `json:"fcaf_auto_save,omitempty"`
 }
 
 // Workflow is the "Action author session" workflow.
@@ -232,9 +229,6 @@ func (w *Workflow) ExecuteWorkflow(
 	case "":
 		if session.FCAFFix {
 			return result, invalidSessionError("fcaf_fix needs mode fcaf")
-		}
-		if session.FCAFAutoSave {
-			return result, invalidSessionError("fcaf_auto_save needs mode fcaf")
 		}
 	case actionauthor.SessionModeFCAF:
 		if session.FCAFSuite != actionauthor.FCAFRelyingPartySuite ||
@@ -443,7 +437,6 @@ func authoringContext(
 		Mode:                    session.Mode,
 		FCAFSuite:               session.FCAFSuite,
 		FCAFFix:                 session.FCAFFix,
-		FCAFAutoSave:            session.FCAFAutoSave,
 		Build: AuthoringBuild{
 			WalletID:          build.WalletID,
 			VersionID:         build.VersionID,

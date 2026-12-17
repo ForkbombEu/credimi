@@ -13,23 +13,6 @@ import (
 	"github.com/stretchr/testify/require"
 )
 
-func TestProfileSHA256(t *testing.T) {
-	assert.Empty(t, ProfileSHA256(nil))
-	assert.Empty(t, ProfileSHA256(map[string]any{}))
-	// The sha256 of {"a":"2","b":"1"} whatever the map's insertion order.
-	got := ProfileSHA256(map[string]any{"b": "1", "a": "2"})
-	assert.Equal(t, CodeSHA256(`{"a":"2","b":"1"}`), got)
-	assert.Equal(t, got, ProfileSHA256(map[string]any{"a": "2", "b": "1"}))
-}
-
-func TestFCAFResultSHA256(t *testing.T) {
-	assert.Empty(t, FCAFResultSHA256(nil))
-	passed := FCAFResultSHA256(&FCAFResult{Status: FCAFResultPassed})
-	unsupported := FCAFResultSHA256(&FCAFResult{Status: FCAFResultUnsupported})
-	assert.Equal(t, CodeSHA256(`{"status":"passed","note":""}`), passed)
-	assert.NotEqual(t, passed, unsupported)
-}
-
 func TestApprovalSignAndVerify(t *testing.T) {
 	app, _, _ := authoringFixture(t)
 	now := time.Unix(1_800_000_000, 0)
@@ -138,7 +121,6 @@ func TestSessionSignAndVerify(t *testing.T) {
 		"mode":      func(g *SessionGrant) { g.Mode = SessionModeFCAF },
 		"suite":     func(g *SessionGrant) { g.FCAFSuite = FCAFRelyingPartySuite },
 		"fix":       func(g *SessionGrant) { g.FCAFFix = true },
-		"auto save": func(g *SessionGrant) { g.FCAFAutoSave = true },
 	}
 	for name, change := range changed {
 		t.Run(name, func(t *testing.T) {
@@ -251,17 +233,4 @@ func TestRunSignAndVerify(t *testing.T) {
 			assert.ErrorContains(t, err, "action author session run was not started by Credimi")
 		})
 	}
-}
-
-func TestFCAFReplaysSHA256(t *testing.T) {
-	assert.Empty(t, FCAFReplaysSHA256(nil))
-	assert.Empty(t, FCAFReplaysSHA256([]FCAFReplay{}))
-	replays := []FCAFReplay{
-		{Fixture: "s#a", Class: "dc+sd-jwt, haip-vp://", Status: FCAFReplayPassed},
-	}
-	assert.Equal(
-		t,
-		CodeSHA256(`[{"fixture":"s#a","class":"dc+sd-jwt, haip-vp://","status":"passed"}]`),
-		FCAFReplaysSHA256(replays),
-	)
 }
