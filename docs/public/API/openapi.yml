@@ -64,14 +64,14 @@ paths:
         agent_checked: the agent replayed the action or recorded a verdict on it),
         the role''s fails_when (what the wallet does when the action''s wallet check
         trips), and for a saved FCAF action the agent''s verdict (passed, unsupported
-        or finding) and note (without a leading verdict prefix), with the warnings
-        about the wallet. Roles are sorted by readiness in that order, then by role
-        name. readiness_counts counts every state. run_summary (null without a run:
-        test counts, pipeline, created, status of a run that ended without a report,
-        subset when it is a subset run) and run_url are those of the newest finished
-        complete run of the wallet''s FCAF pipelines (POST /api/action-author/fcaf-pipeline),
-        else of the newest finished subset run. rerun_scenarios (never null, {file,
-        name} sorted by file) are the scenarios to run again after a fix: every scenario
+        or finding) and note (as the agent wrote it), with the warnings about the
+        wallet. Roles are sorted by readiness in that order, then by role name. readiness_counts
+        counts every state. run_summary (null without a run: test counts, pipeline,
+        created, status of a run that ended without a report, subset when it is a
+        subset run) and run_url are those of the newest finished complete run of the
+        wallet''s FCAF pipelines (POST /api/action-author/fcaf-pipeline), else of
+        the newest finished subset run. rerun_scenarios (never null, {file, name}
+        sorted by file) are the scenarios to run again after a fix: every scenario
         of a broken step, uncapped, of each current or incomplete action whose run
         is failing and that was saved since that run; POST /api/action-author/fcaf-pipeline
         takes their files as scenarios. Each role''s run is how its action did in
@@ -1084,10 +1084,6 @@ components:
           type: integer
         finding_steps:
           type: integer
-        note:
-          type: string
-        notes:
-          type: string
         run_date:
           type: string
         run_url:

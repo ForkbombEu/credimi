@@ -18,13 +18,14 @@ SPDX-License-Identifier: AGPL-3.0-or-later
 	import { m } from '@/i18n';
 
 	import { listBuilds, runFcafPipeline, type BuildOption, type FcafPipelineRun } from './api';
-	import { buildLabel, buildsForPlatform, walletBuilds, walletPath } from './builds';
 	import {
-		fcafDeviceRecords,
-		fcafPreferredDevice,
-		pipelineRunLink,
-		queueStatusLabel
-	} from './fcaf';
+		buildLabel,
+		buildsForPlatform,
+		preferredDevice,
+		walletBuilds,
+		walletPath
+	} from './builds';
+	import { fcafDeviceRecords, pipelineRunLink, queueStatusLabel } from './fcaf';
 
 	//
 
@@ -64,7 +65,7 @@ SPDX-License-Identifier: AGPL-3.0-or-later
 			'android'
 		);
 		if (id === loadId) {
-			selectedDevice = fcafPreferredDevice(records)?.path;
+			selectedDevice = preferredDevice(records)?.path;
 			selectedBuild = androidBuilds[0]?.identifier ?? '';
 		}
 		return { builds: androidBuilds, devices: records };

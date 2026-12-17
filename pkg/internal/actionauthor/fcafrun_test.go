@@ -1548,12 +1548,6 @@ func TestFCAFCoverageReadiness(t *testing.T) {
 	require.NoError(t, err)
 	t.Logf("readiness of three roles:\n%s", data)
 
-	// The short scenario name the webapp shows finds the same readable name.
-	short := strings.TrimPrefix(bases[0], "fcaf-wallet-solution-relying-party-")
-	name, known := fcafScenarioNames(names, f.scope.Suite)(short)
-	assert.True(t, known)
-	assert.Equal(t, names[bases[0]], name)
-
 	fixes, _, err := FCAFFixCoverage(f.app, f.selection, f.scope, nil, time.Now())
 	require.NoError(t, err)
 	for _, entry := range fixes {

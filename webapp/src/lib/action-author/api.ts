@@ -89,6 +89,8 @@ export type FcafRoleCoverage = {
 	summary: string;
 	status: FcafCoverageStatus;
 	action: string;
+	/** The agent's note on the saved FCAF action, as it wrote it; empty without one. */
+	note: string;
 	/** Whether the wallet's action can run the role in the FCAF pipeline. Test results live in the pipeline's report. */
 	readiness: FcafReadiness;
 	readiness_detail: FcafReadinessDetail;
@@ -133,13 +135,6 @@ export type FcafReadinessDetail = {
 	/** partly_checked: the kinds of request the agent replayed the action on, of total_kinds. */
 	checked_kinds: number;
 	total_kinds: number;
-	/** not_possible: the first sentence of the agent's note, empty without one. */
-	note: string;
-	/**
-	 * The agent's notes on an action no pipeline ran since its last save (never for not_possible),
-	 * with fixture IDs written out as scenario names; empty otherwise.
-	 */
-	notes: string;
 	/** not_run: whether the agent replayed the action or recorded a verdict on it. */
 	agent_checked: boolean;
 };

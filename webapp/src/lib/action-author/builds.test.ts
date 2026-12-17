@@ -94,10 +94,10 @@ describe('toDeviceRecords', () => {
 describe('preferredDevice', () => {
 	const android = new Set(['android']);
 
-	it('picks the online agent device with the fewest runs ahead', () => {
+	it('picks the online device with a running agent and the fewest runs ahead', () => {
 		const busy = { ...device('org/r/busy', 'android'), runs_ahead: 3 };
 		const idle = { ...device('org/r/idle', 'android'), runs_ahead: 1 };
-		expect(preferredDevice([busy, idle], android)?.path).toBe('org/r/idle');
+		expect(preferredDevice(toDeviceRecords([busy, idle], android))?.path).toBe('org/r/idle');
 	});
 
 	it('skips offline devices, devices without a running agent and other platforms', () => {
@@ -109,19 +109,47 @@ describe('preferredDevice', () => {
 		const noAgent = { ...device('org/r/no-agent', 'android', false), runs_ahead: 0 };
 		const iphone = { ...device('org/r/iphone', 'ios'), runs_ahead: 0 };
 		const pixel = { ...device('org/r/pixel', 'android'), runs_ahead: 2 };
-		expect(preferredDevice([offline, noAgent, iphone, pixel], android)?.path).toBe(
-			'org/r/pixel'
-		);
+		expect(
+			preferredDevice(toDeviceRecords([offline, noAgent, iphone, pixel], android))?.path
+		).toBe('org/r/pixel');
 	});
 
 	it('returns undefined when no device qualifies', () => {
 		const offline = { ...device('org/r/offline', 'android'), is_online: false };
-		expect(preferredDevice([offline, device('org/r/iphone', 'ios')], android)).toBeUndefined();
+		expect(
+			preferredDevice(toDeviceRecords([offline, device('org/r/iphone', 'ios')], android))
+		).toBeUndefined();
 	});
 
 	it('keeps list order on ties', () => {
 		const first = device('org/r/first', 'android');
 		const second = { ...device('org/r/second', 'android'), runs_ahead: 0 };
-		expect(preferredDevice([first, second], android)?.path).toBe('org/r/first');
+		expect(preferredDevice(toDeviceRecords([first, second], android))?.path).toBe(
+			'org/r/first'
+		);
+	});
+
+	it('skips a record the list blocks', () => {
+		expect(
+			preferredDevice([
+				{
+					path: 'b',
+					name: 'b',
+					isOwned: false,
+					isPublished: true,
+					isOnline: true,
+					runsAhead: 0,
+					unavailableReason: 'x'
+				},
+				{
+					path: 'f',
+					name: 'f',
+					isOwned: false,
+					isPublished: true,
+					isOnline: true,
+					runsAhead: 3
+				}
+			])?.path
+		).toBe('f');
 	});
 });

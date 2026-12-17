@@ -85,16 +85,13 @@ SPDX-License-Identifier: AGPL-3.0-or-later
 		const [devices, builds] = await Promise.all([listDevices(), listBuilds()]);
 		if (devices.isErr) throw new Error(devices.error.message);
 		if (builds.isErr) throw new Error(builds.error.message);
-		const walletBuildList = walletBuilds(builds.value, walletPath(walletOwner, wallet));
-		if (id === loadId) {
-			// The mode is always chat when the options load.
-			const preferred = preferredDevice(devices.value, buildPlatforms(walletBuildList));
-			selectedDevice = preferred;
-			selectedBuild = preferred
-				? (buildsForPlatform(walletBuildList, preferred.platform)[0]?.identifier ?? '')
-				: '';
-		}
-		return { builds: walletBuildList, devices: devices.value };
+		const opts = {
+			builds: walletBuilds(builds.value, walletPath(walletOwner, wallet)),
+			devices: devices.value
+		};
+		// The mode is always chat when the options load.
+		if (id === loadId) selectPreferred(opts, 'chat');
+		return opts;
 	}
 
 	$effect(() => {
@@ -114,13 +111,17 @@ SPDX-License-Identifier: AGPL-3.0-or-later
 		fixableCount = 0;
 		coverageId++;
 		if (next === 'fcaf') void loadFixable();
-		selectedDevice = preferredDevice(
-			opts.devices,
-			modePlatforms(buildPlatforms(opts.builds), next)
+		selectPreferred(opts, next);
+	}
+
+	/** Selects the preferred device of the mode's platforms and the first build of its platform. */
+	function selectPreferred(opts: Options, next: AuthoringMode) {
+		const preferred = preferredDevice(
+			toDeviceRecords(opts.devices, modePlatforms(buildPlatforms(opts.builds), next))
 		);
-		selectedBuild = selectedDevice
-			? (buildsForPlatform(opts.builds, selectedDevice.platform)[0]?.identifier ?? '')
-			: '';
+		selectedDevice = undefined;
+		selectedBuild = '';
+		if (preferred) selectDevice(preferred, opts);
 	}
 
 	function selectDevice(record: DeviceRecord, opts: Options) {

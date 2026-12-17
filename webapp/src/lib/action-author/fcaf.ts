@@ -127,7 +127,7 @@ export function readinessReason(role: FcafRoleCoverage): string {
 		case 'out_of_date':
 			return m.Fcaf_reason_out_of_date();
 		case 'not_possible':
-			return detail.note || m.Fcaf_reason_not_possible();
+			return m.Fcaf_reason_not_possible();
 		case 'broken': {
 			const counts = { count: detail.broken_steps, total: detail.steps_run };
 			if (detail.failed_command) {
@@ -244,16 +244,6 @@ export function fcafDeviceRecords(devices: DeviceRecord[]): DeviceRecord[] {
 	return devices
 		.filter((d) => d.platform === 'android')
 		.map((d) => ({ ...d, statusKnown: true }));
-}
-
-/** The device an FCAF validation should use: an online one, fewest runs ahead first; ties keep list order. */
-export function fcafPreferredDevice(records: DeviceRecord[]): DeviceRecord | undefined {
-	let preferred: DeviceRecord | undefined;
-	for (const d of records) {
-		if (!d.isOnline) continue;
-		if (!preferred || (d.runsAhead ?? 0) < (preferred.runsAhead ?? 0)) preferred = d;
-	}
-	return preferred;
 }
 
 /** The guidance typed in the start dialog, kept until the session page sends it as the first message. */

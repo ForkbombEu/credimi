@@ -140,11 +140,11 @@ SPDX-License-Identifier: AGPL-3.0-or-later
 							: m.Fcaf_see_the_run()}
 					</a>
 				{/if}
-				{#if role.readiness_detail.notes}
+				{#if role.note}
 					<details class="text-xs text-muted-foreground">
 						<summary class="cursor-pointer">{m.Fcaf_agent_notes()}</summary>
 						<div class="mt-1">
-							<FcafRoleNote note={role.readiness_detail.notes} />
+							<FcafRoleNote note={role.note} />
 						</div>
 					</details>
 				{/if}

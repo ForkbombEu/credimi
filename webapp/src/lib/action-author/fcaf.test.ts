@@ -20,7 +20,6 @@ import type {
 import {
 	brokenScenarios,
 	fcafDeviceRecords,
-	fcafPreferredDevice,
 	modePlatforms,
 	pipelineRunLink,
 	progressDone,
@@ -51,8 +50,6 @@ function detail(fields: Partial<FcafReadinessDetail> = {}): FcafReadinessDetail 
 		run_date: '',
 		checked_kinds: 0,
 		total_kinds: 0,
-		note: '',
-		notes: '',
 		agent_checked: false,
 		...fields
 	};
@@ -65,6 +62,7 @@ function coverage(role: string, status: FcafCoverageStatus): FcafRoleCoverage {
 		summary: '',
 		status,
 		action: '',
+		note: '',
 		readiness: 'not_run',
 		readiness_detail: detail()
 	};
@@ -160,13 +158,7 @@ describe('readiness', () => {
 				'Checked by the agent on 1 of 3 kinds of request.'
 			],
 			[
-				inState('a', 'not_possible', { note: 'No control to deselect a claim.' }),
-				'Not possible',
-				'secondary',
-				'No control to deselect a claim.'
-			],
-			[
-				inState('a', 'not_possible'),
+				{ ...inState('a', 'not_possible'), note: 'No control to deselect a claim.' },
 				'Not possible',
 				'secondary',
 				'The agent found the wallet cannot do this role.'
@@ -321,26 +313,6 @@ describe('fcafDeviceRecords', () => {
 		expect(records.map((r) => r.path)).toEqual(['a', 'b']);
 		expect(records.every((r) => r.statusKnown)).toBe(true);
 		expect(records[1].isOnline).toBe(false);
-	});
-});
-
-describe('fcafPreferredDevice', () => {
-	it('prefers an online device with the fewest runs ahead', () => {
-		const records = fcafDeviceRecords([
-			device('i', 'ios', { runsAhead: 0 }),
-			device('off', 'android', { isOnline: false, runsAhead: 0 }),
-			device('busy', 'android', { runsAhead: 2 }),
-			device('free', 'android', { runsAhead: 0 })
-		]);
-		expect(fcafPreferredDevice(records)?.path).toBe('free');
-	});
-
-	it('finds none without an online Android device', () => {
-		const records = fcafDeviceRecords([
-			device('i', 'ios'),
-			device('off', 'android', { isOnline: false })
-		]);
-		expect(fcafPreferredDevice(records)).toBeUndefined();
 	});
 });
 

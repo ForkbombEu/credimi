@@ -31,6 +31,7 @@ function role(
 		summary: '',
 		status,
 		action: `org/wallet/${name}`,
+		note: '',
 		readiness,
 		readiness_detail: {
 			failed_command: '',
@@ -43,8 +44,6 @@ function role(
 			run_date: '',
 			checked_kinds: 0,
 			total_kinds: 0,
-			note: '',
-			notes: '',
 			agent_checked: false,
 			...detail
 		}
@@ -119,10 +118,14 @@ const ROLES = [
 	role('r-missing', 'to_write', {}, 'missing'),
 	role('r-stale', 'out_of_date', {}, 'stale'),
 	role('r-partly', 'partly_checked', { checked_kinds: 1, total_kinds: 3 }, 'incomplete'),
-	role('r-not-possible', 'not_possible', { note: 'No control to deselect a claim.' }),
-	role('r-not-run', 'not_run', {
-		notes: 'The wallet showed TextualEncoding 004 (present request).'
-	}),
+	{
+		...role('r-not-possible', 'not_possible'),
+		note: 'No control to deselect a claim. It tried twice.'
+	},
+	{
+		...role('r-not-run', 'not_run'),
+		note: 'The wallet showed dcql-meta-empty#exercise_2 as the present request.'
+	},
 	role('r-ready', 'ready', { run_url: RUN_URL, run_date: '2026-11-30T09:15:00Z' })
 ];
 
@@ -148,7 +151,10 @@ describe('FcafCoverageRoles', () => {
 		expect(text[1]).toContain('No action yet.');
 		expect(text[2]).toContain('The role changed since this action was written.');
 		expect(text[3]).toContain('Checked by the agent on 1 of 3 kinds of request.');
-		expect(text[4]).toContain('No control to deselect a claim.');
+		expect(text[4]).toContain('The agent found the wallet cannot do this role.');
+		expect(rows[4].querySelector('p.text-sm')?.textContent?.trim()).toBe(
+			'The agent found the wallet cannot do this role.'
+		);
 		expect(text[5]).toContain('Not run yet');
 		expect(text[6]).toContain('Works: ran in the pipeline of 30/11/2026.');
 		expect(text[6]).toContain('See the run ↗');
@@ -205,18 +211,20 @@ describe('FcafCoverageRoles', () => {
 		expect(screen.container.textContent).not.toContain('Re-run these scenarios');
 	});
 
-	it("keeps the agent's notes collapsed in their row, only where the server gives them", async () => {
+	it("keeps the agent's note collapsed, as written, in every row the server gives one", async () => {
 		const screen = await renderSheet(ROLES);
 		const summaries = screen.container.querySelectorAll('details > summary');
 		const notes = [...summaries].filter(
 			(s) => s.textContent?.trim() === "Agent's notes (not verified by a pipeline)"
 		);
-		expect(notes).toHaveLength(1);
-		const details = notes[0].parentElement as HTMLDetailsElement;
-		expect(details.open).toBe(false);
-		expect(details.closest('[data-testid="fcaf-role"]')?.getAttribute('data-readiness')).toBe(
-			'not_run'
-		);
-		expect(details.textContent).toContain('TextualEncoding 004 (present request)');
+		const details = notes.map((s) => s.parentElement as HTMLDetailsElement);
+		expect(
+			details.map((d) =>
+				d.closest('[data-testid="fcaf-role"]')?.getAttribute('data-readiness')
+			)
+		).toEqual(['not_possible', 'not_run']);
+		expect(details.map((d) => d.open)).toEqual([false, false]);
+		expect(details[0].textContent).toContain('No control to deselect a claim. It tried twice.');
+		expect(details[1].textContent).toContain('dcql-meta-empty#exercise_2');
 	});
 });
