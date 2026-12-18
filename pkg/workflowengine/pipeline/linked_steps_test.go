@@ -32,6 +32,7 @@ import (
 	"go.temporal.io/sdk/converter"
 	"go.temporal.io/sdk/temporal"
 	"go.temporal.io/sdk/testsuite"
+	"go.temporal.io/sdk/worker"
 	"go.temporal.io/sdk/workflow"
 )
 
@@ -302,6 +303,9 @@ func TestLinkedStepsInputErrorIsNotRetried(t *testing.T) {
 
 func TestLinkedStepsKeepFCAFEvidenceWhenParentCompactsFailures(t *testing.T) {
 	env := newLinkedStepsTestEnv(t)
+	// Under -race, processing the oversized failure can exceed Temporal's
+	// one-second watchdog before the child returns its evidence.
+	env.SetWorkerOptions(worker.Options{DeadlockDetectionTimeout: 30 * time.Second})
 	stdout := "action wallet/issue... COMPLETED\n" + strings.Repeat("x", pipelineErrorBudget) +
 		"\nTap on Share... FAILED\naction wallet/present... FAILED\n"
 	registerScriptedActivity(
@@ -339,7 +343,7 @@ func TestLinkedStepsKeepFCAFEvidenceWhenParentCompactsFailures(t *testing.T) {
 	require.Error(t, blockErr)
 	block := workflowengine.ParseWorkflowError(blockErr)
 	steps := workflowengine.StepFailures(block)
-	require.Len(t, steps, 1)
+	require.Len(t, steps, 1, "linked block failed with: %v", blockErr)
 	require.Equal(t, "present", steps[0].Details["step_id"])
 	require.Equal(t, stdout, steps[0].Details["stdout"])
 	links := actionauthor.DecodeFCAFOpenedLinks(steps[0].Details["opened_links"])
