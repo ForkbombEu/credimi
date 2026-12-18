@@ -787,9 +787,20 @@ func TestBuildWithCredentialTwinsKeepsKeyAttestationScenarios(t *testing.T) {
 	})
 	require.NoError(t, err)
 	const keyAttestation = "fcaf-wallet-solution-attestation-provider-jwt-key-attestation-issuance"
+	// Scenarios that name an issuer configuration Capture's /fcaf does not list
+	// (eu-pid-no-request-encryption, eu-pid-attestation-only, ...) keep it, so
+	// they are key-attestation scenarios too.
+	keptScenarios := []string{
+		"fcaf-wallet-solution-attestation-provider-issuer-configurations",
+		"fcaf-wallet-solution-attestation-provider-proof-type-policies",
+	}
 	require.Equal(t, map[string]any{
-		"credential_issuer":         walletroles.CredentialIssuerJWTProof,
-		"key_attestation_scenarios": []any{keyAttestation},
+		"credential_issuer": walletroles.CredentialIssuerJWTProof,
+		"key_attestation_scenarios": []any{
+			keptScenarios[0],
+			keyAttestation,
+			keptScenarios[1],
+		},
 	}, validationRuntime(t, built))
 
 	var definition struct {
@@ -803,6 +814,11 @@ func TestBuildWithCredentialTwinsKeepsKeyAttestationScenarios(t *testing.T) {
 		id, _ := step["id"].(string)
 		if strings.HasPrefix(id, ScenarioPrefix(suite, keyAttestation+".yaml")) {
 			kept = kept || strings.Contains(string(encoded), "eu-pid-jwt-key-attestation")
+			continue
+		}
+		if slices.ContainsFunc(keptScenarios, func(name string) bool {
+			return strings.HasPrefix(id, ScenarioPrefix(suite, name+".yaml"))
+		}) {
 			continue
 		}
 		require.NotContains(t, string(encoded), "eu-pid-device-bound", id)

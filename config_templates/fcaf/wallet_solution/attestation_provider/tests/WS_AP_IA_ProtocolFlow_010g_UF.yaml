@@ -28,15 +28,17 @@ normative_references:
   url: https://openid.net/specs/openid-4-verifiable-credential-issuance-1_0.html
 evidence:
   issuance_exchange:
-    from: pipeline.ap.authorization-code-issuance.outputs.issuance_exchange
+    from: pipeline.ap.proof-type-policies.outputs.di_vp_only_exchange
 assertions:
-- id: wallet_aborts_on_unsupported_proof_types
-  validator: fcaf.skipped
+# eu-pid-di-vp-only advertises only di_vp, which neither the jwt nor the attestation proof can
+# replace; the source has no profile applicability, so every Wallet must engage and abort without a
+# Credential Request.
+- id: wallet_aborts_without_a_credential_request
+  validator: oid4vci.no_credential_request
   input: evidence.issuance_exchange
   params:
-    reason: needs issuer metadata whose proof_types_supported contains neither jwt nor attestation (for
-      example only di_vp); every Capture issuer configuration (eu-pid-device-bound, eu-pid-jwt-key-attestation,
-      eu-pid-jwt-proof-only) advertises jwt and/or attestation proofs, and the metadata cannot be altered
-      per session
+    advertised:
+    - di_vp
+    observe_seconds: 15
 verdict:
   pass_when: all_assertions_pass

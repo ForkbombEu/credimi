@@ -28,10 +28,12 @@ normative_references:
   url: https://openid.net/specs/openid-4-verifiable-credential-issuance-1_0.html
 evidence:
   issuance_exchange:
-    from: pipeline.ap.authorization-code-issuance.outputs.issuance_exchange
+    from: pipeline.ap.proof-type-policies.outputs.attestation_only_exchange
 assertions:
-# The source applies to an issuer whose configuration advertises only the attestation proof type. Every Capture configuration
-# advertises jwt too, so this case is blocked until an attestation-only configuration exists.
+# The source applies to a Wallet that uses the attestation proof type, on an issuer whose
+# configuration advertises only that type (eu-pid-attestation-only). The Wallet's own proof type
+# comes from the profile control issuance in the same scenario: a Wallet that uses jwt aborts
+# on this issuer and is not applicable.
 - id: wallet_uses_the_only_advertised_attestation_proof_type
   validator: oid4vci.proof_type_used
   input: evidence.issuance_exchange

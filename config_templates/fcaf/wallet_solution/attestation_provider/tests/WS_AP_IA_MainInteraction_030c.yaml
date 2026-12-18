@@ -24,10 +24,11 @@ normative_references:
   url: https://openid.net/specs/openid-4-verifiable-credential-issuance-1_0.html
 evidence:
   issuance_exchange:
-    from: pipeline.ap.authorization-code-issuance.outputs.issuance_exchange
+    from: pipeline.ap.issuer-configurations.outputs.request_encryption_required_exchange
 assertions:
-# The source applies only to an issuer whose metadata sets credential_request_encryption.encryption_required to true.
-# Capture advertises false, so this case is blocked until an issuer that requires encryption exists.
+# The source applies only to an issuer whose metadata sets credential_request_encryption.encryption_required
+# to true, so the issuance is made on eu-pid-request-encryption-required, which also refuses a plain
+# Credential Request with invalid_encryption_parameters.
 - id: credential_request_is_encrypted_as_required
   validator: oid4vci.credential_request_encryption
   input: evidence.issuance_exchange

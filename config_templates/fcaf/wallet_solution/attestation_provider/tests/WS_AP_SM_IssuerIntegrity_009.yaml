@@ -25,15 +25,27 @@ normative_references:
   section: 7.1 and 7.2
   url: https://www.rfc-editor.org/rfc/rfc9901
 evidence:
-  issuance_acceptance:
-    from: pipeline.ap.sd-jwt-vc-format.outputs.issuance_acceptance
+  issuance_session:
+    from: pipeline.ap.credential-defects.outputs.orphan_disclosure_issuance
+  probe_exchange:
+    from: pipeline.ap.credential-defects.outputs.orphan_disclosure_probe
+  probe_visual_evidence:
+    from: pipeline.ap.credential-defects.outputs.orphan_disclosure_probe_visual_evidence
 assertions:
-- id: sd_jwt_with_an_orphan_disclosure_is_rejected
-  validator: fcaf.skipped
-  input: evidence.issuance_acceptance
+# An extra well-formed Disclosure whose digest is in no `_sd` is appended.
+# The Wallet must not store the credential: the probe asks for this issuance's document_number,
+# which only the refused credential carries, so the no-match notice is the only passing outcome.
+- id: issuer_delivered_the_credential_as_the_test_sets_it
+  validator: oid4vci.credential_delivered
+  input: evidence.issuance_session
   params:
-    reason: needs an additional Disclosure whose digest is absent from the Issuer-signed JWT; Capture's
-      issuance session offers no option to alter the issued credential (its options are fixture_id, document_number,
-      status_list_enabled, status_reference, digest_algorithm, offer_mutation and issuance_response_scenario)
+    defect: orphan_disclosure
+- id: refused_credential_is_not_stored
+  validator: oid4vp.no_presentation_returned
+  input: evidence.probe_exchange
+- id: wallet_reports_no_matching_credential
+  validator: evidence.screenshot_named
+  input: evidence.probe_visual_evidence
+  params: { name: no-match-notice }
 verdict:
   pass_when: all_assertions_pass
