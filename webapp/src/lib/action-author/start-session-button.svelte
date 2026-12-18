@@ -7,8 +7,7 @@ SPDX-License-Identifier: AGPL-3.0-or-later
 <script lang="ts">
 	import type { DeviceRecord } from '$lib/pipeline/device/types';
 
-	import { BotIcon } from '@lucide/svelte';
-	import { Pipeline } from '$lib';
+	import { BotIcon, ChevronRightIcon, ChevronsUpDownIcon } from '@lucide/svelte';
 
 	import type { OrganizationsResponse, WalletsResponse } from '@/pocketbase/types';
 
@@ -16,10 +15,16 @@ SPDX-License-Identifier: AGPL-3.0-or-later
 	import Dialog from '@/components/ui-custom/dialog.svelte';
 	import Spinner from '@/components/ui-custom/spinner.svelte';
 	import T from '@/components/ui-custom/t.svelte';
+	import { buttonVariants } from '@/components/ui/button/index.js';
 	import { Checkbox } from '@/components/ui/checkbox';
+	import * as Collapsible from '@/components/ui/collapsible/index.js';
+	import * as Command from '@/components/ui/command/index.js';
 	import { Label } from '@/components/ui/label';
+	import * as Popover from '@/components/ui/popover/index.js';
 	import * as RadioGroup from '@/components/ui/radio-group/index.js';
+	import * as Select from '@/components/ui/select/index.js';
 	import { Textarea } from '@/components/ui/textarea';
+	import { cn } from '@/components/ui/utils.js';
 	import { goto, m } from '@/i18n';
 
 	import {
@@ -41,7 +46,7 @@ SPDX-License-Identifier: AGPL-3.0-or-later
 		walletBuilds,
 		walletPath
 	} from './builds';
-	import { fcafGuidance, fixRoleFacts, modePlatforms } from './fcaf';
+	import { fcafGuidance, fixRoleFailedAt, modePlatforms } from './fcaf';
 
 	//
 
@@ -57,36 +62,38 @@ SPDX-License-Identifier: AGPL-3.0-or-later
 
 	type Options = { builds: BuildOption[]; devices: AuthorDevice[] };
 
+	/** What the agent does: chat, write every FCAF action, or fix the FCAF actions that failed. */
+	type Choice = 'chat' | 'fcaf' | 'fix';
+
 	let open = $state(false);
 	let options = $state<Promise<Options>>();
-	let mode = $state<AuthoringMode>('chat');
+	let choice = $state<Choice>('chat');
+	const mode: AuthoringMode = $derived(choice === 'chat' ? 'chat' : 'fcaf');
 	let selectedDevice = $state<AuthorDevice>();
 	let selectedBuild = $state('');
 	let starting = $state(false);
 	let startError = $state('');
 	let guidance = $state('');
-	let fcafFix = $state(false);
-	/** The wallet's roles that failed in its last FCAF pipeline; empty until its coverage loads, or when that fails. */
+	let guidanceOpen = $state(false);
+	/** How many roles failed in the wallet's last FCAF pipeline; 0 until its coverage loads, or when that fails. */
+	let failedCount = $state(0);
+	/** The wallet's roles that failed in its last FCAF pipeline. */
 	let failedRoles = $state<FcafRoleCoverage[]>([]);
-	/** The failed roles the user picked for the fix session; all of them when the coverage loads. */
+	/** The failed roles the user picked for the fix session, in coverage order. */
 	let fixRoles = $state<string[]>([]);
+	let fixPickerOpen = $state(false);
 
-	// A slower earlier coverage load must not show the option in another mode or dialog.
+	// A slower earlier coverage load must not show the fix choice in another dialog.
 	let coverageId = 0;
 
 	async function loadFixable() {
 		const id = ++coverageId;
+		failedCount = 0;
+		failedRoles = [];
 		const res = await getFcafCoverage(walletPath(walletOwner, wallet));
 		if (id !== coverageId || res.isErr) return;
+		failedCount = res.value.state_counts.failed;
 		failedRoles = res.value.roles.filter((r) => r.state === 'failed');
-		fixRoles = failedRoles.map((r) => r.role);
-	}
-
-	function resetFix() {
-		fcafFix = false;
-		failedRoles = [];
-		fixRoles = [];
-		coverageId++;
 	}
 
 	// A slower earlier load (after a quick close and reopen) must not overwrite the selection.
@@ -101,25 +108,28 @@ SPDX-License-Identifier: AGPL-3.0-or-later
 			builds: walletBuilds(builds.value, walletPath(walletOwner, wallet)),
 			devices: devices.value
 		};
-		// The mode is always chat when the options load.
+		// The choice is always chat when the options load.
 		if (id === loadId) selectPreferred(opts, 'chat');
 		return opts;
 	}
 
 	$effect(() => {
 		if (!open) return;
-		mode = 'chat';
+		choice = 'chat';
 		guidance = '';
-		resetFix();
+		guidanceOpen = false;
+		fixRoles = [];
+		fixPickerOpen = false;
+		void loadFixable();
 		options = loadOptions();
 		startError = '';
 	});
 
-	function setMode(next: AuthoringMode, opts: Options) {
-		mode = next;
-		resetFix();
-		if (next === 'fcaf') void loadFixable();
-		selectPreferred(opts, next);
+	function setChoice(next: Choice, opts: Options) {
+		const previous = mode;
+		choice = next;
+		fixRoles = [];
+		if (mode !== previous) selectPreferred(opts, mode);
 	}
 
 	/** Selects the preferred device of the mode's platforms and the first build of its platform. */
@@ -129,14 +139,47 @@ SPDX-License-Identifier: AGPL-3.0-or-later
 		);
 		selectedDevice = undefined;
 		selectedBuild = '';
-		if (preferred) selectDevice(preferred, opts);
+		if (preferred) selectDevice(preferred.path, opts);
 	}
 
-	function selectDevice(record: DeviceRecord, opts: Options) {
-		selectedDevice = opts.devices.find((d) => d.path === record.path);
+	function selectDevice(path: string, opts: Options) {
+		selectedDevice = opts.devices.find((d) => d.path === path);
 		if (!selectedDevice) return;
 		selectedBuild =
 			buildsForPlatform(opts.builds, selectedDevice.platform)[0]?.identifier ?? '';
+	}
+
+	function toggleFixRole(role: string) {
+		const picked = fixRoles.includes(role)
+			? fixRoles.filter((r) => r !== role)
+			: [...fixRoles, role];
+		fixRoles = failedRoles.map((r) => r.role).filter((r) => picked.includes(r));
+	}
+
+	function deviceUsable(record: DeviceRecord): boolean {
+		return record.isOnline && !record.unavailableReason;
+	}
+
+	/** Device name · runner name · online status. */
+	function deviceLabel(record: DeviceRecord): string {
+		return [
+			record.name,
+			record.runnerName,
+			record.isOnline ? m.Device_online() : m.Device_offline()
+		]
+			.filter(Boolean)
+			.join(' · ');
+	}
+
+	/** Why the device is unusable; else its description and the runs it waits for. */
+	function deviceDetail(record: DeviceRecord): string {
+		if (record.unavailableReason) return record.unavailableReason;
+		return [
+			record.description,
+			record.runsAhead ? m.Device_runs_ahead({ count: record.runsAhead }) : ''
+		]
+			.filter(Boolean)
+			.join(' · ');
 	}
 
 	async function start() {
@@ -147,7 +190,7 @@ SPDX-License-Identifier: AGPL-3.0-or-later
 			selectedDevice.path,
 			selectedBuild,
 			mode,
-			fcafFix ? fixRoles : []
+			choice === 'fix' ? fixRoles : []
 		);
 		starting = false;
 		if (res.isErr) {
@@ -167,7 +210,7 @@ SPDX-License-Identifier: AGPL-3.0-or-later
 	}
 </script>
 
-<Dialog bind:open title={m.Start_authoring_session()} contentClass="sm:max-w-xl">
+<Dialog bind:open title={m.Write_with_the_agent()} contentClass="sm:max-w-xl">
 	{#snippet trigger({ props })}
 		<Button variant="outline" size="sm" {...props}>
 			<BotIcon />
@@ -192,109 +235,36 @@ SPDX-License-Identifier: AGPL-3.0-or-later
 				{:else}
 					{@const platforms = modePlatforms(buildPlatforms(opts.builds), mode)}
 					{@const records = toDeviceRecords(opts.devices, platforms)}
-					<div class="space-y-4">
+					{@const selectedRecord = records.find((r) => r.path === selectedDevice?.path)}
+					<div class="space-y-5">
 						<div class="space-y-2">
-							<Label>{m.Authoring_mode()}</Label>
+							<Label id="{wallet.id}-choice-label">{m.Authoring_question()}</Label>
 							<RadioGroup.Root
-								bind:value={() => mode, (v) => setMode(v as AuthoringMode, opts)}
-								aria-label={m.Authoring_mode()}
+								bind:value={() => choice, (v) => setChoice(v as Choice, opts)}
+								aria-labelledby="{wallet.id}-choice-label"
+								class="grid gap-2 sm:grid-cols-3"
 							>
-								<div class="flex items-start gap-2">
-									<RadioGroup.Item
-										value="chat"
-										id="{wallet.id}-mode-chat"
-										class="mt-0.5"
-									/>
-									<div class="space-y-0.5">
-										<Label for="{wallet.id}-mode-chat"
-											>{m.Authoring_mode_chat()}</Label
-										>
-										<p class="text-xs text-muted-foreground">
-											{m.Authoring_mode_chat_description()}
-										</p>
-									</div>
-								</div>
-								<div class="flex items-start gap-2">
-									<RadioGroup.Item
-										value="fcaf"
-										id="{wallet.id}-mode-fcaf"
-										class="mt-0.5"
-									/>
-									<div class="space-y-0.5">
-										<Label for="{wallet.id}-mode-fcaf"
-											>{m.Authoring_mode_fcaf()}</Label
-										>
-										<p class="text-xs text-muted-foreground">
-											{m.Authoring_mode_fcaf_description()}
-										</p>
-									</div>
-								</div>
+								{@render choiceCard(
+									'chat',
+									m.Authoring_mode_chat(),
+									m.Authoring_mode_chat_description()
+								)}
+								{@render choiceCard(
+									'fcaf',
+									m.Authoring_mode_fcaf_write(),
+									m.Authoring_mode_fcaf_write_description()
+								)}
+								{#if failedCount > 0}
+									{@render choiceCard(
+										'fix',
+										m.Authoring_mode_fcaf_fix(),
+										m.Authoring_mode_fcaf_fix_description({
+											count: failedCount
+										})
+									)}
+								{/if}
 							</RadioGroup.Root>
 						</div>
-
-						{#if mode === 'fcaf' && failedRoles.length > 0}
-							<div class="space-y-2">
-								<div class="flex items-start gap-2">
-									<Checkbox
-										id="{wallet.id}-fcaf-fix"
-										bind:checked={fcafFix}
-										class="mt-0.5"
-									/>
-									<Label for="{wallet.id}-fcaf-fix">{m.Fcaf_fix_failing()}</Label>
-								</div>
-								{#if fcafFix}
-									<fieldset class="space-y-1 pl-6">
-										<legend class="text-xs text-muted-foreground">
-											{m.Fcaf_fix_pick_actions()}
-										</legend>
-										{#each failedRoles as role (role.role)}
-											{@const facts = fixRoleFacts(role)}
-											<div class="flex items-start gap-2">
-												<Checkbox
-													id="{wallet.id}-fcaf-fix-{role.role}"
-													bind:checked={
-														() => fixRoles.includes(role.role),
-														(checked) =>
-															(fixRoles = checked
-																? [...fixRoles, role.role]
-																: fixRoles.filter(
-																		(r) => r !== role.role
-																	))
-													}
-													class="mt-0.5"
-												/>
-												<Label
-													for="{wallet.id}-fcaf-fix-{role.role}"
-													class="flex-wrap gap-x-1 gap-y-0.5 text-xs font-normal"
-												>
-													<span class="font-mono break-all"
-														>{role.role}</span
-													>
-													{#if facts}
-														<span>· {facts.failedAt}</span>
-														{#if facts.wallet}<span
-																>· {facts.wallet}</span
-															>{/if}
-													{/if}
-												</Label>
-											</div>
-										{/each}
-									</fieldset>
-								{/if}
-							</div>
-						{/if}
-
-						{#if mode === 'fcaf'}
-							<label class="block space-y-1 text-sm">
-								<span class="font-medium">{m.Fcaf_guidance()}</span>
-								<Textarea
-									bind:value={guidance}
-									maxlength={2000}
-									rows={3}
-									placeholder={m.Fcaf_guidance_placeholder()}
-								/>
-							</label>
-						{/if}
 
 						{#if mode === 'fcaf' && platforms.size === 0}
 							<T class="text-sm text-muted-foreground"
@@ -303,18 +273,59 @@ SPDX-License-Identifier: AGPL-3.0-or-later
 						{:else if records.length === 0}
 							<T class="text-sm text-muted-foreground">{m.No_authoring_device()}</T>
 						{:else}
-							<div class="max-h-[50dvh] overflow-auto">
-								<Pipeline.Device.SelectList
-									presentation="run"
-									foundDevices={records}
-									catalogLoading={false}
-									selectedDevice={selectedDevice?.path}
-									onSelect={(record) => selectDevice(record, opts)}
-								/>
+							{#if choice === 'fix'}
+								{@render fixPicker()}
+							{/if}
+
+							<div class="space-y-2">
+								<Label id="{wallet.id}-device-label">{m.Device()}</Label>
+								<Select.Root
+									type="single"
+									bind:value={
+										() => selectedDevice?.path ?? '',
+										(v) => selectDevice(v, opts)
+									}
+								>
+									<Select.Trigger
+										class="w-full"
+										aria-labelledby="{wallet.id}-device-label"
+									>
+										{#if selectedRecord}
+											<span class="truncate"
+												>{deviceLabel(selectedRecord)}</span
+											>
+										{:else}
+											<span class="text-muted-foreground"
+												>{m.Select_a_device()}</span
+											>
+										{/if}
+									</Select.Trigger>
+									<Select.Content>
+										{#each records as record (record.path)}
+											{@const detail = deviceDetail(record)}
+											<Select.Item
+												value={record.path}
+												label={deviceLabel(record)}
+												disabled={!deviceUsable(record)}
+											>
+												<div class="min-w-0">
+													<p class="truncate">{deviceLabel(record)}</p>
+													{#if detail}
+														<p
+															class="truncate text-xs text-muted-foreground"
+														>
+															{detail}
+														</p>
+													{/if}
+												</div>
+											</Select.Item>
+										{/each}
+									</Select.Content>
+								</Select.Root>
 							</div>
 
 							{#if selectedDevice}
-								<label class="block space-y-1 text-sm">
+								<label class="block space-y-2 text-sm">
 									<span class="font-medium">{m.Version()}</span>
 									<select
 										bind:value={selectedBuild}
@@ -329,6 +340,31 @@ SPDX-License-Identifier: AGPL-3.0-or-later
 								</label>
 							{/if}
 
+							{#if mode === 'fcaf'}
+								<Collapsible.Root bind:open={guidanceOpen} class="space-y-2">
+									<Collapsible.Trigger
+										class="flex items-center gap-1 text-sm font-medium"
+									>
+										<ChevronRightIcon
+											class={[
+												'size-4 transition-transform',
+												guidanceOpen && 'rotate-90'
+											]}
+										/>
+										{m.Fcaf_guidance()}
+									</Collapsible.Trigger>
+									<Collapsible.Content>
+										<Textarea
+											bind:value={guidance}
+											aria-label={m.Fcaf_guidance()}
+											maxlength={2000}
+											rows={3}
+											placeholder={m.Fcaf_guidance_placeholder()}
+										/>
+									</Collapsible.Content>
+								</Collapsible.Root>
+							{/if}
+
 							{#if startError}
 								<p class="text-sm text-destructive" role="alert">{startError}</p>
 							{/if}
@@ -339,7 +375,7 @@ SPDX-License-Identifier: AGPL-3.0-or-later
 									disabled={!selectedDevice ||
 										!selectedBuild ||
 										starting ||
-										(fcafFix && fixRoles.length === 0)}
+										(choice === 'fix' && fixRoles.length === 0)}
 								>
 									{#if starting}
 										<Spinner size={14} />
@@ -356,3 +392,83 @@ SPDX-License-Identifier: AGPL-3.0-or-later
 		{/await}
 	{/snippet}
 </Dialog>
+
+{#snippet choiceCard(value: Choice, title: string, description: string)}
+	{@const selected = choice === value}
+	<Label
+		class={[
+			'flex flex-col items-start! justify-start! gap-1 rounded-md border p-3 text-left! font-normal',
+			selected ? 'border-primary bg-secondary' : 'cursor-pointer hover:bg-secondary/35'
+		]}
+	>
+		<span class="flex items-start gap-2">
+			<RadioGroup.Item {value} class="mt-0.5 shrink-0" />
+			<span class="leading-snug font-semibold">{title}</span>
+		</span>
+		<span class="text-xs text-muted-foreground">{description}</span>
+	</Label>
+{/snippet}
+
+{#snippet fixPicker()}
+	<div class="space-y-2">
+		<Label id="{wallet.id}-fix-label">{m.Fcaf_fix_actions()}</Label>
+		<Popover.Root bind:open={fixPickerOpen}>
+			<Popover.Trigger
+				role="combobox"
+				aria-expanded={fixPickerOpen}
+				aria-labelledby="{wallet.id}-fix-label"
+				class={cn(
+					buttonVariants({ variant: 'outline' }),
+					'w-full justify-between font-normal'
+				)}
+			>
+				<span class={['truncate', fixRoles.length === 0 && 'text-muted-foreground']}>
+					{fixRoles.length === 0
+						? m.Fcaf_fix_select_actions()
+						: m.Fcaf_fix_selected({
+								count: fixRoles.length,
+								names: fixRoles.join(', ')
+							})}
+				</span>
+				<ChevronsUpDownIcon class="ml-auto size-4 shrink-0 opacity-50" />
+			</Popover.Trigger>
+			<Popover.Content class="w-(--bits-popover-anchor-width) p-0" align="start">
+				<Command.Root>
+					<Command.Input placeholder={m.Search()} />
+					<Command.List>
+						<Command.Empty>{m.No_results_found()}</Command.Empty>
+						<Command.Group>
+							{#each failedRoles as role (role.role)}
+								{@const checked = fixRoles.includes(role.role)}
+								{@const failedAt = fixRoleFailedAt(role)}
+								<Command.Item
+									value={role.role}
+									onSelect={() => toggleFixRole(role.role)}
+									aria-checked={checked}
+									class="items-start"
+								>
+									<Checkbox
+										{checked}
+										tabindex={-1}
+										aria-hidden="true"
+										class="pointer-events-none mt-0.5"
+									/>
+									<span class="min-w-0 space-y-0.5">
+										<span class="block font-mono text-xs break-all"
+											>{role.role}</span
+										>
+										{#if failedAt}
+											<span class="block text-xs text-muted-foreground"
+												>{failedAt}</span
+											>
+										{/if}
+									</span>
+								</Command.Item>
+							{/each}
+						</Command.Group>
+					</Command.List>
+				</Command.Root>
+			</Popover.Content>
+		</Popover.Root>
+	</div>
+{/snippet}

@@ -181,20 +181,12 @@ export function runStepFacts(step: FcafRunStep) {
 }
 
 /**
- * What the fix picker says of a failed role: "failed at <command>" of its first failing step and
- * that step's wallet fact ("wallet: <fact>", empty without one); undefined when its listed steps,
- * capped, show no failing one.
+ * What the fix picker says of a failed role: "failed at <command>" of its first failing step;
+ * empty when its listed steps, capped, show no failing one.
  */
-export function fixRoleFacts(
-	role: FcafRoleCoverage
-): { failedAt: string; wallet: string } | undefined {
-	const step = role.run!.steps.find((s) => s.status === 'failing');
-	if (!step) return undefined;
-	const facts = runStepFacts(step);
-	return {
-		failedAt: m.Fcaf_step_failed_at({ command: facts.action }),
-		wallet: facts.wallet && m.Fcaf_fix_wallet({ fact: facts.wallet })
-	};
+export function fixRoleFailedAt(role: FcafRoleCoverage): string {
+	const step = role.run?.steps.find((s) => s.status === 'failing');
+	return step ? m.Fcaf_step_failed_at({ command: runStepFacts(step).action }) : '';
 }
 
 const ROLE_RUN_STATUS_LABELS: Record<FcafRunStepStatus, () => string> = {

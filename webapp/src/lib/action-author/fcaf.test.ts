@@ -20,7 +20,7 @@ import type {
 
 import {
 	fcafDeviceRecords,
-	fixRoleFacts,
+	fixRoleFailedAt,
 	modePlatforms,
 	pipelineRunLink,
 	progressDone,
@@ -191,7 +191,7 @@ describe('runStepFacts', () => {
 	});
 });
 
-describe('fixRoleFacts', () => {
+describe('fixRoleFailedAt', () => {
 	function failed(...steps: FcafRunStep[]): FcafRoleCoverage {
 		return inState('fcaf-present', 'failed', 'current', run({ status: 'failing', steps }));
 	}
@@ -203,9 +203,9 @@ describe('fixRoleFacts', () => {
 		not_run_reason: 'not_reached'
 	};
 
-	it('gives the command and the wallet fact of its first failing step', () => {
+	it('gives the command of its first failing step', () => {
 		expect(
-			fixRoleFacts(
+			fixRoleFailedAt(
 				failed(notReached, {
 					test_ids: [],
 					fixture_id: 'b',
@@ -215,22 +215,19 @@ describe('fixRoleFacts', () => {
 					wallet: 'completed'
 				})
 			)
-		).toEqual({
-			failedAt: 'failed at Assert that "Requested data" is visible',
-			wallet: 'wallet: completed the exchange'
-		});
+		).toBe('failed at Assert that "Requested data" is visible');
 	});
 
-	it('leaves out an absent wallet fact', () => {
+	it('says when the failing step has no command', () => {
 		expect(
-			fixRoleFacts(
+			fixRoleFailedAt(
 				failed({ test_ids: [], fixture_id: 'b', scenario: 'B', status: 'failing' })
 			)
-		).toEqual({ failedAt: 'failed at no command', wallet: '' });
+		).toBe('failed at no command');
 	});
 
 	it('gives nothing when the listed steps show no failing one', () => {
-		expect(fixRoleFacts(failed(notReached))).toBeUndefined();
+		expect(fixRoleFailedAt(failed(notReached))).toBe('');
 	});
 });
 
