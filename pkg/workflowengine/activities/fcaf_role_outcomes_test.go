@@ -6,6 +6,7 @@ package activities
 
 import (
 	"encoding/json"
+	"strings"
 	"testing"
 
 	"github.com/forkbombeu/credimi/pkg/fcaf/aggregate"
@@ -136,7 +137,10 @@ func outcomeHistory(t *testing.T, pidSDJWT string) []*historypb.HistoryEvent {
 		},
 	}
 	evidence := fcafHistory(t, pidSDJWT)
+	// The first action's completion must survive outside the parent error
+	// budget and the Maestro tail, or FCAF will blame the wrong action.
 	stdout := "action " + outcomeWallet + "fcaf-issue-pid... COMPLETED\n" +
+		strings.Repeat("waiting for consent\n", 55000) +
 		"  Tap on \"Share\"... FAILED\n" +
 		"action " + outcomeWallet + "fcaf-engagement-haip-vp... FAILED\n"
 	return []*historypb.HistoryEvent{
@@ -218,6 +222,8 @@ func TestFCAFValidationActivityStoresRoleOutcomes(t *testing.T) {
 	})
 	require.NoError(t, err)
 	historyClient.AssertExpectations(t)
+	require.Equal(t, "passed", output.Report.Status)
+	require.Contains(t, output.Report.Evidence, fcafTestSource+".outputs.pid_sdjwt")
 	compact, err := json.Marshal(output)
 	require.NoError(t, err)
 	require.NotContains(t, string(compact), "role_outcomes", "the compact output stays as it was")
