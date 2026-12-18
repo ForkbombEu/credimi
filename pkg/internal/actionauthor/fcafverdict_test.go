@@ -351,9 +351,10 @@ func TestJudgeFCAFStepFacts(t *testing.T) {
 }
 
 // TestJudgeFCAFEvidence pins the verdict of a passed replay's FCAF
-// evidence: a missing screenshot is the action's defect except a tolerant
-// role's while-screen one, a failed assertion is the wallet's finding and a
-// blocked test is none.
+// evidence: each test counts by its own status, as in the pipeline; a
+// missing screenshot is the action's defect except a tolerant role's
+// while-screen one, a failed test is the wallet's finding and a blocked test
+// is none, even beside a failed assertion.
 func TestJudgeFCAFEvidence(t *testing.T) {
 	strict := walletroles.Role{
 		Name:    "fcaf-present",
@@ -377,12 +378,15 @@ func TestJudgeFCAFEvidence(t *testing.T) {
 	named := validators.EvidenceScreenshotNamedValidator{}.ID()
 	shot := func(status validators.Status, screenshot string) FCAFEvidenceProblem {
 		return FCAFEvidenceProblem{
-			Test: "T1", Validator: named, Status: status, Message: "none", Screenshot: screenshot,
+			Validator: named, Status: status, Message: "none", Screenshot: screenshot,
 		}
 	}
 	other := func(status validators.Status) FCAFEvidenceProblem {
-		return FCAFEvidenceProblem{
-			Test: "T1", Validator: "dcql.query", Status: status, Message: "no claim",
+		return FCAFEvidenceProblem{Validator: "dcql.query", Status: status, Message: "no claim"}
+	}
+	test := func(status validators.Status, problems ...FCAFEvidenceProblem) []FCAFEvidenceTest {
+		return []FCAFEvidenceTest{
+			{ID: "T1", Status: status, Message: "unresolved", Problems: problems},
 		}
 	}
 	judgement := func(verdict string) FCAFEvidenceJudgement {
@@ -391,27 +395,29 @@ func TestJudgeFCAFEvidence(t *testing.T) {
 			ScreenCheck: []FCAFScreenCheck{}, Unseen: []string{}, Blocked: []string{},
 		}
 	}
+	finding := func(findings ...string) FCAFEvidenceJudgement {
+		j := judgement(FCAFStepWalletFinding)
+		j.Findings = findings
+		return j
+	}
 	broken := judgement(FCAFStepBroken)
 	broken.Defects = []string{"T1: none"}
-	failed := judgement(FCAFStepWalletFinding)
-	failed.Findings = []string{"T1 fail: no claim"}
-	errored := judgement(FCAFStepWalletFinding)
-	errored.Findings = []string{"T1 error: no claim"}
 	blocked := judgement(FCAFStepWorks)
 	blocked.Blocked = []string{"T1"}
 	for _, tc := range []struct {
-		name     string
-		role     walletroles.Role
-		problems []FCAFEvidenceProblem
-		want     FCAFEvidenceJudgement
+		name  string
+		role  walletroles.Role
+		tests []FCAFEvidenceTest
+		want  FCAFEvidenceJudgement
 	}{
-		{"strict missing screenshot", strict, []FCAFEvidenceProblem{shot(validators.StatusFail, "shared")}, broken},
+		{"strict missing screenshot", strict, test(validators.StatusFail, shot(validators.StatusFail, "shared")), broken},
 		{
 			"tolerant while-screen screenshot", tolerant,
-			[]FCAFEvidenceProblem{
+			test(
+				validators.StatusFail,
 				shot(validators.StatusFail, "no-match-notice"),
 				shot(validators.StatusFail, "no-match-notice"),
-			},
+			),
 			FCAFEvidenceJudgement{
 				Verdict:     FCAFStepWalletFinding,
 				Findings:    []string{"T1 fail: none", "T1 fail: none"},
@@ -421,23 +427,26 @@ func TestJudgeFCAFEvidence(t *testing.T) {
 				Blocked:     []string{},
 			},
 		},
-		{"tolerant unnamed screenshot", tolerant, []FCAFEvidenceProblem{shot(validators.StatusFail, "")}, broken},
-		{"tolerant unconditional screenshot", tolerant, []FCAFEvidenceProblem{shot(validators.StatusFail, "start")}, broken},
-		{"failed assertion", strict, []FCAFEvidenceProblem{other(validators.StatusFail)}, failed},
-		{"errored assertion", strict, []FCAFEvidenceProblem{other(validators.StatusError)}, errored},
+		{"tolerant unnamed screenshot", tolerant, test(validators.StatusFail, shot(validators.StatusFail, "")), broken},
 		{
-			"blocked and inconclusive", strict,
-			[]FCAFEvidenceProblem{other(validators.StatusBlocked), other(validators.StatusInconclusive)},
+			"tolerant unconditional screenshot", tolerant,
+			test(validators.StatusFail, shot(validators.StatusFail, "start")), broken,
+		},
+		{"failed assertion", strict, test(validators.StatusFail, other(validators.StatusFail)), finding("T1 fail: no claim")},
+		{"errored assertion", strict, test(validators.StatusError, other(validators.StatusError)), finding("T1 error: no claim")},
+		{"failed test without assertions", strict, test(validators.StatusFail), finding("T1 fail: unresolved")},
+		{
+			"blocked test beside a failed assertion", strict,
+			test(validators.StatusBlocked, other(validators.StatusFail), other(validators.StatusBlocked)),
 			blocked,
 		},
-		{
-			"skipped and not applicable", strict,
-			[]FCAFEvidenceProblem{other(validators.StatusSkipped), other(validators.StatusNotApplicable)},
-			judgement(FCAFStepWorks),
-		},
-		{"no problems", strict, nil, judgement(FCAFStepWorks)},
+		{"blocked test without assertions", strict, test(validators.StatusBlocked), blocked},
+		{"inconclusive test", strict, test(validators.StatusInconclusive, other(validators.StatusInconclusive)), blocked},
+		{"skipped test", strict, test(validators.StatusSkipped), judgement(FCAFStepWorks)},
+		{"not applicable test", strict, test(validators.StatusNotApplicable), judgement(FCAFStepWorks)},
+		{"no tests", strict, nil, judgement(FCAFStepWorks)},
 	} {
-		assert.Equal(t, tc.want, JudgeFCAFEvidence(tc.role, tc.problems), tc.name)
+		assert.Equal(t, tc.want, JudgeFCAFEvidence(tc.role, tc.tests), tc.name)
 	}
 }
 

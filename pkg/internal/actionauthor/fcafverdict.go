@@ -115,12 +115,19 @@ func JudgeFCAFStep(f FCAFStepFacts) FCAFStepJudgement {
 	return j
 }
 
-// FCAFEvidenceProblem is an assertion of an FCAF test that did not pass on
-// an authoring replay: its Test, Validator, Status and Message, and the
-// Screenshot an evidence.screenshot_named assertion did not find
-// (validators.DetailScreenshot).
+// FCAFEvidenceTest is an FCAF test run on an authoring replay: its ID,
+// Status and Message, and its Problems, the assertions that did not pass.
+type FCAFEvidenceTest struct {
+	ID       string
+	Status   validators.Status
+	Message  string
+	Problems []FCAFEvidenceProblem
+}
+
+// FCAFEvidenceProblem is an assertion that did not pass: its Validator,
+// Status and Message, and the Screenshot an evidence.screenshot_named
+// assertion did not find (validators.DetailScreenshot).
 type FCAFEvidenceProblem struct {
-	Test       string
 	Validator  string
 	Status     validators.Status
 	Message    string
@@ -151,19 +158,16 @@ type FCAFEvidenceJudgement struct {
 	Blocked     []string          `json:"blocked"`
 }
 
-// JudgeFCAFEvidence judges the problems of a passed replay of role's action
-// as FCAFRoleRun.judge counts a role's tests (FCAFTestKind): a failed or
-// errored assertion is a finding, a blocked or inconclusive one blocked, a
-// skipped or not applicable one nothing. An evidence.screenshot_named
-// assertion is the action's defect instead (the pipeline cannot see
-// screenshots), except for a tolerant role's while-screen screenshot: the
-// wallet may never show that screen, so it is a finding, with a screen check
-// when it failed. Any defect makes the replay broken, else any finding a
-// wallet finding, else it works.
-func JudgeFCAFEvidence(
-	role walletroles.Role,
-	problems []FCAFEvidenceProblem,
-) FCAFEvidenceJudgement {
+// JudgeFCAFEvidence judges the tests of a passed replay of role's action
+// as FCAFRoleRun.judge counts a role's tests, by each test's own status
+// (FCAFTestKind): a failed test is a finding, with its failed or errored
+// assertions (its own message when none), a blocked or inconclusive one
+// blocked. A failed evidence.screenshot_named assertion is the action's
+// defect instead (the pipeline cannot see screenshots), except for a
+// tolerant role's while-screen screenshot: the wallet may never show that
+// screen, so it is a finding, with a screen check when it failed. Any defect
+// makes the replay broken, else any finding a wallet finding, else it works.
+func JudgeFCAFEvidence(role walletroles.Role, tests []FCAFEvidenceTest) FCAFEvidenceJudgement {
 	j := FCAFEvidenceJudgement{
 		Findings:    []string{},
 		Defects:     []string{},
@@ -172,35 +176,53 @@ func JudgeFCAFEvidence(
 		Blocked:     []string{},
 	}
 	screenshotNamed := validators.EvidenceScreenshotNamedValidator{}.ID()
-	for _, p := range problems {
-		kind := FCAFTestKind(engine.ExecutionStatus(p.Status))
+	for _, test := range tests {
+		kind := FCAFTestKind(engine.ExecutionStatus(test.Status))
 		if kind != FCAFVerdictFinding && kind != FCAFVerdictBlocked {
 			continue
 		}
-		if p.Validator != screenshotNamed {
-			if kind == FCAFVerdictFinding {
-				j.Findings = append(
-					j.Findings,
-					fmt.Sprintf("%s %s: %s", p.Test, p.Status, p.Message),
-				)
-			} else if !slices.Contains(j.Blocked, p.Test) {
-				j.Blocked = append(j.Blocked, p.Test)
+		screenshots := false
+		var failures []string
+		for _, p := range test.Problems {
+			problemKind := FCAFTestKind(engine.ExecutionStatus(p.Status))
+			if problemKind != FCAFVerdictFinding && problemKind != FCAFVerdictBlocked {
+				continue
 			}
-			continue
+			if p.Validator != screenshotNamed {
+				if problemKind == FCAFVerdictFinding {
+					failures = append(
+						failures,
+						fmt.Sprintf("%s %s: %s", test.ID, p.Status, p.Message),
+					)
+				}
+				continue
+			}
+			screenshots = true
+			shot, whileScreen := fcafWhileScreenShot(role, p.Screenshot)
+			if !whileScreen {
+				j.Defects = append(j.Defects, fmt.Sprintf("%s: %s", test.ID, p.Message))
+				continue
+			}
+			j.Findings = append(j.Findings, fmt.Sprintf("%s %s: %s", test.ID, p.Status, p.Message))
+			if p.Status != validators.StatusFail {
+				continue
+			}
+			j.Unseen = append(j.Unseen, fmt.Sprintf("%s: %s", test.ID, p.Message))
+			check := FCAFScreenCheck{Screenshot: shot.Name, Screen: shot.Screen}
+			if !slices.Contains(j.ScreenCheck, check) {
+				j.ScreenCheck = append(j.ScreenCheck, check)
+			}
 		}
-		shot, whileScreen := fcafWhileScreenShot(role, p.Screenshot)
-		if !whileScreen {
-			j.Defects = append(j.Defects, fmt.Sprintf("%s: %s", p.Test, p.Message))
-			continue
-		}
-		j.Findings = append(j.Findings, fmt.Sprintf("%s %s: %s", p.Test, p.Status, p.Message))
-		if p.Status != validators.StatusFail {
-			continue
-		}
-		j.Unseen = append(j.Unseen, fmt.Sprintf("%s: %s", p.Test, p.Message))
-		check := FCAFScreenCheck{Screenshot: shot.Name, Screen: shot.Screen}
-		if !slices.Contains(j.ScreenCheck, check) {
-			j.ScreenCheck = append(j.ScreenCheck, check)
+		switch {
+		case kind == FCAFVerdictBlocked:
+			j.Blocked = append(j.Blocked, test.ID)
+		case len(failures) > 0:
+			j.Findings = append(j.Findings, failures...)
+		case !screenshots:
+			j.Findings = append(
+				j.Findings,
+				fmt.Sprintf("%s %s: %s", test.ID, test.Status, test.Message),
+			)
 		}
 	}
 	switch {

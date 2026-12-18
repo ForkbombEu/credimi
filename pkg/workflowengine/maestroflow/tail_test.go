@@ -33,6 +33,24 @@ func TestOutputTail(t *testing.T) {
 		}, "\n"), OutputTail(stdout))
 	})
 
+	t.Run("maestro cloud box removed", func(t *testing.T) {
+		box := func(frame, side string) []string {
+			return []string{
+				frame,
+				side + "   Run your flows on Maestro Cloud:   " + side,
+				side + "   maestro cloud app_file flows_folder/   " + side,
+				frame,
+			}
+		}
+		for _, lines := range [][]string{
+			box("????????????????", "?"),
+			box("╭──────────────╮", "│"),
+		} {
+			stdout := strings.Join(append([]string{"Tap on \"Share\"... FAILED"}, lines...), "\n")
+			assert.Equal(t, "Tap on \"Share\"... FAILED", OutputTail(stdout))
+		}
+	})
+
 	t.Run("noise only and long output", func(t *testing.T) {
 		assert.Empty(t, OutputTail("WARNING: x\nSLF4J: y\n"))
 

@@ -18,10 +18,12 @@ const (
 	tailChars = 4000
 )
 
-// noise matches the JVM warnings Maestro prints on every start.
-var noise = regexp.MustCompile(`^(WARNING:|kotlin-logging:|SLF4J)`)
+// noise matches the JVM warnings Maestro prints on every start and the lines of the
+// framed Maestro Cloud box it prints after a failure, whose frame reaches the runner
+// as box-drawing characters or, through a non-UTF-8 console, as '?'.
+var noise = regexp.MustCompile(`^(WARNING:|kotlin-logging:|SLF4J)|^\s*[?│╭╰─].*[?│╮╯─]\s*$`)
 
-// OutputTail returns the last 40 non-empty lines of console output that are not JVM noise,
+// OutputTail returns the last 40 non-empty lines of console output that are not noise,
 // at most 4000 characters, keeping the end.
 func OutputTail(stdout string) string {
 	kept := []string{}

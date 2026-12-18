@@ -649,8 +649,8 @@ type CheckActionAuthorFCAFEvidenceOutput struct {
 // fixture on a candidate's replay: the protocol session the fixture's
 // fetches read, the create-step fields captured when the parameter was
 // generated and the screenshots the replay stored. The screenshot names and
-// captures come from the agent: this is an authoring aid that the reviewing
-// user confirms, not a security boundary.
+// captures come from the agent: the verdict is an authoring aid, which the
+// wallet's next FCAF pipeline judges again, not a security boundary.
 type CheckActionAuthorFCAFEvidenceActivity struct {
 	workflowengine.BaseActivity
 	authorSessionLookup
@@ -910,36 +910,40 @@ func (a *CheckActionAuthorFCAFEvidenceActivity) evidenceContext(
 	return dataCtx, nil
 }
 
-// evidenceOutput is the verdict of report on a replay of role's action,
-// from the assertions that did not pass. Its status is "failed" only when a
-// test failed, errored, was blocked or inconclusive.
+// evidenceOutput is the verdict of report on a replay of role's action
+// (actionauthor.JudgeFCAFEvidence). Its status is "failed" when a test is
+// a finding or blocked (actionauthor.FCAFTestKind).
 func evidenceOutput(
 	report engine.Report,
 	role walletroles.Role,
 ) CheckActionAuthorFCAFEvidenceOutput {
 	output := CheckActionAuthorFCAFEvidenceOutput{Status: "passed", Tests: len(report.Tests)}
-	var problems []actionauthor.FCAFEvidenceProblem
+	tests := make([]actionauthor.FCAFEvidenceTest, 0, len(report.Tests))
 	for _, test := range report.Tests {
+		evidence := actionauthor.FCAFEvidenceTest{
+			ID:      test.ID,
+			Status:  test.Status,
+			Message: test.Message,
+		}
 		for _, assertion := range test.Assertions {
 			if assertion.Status == validators.StatusPass {
 				continue
 			}
 			screenshot, _ := assertion.Details[validators.DetailScreenshot].(string)
-			problems = append(problems, actionauthor.FCAFEvidenceProblem{
-				Test:       test.ID,
+			evidence.Problems = append(evidence.Problems, actionauthor.FCAFEvidenceProblem{
 				Validator:  assertion.Validator,
 				Status:     assertion.Status,
 				Message:    assertion.Message,
 				Screenshot: screenshot,
 			})
 		}
-		switch test.Status {
-		case validators.StatusPass, validators.StatusSkipped, validators.StatusNotApplicable:
-		default:
+		switch actionauthor.FCAFTestKind(engine.ExecutionStatus(test.Status)) {
+		case actionauthor.FCAFVerdictFinding, actionauthor.FCAFVerdictBlocked:
 			output.Status = "failed"
 		}
+		tests = append(tests, evidence)
 	}
-	output.FCAFEvidenceJudgement = actionauthor.JudgeFCAFEvidence(role, problems)
+	output.FCAFEvidenceJudgement = actionauthor.JudgeFCAFEvidence(role, tests)
 	return output
 }
 
