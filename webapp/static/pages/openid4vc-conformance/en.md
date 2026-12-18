@@ -27,7 +27,7 @@ cta:
   href: '/hub?tab=conformance-checks'
   label: 'Explore conformance checks'
 date: 2026-10-23
-updatedOn: 2026-10-24
+updatedOn: 2026-12-16
 socialCard: /og/openid4vc-conformance.png
 socialCardAlt: 'Check OpenID4VCI and OpenID4VP on every release: OpenID4VCI 1.0, OpenID4VP 1.0 and Drafts 23 and 24, run in CI with run-issuer and run-verifier.'
 tags:
@@ -93,6 +93,14 @@ Credimi tests several versions of the specifications at the same time:
 - OpenID4VP Draft 24
 
 This matters while ecosystems migrate. Some wallets and verifiers already follow OpenID4VP 1.0, others still run on a draft that a pilot or a partner adopted earlier. If you only test the final version, you miss the reason a counterpart on Draft 23 cannot read your request. If you only test a draft, you do not see what breaks when you move to 1.0. Running the versions side by side shows you where behaviour changes, so you can plan the migration instead of discovering it in production.
+
+## Extras: find out why no credential matches
+
+A wallet can accept an SD-JWT VC and still offer nothing when asked to present it. Compare the two messages before changing the wallet.
+
+1. Open the [Issuer and verifier inspector](https://capture-issuer-verifier.credimi.io/#extractors). Under **Issuer**, paste a test credential offer and select **Extract metadata**. In the issuer metadata, find the configuration named in the offer. Note its `format` and credential type (`vct`).
+2. Under **Verifier**, paste a fresh OpenID4VP request and select **Extract DCQL**. Compare the requested `format` and `meta.vct_values` with the issuer’s values.
+3. If the verifier asks for a different credential type, align the two configurations and try again. Generate a new request for the wallet: some verifiers serve the request object only once.
 
 ## Simulated counterpart or a real wallet on a device
 

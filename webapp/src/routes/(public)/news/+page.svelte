@@ -5,6 +5,7 @@ SPDX-License-Identifier: AGPL-3.0-or-later
 -->
 
 <script lang="ts">
+	import EditorialNews from '$lib/layout/editorial-news.svelte';
 	import NewsCard from '$lib/layout/newsCard.svelte';
 	import PageContent from '$lib/layout/pageContent.svelte';
 	import PageGrid from '$lib/layout/pageGrid.svelte';
@@ -13,7 +14,18 @@ SPDX-License-Identifier: AGPL-3.0-or-later
 	import { CollectionManager } from '@/collections-components';
 	import T from '@/components/ui-custom/t.svelte';
 	import { m } from '@/i18n';
+
+	const { data } = $props();
 </script>
+
+<PageTop>
+	<T tag="h1">{m.News()}</T>
+</PageTop>
+
+<PageContent class="bg-secondary">
+	<h2 class="mb-6 text-2xl font-bold text-primary">{m.home_latest_news()}</h2>
+	<EditorialNews articles={data.news} />
+</PageContent>
 
 <CollectionManager
 	collection="news"
@@ -24,14 +36,14 @@ SPDX-License-Identifier: AGPL-3.0-or-later
 	}}
 >
 	{#snippet top({ Search })}
-		<PageTop>
-			<T tag="h1">{m.news()}</T>
+		<PageContent contentClass="space-y-4">
+			<T tag="h2">{m.news_digest()}</T>
 			<T tag="p">{m.news_description()}</T>
 
 			<div class="flex items-center gap-2">
 				<Search class="border-primary bg-secondary" containerClass="grow" />
 			</div>
-		</PageTop>
+		</PageContent>
 	{/snippet}
 
 	{#snippet contentWrapper(children)}

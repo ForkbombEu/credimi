@@ -196,13 +196,13 @@ func setPipelineResultFiles(
 	recordID string,
 	videoResults []string,
 	screenshots []string,
-	logcats []string,
+	logs []string,
 ) {
 	t.Helper()
 
 	setPipelineResultFileField(t, app, recordID, "video_results", videoResults)
 	setPipelineResultFileField(t, app, recordID, "screenshots", screenshots)
-	setPipelineResultFileField(t, app, recordID, "logcats", logcats)
+	setPipelineResultFileField(t, app, recordID, "logs", logs)
 }
 
 func setPipelineResultReport(t testing.TB, app *tests.TestApp, recordID string, report string) {

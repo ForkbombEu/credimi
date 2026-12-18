@@ -19,8 +19,7 @@ var retentionFileFields = []string{
 	"screenshots",
 	"maestro_screenshots",
 	"maestro_timelines",
-	"logcats",
-	"ios_logstreams",
+	"logs",
 	"report",
 	"fcaf_report",
 	"fcaf_report_pdf",
@@ -44,8 +43,7 @@ type FileCounts struct {
 	Screenshots        int `json:"screenshots"`
 	MaestroScreenshots int `json:"maestro_screenshots"`
 	MaestroTimelines   int `json:"maestro_timelines"`
-	Logcats            int `json:"logcats"`
-	IOSLogstreams      int `json:"ios_logstreams"`
+	Logs               int `json:"logs"`
 	Report             int `json:"report"`
 	FCAFReport         int `json:"fcaf_report"`
 	FCAFReportPDF      int `json:"fcaf_report_pdf"`
@@ -181,14 +179,13 @@ func countFiles(record *core.Record) FileCounts {
 		Screenshots:        len(record.GetStringSlice("screenshots")),
 		MaestroScreenshots: len(record.GetStringSlice("maestro_screenshots")),
 		MaestroTimelines:   len(record.GetStringSlice("maestro_timelines")),
-		Logcats:            len(record.GetStringSlice("logcats")),
-		IOSLogstreams:      len(record.GetStringSlice("ios_logstreams")),
+		Logs:               len(record.GetStringSlice("logs")),
 		Report:             len(record.GetStringSlice("report")),
 		FCAFReport:         len(record.GetStringSlice("fcaf_report")),
 		FCAFReportPDF:      len(record.GetStringSlice("fcaf_report_pdf")),
 	}
 	counts.Total = counts.VideoResults + counts.Screenshots + counts.MaestroScreenshots +
-		counts.MaestroTimelines + counts.Logcats + counts.IOSLogstreams + counts.Report +
+		counts.MaestroTimelines + counts.Logs + counts.Report +
 		counts.FCAFReport + counts.FCAFReportPDF
 
 	return counts
@@ -199,8 +196,7 @@ func addFileCounts(left FileCounts, right FileCounts) FileCounts {
 	left.Screenshots += right.Screenshots
 	left.MaestroScreenshots += right.MaestroScreenshots
 	left.MaestroTimelines += right.MaestroTimelines
-	left.Logcats += right.Logcats
-	left.IOSLogstreams += right.IOSLogstreams
+	left.Logs += right.Logs
 	left.Report += right.Report
 	left.FCAFReport += right.FCAFReport
 	left.FCAFReportPDF += right.FCAFReportPDF

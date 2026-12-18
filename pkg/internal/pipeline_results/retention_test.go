@@ -57,7 +57,7 @@ func TestDeleteFilesOlderThanDryRun(t *testing.T) {
 	require.NoError(t, err)
 	require.Equal(t, []string{"old-video.mp4"}, reloadedOld.GetStringSlice("video_results"))
 	require.Equal(t, []string{"old-shot.png"}, reloadedOld.GetStringSlice("screenshots"))
-	require.Equal(t, []string{"old-log.zip"}, reloadedOld.GetStringSlice("logcats"))
+	require.Equal(t, []string{"old-log.zip"}, reloadedOld.GetStringSlice("logs"))
 	requirePipelineResultEvidence(t, reloadedOld, true)
 
 	reloadedNew, err := app.FindRecordById("pipeline_results", newRecord.Id)
@@ -75,9 +75,8 @@ func TestDeleteFilesOlderThanClearsOldFiles(t *testing.T) {
 		oldRecord.Id,
 		[]string{"old-video.mp4"},
 		[]string{"old-shot.png"},
-		nil,
+		[]string{"old-ios-log.zip", "wallet.json"},
 	)
-	setPipelineResultFileField(t, app, oldRecord.Id, "ios_logstreams", []string{"old-ios-log.zip"})
 	setPipelineResultEvidence(t, app, oldRecord.Id)
 	setPipelineResultCreatedAt(t, app, oldRecord.Id, time.Now().UTC().AddDate(0, 0, -35))
 
@@ -88,14 +87,14 @@ func TestDeleteFilesOlderThanClearsOldFiles(t *testing.T) {
 	require.Equal(t, 1, result.TotalRecords)
 	require.Equal(t, 1, result.MatchedRecords)
 	require.Equal(t, 1, result.UpdatedRecords)
-	require.Equal(t, 3, result.DeletedFiles.Total)
+	require.Equal(t, 4, result.DeletedFiles.Total)
+	require.Equal(t, 2, result.DeletedFiles.Logs)
 
 	reloaded, err := app.FindRecordById("pipeline_results", oldRecord.Id)
 	require.NoError(t, err)
 	require.Empty(t, reloaded.GetStringSlice("video_results"))
 	require.Empty(t, reloaded.GetStringSlice("screenshots"))
-	require.Empty(t, reloaded.GetStringSlice("logcats"))
-	require.Empty(t, reloaded.GetStringSlice("ios_logstreams"))
+	require.Empty(t, reloaded.GetStringSlice("logs"))
 	requirePipelineResultEvidence(t, reloaded, false)
 }
 
@@ -145,9 +144,8 @@ func TestRetentionEvidenceHelpers(t *testing.T) {
 		record.Id,
 		[]string{"video.mp4"},
 		[]string{"screenshot.png"},
-		[]string{"log.zip"},
+		[]string{"log.zip", "ios-log.zip"},
 	)
-	setPipelineResultFileField(t, app, record.Id, "ios_logstreams", []string{"ios-log.zip"})
 	setPipelineResultEvidence(t, app, record.Id)
 
 	reloaded, err := app.FindRecordById("pipeline_results", record.Id)
@@ -160,8 +158,7 @@ func TestRetentionEvidenceHelpers(t *testing.T) {
 	require.Empty(t, reloaded.GetStringSlice("video_results"))
 	require.Empty(t, reloaded.GetStringSlice("screenshots"))
 	require.Empty(t, reloaded.GetStringSlice("maestro_screenshots"))
-	require.Empty(t, reloaded.GetStringSlice("logcats"))
-	require.Empty(t, reloaded.GetStringSlice("ios_logstreams"))
+	require.Empty(t, reloaded.GetStringSlice("logs"))
 	requirePipelineResultEvidence(t, reloaded, false)
 }
 

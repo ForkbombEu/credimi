@@ -270,6 +270,22 @@ SPDX-License-Identifier: AGPL-3.0-or-later
 				<code class="font-mono text-sm text-primary">{endpoint}</code>
 			{/each}
 		</div>
+		<h3 class="mt-10 text-xl font-bold text-primary">Extras: rehearse a revocation test</h3>
+		<p class="mt-3 max-w-[70ch] {body} text-slate-700">
+			In the
+			<a
+				href="https://tsl.credimi.io/"
+				class="font-medium text-primary underline underline-offset-4"
+				>Token status list console</a
+			>, create a test list and add one entry. Note its index and copy the JWT. Paste it into
+			the
+			<a
+				href="https://tsl.credimi.io/explorer"
+				class="font-medium text-primary underline underline-offset-4">Explorer</a
+			> and check that index. Revoke your entry, fetch the updated JWT and check the same index
+			again. It should now read as revoked. In CI, assert both results so a check that always rejects
+			credentials cannot pass.
+		</p>
 	</div>
 </section>
 

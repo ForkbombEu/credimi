@@ -120,7 +120,12 @@ const data: SidebarGroup[] = $derived([
 	},
 	{
 		title: m.Extras(),
-		items: extras.map(({ title, href, icon }) => ({ title, url: href, icon, target: '_blank' }))
+		items: extras.map(({ title, href, icon }) => ({
+			title: title(),
+			url: href,
+			icon,
+			target: '_blank'
+		}))
 	},
 	{
 		title: m.Settings(),
