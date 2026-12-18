@@ -39,7 +39,7 @@ SPDX-License-Identifier: AGPL-3.0-or-later
 
 	let { coverage, wallet, walletOwner, isOwner }: Props = $props();
 
-	// Keep the first occurrence in run order. Steps merge only when their scenario, status, facts
+	// Keep the first occurrence in run order. Steps merge only when their fixture, status, facts
 	// (command or reason, wallet) and tests all match.
 	function groupSteps(steps: FcafRunStep[]) {
 		const groups: {
@@ -51,7 +51,7 @@ SPDX-License-Identifier: AGPL-3.0-or-later
 			const facts = runStepFacts(step);
 			const group = groups.find(
 				(other) =>
-					other.step.scenario === step.scenario &&
+					other.step.fixture_id === step.fixture_id &&
 					other.step.status === step.status &&
 					other.facts.action === facts.action &&
 					other.facts.wallet === facts.wallet &&
@@ -167,7 +167,9 @@ SPDX-License-Identifier: AGPL-3.0-or-later
 							>
 								{#each groupSteps(run.steps) as { step, facts, count }, i (i)}
 									<li class="space-y-2 py-3 wrap-anywhere">
-										<p data-testid="fcaf-step-scenario">{step.scenario}</p>
+										<p data-testid="fcaf-step-scenario">
+											{step.scenario} · {step.fixture_id.split('#')[1]}
+										</p>
 										<dl
 											class="grid grid-cols-[minmax(0,5rem)_1fr] gap-x-2 gap-y-1.5"
 										>

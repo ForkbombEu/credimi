@@ -92,7 +92,7 @@ describe('role states', () => {
 				),
 				'Failed',
 				'destructive',
-				'Failed in 3 of 9 steps of the last pipeline.'
+				'Failed steps in the last pipeline: 3 of 9.'
 			],
 			[inState('a', 'to_write', 'missing'), 'To write', 'secondary', 'No action yet.'],
 			[

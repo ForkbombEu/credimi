@@ -1199,7 +1199,7 @@
 	"Fcaf_state_failed": "Fejlet",
 	"Fcaf_reason_not_run": "Skrevet; ingen pipeline har kørt den, siden den blev gemt.",
 	"Fcaf_reason_completed": "Fuldført i pipelinen den {date}.",
-	"Fcaf_reason_failed": "Fejlede i {failed} af {total} trin i den seneste pipeline.",
+	"Fcaf_reason_failed": "Fejlede trin i den seneste pipeline: {failed} af {total}.",
 	"Fcaf_step_failed_at": "fejlede ved {command}",
 	"Fcaf_step_no_command": "ingen kommando",
 	"Fcaf_not_run": "Ikke kørt",

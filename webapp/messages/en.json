@@ -1246,7 +1246,7 @@
 	"Fcaf_state_failed": "Failed",
 	"Fcaf_reason_not_run": "Written; no pipeline has run it since it was saved.",
 	"Fcaf_reason_completed": "Completed in the pipeline of {date}.",
-	"Fcaf_reason_failed": "Failed in {failed} of {total} steps of the last pipeline.",
+	"Fcaf_reason_failed": "Failed steps in the last pipeline: {failed} of {total}.",
 	"Fcaf_step_failed_at": "failed at {command}",
 	"Fcaf_step_no_command": "no command",
 	"Fcaf_not_run": "Not run",

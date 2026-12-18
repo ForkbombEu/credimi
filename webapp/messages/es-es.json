@@ -1199,7 +1199,7 @@
 	"Fcaf_state_failed": "Fallida",
 	"Fcaf_reason_not_run": "Escrita; ningún pipeline la ha ejecutado desde que se guardó.",
 	"Fcaf_reason_completed": "Completada en el pipeline del {date}.",
-	"Fcaf_reason_failed": "Falló en {failed} de {total} pasos del último pipeline.",
+	"Fcaf_reason_failed": "Pasos fallidos en el último pipeline: {failed} de {total}.",
 	"Fcaf_step_failed_at": "falló en {command}",
 	"Fcaf_step_no_command": "sin comando",
 	"Fcaf_not_run": "No ejecutado",

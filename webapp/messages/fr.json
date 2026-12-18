@@ -1199,7 +1199,7 @@
 	"Fcaf_state_failed": "Échouée",
 	"Fcaf_reason_not_run": "Écrite ; aucun pipeline ne l'a exécutée depuis son enregistrement.",
 	"Fcaf_reason_completed": "Terminée dans le pipeline du {date}.",
-	"Fcaf_reason_failed": "Échec sur {failed} des {total} étapes du dernier pipeline.",
+	"Fcaf_reason_failed": "Étapes en échec du dernier pipeline : {failed} sur {total}.",
 	"Fcaf_step_failed_at": "échec à {command}",
 	"Fcaf_step_no_command": "aucune commande",
 	"Fcaf_not_run": "Non exécuté",

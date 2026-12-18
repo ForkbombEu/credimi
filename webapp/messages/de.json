@@ -1199,7 +1199,7 @@
 	"Fcaf_state_failed": "Fehlgeschlagen",
 	"Fcaf_reason_not_run": "Geschrieben; seit dem Speichern hat keine Pipeline sie ausgeführt.",
 	"Fcaf_reason_completed": "Abgeschlossen in der Pipeline vom {date}.",
-	"Fcaf_reason_failed": "Fehlgeschlagen in {failed} von {total} Schritten der letzten Pipeline.",
+	"Fcaf_reason_failed": "Fehlgeschlagene Schritte der letzten Pipeline: {failed} von {total}.",
 	"Fcaf_step_failed_at": "fehlgeschlagen bei {command}",
 	"Fcaf_step_no_command": "kein Befehl",
 	"Fcaf_not_run": "Nicht ausgeführt",
