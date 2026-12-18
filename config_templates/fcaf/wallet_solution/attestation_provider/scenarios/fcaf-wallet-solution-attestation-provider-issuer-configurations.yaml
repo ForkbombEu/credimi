@@ -1,0 +1,133 @@
+# SPDX-FileCopyrightText: 2026 Forkbomb BV
+#
+# SPDX-License-Identifier: AGPL-3.0-or-later
+
+name: FCAF attestation provider issuer configurations
+runtime:
+  fixture:
+    issuer_url: https://test-issuer-verifier.credimi.io
+    verifier_url: https://test-issuer-verifier.credimi.io
+    log_checker: capture-wallet
+  temporal:
+    activity_options:
+      schedule_to_close_timeout: 50m
+      start_to_close_timeout: 50m
+      retry_policy:
+        maximum_attempts: 1
+steps:
+  # One authorization-code issuance from each PID issuer configuration whose Credential Endpoint
+  # or metadata differs in how the Credential Request is protected. evidence_mode "full" keeps the
+  # Credential Request body and Content-Type as received. Every configuration is selected by
+  # issuer_configuration_id and offers the credential Capture advertises first for it; never carry
+  # an ID of another issuer over. The deployment must serve these configurations (GET /issuers).
+  # WS_AP_IA_MainInteraction_030b: a conforming PID issuer whose metadata has neither
+  # credential_request_encryption nor credential_response_encryption, so the Wallet's plain
+  # Credential Request is the one the source covers. The configuration's first credential is the
+  # PID SD-JWT VC; the offer names it.
+  - id: create-no-request-encryption-issuance
+    use: http-request
+    with:
+      method: POST
+      url: ${fixture.issuer_url}/sessions
+      expected_status: 201
+      headers:
+        Content-Type: application/json
+      body:
+        issuer_configuration_id: eu-pid-no-request-encryption
+        flow: authorization_code
+        evidence_mode: full
+
+  - id: obtain-no-request-encryption-credential
+    use: mobile-automation
+    with:
+      action_id: fcaf-1/eudiw-beta-wallet/getcredential-generic-credential-without-authentication
+      version_id: installed_from_external_source
+      parameters:
+        deeplink: ${{ create-no-request-encryption-issuance.outputs.body.deeplink }}
+    continue_on_error: true
+
+  - id: fetch-no-request-encryption-issuance
+    use: http-request
+    with:
+      method: GET
+      url: ${fixture.issuer_url}/sessions/${{ create-no-request-encryption-issuance.outputs.body.session_id }}
+      expected_status: 200
+
+  - id: fetch-no-request-encryption-issuer-metadata
+    use: http-request
+    with:
+      method: GET
+      url: ${fixture.issuer_url}/.well-known/openid-credential-issuer/issuers/eu-pid-no-request-encryption
+      expected_status: 200
+
+  - id: fetch-no-request-encryption-authorization-server-metadata
+    use: http-request
+    with:
+      method: GET
+      url: ${fixture.issuer_url}/.well-known/oauth-authorization-server/issuers/eu-pid-no-request-encryption
+      expected_status: 200
+
+  # WS_AP_IA_MainInteraction_030c: a conforming PID issuer whose metadata sets
+  # credential_request_encryption.encryption_required to true and which refuses a plain Credential
+  # Request with invalid_encryption_parameters, so the Wallet must send an encrypted one.
+  - id: create-request-encryption-required-issuance
+    use: http-request
+    with:
+      method: POST
+      url: ${fixture.issuer_url}/sessions
+      expected_status: 201
+      headers:
+        Content-Type: application/json
+      body:
+        issuer_configuration_id: eu-pid-request-encryption-required
+        flow: authorization_code
+        evidence_mode: full
+
+  - id: obtain-request-encryption-required-credential
+    use: mobile-automation
+    with:
+      action_id: fcaf-1/eudiw-beta-wallet/getcredential-generic-credential-without-authentication
+      version_id: installed_from_external_source
+      parameters:
+        deeplink: ${{ create-request-encryption-required-issuance.outputs.body.deeplink }}
+    continue_on_error: true
+
+  - id: fetch-request-encryption-required-issuance
+    use: http-request
+    with:
+      method: GET
+      url: ${fixture.issuer_url}/sessions/${{ create-request-encryption-required-issuance.outputs.body.session_id }}
+      expected_status: 200
+
+  - id: fetch-request-encryption-required-issuer-metadata
+    use: http-request
+    with:
+      method: GET
+      url: ${fixture.issuer_url}/.well-known/openid-credential-issuer/issuers/eu-pid-request-encryption-required
+      expected_status: 200
+
+  - id: fetch-request-encryption-required-authorization-server-metadata
+    use: http-request
+    with:
+      method: GET
+      url: ${fixture.issuer_url}/.well-known/oauth-authorization-server/issuers/eu-pid-request-encryption-required
+      expected_status: 200
+
+  - id: run-fcaf-validators
+    use: fcaf-validation
+    with:
+      suite: wallet_solution/attestation_provider
+      test_ids:
+        - WS_AP_IA_MainInteraction_030b
+        - WS_AP_IA_MainInteraction_030c
+      pipeline_outputs:
+        pipeline.ap.issuer-configurations:
+          output:
+            no_request_encryption_exchange:
+              capture_session: ${{ fetch-no-request-encryption-issuance.outputs.body | optional }}
+              issuer_metadata: ${{ fetch-no-request-encryption-issuer-metadata.outputs.body | optional }}
+              authorization_server_metadata: ${{ fetch-no-request-encryption-authorization-server-metadata.outputs.body | optional }}
+            request_encryption_required_exchange:
+              capture_session: ${{ fetch-request-encryption-required-issuance.outputs.body | optional }}
+              issuer_metadata: ${{ fetch-request-encryption-required-issuer-metadata.outputs.body | optional }}
+              authorization_server_metadata: ${{ fetch-request-encryption-required-authorization-server-metadata.outputs.body | optional }}

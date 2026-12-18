@@ -64,6 +64,24 @@ func (OID4VCIProofTypeUsedValidator) Validate(_ context.Context, input Input) Re
 			),
 		}
 	}
+	// With a profile_control (an issuance of the same Wallet on an issuer that
+	// advertises both types) the source's profile is decided before the proofs
+	// of this issuance are read: a Wallet of the other profile aborts on an
+	// issuer that advertises only the type it does not use, and that is no
+	// failure of this test.
+	if control, ok := issuerSessionOf(exchange.object["profile_control"]); ok &&
+		exchange.object["profile_control"] != nil {
+		if used := usedProofTypes(control); len(used) > 0 && !used[params.Type] {
+			return Result{
+				Status: StatusNotApplicable,
+				Message: fmt.Sprintf(
+					"the Wallet uses the %v proof type; the source applies to a Wallet that uses %s",
+					proofTypeNames(used),
+					params.Type,
+				),
+			}
+		}
+	}
 	raw, _ := exchange.session["raw"].(map[string]any)
 	proofs, _ := raw["credential_request_proofs"].(map[string]any)
 	if proofs == nil {

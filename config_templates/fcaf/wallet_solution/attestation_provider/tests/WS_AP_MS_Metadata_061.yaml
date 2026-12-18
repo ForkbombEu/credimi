@@ -20,18 +20,21 @@ normative_references:
   section: Sections 8.1.2 and 8.1.2.1
   url: https://datatracker.ietf.org/doc/draft-ietf-oauth-sd-jwt-vc/
 evidence:
-  issuance_acceptance:
-    from: pipeline.ap.sd-jwt-vc-format.outputs.issuance_acceptance
+  issuance:
+    from: pipeline.ap.type-metadata-metadata-061.outputs.issuance
+  visual_evidence:
+    from: pipeline.ap.type-metadata-metadata-061.outputs.visual_evidence
 assertions:
-- id: it_will_display_the_svg_template_of_the_appropriate_color_scheme_for_t
-  validator: fcaf.skipped
-  input: evidence.issuance_acceptance
-  params:
-    reason: 'needs an issuer-controlled SD-JWT VC Type Metadata document at the credential''s vct URL,
-      and credentials whose vct, vct#integrity and claims are set by the test; Capture issues only the
-      PID and its test configurations with URN vct values (urn:eudi:pid:1 and similar), serves no Type
-      Metadata and has no option to set vct, vct#integrity or a Type Metadata document, and the Wallet''s
-      rendering has to be judged from its screen; screenshots are stored as evidence only and the suite
-      reads no content from them. This case: View the SD-JWT VC credential'
+# Evidence only: the Wallet is given the Type Metadata the source describes and its request for it is checked,
+# but how the credential is drawn is judged by hand on the stored screenshot, which shows the credential's
+# details in the Wallet's current settings. Review: the template labelled light, and after switching the colour scheme the one labelled dark.
+- id: wallet_requests_the_documents_the_source_lists
+  validator: oid4vci.type_metadata
+  input: evidence.issuance
+  params: { defect: observe_doc, test_id: WS_AP_MS_Metadata_061, fetch: primary }
+- id: credential_screenshot_is_stored_for_visual_review
+  validator: evidence.screenshot_named
+  input: evidence.visual_evidence
+  params: { name: credential-added }
 verdict:
   pass_when: all_assertions_pass

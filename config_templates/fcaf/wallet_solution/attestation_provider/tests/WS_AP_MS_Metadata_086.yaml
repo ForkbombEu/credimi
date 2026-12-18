@@ -28,15 +28,20 @@ normative_references:
   url: https://www.rfc-editor.org/rfc/rfc9901
 evidence:
   issuance_acceptance:
-    from: pipeline.ap.sd-jwt-vc-format.outputs.issuance_acceptance
+    from: pipeline.ap.claim-edits.outputs.sub_iat_disclosed_acceptance
 assertions:
-- id: sd_jwt_with_disclosable_sub_and_iat_is_stored
-  validator: fcaf.skipped
+# `sub` and `iat` are conveyed in Disclosures. Credo-TS signs this itself, so no re-signing is expected.
+- id: issuer_delivered_the_credential_as_the_test_sets_it
+  validator: oid4vci.credential_delivered
   input: evidence.issuance_acceptance
   params:
-    reason: needs sub and iat claims conveyed in Disclosures; Capture's issuance session offers no option
-      to alter the issued credential (its options are fixture_id, document_number, status_list_enabled,
-      status_reference, digest_algorithm, offer_mutation and issuance_response_scenario), and its fixtures
-      carry no sub claim
+    claim_edits: true
+- id: wallet_stores_the_credential
+  validator: oid4vci.fixtures_stored
+  input: evidence.issuance_acceptance
+  params:
+    fixtures:
+    - pid_default
+    stored_screenshot: credential-added
 verdict:
   pass_when: all_assertions_pass

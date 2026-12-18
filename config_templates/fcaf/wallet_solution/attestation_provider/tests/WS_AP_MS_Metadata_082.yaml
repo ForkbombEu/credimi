@@ -27,10 +27,9 @@ assertions:
   validator: fcaf.skipped
   input: evidence.issuance_acceptance
   params:
-    reason: 'needs an SD-JWT VC whose iss is an HTTPS URL with a tester-controlled /.well-known/jwt-vc-issuer
-      document; Capture signs its credentials with an x5c chain, serves no JWT VC Issuer Metadata and
-      has no option to set iss or to serve such a document. This case: Issuer A issues `default_credential_F`
-      to the wallet with an `iss` claim that is an HTTPS URL whose host is the internal IP address of
-      precondition'
+    reason: 'needs an HTTPS iss on a host the tester controls, here an internal IP address, that records
+      every connection: Capture can issue under a custom iss (jwt_vc_issuer_metadata.iss) but hosts
+      nothing for it, and its request ledger cannot show that the Wallet connected to no other host.
+      Run it in an isolated network with that host''s connection log as evidence'
 verdict:
   pass_when: all_assertions_pass

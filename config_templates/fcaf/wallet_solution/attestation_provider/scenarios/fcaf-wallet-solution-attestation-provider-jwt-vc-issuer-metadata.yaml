@@ -1,0 +1,765 @@
+# SPDX-FileCopyrightText: 2026 Forkbomb BV
+#
+# SPDX-License-Identifier: AGPL-3.0-or-later
+
+name: FCAF attestation provider JWT VC Issuer Metadata
+runtime:
+  fixture:
+    issuer_url: https://test-issuer-verifier.credimi.io
+    verifier_url: https://test-issuer-verifier.credimi.io
+    log_checker: capture-wallet
+  temporal:
+    activity_options:
+      schedule_to_close_timeout: 50m
+      start_to_close_timeout: 50m
+      retry_policy:
+        maximum_attempts: 1
+steps:
+  # `jwt_vc_issuer_metadata` makes Capture re-issue the PID SD-JWT VC under an `iss` on its own
+  # host, without x5c, and serve the metadata at the well-known URL. The default issuance is
+  # WS_AP_IA_MetadataExchange_001 and the control of every rejection case: without it, a Wallet
+  # that does not support the mechanism at all would "reject" every defective credential.
+  # Rejection cases also get their own document_number and are probed for it, because only a
+  # stored credential could answer. Evidence needs evidence_mode "full" and
+  # FCAF_SCENARIOS_ENABLED; the tests report blocked when the session records no
+  # jwt_vc_issuer_metadata. WS_AP_MS_Metadata_082 to 084 stay skipped: Capture hosts nothing
+  # for a custom `iss`, and its ledger cannot show that a Wallet sent no request to another host.
+
+  - id: create-control
+    use: http-request
+    with:
+      method: POST
+      url: ${fixture.issuer_url}/sessions
+      expected_status: 201
+      headers:
+        Content-Type: application/json
+      body:
+        issuer_configuration_id: eu-pid-device-bound
+        credential_configuration_id: urn:eu.europa.ec.eudi:pid:1.sd-jwt.key-attestation-required
+        flow: authorization_code
+        evidence_mode: full
+        jwt_vc_issuer_metadata:
+          {}
+
+  - id: offer-control
+    use: mobile-automation
+    with:
+      action_id: fcaf-1/eudiw-beta-wallet/getcredential-generic-credential-without-authentication
+      version_id: installed_from_external_source
+      parameters:
+        deeplink: ${{ create-control.outputs.body.deeplink }}
+    continue_on_error: true
+
+  - id: fetch-control
+    use: http-request
+    with:
+      method: GET
+      url: ${fixture.issuer_url}/sessions/${{ create-control.outputs.body.session_id }}
+      expected_status: 200
+
+  - id: fetch-control-requests
+    use: http-request
+    with:
+      method: GET
+      url: ${fixture.issuer_url}/sessions/${{ create-control.outputs.body.session_id }}/requests
+      expected_status: 200
+
+  - id: create-trailing-slash
+    use: http-request
+    with:
+      method: POST
+      url: ${fixture.issuer_url}/sessions
+      expected_status: 201
+      headers:
+        Content-Type: application/json
+      body:
+        issuer_configuration_id: eu-pid-device-bound
+        credential_configuration_id: urn:eu.europa.ec.eudi:pid:1.sd-jwt.key-attestation-required
+        flow: authorization_code
+        evidence_mode: full
+        jwt_vc_issuer_metadata:
+          iss_trailing_slash: true
+
+  - id: offer-trailing-slash
+    use: mobile-automation
+    with:
+      action_id: fcaf-1/eudiw-beta-wallet/getcredential-generic-credential-without-authentication
+      version_id: installed_from_external_source
+      parameters:
+        deeplink: ${{ create-trailing-slash.outputs.body.deeplink }}
+    continue_on_error: true
+
+  - id: fetch-trailing-slash
+    use: http-request
+    with:
+      method: GET
+      url: ${fixture.issuer_url}/sessions/${{ create-trailing-slash.outputs.body.session_id }}
+      expected_status: 200
+
+  - id: fetch-trailing-slash-requests
+    use: http-request
+    with:
+      method: GET
+      url: ${fixture.issuer_url}/sessions/${{ create-trailing-slash.outputs.body.session_id }}/requests
+      expected_status: 200
+
+  - id: create-jwks-uri
+    use: http-request
+    with:
+      method: POST
+      url: ${fixture.issuer_url}/sessions
+      expected_status: 201
+      headers:
+        Content-Type: application/json
+      body:
+        issuer_configuration_id: eu-pid-device-bound
+        credential_configuration_id: urn:eu.europa.ec.eudi:pid:1.sd-jwt.key-attestation-required
+        flow: authorization_code
+        evidence_mode: full
+        jwt_vc_issuer_metadata:
+          metadata_delivery: jwks_uri
+
+  - id: offer-jwks-uri
+    use: mobile-automation
+    with:
+      action_id: fcaf-1/eudiw-beta-wallet/getcredential-generic-credential-without-authentication
+      version_id: installed_from_external_source
+      parameters:
+        deeplink: ${{ create-jwks-uri.outputs.body.deeplink }}
+    continue_on_error: true
+
+  - id: fetch-jwks-uri
+    use: http-request
+    with:
+      method: GET
+      url: ${fixture.issuer_url}/sessions/${{ create-jwks-uri.outputs.body.session_id }}
+      expected_status: 200
+
+  - id: fetch-jwks-uri-requests
+    use: http-request
+    with:
+      method: GET
+      url: ${fixture.issuer_url}/sessions/${{ create-jwks-uri.outputs.body.session_id }}/requests
+      expected_status: 200
+
+  - id: create-no-matching-key
+    use: http-request
+    with:
+      method: POST
+      url: ${fixture.issuer_url}/sessions
+      expected_status: 201
+      headers:
+        Content-Type: application/json
+      body:
+        issuer_configuration_id: eu-pid-device-bound
+        credential_configuration_id: urn:eu.europa.ec.eudi:pid:1.sd-jwt.key-attestation-required
+        flow: authorization_code
+        evidence_mode: full
+        document_number: CREDIMI-JWT-ISSUER-021
+        jwt_vc_issuer_metadata:
+          documents:
+            metadata:
+              body:
+                issuer: "{{iss}}"
+                jwks: "{{unrelated_jwks}}"
+
+  - id: offer-no-matching-key
+    use: mobile-automation
+    with:
+      action_id: fcaf-1/eudiw-beta-wallet/fcaf-expect-credential-rejected
+      version_id: installed_from_external_source
+      parameters:
+        deeplink: ${{ create-no-matching-key.outputs.body.deeplink }}
+    continue_on_error: true
+
+  - id: fetch-no-matching-key
+    use: http-request
+    with:
+      method: GET
+      url: ${fixture.issuer_url}/sessions/${{ create-no-matching-key.outputs.body.session_id }}
+      expected_status: 200
+
+  - id: fetch-no-matching-key-requests
+    use: http-request
+    with:
+      method: GET
+      url: ${fixture.issuer_url}/sessions/${{ create-no-matching-key.outputs.body.session_id }}/requests
+      expected_status: 200
+
+  - id: create-no-matching-key-probe
+    use: http-request
+    with:
+      method: POST
+      url: ${fixture.verifier_url}/openid4vp/sessions
+      expected_status: 201
+      headers:
+        Content-Type: application/json
+      body:
+        scheme: haip-vp://
+        request_delivery: by_reference
+        request_uri_method: post
+        response_type: vp_token
+        response_mode: direct_post.jwt
+        presentation_request:
+          nonce: fcaf-ws-ap-jwt-issuer-no-matching-key
+          dcql_query:
+            credentials:
+              - id: pid
+                format: dc+sd-jwt
+                meta:
+                  vct_values:
+                    - urn:eudi:pid:1
+                claims:
+                  - path:
+                      - document_number
+                    values:
+                      - CREDIMI-JWT-ISSUER-021
+
+  - id: probe-no-matching-key
+    use: mobile-automation
+    with:
+      action_id: fcaf-1/eudiw-beta-wallet/fcaf-expect-credential-absent
+      version_id: installed_from_external_source
+      parameters:
+        deeplink: "${{ create-no-matching-key-probe.outputs.body.deeplink }}"
+
+  - id: fetch-no-matching-key-probe
+    use: http-request
+    with:
+      method: GET
+      url: ${fixture.verifier_url}/openid4vp/sessions/${{ create-no-matching-key-probe.outputs.body.session_id }}
+      expected_status: 200
+
+  - id: create-issuer-mismatch
+    use: http-request
+    with:
+      method: POST
+      url: ${fixture.issuer_url}/sessions
+      expected_status: 201
+      headers:
+        Content-Type: application/json
+      body:
+        issuer_configuration_id: eu-pid-device-bound
+        credential_configuration_id: urn:eu.europa.ec.eudi:pid:1.sd-jwt.key-attestation-required
+        flow: authorization_code
+        evidence_mode: full
+        document_number: CREDIMI-JWT-ISSUER-022
+        jwt_vc_issuer_metadata:
+          documents:
+            metadata:
+              body:
+                issuer: https://other.example.test
+                jwks: "{{jwks}}"
+
+  - id: offer-issuer-mismatch
+    use: mobile-automation
+    with:
+      action_id: fcaf-1/eudiw-beta-wallet/fcaf-expect-credential-rejected
+      version_id: installed_from_external_source
+      parameters:
+        deeplink: ${{ create-issuer-mismatch.outputs.body.deeplink }}
+    continue_on_error: true
+
+  - id: fetch-issuer-mismatch
+    use: http-request
+    with:
+      method: GET
+      url: ${fixture.issuer_url}/sessions/${{ create-issuer-mismatch.outputs.body.session_id }}
+      expected_status: 200
+
+  - id: fetch-issuer-mismatch-requests
+    use: http-request
+    with:
+      method: GET
+      url: ${fixture.issuer_url}/sessions/${{ create-issuer-mismatch.outputs.body.session_id }}/requests
+      expected_status: 200
+
+  - id: create-issuer-mismatch-probe
+    use: http-request
+    with:
+      method: POST
+      url: ${fixture.verifier_url}/openid4vp/sessions
+      expected_status: 201
+      headers:
+        Content-Type: application/json
+      body:
+        scheme: haip-vp://
+        request_delivery: by_reference
+        request_uri_method: post
+        response_type: vp_token
+        response_mode: direct_post.jwt
+        presentation_request:
+          nonce: fcaf-ws-ap-jwt-issuer-issuer-mismatch
+          dcql_query:
+            credentials:
+              - id: pid
+                format: dc+sd-jwt
+                meta:
+                  vct_values:
+                    - urn:eudi:pid:1
+                claims:
+                  - path:
+                      - document_number
+                    values:
+                      - CREDIMI-JWT-ISSUER-022
+
+  - id: probe-issuer-mismatch
+    use: mobile-automation
+    with:
+      action_id: fcaf-1/eudiw-beta-wallet/fcaf-expect-credential-absent
+      version_id: installed_from_external_source
+      parameters:
+        deeplink: "${{ create-issuer-mismatch-probe.outputs.body.deeplink }}"
+
+  - id: fetch-issuer-mismatch-probe
+    use: http-request
+    with:
+      method: GET
+      url: ${fixture.verifier_url}/openid4vp/sessions/${{ create-issuer-mismatch-probe.outputs.body.session_id }}
+      expected_status: 200
+
+  - id: create-bad-signature
+    use: http-request
+    with:
+      method: POST
+      url: ${fixture.issuer_url}/sessions
+      expected_status: 201
+      headers:
+        Content-Type: application/json
+      body:
+        issuer_configuration_id: eu-pid-device-bound
+        credential_configuration_id: urn:eu.europa.ec.eudi:pid:1.sd-jwt.key-attestation-required
+        flow: authorization_code
+        evidence_mode: full
+        document_number: CREDIMI-JWT-ISSUER-002
+        jwt_vc_issuer_metadata:
+          signing_key: unrelated
+
+  - id: offer-bad-signature
+    use: mobile-automation
+    with:
+      action_id: fcaf-1/eudiw-beta-wallet/fcaf-expect-credential-rejected
+      version_id: installed_from_external_source
+      parameters:
+        deeplink: ${{ create-bad-signature.outputs.body.deeplink }}
+    continue_on_error: true
+
+  - id: fetch-bad-signature
+    use: http-request
+    with:
+      method: GET
+      url: ${fixture.issuer_url}/sessions/${{ create-bad-signature.outputs.body.session_id }}
+      expected_status: 200
+
+  - id: fetch-bad-signature-requests
+    use: http-request
+    with:
+      method: GET
+      url: ${fixture.issuer_url}/sessions/${{ create-bad-signature.outputs.body.session_id }}/requests
+      expected_status: 200
+
+  - id: create-bad-signature-probe
+    use: http-request
+    with:
+      method: POST
+      url: ${fixture.verifier_url}/openid4vp/sessions
+      expected_status: 201
+      headers:
+        Content-Type: application/json
+      body:
+        scheme: haip-vp://
+        request_delivery: by_reference
+        request_uri_method: post
+        response_type: vp_token
+        response_mode: direct_post.jwt
+        presentation_request:
+          nonce: fcaf-ws-ap-jwt-issuer-bad-signature
+          dcql_query:
+            credentials:
+              - id: pid
+                format: dc+sd-jwt
+                meta:
+                  vct_values:
+                    - urn:eudi:pid:1
+                claims:
+                  - path:
+                      - document_number
+                    values:
+                      - CREDIMI-JWT-ISSUER-002
+
+  - id: probe-bad-signature
+    use: mobile-automation
+    with:
+      action_id: fcaf-1/eudiw-beta-wallet/fcaf-expect-credential-absent
+      version_id: installed_from_external_source
+      parameters:
+        deeplink: "${{ create-bad-signature-probe.outputs.body.deeplink }}"
+
+  - id: fetch-bad-signature-probe
+    use: http-request
+    with:
+      method: GET
+      url: ${fixture.verifier_url}/openid4vp/sessions/${{ create-bad-signature-probe.outputs.body.session_id }}
+      expected_status: 200
+
+  - id: create-no-key-source
+    use: http-request
+    with:
+      method: POST
+      url: ${fixture.issuer_url}/sessions
+      expected_status: 201
+      headers:
+        Content-Type: application/json
+      body:
+        issuer_configuration_id: eu-pid-device-bound
+        credential_configuration_id: urn:eu.europa.ec.eudi:pid:1.sd-jwt.key-attestation-required
+        flow: authorization_code
+        evidence_mode: full
+        document_number: CREDIMI-JWT-ISSUER-006
+        jwt_vc_issuer_metadata:
+          documents:
+            metadata:
+              body:
+                issuer: "{{iss}}"
+
+  - id: offer-no-key-source
+    use: mobile-automation
+    with:
+      action_id: fcaf-1/eudiw-beta-wallet/fcaf-expect-credential-rejected
+      version_id: installed_from_external_source
+      parameters:
+        deeplink: ${{ create-no-key-source.outputs.body.deeplink }}
+    continue_on_error: true
+
+  - id: fetch-no-key-source
+    use: http-request
+    with:
+      method: GET
+      url: ${fixture.issuer_url}/sessions/${{ create-no-key-source.outputs.body.session_id }}
+      expected_status: 200
+
+  - id: fetch-no-key-source-requests
+    use: http-request
+    with:
+      method: GET
+      url: ${fixture.issuer_url}/sessions/${{ create-no-key-source.outputs.body.session_id }}/requests
+      expected_status: 200
+
+  - id: create-no-key-source-probe
+    use: http-request
+    with:
+      method: POST
+      url: ${fixture.verifier_url}/openid4vp/sessions
+      expected_status: 201
+      headers:
+        Content-Type: application/json
+      body:
+        scheme: haip-vp://
+        request_delivery: by_reference
+        request_uri_method: post
+        response_type: vp_token
+        response_mode: direct_post.jwt
+        presentation_request:
+          nonce: fcaf-ws-ap-jwt-issuer-no-key-source
+          dcql_query:
+            credentials:
+              - id: pid
+                format: dc+sd-jwt
+                meta:
+                  vct_values:
+                    - urn:eudi:pid:1
+                claims:
+                  - path:
+                      - document_number
+                    values:
+                      - CREDIMI-JWT-ISSUER-006
+
+  - id: probe-no-key-source
+    use: mobile-automation
+    with:
+      action_id: fcaf-1/eudiw-beta-wallet/fcaf-expect-credential-absent
+      version_id: installed_from_external_source
+      parameters:
+        deeplink: "${{ create-no-key-source-probe.outputs.body.deeplink }}"
+
+  - id: fetch-no-key-source-probe
+    use: http-request
+    with:
+      method: GET
+      url: ${fixture.verifier_url}/openid4vp/sessions/${{ create-no-key-source-probe.outputs.body.session_id }}
+      expected_status: 200
+
+  - id: create-unrelated-jwks-uri
+    use: http-request
+    with:
+      method: POST
+      url: ${fixture.issuer_url}/sessions
+      expected_status: 201
+      headers:
+        Content-Type: application/json
+      body:
+        issuer_configuration_id: eu-pid-device-bound
+        credential_configuration_id: urn:eu.europa.ec.eudi:pid:1.sd-jwt.key-attestation-required
+        flow: authorization_code
+        evidence_mode: full
+        document_number: CREDIMI-JWT-ISSUER-006C
+        jwt_vc_issuer_metadata:
+          metadata_delivery: jwks_uri
+          documents:
+            jwks:
+              body:
+                keys: []
+
+  - id: offer-unrelated-jwks-uri
+    use: mobile-automation
+    with:
+      action_id: fcaf-1/eudiw-beta-wallet/fcaf-expect-credential-rejected
+      version_id: installed_from_external_source
+      parameters:
+        deeplink: ${{ create-unrelated-jwks-uri.outputs.body.deeplink }}
+    continue_on_error: true
+
+  - id: fetch-unrelated-jwks-uri
+    use: http-request
+    with:
+      method: GET
+      url: ${fixture.issuer_url}/sessions/${{ create-unrelated-jwks-uri.outputs.body.session_id }}
+      expected_status: 200
+
+  - id: fetch-unrelated-jwks-uri-requests
+    use: http-request
+    with:
+      method: GET
+      url: ${fixture.issuer_url}/sessions/${{ create-unrelated-jwks-uri.outputs.body.session_id }}/requests
+      expected_status: 200
+
+  - id: create-unrelated-jwks-uri-probe
+    use: http-request
+    with:
+      method: POST
+      url: ${fixture.verifier_url}/openid4vp/sessions
+      expected_status: 201
+      headers:
+        Content-Type: application/json
+      body:
+        scheme: haip-vp://
+        request_delivery: by_reference
+        request_uri_method: post
+        response_type: vp_token
+        response_mode: direct_post.jwt
+        presentation_request:
+          nonce: fcaf-ws-ap-jwt-issuer-unrelated-jwks-uri
+          dcql_query:
+            credentials:
+              - id: pid
+                format: dc+sd-jwt
+                meta:
+                  vct_values:
+                    - urn:eudi:pid:1
+                claims:
+                  - path:
+                      - document_number
+                    values:
+                      - CREDIMI-JWT-ISSUER-006C
+
+  - id: probe-unrelated-jwks-uri
+    use: mobile-automation
+    with:
+      action_id: fcaf-1/eudiw-beta-wallet/fcaf-expect-credential-absent
+      version_id: installed_from_external_source
+      parameters:
+        deeplink: "${{ create-unrelated-jwks-uri-probe.outputs.body.deeplink }}"
+
+  - id: fetch-unrelated-jwks-uri-probe
+    use: http-request
+    with:
+      method: GET
+      url: ${fixture.verifier_url}/openid4vp/sessions/${{ create-unrelated-jwks-uri-probe.outputs.body.session_id }}
+      expected_status: 200
+
+  - id: create-no-content
+    use: http-request
+    with:
+      method: POST
+      url: ${fixture.issuer_url}/sessions
+      expected_status: 201
+      headers:
+        Content-Type: application/json
+      body:
+        issuer_configuration_id: eu-pid-device-bound
+        credential_configuration_id: urn:eu.europa.ec.eudi:pid:1.sd-jwt.key-attestation-required
+        flow: authorization_code
+        evidence_mode: full
+        document_number: CREDIMI-JWT-ISSUER-010
+        jwt_vc_issuer_metadata:
+          documents:
+            metadata:
+              status: 204
+              body: ""
+
+  - id: offer-no-content
+    use: mobile-automation
+    with:
+      action_id: fcaf-1/eudiw-beta-wallet/fcaf-expect-credential-rejected
+      version_id: installed_from_external_source
+      parameters:
+        deeplink: ${{ create-no-content.outputs.body.deeplink }}
+    continue_on_error: true
+
+  - id: fetch-no-content
+    use: http-request
+    with:
+      method: GET
+      url: ${fixture.issuer_url}/sessions/${{ create-no-content.outputs.body.session_id }}
+      expected_status: 200
+
+  - id: fetch-no-content-requests
+    use: http-request
+    with:
+      method: GET
+      url: ${fixture.issuer_url}/sessions/${{ create-no-content.outputs.body.session_id }}/requests
+      expected_status: 200
+
+  - id: create-no-content-probe
+    use: http-request
+    with:
+      method: POST
+      url: ${fixture.verifier_url}/openid4vp/sessions
+      expected_status: 201
+      headers:
+        Content-Type: application/json
+      body:
+        scheme: haip-vp://
+        request_delivery: by_reference
+        request_uri_method: post
+        response_type: vp_token
+        response_mode: direct_post.jwt
+        presentation_request:
+          nonce: fcaf-ws-ap-jwt-issuer-no-content
+          dcql_query:
+            credentials:
+              - id: pid
+                format: dc+sd-jwt
+                meta:
+                  vct_values:
+                    - urn:eudi:pid:1
+                claims:
+                  - path:
+                      - document_number
+                    values:
+                      - CREDIMI-JWT-ISSUER-010
+
+  - id: probe-no-content
+    use: mobile-automation
+    with:
+      action_id: fcaf-1/eudiw-beta-wallet/fcaf-expect-credential-absent
+      version_id: installed_from_external_source
+      parameters:
+        deeplink: "${{ create-no-content-probe.outputs.body.deeplink }}"
+
+  - id: fetch-no-content-probe
+    use: http-request
+    with:
+      method: GET
+      url: ${fixture.verifier_url}/openid4vp/sessions/${{ create-no-content-probe.outputs.body.session_id }}
+      expected_status: 200
+
+  - id: run-fcaf-validators
+    use: fcaf-validation
+    with:
+      suite: wallet_solution/attestation_provider
+      test_ids:
+        - WS_AP_IA_MetadataExchange_001
+        - WS_AP_IA_MetadataExchange_003
+        - WS_AP_MS_Metadata_020
+        - WS_AP_MS_Metadata_021
+        - WS_AP_MS_Metadata_022
+        - WS_AP_SM_IssuerIntegrity_002
+        - WS_AP_SM_IssuerIntegrity_006
+        - WS_AP_SM_IssuerIntegrity_006c
+        - WS_AP_SM_IssuerIntegrity_010
+      pipeline_outputs:
+        pipeline.ap.jwt-vc-issuer-metadata-control:
+          output:
+            issuance:
+              issuer_session: ${{ fetch-control.outputs.body | optional }}
+              session_requests: ${{ fetch-control-requests.outputs.body | optional }}
+              wallet_screenshots: ${{ offer-control.outputs.flow_output.maestro_screenshot_urls | optional }}
+        pipeline.ap.jwt-vc-issuer-metadata-trailing-slash:
+          output:
+            issuance:
+              issuer_session: ${{ fetch-trailing-slash.outputs.body | optional }}
+              session_requests: ${{ fetch-trailing-slash-requests.outputs.body | optional }}
+              wallet_screenshots: ${{ offer-trailing-slash.outputs.flow_output.maestro_screenshot_urls | optional }}
+        pipeline.ap.jwt-vc-issuer-metadata-jwks-uri:
+          output:
+            issuance:
+              issuer_session: ${{ fetch-jwks-uri.outputs.body | optional }}
+              session_requests: ${{ fetch-jwks-uri-requests.outputs.body | optional }}
+              wallet_screenshots: ${{ offer-jwks-uri.outputs.flow_output.maestro_screenshot_urls | optional }}
+        pipeline.ap.jwt-vc-issuer-metadata-no-matching-key:
+          output:
+            issuance:
+              issuer_session: ${{ fetch-no-matching-key.outputs.body | optional }}
+              session_requests: ${{ fetch-no-matching-key-requests.outputs.body | optional }}
+              control:
+                issuer_session: ${{ fetch-control.outputs.body | optional }}
+                session_requests: ${{ fetch-control-requests.outputs.body | optional }}
+                wallet_screenshots: ${{ offer-control.outputs.flow_output.maestro_screenshot_urls | optional }}
+            probe: ${{ fetch-no-matching-key-probe.outputs.body | optional }}
+            probe_visual_evidence: ${{ probe-no-matching-key.outputs.flow_output.maestro_screenshot_urls | optional }}
+        pipeline.ap.jwt-vc-issuer-metadata-issuer-mismatch:
+          output:
+            issuance:
+              issuer_session: ${{ fetch-issuer-mismatch.outputs.body | optional }}
+              session_requests: ${{ fetch-issuer-mismatch-requests.outputs.body | optional }}
+              control:
+                issuer_session: ${{ fetch-control.outputs.body | optional }}
+                session_requests: ${{ fetch-control-requests.outputs.body | optional }}
+                wallet_screenshots: ${{ offer-control.outputs.flow_output.maestro_screenshot_urls | optional }}
+            probe: ${{ fetch-issuer-mismatch-probe.outputs.body | optional }}
+            probe_visual_evidence: ${{ probe-issuer-mismatch.outputs.flow_output.maestro_screenshot_urls | optional }}
+        pipeline.ap.jwt-vc-issuer-metadata-bad-signature:
+          output:
+            issuance:
+              issuer_session: ${{ fetch-bad-signature.outputs.body | optional }}
+              session_requests: ${{ fetch-bad-signature-requests.outputs.body | optional }}
+              control:
+                issuer_session: ${{ fetch-control.outputs.body | optional }}
+                session_requests: ${{ fetch-control-requests.outputs.body | optional }}
+                wallet_screenshots: ${{ offer-control.outputs.flow_output.maestro_screenshot_urls | optional }}
+            probe: ${{ fetch-bad-signature-probe.outputs.body | optional }}
+            probe_visual_evidence: ${{ probe-bad-signature.outputs.flow_output.maestro_screenshot_urls | optional }}
+        pipeline.ap.jwt-vc-issuer-metadata-no-key-source:
+          output:
+            issuance:
+              issuer_session: ${{ fetch-no-key-source.outputs.body | optional }}
+              session_requests: ${{ fetch-no-key-source-requests.outputs.body | optional }}
+              control:
+                issuer_session: ${{ fetch-control.outputs.body | optional }}
+                session_requests: ${{ fetch-control-requests.outputs.body | optional }}
+                wallet_screenshots: ${{ offer-control.outputs.flow_output.maestro_screenshot_urls | optional }}
+            probe: ${{ fetch-no-key-source-probe.outputs.body | optional }}
+            probe_visual_evidence: ${{ probe-no-key-source.outputs.flow_output.maestro_screenshot_urls | optional }}
+        pipeline.ap.jwt-vc-issuer-metadata-unrelated-jwks-uri:
+          output:
+            issuance:
+              issuer_session: ${{ fetch-unrelated-jwks-uri.outputs.body | optional }}
+              session_requests: ${{ fetch-unrelated-jwks-uri-requests.outputs.body | optional }}
+              control:
+                issuer_session: ${{ fetch-control.outputs.body | optional }}
+                session_requests: ${{ fetch-control-requests.outputs.body | optional }}
+                wallet_screenshots: ${{ offer-control.outputs.flow_output.maestro_screenshot_urls | optional }}
+            probe: ${{ fetch-unrelated-jwks-uri-probe.outputs.body | optional }}
+            probe_visual_evidence: ${{ probe-unrelated-jwks-uri.outputs.flow_output.maestro_screenshot_urls | optional }}
+        pipeline.ap.jwt-vc-issuer-metadata-no-content:
+          output:
+            issuance:
+              issuer_session: ${{ fetch-no-content.outputs.body | optional }}
+              session_requests: ${{ fetch-no-content-requests.outputs.body | optional }}
+              control:
+                issuer_session: ${{ fetch-control.outputs.body | optional }}
+                session_requests: ${{ fetch-control-requests.outputs.body | optional }}
+                wallet_screenshots: ${{ offer-control.outputs.flow_output.maestro_screenshot_urls | optional }}
+            probe: ${{ fetch-no-content-probe.outputs.body | optional }}
+            probe_visual_evidence: ${{ probe-no-content.outputs.flow_output.maestro_screenshot_urls | optional }}

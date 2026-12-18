@@ -21,19 +21,13 @@ normative_references:
   section: Sections 7 and 8.1.1.2
   url: https://datatracker.ietf.org/doc/draft-ietf-oauth-sd-jwt-vc/
 evidence:
-  issuance_acceptance:
-    from: pipeline.ap.sd-jwt-vc-format.outputs.issuance_acceptance
+  issuance:
+    from: pipeline.ap.type-metadata-metadata-036.outputs.issuance
 assertions:
-- id: if_the_wallet_is_able_to_validate_the_integrity_claim_the_processing_o
-  validator: fcaf.skipped
-  input: evidence.issuance_acceptance
-  params:
-    reason: 'needs an issuer-controlled SD-JWT VC Type Metadata document at the credential''s vct URL,
-      and credentials whose vct, vct#integrity and claims are set by the test; Capture issues only the
-      PID and its test configurations with URN vct values (urn:eudi:pid:1 and similar), serves no Type
-      Metadata and has no option to set vct, vct#integrity or a Type Metadata document. This case: Issuer
-      A issues `default_credential_E` to the wallet, with a `vct#integrity` claim that matches the served
-      Type Metadata. The Type Metadata endpoint serves `default_type_metadata_A`, with a `rendering` member
-      in its `display` obje'
+# Background image with a matching uri#integrity.
+- id: wallet_requests_the_documents_the_source_lists
+  validator: oid4vci.type_metadata
+  input: evidence.issuance
+  params: { defect: accept_doc, test_id: WS_AP_MS_Metadata_036, fetch: assets }
 verdict:
   pass_when: all_assertions_pass

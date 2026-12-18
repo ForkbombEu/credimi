@@ -1,0 +1,765 @@
+# SPDX-FileCopyrightText: 2026 Forkbomb BV
+#
+# SPDX-License-Identifier: AGPL-3.0-or-later
+
+name: FCAF attestation provider SD-JWT VC claim edits
+runtime:
+  fixture:
+    issuer_url: https://test-issuer-verifier.credimi.io
+    verifier_url: https://test-issuer-verifier.credimi.io
+    log_checker: capture-wallet
+  temporal:
+    activity_options:
+      schedule_to_close_timeout: 50m
+      start_to_close_timeout: 50m
+      retry_policy:
+        maximum_attempts: 1
+steps:
+  # One issuance per case from the device-bound PID issuer, each with one edit to the claims
+  # Capture signs (`claim_edits`). Registered claims in a Disclosure and a `vct` Credo-TS
+  # refuses to sign make Capture re-issue the credential with @sd-jwt/core; the session records
+  # a `credential_resigned` event for that, which the tests require, so a deployment that
+  # ignores the option cannot pass them. The cases that must be refused get their own
+  # document_number and the Wallet is probed for it, except where the edit leaves the credential
+  # unselectable by `vct`: those rely on the Wallet's report to the Notification
+  # Endpoint (OID4VCI_NOTIFICATIONS_ENABLED on the deployment) and are inconclusive without one; the cases that must be accepted check that the Wallet
+  # stored the credential. Requires FCAF_SCENARIOS_ENABLED and evidence_mode "full".
+  - id: create-vct-omitted-issuance
+    use: http-request
+    with:
+      method: POST
+      url: ${fixture.issuer_url}/sessions
+      expected_status: 201
+      headers:
+        Content-Type: application/json
+      body:
+        issuer_configuration_id: eu-pid-device-bound
+        credential_configuration_id: urn:eu.europa.ec.eudi:pid:1.sd-jwt.key-attestation-required
+        flow: authorization_code
+        evidence_mode: full
+        document_number: CREDIMI-VCT-OMITTED
+        claim_edits:
+          omit:
+            - vct
+
+  - id: offer-vct-omitted-credential
+    use: mobile-automation
+    with:
+      action_id: fcaf-1/eudiw-beta-wallet/fcaf-expect-credential-rejected
+      version_id: installed_from_external_source
+      parameters:
+        deeplink: ${{ create-vct-omitted-issuance.outputs.body.deeplink }}
+    continue_on_error: true
+
+  - id: fetch-vct-omitted-issuance
+    use: http-request
+    with:
+      method: GET
+      url: ${fixture.issuer_url}/sessions/${{ create-vct-omitted-issuance.outputs.body.session_id }}
+      expected_status: 200
+
+  - id: create-iss-disclosed-issuance
+    use: http-request
+    with:
+      method: POST
+      url: ${fixture.issuer_url}/sessions
+      expected_status: 201
+      headers:
+        Content-Type: application/json
+      body:
+        issuer_configuration_id: eu-pid-device-bound
+        credential_configuration_id: urn:eu.europa.ec.eudi:pid:1.sd-jwt.key-attestation-required
+        flow: authorization_code
+        evidence_mode: full
+        document_number: CREDIMI-ISS-DISCLOSED
+        claim_edits:
+          set:
+            - name: iss
+              sd: true
+
+  - id: offer-iss-disclosed-credential
+    use: mobile-automation
+    with:
+      action_id: fcaf-1/eudiw-beta-wallet/fcaf-expect-credential-rejected
+      version_id: installed_from_external_source
+      parameters:
+        deeplink: ${{ create-iss-disclosed-issuance.outputs.body.deeplink }}
+    continue_on_error: true
+
+  - id: fetch-iss-disclosed-issuance
+    use: http-request
+    with:
+      method: GET
+      url: ${fixture.issuer_url}/sessions/${{ create-iss-disclosed-issuance.outputs.body.session_id }}
+      expected_status: 200
+
+  - id: create-iss-disclosed-probe
+    use: http-request
+    with:
+      method: POST
+      url: ${fixture.verifier_url}/openid4vp/sessions
+      expected_status: 201
+      headers:
+        Content-Type: application/json
+      body:
+        scheme: haip-vp://
+        request_delivery: by_reference
+        request_uri_method: post
+        response_type: vp_token
+        response_mode: direct_post.jwt
+        presentation_request:
+          nonce: fcaf-ws-ap-iss-disclosed
+          dcql_query:
+            credentials:
+              - id: pid
+                format: dc+sd-jwt
+                meta:
+                  vct_values:
+                    - urn:eudi:pid:1
+                claims:
+                  - path:
+                      - document_number
+                    values:
+                      - CREDIMI-ISS-DISCLOSED
+
+  - id: probe-iss-disclosed
+    use: mobile-automation
+    with:
+      action_id: fcaf-1/eudiw-beta-wallet/fcaf-expect-credential-absent
+      version_id: installed_from_external_source
+      parameters:
+        deeplink: "${{ create-iss-disclosed-probe.outputs.body.deeplink }}"
+
+  - id: fetch-iss-disclosed-probe
+    use: http-request
+    with:
+      method: GET
+      url: ${fixture.verifier_url}/openid4vp/sessions/${{ create-iss-disclosed-probe.outputs.body.session_id }}
+      expected_status: 200
+
+  - id: create-nbf-disclosed-issuance
+    use: http-request
+    with:
+      method: POST
+      url: ${fixture.issuer_url}/sessions
+      expected_status: 201
+      headers:
+        Content-Type: application/json
+      body:
+        issuer_configuration_id: eu-pid-device-bound
+        credential_configuration_id: urn:eu.europa.ec.eudi:pid:1.sd-jwt.key-attestation-required
+        flow: authorization_code
+        evidence_mode: full
+        document_number: CREDIMI-NBF-DISCLOSED
+        claim_edits:
+          set:
+            - name: nbf
+              value: 1700000000
+              sd: true
+
+  - id: offer-nbf-disclosed-credential
+    use: mobile-automation
+    with:
+      action_id: fcaf-1/eudiw-beta-wallet/fcaf-expect-credential-rejected
+      version_id: installed_from_external_source
+      parameters:
+        deeplink: ${{ create-nbf-disclosed-issuance.outputs.body.deeplink }}
+    continue_on_error: true
+
+  - id: fetch-nbf-disclosed-issuance
+    use: http-request
+    with:
+      method: GET
+      url: ${fixture.issuer_url}/sessions/${{ create-nbf-disclosed-issuance.outputs.body.session_id }}
+      expected_status: 200
+
+  - id: create-nbf-disclosed-probe
+    use: http-request
+    with:
+      method: POST
+      url: ${fixture.verifier_url}/openid4vp/sessions
+      expected_status: 201
+      headers:
+        Content-Type: application/json
+      body:
+        scheme: haip-vp://
+        request_delivery: by_reference
+        request_uri_method: post
+        response_type: vp_token
+        response_mode: direct_post.jwt
+        presentation_request:
+          nonce: fcaf-ws-ap-nbf-disclosed
+          dcql_query:
+            credentials:
+              - id: pid
+                format: dc+sd-jwt
+                meta:
+                  vct_values:
+                    - urn:eudi:pid:1
+                claims:
+                  - path:
+                      - document_number
+                    values:
+                      - CREDIMI-NBF-DISCLOSED
+
+  - id: probe-nbf-disclosed
+    use: mobile-automation
+    with:
+      action_id: fcaf-1/eudiw-beta-wallet/fcaf-expect-credential-absent
+      version_id: installed_from_external_source
+      parameters:
+        deeplink: "${{ create-nbf-disclosed-probe.outputs.body.deeplink }}"
+
+  - id: fetch-nbf-disclosed-probe
+    use: http-request
+    with:
+      method: GET
+      url: ${fixture.verifier_url}/openid4vp/sessions/${{ create-nbf-disclosed-probe.outputs.body.session_id }}
+      expected_status: 200
+
+  - id: create-exp-disclosed-issuance
+    use: http-request
+    with:
+      method: POST
+      url: ${fixture.issuer_url}/sessions
+      expected_status: 201
+      headers:
+        Content-Type: application/json
+      body:
+        issuer_configuration_id: eu-pid-device-bound
+        credential_configuration_id: urn:eu.europa.ec.eudi:pid:1.sd-jwt.key-attestation-required
+        flow: authorization_code
+        evidence_mode: full
+        document_number: CREDIMI-EXP-DISCLOSED
+        claim_edits:
+          set:
+            - name: exp
+              sd: true
+
+  - id: offer-exp-disclosed-credential
+    use: mobile-automation
+    with:
+      action_id: fcaf-1/eudiw-beta-wallet/fcaf-expect-credential-rejected
+      version_id: installed_from_external_source
+      parameters:
+        deeplink: ${{ create-exp-disclosed-issuance.outputs.body.deeplink }}
+    continue_on_error: true
+
+  - id: fetch-exp-disclosed-issuance
+    use: http-request
+    with:
+      method: GET
+      url: ${fixture.issuer_url}/sessions/${{ create-exp-disclosed-issuance.outputs.body.session_id }}
+      expected_status: 200
+
+  - id: create-exp-disclosed-probe
+    use: http-request
+    with:
+      method: POST
+      url: ${fixture.verifier_url}/openid4vp/sessions
+      expected_status: 201
+      headers:
+        Content-Type: application/json
+      body:
+        scheme: haip-vp://
+        request_delivery: by_reference
+        request_uri_method: post
+        response_type: vp_token
+        response_mode: direct_post.jwt
+        presentation_request:
+          nonce: fcaf-ws-ap-exp-disclosed
+          dcql_query:
+            credentials:
+              - id: pid
+                format: dc+sd-jwt
+                meta:
+                  vct_values:
+                    - urn:eudi:pid:1
+                claims:
+                  - path:
+                      - document_number
+                    values:
+                      - CREDIMI-EXP-DISCLOSED
+
+  - id: probe-exp-disclosed
+    use: mobile-automation
+    with:
+      action_id: fcaf-1/eudiw-beta-wallet/fcaf-expect-credential-absent
+      version_id: installed_from_external_source
+      parameters:
+        deeplink: "${{ create-exp-disclosed-probe.outputs.body.deeplink }}"
+
+  - id: fetch-exp-disclosed-probe
+    use: http-request
+    with:
+      method: GET
+      url: ${fixture.verifier_url}/openid4vp/sessions/${{ create-exp-disclosed-probe.outputs.body.session_id }}
+      expected_status: 200
+
+  - id: create-cnf-disclosed-issuance
+    use: http-request
+    with:
+      method: POST
+      url: ${fixture.issuer_url}/sessions
+      expected_status: 201
+      headers:
+        Content-Type: application/json
+      body:
+        issuer_configuration_id: eu-pid-device-bound
+        credential_configuration_id: urn:eu.europa.ec.eudi:pid:1.sd-jwt.key-attestation-required
+        flow: authorization_code
+        evidence_mode: full
+        document_number: CREDIMI-CNF-DISCLOSED
+        claim_edits:
+          set:
+            - name: cnf
+              sd: true
+
+  - id: offer-cnf-disclosed-credential
+    use: mobile-automation
+    with:
+      action_id: fcaf-1/eudiw-beta-wallet/fcaf-expect-credential-rejected
+      version_id: installed_from_external_source
+      parameters:
+        deeplink: ${{ create-cnf-disclosed-issuance.outputs.body.deeplink }}
+    continue_on_error: true
+
+  - id: fetch-cnf-disclosed-issuance
+    use: http-request
+    with:
+      method: GET
+      url: ${fixture.issuer_url}/sessions/${{ create-cnf-disclosed-issuance.outputs.body.session_id }}
+      expected_status: 200
+
+  - id: create-cnf-disclosed-probe
+    use: http-request
+    with:
+      method: POST
+      url: ${fixture.verifier_url}/openid4vp/sessions
+      expected_status: 201
+      headers:
+        Content-Type: application/json
+      body:
+        scheme: haip-vp://
+        request_delivery: by_reference
+        request_uri_method: post
+        response_type: vp_token
+        response_mode: direct_post.jwt
+        presentation_request:
+          nonce: fcaf-ws-ap-cnf-disclosed
+          dcql_query:
+            credentials:
+              - id: pid
+                format: dc+sd-jwt
+                meta:
+                  vct_values:
+                    - urn:eudi:pid:1
+                claims:
+                  - path:
+                      - document_number
+                    values:
+                      - CREDIMI-CNF-DISCLOSED
+
+  - id: probe-cnf-disclosed
+    use: mobile-automation
+    with:
+      action_id: fcaf-1/eudiw-beta-wallet/fcaf-expect-credential-absent
+      version_id: installed_from_external_source
+      parameters:
+        deeplink: "${{ create-cnf-disclosed-probe.outputs.body.deeplink }}"
+
+  - id: fetch-cnf-disclosed-probe
+    use: http-request
+    with:
+      method: GET
+      url: ${fixture.verifier_url}/openid4vp/sessions/${{ create-cnf-disclosed-probe.outputs.body.session_id }}
+      expected_status: 200
+
+  - id: create-vct-disclosed-issuance
+    use: http-request
+    with:
+      method: POST
+      url: ${fixture.issuer_url}/sessions
+      expected_status: 201
+      headers:
+        Content-Type: application/json
+      body:
+        issuer_configuration_id: eu-pid-device-bound
+        credential_configuration_id: urn:eu.europa.ec.eudi:pid:1.sd-jwt.key-attestation-required
+        flow: authorization_code
+        evidence_mode: full
+        document_number: CREDIMI-VCT-DISCLOSED
+        claim_edits:
+          set:
+            - name: vct
+              sd: true
+
+  - id: offer-vct-disclosed-credential
+    use: mobile-automation
+    with:
+      action_id: fcaf-1/eudiw-beta-wallet/fcaf-expect-credential-rejected
+      version_id: installed_from_external_source
+      parameters:
+        deeplink: ${{ create-vct-disclosed-issuance.outputs.body.deeplink }}
+    continue_on_error: true
+
+  - id: fetch-vct-disclosed-issuance
+    use: http-request
+    with:
+      method: GET
+      url: ${fixture.issuer_url}/sessions/${{ create-vct-disclosed-issuance.outputs.body.session_id }}
+      expected_status: 200
+
+  - id: create-vct-integrity-disclosed-issuance
+    use: http-request
+    with:
+      method: POST
+      url: ${fixture.issuer_url}/sessions
+      expected_status: 201
+      headers:
+        Content-Type: application/json
+      body:
+        issuer_configuration_id: eu-pid-device-bound
+        credential_configuration_id: urn:eu.europa.ec.eudi:pid:1.sd-jwt.key-attestation-required
+        flow: authorization_code
+        evidence_mode: full
+        document_number: CREDIMI-VCT-INTEGRITY-DISCLOSED
+        claim_edits:
+          set:
+            - name: "vct#integrity"
+              value: "sha256-47DEQpj8HBSa+/TImW+5JCeuQeRkm5NMpJWZG3hSuFU="
+              sd: true
+
+  - id: offer-vct-integrity-disclosed-credential
+    use: mobile-automation
+    with:
+      action_id: fcaf-1/eudiw-beta-wallet/fcaf-expect-credential-rejected
+      version_id: installed_from_external_source
+      parameters:
+        deeplink: ${{ create-vct-integrity-disclosed-issuance.outputs.body.deeplink }}
+    continue_on_error: true
+
+  - id: fetch-vct-integrity-disclosed-issuance
+    use: http-request
+    with:
+      method: GET
+      url: ${fixture.issuer_url}/sessions/${{ create-vct-integrity-disclosed-issuance.outputs.body.session_id }}
+      expected_status: 200
+
+  - id: create-vct-integrity-disclosed-probe
+    use: http-request
+    with:
+      method: POST
+      url: ${fixture.verifier_url}/openid4vp/sessions
+      expected_status: 201
+      headers:
+        Content-Type: application/json
+      body:
+        scheme: haip-vp://
+        request_delivery: by_reference
+        request_uri_method: post
+        response_type: vp_token
+        response_mode: direct_post.jwt
+        presentation_request:
+          nonce: fcaf-ws-ap-vct-integrity-disclosed
+          dcql_query:
+            credentials:
+              - id: pid
+                format: dc+sd-jwt
+                meta:
+                  vct_values:
+                    - urn:eudi:pid:1
+                claims:
+                  - path:
+                      - document_number
+                    values:
+                      - CREDIMI-VCT-INTEGRITY-DISCLOSED
+
+  - id: probe-vct-integrity-disclosed
+    use: mobile-automation
+    with:
+      action_id: fcaf-1/eudiw-beta-wallet/fcaf-expect-credential-absent
+      version_id: installed_from_external_source
+      parameters:
+        deeplink: "${{ create-vct-integrity-disclosed-probe.outputs.body.deeplink }}"
+
+  - id: fetch-vct-integrity-disclosed-probe
+    use: http-request
+    with:
+      method: GET
+      url: ${fixture.verifier_url}/openid4vp/sessions/${{ create-vct-integrity-disclosed-probe.outputs.body.session_id }}
+      expected_status: 200
+
+  - id: create-status-disclosed-issuance
+    use: http-request
+    with:
+      method: POST
+      url: ${fixture.issuer_url}/sessions
+      expected_status: 201
+      headers:
+        Content-Type: application/json
+      body:
+        issuer_configuration_id: eu-pid-device-bound
+        credential_configuration_id: urn:eu.europa.ec.eudi:pid:1.sd-jwt.key-attestation-required
+        flow: authorization_code
+        evidence_mode: full
+        document_number: CREDIMI-STATUS-DISCLOSED
+        status_list_enabled: true
+        claim_edits:
+          set:
+            - name: status
+              sd: true
+
+  - id: offer-status-disclosed-credential
+    use: mobile-automation
+    with:
+      action_id: fcaf-1/eudiw-beta-wallet/fcaf-expect-credential-rejected
+      version_id: installed_from_external_source
+      parameters:
+        deeplink: ${{ create-status-disclosed-issuance.outputs.body.deeplink }}
+    continue_on_error: true
+
+  - id: fetch-status-disclosed-issuance
+    use: http-request
+    with:
+      method: GET
+      url: ${fixture.issuer_url}/sessions/${{ create-status-disclosed-issuance.outputs.body.session_id }}
+      expected_status: 200
+
+  - id: create-status-disclosed-probe
+    use: http-request
+    with:
+      method: POST
+      url: ${fixture.verifier_url}/openid4vp/sessions
+      expected_status: 201
+      headers:
+        Content-Type: application/json
+      body:
+        scheme: haip-vp://
+        request_delivery: by_reference
+        request_uri_method: post
+        response_type: vp_token
+        response_mode: direct_post.jwt
+        presentation_request:
+          nonce: fcaf-ws-ap-status-disclosed
+          dcql_query:
+            credentials:
+              - id: pid
+                format: dc+sd-jwt
+                meta:
+                  vct_values:
+                    - urn:eudi:pid:1
+                claims:
+                  - path:
+                      - document_number
+                    values:
+                      - CREDIMI-STATUS-DISCLOSED
+
+  - id: probe-status-disclosed
+    use: mobile-automation
+    with:
+      action_id: fcaf-1/eudiw-beta-wallet/fcaf-expect-credential-absent
+      version_id: installed_from_external_source
+      parameters:
+        deeplink: "${{ create-status-disclosed-probe.outputs.body.deeplink }}"
+
+  - id: fetch-status-disclosed-probe
+    use: http-request
+    with:
+      method: GET
+      url: ${fixture.verifier_url}/openid4vp/sessions/${{ create-status-disclosed-probe.outputs.body.session_id }}
+      expected_status: 200
+
+  - id: create-vct-not-a-string-issuance
+    use: http-request
+    with:
+      method: POST
+      url: ${fixture.issuer_url}/sessions
+      expected_status: 201
+      headers:
+        Content-Type: application/json
+      body:
+        issuer_configuration_id: eu-pid-device-bound
+        credential_configuration_id: urn:eu.europa.ec.eudi:pid:1.sd-jwt.key-attestation-required
+        flow: authorization_code
+        evidence_mode: full
+        document_number: CREDIMI-VCT-NOT-A-STRING
+        claim_edits:
+          set:
+            - name: vct
+              value: 42
+              sd: false
+
+  - id: offer-vct-not-a-string-credential
+    use: mobile-automation
+    with:
+      action_id: fcaf-1/eudiw-beta-wallet/fcaf-expect-credential-rejected
+      version_id: installed_from_external_source
+      parameters:
+        deeplink: ${{ create-vct-not-a-string-issuance.outputs.body.deeplink }}
+    continue_on_error: true
+
+  - id: fetch-vct-not-a-string-issuance
+    use: http-request
+    with:
+      method: GET
+      url: ${fixture.issuer_url}/sessions/${{ create-vct-not-a-string-issuance.outputs.body.session_id }}
+      expected_status: 200
+
+  - id: create-sub-iat-disclosed-issuance
+    use: http-request
+    with:
+      method: POST
+      url: ${fixture.issuer_url}/sessions
+      expected_status: 201
+      headers:
+        Content-Type: application/json
+      body:
+        issuer_configuration_id: eu-pid-device-bound
+        credential_configuration_id: urn:eu.europa.ec.eudi:pid:1.sd-jwt.key-attestation-required
+        flow: authorization_code
+        evidence_mode: full
+        claim_edits:
+          set:
+            - name: sub
+              value: subject-1
+              sd: true
+            - name: iat
+              sd: true
+
+  - id: obtain-sub-iat-disclosed-credential
+    use: mobile-automation
+    with:
+      action_id: fcaf-1/eudiw-beta-wallet/getcredential-generic-credential-without-authentication
+      version_id: installed_from_external_source
+      parameters:
+        deeplink: ${{ create-sub-iat-disclosed-issuance.outputs.body.deeplink }}
+    continue_on_error: true
+
+  - id: fetch-sub-iat-disclosed-issuance
+    use: http-request
+    with:
+      method: GET
+      url: ${fixture.issuer_url}/sessions/${{ create-sub-iat-disclosed-issuance.outputs.body.session_id }}
+      expected_status: 200
+
+  - id: create-public-claim-issuance
+    use: http-request
+    with:
+      method: POST
+      url: ${fixture.issuer_url}/sessions
+      expected_status: 201
+      headers:
+        Content-Type: application/json
+      body:
+        issuer_configuration_id: eu-pid-device-bound
+        credential_configuration_id: urn:eu.europa.ec.eudi:pid:1.sd-jwt.key-attestation-required
+        flow: authorization_code
+        evidence_mode: full
+        claim_edits:
+          set:
+            - name: https://credimi.io/claims/test
+              value: sample
+              sd: true
+
+  - id: obtain-public-claim-credential
+    use: mobile-automation
+    with:
+      action_id: fcaf-1/eudiw-beta-wallet/getcredential-generic-credential-without-authentication
+      version_id: installed_from_external_source
+      parameters:
+        deeplink: ${{ create-public-claim-issuance.outputs.body.deeplink }}
+    continue_on_error: true
+
+  - id: fetch-public-claim-issuance
+    use: http-request
+    with:
+      method: GET
+      url: ${fixture.issuer_url}/sessions/${{ create-public-claim-issuance.outputs.body.session_id }}
+      expected_status: 200
+
+  - id: create-digest-claim-issuance
+    use: http-request
+    with:
+      method: POST
+      url: ${fixture.issuer_url}/sessions
+      expected_status: 201
+      headers:
+        Content-Type: application/json
+      body:
+        issuer_configuration_id: eu-pid-device-bound
+        credential_configuration_id: urn:eu.europa.ec.eudi:pid:1.sd-jwt.key-attestation-required
+        flow: authorization_code
+        evidence_mode: full
+        claim_edits:
+          set:
+            - name: document_digest
+              value: "ZEmo6MonN+k/9ET7Qa8GGeZHcAWM403CAIhK3iFmDsE="
+              sd: true
+
+  - id: obtain-digest-claim-credential
+    use: mobile-automation
+    with:
+      action_id: fcaf-1/eudiw-beta-wallet/getcredential-generic-credential-without-authentication
+      version_id: installed_from_external_source
+      parameters:
+        deeplink: ${{ create-digest-claim-issuance.outputs.body.deeplink }}
+    continue_on_error: true
+
+  - id: fetch-digest-claim-issuance
+    use: http-request
+    with:
+      method: GET
+      url: ${fixture.issuer_url}/sessions/${{ create-digest-claim-issuance.outputs.body.session_id }}
+      expected_status: 200
+
+  - id: run-fcaf-validators
+    use: fcaf-validation
+    with:
+      suite: wallet_solution/attestation_provider
+      test_ids:
+        - WS_AP_MS_Metadata_012
+        - WS_AP_MS_Metadata_013
+        - WS_AP_MS_Metadata_014
+        - WS_AP_MS_Metadata_015
+        - WS_AP_MS_Metadata_016
+        - WS_AP_MS_Metadata_017
+        - WS_AP_MS_Metadata_017a
+        - WS_AP_MS_Metadata_018
+        - WS_AP_MS_Metadata_019
+        - WS_AP_MS_Metadata_086
+        - WS_AP_UC_Provisioning_002
+        - WS_AP_UC_Provisioning_005
+      pipeline_outputs:
+        pipeline.ap.claim-edits:
+          output:
+            vct_omitted_issuance: ${{ fetch-vct-omitted-issuance.outputs.body }}
+            iss_disclosed_issuance: ${{ fetch-iss-disclosed-issuance.outputs.body }}
+            iss_disclosed_probe: ${{ fetch-iss-disclosed-probe.outputs.body }}
+            iss_disclosed_probe_visual_evidence: ${{ probe-iss-disclosed.outputs.flow_output.maestro_screenshot_urls | optional }}
+            nbf_disclosed_issuance: ${{ fetch-nbf-disclosed-issuance.outputs.body }}
+            nbf_disclosed_probe: ${{ fetch-nbf-disclosed-probe.outputs.body }}
+            nbf_disclosed_probe_visual_evidence: ${{ probe-nbf-disclosed.outputs.flow_output.maestro_screenshot_urls | optional }}
+            exp_disclosed_issuance: ${{ fetch-exp-disclosed-issuance.outputs.body }}
+            exp_disclosed_probe: ${{ fetch-exp-disclosed-probe.outputs.body }}
+            exp_disclosed_probe_visual_evidence: ${{ probe-exp-disclosed.outputs.flow_output.maestro_screenshot_urls | optional }}
+            cnf_disclosed_issuance: ${{ fetch-cnf-disclosed-issuance.outputs.body }}
+            cnf_disclosed_probe: ${{ fetch-cnf-disclosed-probe.outputs.body }}
+            cnf_disclosed_probe_visual_evidence: ${{ probe-cnf-disclosed.outputs.flow_output.maestro_screenshot_urls | optional }}
+            vct_disclosed_issuance: ${{ fetch-vct-disclosed-issuance.outputs.body }}
+            vct_integrity_disclosed_issuance: ${{ fetch-vct-integrity-disclosed-issuance.outputs.body }}
+            vct_integrity_disclosed_probe: ${{ fetch-vct-integrity-disclosed-probe.outputs.body }}
+            vct_integrity_disclosed_probe_visual_evidence: ${{ probe-vct-integrity-disclosed.outputs.flow_output.maestro_screenshot_urls | optional }}
+            status_disclosed_issuance: ${{ fetch-status-disclosed-issuance.outputs.body }}
+            status_disclosed_probe: ${{ fetch-status-disclosed-probe.outputs.body }}
+            status_disclosed_probe_visual_evidence: ${{ probe-status-disclosed.outputs.flow_output.maestro_screenshot_urls | optional }}
+            vct_not_a_string_issuance: ${{ fetch-vct-not-a-string-issuance.outputs.body }}
+            sub_iat_disclosed_acceptance:
+              issuer_session: ${{ fetch-sub-iat-disclosed-issuance.outputs.body }}
+              wallet_screenshots: ${{ obtain-sub-iat-disclosed-credential.outputs.flow_output.maestro_screenshot_urls | optional }}
+            public_claim_acceptance:
+              issuer_session: ${{ fetch-public-claim-issuance.outputs.body }}
+              wallet_screenshots: ${{ obtain-public-claim-credential.outputs.flow_output.maestro_screenshot_urls | optional }}
+            digest_claim_acceptance:
+              issuer_session: ${{ fetch-digest-claim-issuance.outputs.body }}
+              wallet_screenshots: ${{ obtain-digest-claim-credential.outputs.flow_output.maestro_screenshot_urls | optional }}

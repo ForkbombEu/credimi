@@ -31,10 +31,8 @@ assertions:
   validator: fcaf.skipped
   input: evidence.issuance_acceptance
   params:
-    reason: 'needs an issuer-controlled SD-JWT VC Type Metadata document at the credential''s vct URL,
-      and credentials whose vct, vct#integrity and claims are set by the test; Capture issues only the
-      PID and its test configurations with URN vct values (urn:eudi:pid:1 and similar), serves no Type
-      Metadata and has no option to set vct, vct#integrity or a Type Metadata document. This case: Issuer
-      A issues a second `default_credential_E` to the wallet.'
+    reason: 'needs a test network that makes only the Type Metadata URL unreachable after the Wallet
+      cached it: Capture serves the document (type_metadata, reuse_session for the second credential),
+      but a 404 or a missing GET is no proof of an outage and Capture cannot withdraw a document it serves'
 verdict:
   pass_when: all_assertions_pass

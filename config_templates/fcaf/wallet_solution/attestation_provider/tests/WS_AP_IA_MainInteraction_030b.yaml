@@ -21,12 +21,12 @@ normative_references:
   url: https://openid.net/specs/openid-4-verifiable-credential-issuance-1_0.html
 evidence:
   issuance_exchange:
-    from: pipeline.ap.authorization-code-issuance.outputs.issuance_exchange
+    from: pipeline.ap.issuer-configurations.outputs.no_request_encryption_exchange
 assertions:
 # The source applies only when the Credential Issuer Metadata contains no
-# credential_request_encryption parameter. Capture currently advertises it on every
-# issuer configuration, so the missing precondition blocks instead of passing on a
-# request the source does not cover. Shared_JSON runs on the received body bytes.
+# credential_request_encryption parameter, so the issuance is made on
+# eu-pid-no-request-encryption, which advertises neither it nor response encryption; the first
+# assertion fails for any issuer that does. Shared_JSON runs on the received body bytes.
 - id: issuer_metadata_has_no_credential_request_encryption
   validator: oid4vci.credential_request_encryption_absent
   input: evidence.issuance_exchange
