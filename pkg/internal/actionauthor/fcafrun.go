@@ -403,12 +403,14 @@ type FCAFRoleRun struct {
 // (walletroles Contract.ScenarioNames), its status and the facts of its
 // FCAFStepOutcome.
 type FCAFRunStep struct {
-	FixtureID     string `json:"fixture_id"`
-	Scenario      string `json:"scenario"`
-	Status        string `json:"status"`
-	FailedCommand string `json:"failed_command,omitempty"`
-	NotRunReason  string `json:"not_run_reason,omitempty"`
-	Wallet        string `json:"wallet,omitempty"`
+	FixtureID string `json:"fixture_id"`
+	Scenario  string `json:"scenario"`
+	// TestIDs are related tests, not verdicts.
+	TestIDs       []string `json:"test_ids"`
+	Status        string   `json:"status"`
+	FailedCommand string   `json:"failed_command,omitempty"`
+	NotRunReason  string   `json:"not_run_reason,omitempty"`
+	Wallet        string   `json:"wallet,omitempty"`
 }
 
 // FailedFixtures are the contract fixtures of the run's failing steps, once
@@ -477,6 +479,8 @@ type FCAFLastRun struct {
 	// since the run that gave it (RanAfter false), once each, sorted by File;
 	// never nil.
 	RerunScenarios []FCAFRerunScenario
+	// RerunActions names the updated actions contributing to RerunScenarios.
+	RerunActions []string
 }
 
 // Run is how the wallet action at path did in the last run; nil when the
@@ -634,6 +638,7 @@ func ReadFCAFLastRun(
 		ranAt:           map[string]types.DateTime{},
 		failedScenarios: map[string][]string{},
 		RerunScenarios:  []FCAFRerunScenario{},
+		RerunActions:    []string{},
 	}
 	if shown.report != nil {
 		last.Summary = shown.report.Summary

@@ -17,7 +17,13 @@ SPDX-License-Identifier: AGPL-3.0-or-later
 	import T from '@/components/ui-custom/t.svelte';
 	import { m } from '@/i18n';
 
-	import { listBuilds, runFcafPipeline, type BuildOption, type FcafPipelineRun } from './api';
+	import {
+		listBuilds,
+		runFcafPipeline,
+		type BuildOption,
+		type FcafPipelineRun,
+		type FcafRerunScenario
+	} from './api';
 	import {
 		buildLabel,
 		buildsForPlatform,
@@ -33,17 +39,16 @@ SPDX-License-Identifier: AGPL-3.0-or-later
 		wallet: Pick<WalletsResponse, 'canonified_name'>;
 		/** The wallet's organization, whose path names the wallet's builds. */
 		walletOwner: Pick<OrganizationsResponse, 'canonified_name'>;
-		/** Scenario files to run; every scenario when absent. */
-		scenarios?: string[];
-		/** The toggle's label; "Run FCAF validation" when absent. */
-		label?: string;
+		rerunScenarios: FcafRerunScenario[];
+		rerunActions: string[];
 	};
 
-	let { wallet, walletOwner, scenarios, label }: Props = $props();
+	let { wallet, walletOwner, rerunScenarios, rerunActions }: Props = $props();
+	const inlineActionLimit = 5;
 
 	type Options = { builds: BuildOption[]; devices: DeviceRecord[] };
 
-	let expanded = $state(false);
+	let expanded = $state<'full' | 'rerun'>();
 	let options = $state<Promise<Options>>();
 	let selectedDevice = $state<string>();
 	let selectedBuild = $state('');
@@ -71,9 +76,12 @@ SPDX-License-Identifier: AGPL-3.0-or-later
 		return { builds: androidBuilds, devices: records };
 	}
 
-	function toggle() {
-		expanded = !expanded;
-		if (!expanded) return;
+	function toggle(scope: 'full' | 'rerun') {
+		if (expanded === scope) {
+			expanded = undefined;
+			return;
+		}
+		expanded = scope;
 		runError = '';
 		started = undefined;
 		options = loadOptions();
@@ -83,6 +91,8 @@ SPDX-License-Identifier: AGPL-3.0-or-later
 		if (!selectedDevice || !selectedBuild || running) return;
 		running = true;
 		runError = '';
+		const scenarios =
+			expanded === 'rerun' ? rerunScenarios.map((scenario) => scenario.file) : undefined;
 		const res = await runFcafPipeline(selectedBuild, selectedDevice, scenarios);
 		running = false;
 		if (res.isErr) {
@@ -93,15 +103,59 @@ SPDX-License-Identifier: AGPL-3.0-or-later
 	}
 </script>
 
+{#snippet actionList(actions: string[], label: string)}
+	{#snippet names()}
+		<ul class="max-h-36 space-y-1 overflow-y-auto font-mono text-xs wrap-anywhere">
+			{#each actions as action (action)}
+				<li>{action}</li>
+			{/each}
+		</ul>
+	{/snippet}
+	{#if actions.length > inlineActionLimit}
+		<details class="space-y-2">
+			<summary class="cursor-pointer text-xs font-medium">{label} ({actions.length})</summary>
+			{@render names()}
+		</details>
+	{:else}
+		<p class="text-xs font-medium">{label} ({actions.length})</p>
+		{@render names()}
+	{/if}
+{/snippet}
+
 <div class="space-y-3">
-	<Button variant="outline" size="sm" onclick={toggle} aria-expanded={expanded}>
-		<PlayIcon />
-		{label ?? m.Fcaf_run_validation()}
-	</Button>
+	<div class="flex flex-wrap gap-2">
+		<Button
+			variant="outline"
+			size="sm"
+			onclick={() => toggle('full')}
+			aria-expanded={expanded === 'full'}
+			disabled={running}
+		>
+			<PlayIcon />
+			{m.Fcaf_run_validation()}
+		</Button>
+		{#if rerunScenarios.length}
+			<Button
+				variant="secondary"
+				size="sm"
+				class="h-auto whitespace-normal"
+				onclick={() => toggle('rerun')}
+				aria-expanded={expanded === 'rerun'}
+				disabled={running}
+			>
+				{m.Fcaf_validate_updated_actions()}
+			</Button>
+		{/if}
+	</div>
 
 	{#if expanded}
 		<div class="space-y-3 rounded-md border p-3 text-sm">
-			<p class="text-xs text-muted-foreground">{m.Fcaf_run_validation_description()}</p>
+			{#if expanded === 'rerun'}
+				<p class="text-xs text-muted-foreground">{m.Fcaf_updated_actions_description()}</p>
+				{@render actionList(rerunActions, m.Actions())}
+			{:else}
+				<p class="text-xs text-muted-foreground">{m.Fcaf_run_validation_description()}</p>
+			{/if}
 
 			{#await options}
 				<div class="flex items-center justify-center gap-2 py-4">
@@ -172,25 +226,12 @@ SPDX-License-Identifier: AGPL-3.0-or-later
 									{m.Fcaf_run_see()}
 								</a>
 								{#if started.skipped.length}
-									<div class="space-y-1">
-										<p class="font-medium">{m.Fcaf_run_skipped()}</p>
-										<ul class="space-y-1">
-											{#each started.skipped as skipped (skipped.scenario)}
-												<li class="text-xs">
-													<span class="font-mono break-all"
-														>{skipped.scenario}</span
-													>
-													<span
-														class="block font-mono break-all text-muted-foreground"
-													>
-														{m.Fcaf_run_missing_roles({
-															roles: skipped.missing_roles.join(', ')
-														})}
-													</span>
-												</li>
-											{/each}
-										</ul>
-									</div>
+									{@const missing = [
+										...new Set(
+											started.skipped.flatMap((item) => item.missing_roles)
+										)
+									]}
+									{@render actionList(missing, m.Fcaf_skipped_actions())}
 								{/if}
 							</div>
 						{/if}

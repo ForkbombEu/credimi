@@ -179,19 +179,15 @@ function failedAt(step: FcafRunStep): string {
 	return m.Fcaf_step_failed_at({ command: step.failed_command || m.Fcaf_step_no_command() });
 }
 
-/** What a step of the last pipeline did, then what Capture recorded the wallet doing when it did. */
-export function runStepLine(step: FcafRunStep): string {
-	const parts = [
-		step.status === 'failing'
-			? failedAt(step)
-			: m.Fcaf_step_not_run({
-					reason: labelOf(NOT_RUN_REASON_LABELS, step.not_run_reason ?? '')
-				})
-	];
-	if (step.wallet) {
-		parts.push(m.Fcaf_step_wallet({ wallet: labelOf(WALLET_LABELS, step.wallet) }));
-	}
-	return parts.join(' · ');
+/** Keep the command or skip reason separate from Capture's observation. */
+export function runStepFacts(step: FcafRunStep) {
+	return {
+		action:
+			step.status === 'failing'
+				? step.failed_command || m.Fcaf_step_no_command()
+				: labelOf(NOT_RUN_REASON_LABELS, step.not_run_reason ?? ''),
+		wallet: step.wallet ? labelOf(WALLET_LABELS, step.wallet) : ''
+	};
 }
 
 /** A failed role as the fix picker lists it: "<role> · failed at <its first failing step's command>". */

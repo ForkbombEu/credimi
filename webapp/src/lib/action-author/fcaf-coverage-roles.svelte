@@ -11,11 +11,11 @@ SPDX-License-Identifier: AGPL-3.0-or-later
 	import { Badge } from '@/components/ui/badge';
 	import { m } from '@/i18n';
 
-	import type { FcafCoverage } from './api';
+	import type { FcafCoverage, FcafRunStep } from './api';
 
 	import {
 		runDateTime,
-		runStepLine,
+		runStepFacts,
 		runSummaryCounts,
 		stateBadge,
 		stateHeadline,
@@ -37,7 +37,37 @@ SPDX-License-Identifier: AGPL-3.0-or-later
 	};
 
 	let { coverage, wallet, walletOwner, isOwner }: Props = $props();
+
+	// Keep the first occurrence in run order. Different evidence mappings stay separate.
+	function groupSteps(steps: FcafRunStep[]) {
+		const groups: { step: FcafRunStep; count: number }[] = [];
+		for (const step of steps) {
+			const group = groups.find(
+				({ step: other }) =>
+					other.status === step.status &&
+					other.failed_command === step.failed_command &&
+					other.not_run_reason === step.not_run_reason &&
+					other.wallet === step.wallet &&
+					other.test_ids.length === step.test_ids.length &&
+					other.test_ids.every((id, i) => id === step.test_ids[i])
+			);
+			if (group) group.count++;
+			else groups.push({ step, count: 1 });
+		}
+		return groups;
+	}
 </script>
+
+{#snippet tests(ids: string[])}
+	<details class="mt-1 text-muted-foreground">
+		<summary class="cursor-pointer">{m.Fcaf_related_tests()} ({ids.length})</summary>
+		<ul
+			class="mt-1 max-h-40 space-y-1 overflow-y-auto pl-4 text-xs wrap-anywhere text-foreground"
+		>
+			{#each ids as id (id)}<li><code class="font-mono">{id}</code></li>{/each}
+		</ul>
+	</details>
+{/snippet}
 
 <div class="space-y-3 text-sm">
 	{#each coverage.warnings as warning (warning)}
@@ -74,82 +104,104 @@ SPDX-License-Identifier: AGPL-3.0-or-later
 	</div>
 
 	{#if isOwner}
-		<FcafRunForm {wallet} {walletOwner} />
+		<FcafRunForm
+			{wallet}
+			{walletOwner}
+			rerunActions={coverage.rerun_actions}
+			rerunScenarios={coverage.rerun_scenarios}
+		/>
 	{:else if isOwner === false}
 		<p class="text-xs text-muted-foreground">{m.Fcaf_run_owners_only()}</p>
-	{/if}
-
-	{#if coverage.rerun_scenarios.length && isOwner}
-		<div class="space-y-2 rounded-md border p-3">
-			<p class="font-medium">{m.Fcaf_rerun_affected()}</p>
-			<p class="text-xs text-muted-foreground">
-				{m.Fcaf_rerun_affected_description()}
-			</p>
-			<p class="text-xs break-words">
-				{coverage.rerun_scenarios.map((s) => s.name).join(' · ')}
-			</p>
-			<FcafRunForm
-				{wallet}
-				{walletOwner}
-				scenarios={coverage.rerun_scenarios.map((s) => s.file)}
-				label={m.Fcaf_rerun_scenarios()}
-			/>
-		</div>
 	{/if}
 
 	<ul class="space-y-2">
 		{#each coverage.roles as role (role.role)}
 			{@const badge = stateBadge(role.state)}
+			{@const related = coverage.role_test_ids[role.role]}
 			<li
 				class="space-y-1 rounded-md border p-3"
 				data-testid="fcaf-role"
 				data-state={role.state}
 			>
 				<div class="flex items-center justify-between gap-2">
-					<span class="truncate font-mono text-xs">{role.role}</span>
+					<span class="font-mono text-xs wrap-anywhere">{role.role}</span>
 					<div class="flex shrink-0 flex-wrap justify-end gap-1">
 						<Badge variant={badge.variant} class={badge.class}>
 							{stateLabel(role.state)}
 						</Badge>
 					</div>
 				</div>
-				<p class="text-sm break-words">{stateReason(role)}</p>
+				{#if role.state !== 'failed' || (role.run && role.run.steps_failing > 1)}
+					<p class="text-sm break-words">{stateReason(role)}</p>
+				{/if}
 				{#if role.run}
-					<p class="text-xs text-muted-foreground" data-testid="fcaf-role-run">
-						{m.Fcaf_pipeline_of({ date: runDateTime(role.run.run_date) })}
-						{#if role.run.run_url}
-							·
-							<a
-								href={role.run.run_url}
-								target="_blank"
-								rel="noreferrer"
-								class="text-primary hover:underline"
+					{@const run = role.run}
+					{#snippet runDetails()}
+						<p
+							class="flex flex-wrap items-center justify-between gap-2 text-xs text-muted-foreground"
+							data-testid="fcaf-role-run"
+						>
+							<time class="font-mono" datetime={run.run_date}
+								>{runDateTime(run.run_date)}</time
 							>
-								{m.Fcaf_see_the_run()}
-							</a>
+							{#if run.run_url}
+								<a
+									href={run.run_url}
+									target="_blank"
+									rel="noreferrer"
+									class="text-primary hover:underline"
+								>
+									{m.Fcaf_see_the_run()}
+								</a>
+							{/if}
+						</p>
+						{#if run.steps.length}
+							<ul
+								class="my-2 divide-y border-y text-xs"
+								data-testid="fcaf-role-steps"
+							>
+								{#each groupSteps(run.steps) as { step, count }, i (i)}
+									{@const facts = runStepFacts(step)}
+									<li class="space-y-2 py-3 wrap-anywhere">
+										{#if step.test_ids.length}{@render tests(
+												step.test_ids
+											)}{/if}
+										<dl
+											class="grid grid-cols-[minmax(0,5rem)_1fr] gap-x-2 gap-y-1.5"
+										>
+											<dt class="text-muted-foreground">
+												{step.status === 'failing'
+													? m.Fcaf_failed_at()
+													: m.Fcaf_not_run()}
+											</dt>
+											<dd class:font-mono={!!step.failed_command}>
+												{facts.action}{#if count > 1}
+													<span
+														class="ms-2 font-sans font-medium whitespace-nowrap text-muted-foreground"
+														>×{count}</span
+													>{/if}
+											</dd>
+											{#if facts.wallet}
+												<dt class="text-muted-foreground">{m.Wallet()}</dt>
+												<dd>{facts.wallet}</dd>
+											{/if}
+										</dl>
+									</li>
+								{/each}
+							</ul>
 						{/if}
-					</p>
-					{#if role.run.steps.length}
-						<ul class="space-y-0.5 text-xs break-words" data-testid="fcaf-role-steps">
-							{#each role.run.steps as step, i (i)}
-								{@const line = runStepLine(step)}
-								{@const command =
-									step.status === 'failing' ? step.failed_command : ''}
-								{@const at = command ? line.indexOf(command) : -1}
-								<li>
-									{step.scenario}:
-									<span class="text-muted-foreground">
-										{#if command && at >= 0}
-											{line.slice(0, at)}<span class="font-mono"
-												>{command}</span
-											>{line.slice(at + command.length)}
-										{:else}
-											{line}
-										{/if}
-									</span>
-								</li>
-							{/each}
-						</ul>
+					{/snippet}
+					{#if role.state === 'not_run' && run.status !== 'not_run'}
+						<details class="text-xs">
+							<summary class="cursor-pointer text-muted-foreground"
+								>{m.Fcaf_previous_run()} · {run.status === 'failing'
+									? m.Fcaf_state_failed()
+									: m.Fcaf_state_completed()}</summary
+							>
+							<div class="mt-2">{@render runDetails()}</div>
+						</details>
+					{:else}
+						{@render runDetails()}
 					{/if}
 				{/if}
 				{#if role.note}
@@ -160,10 +212,13 @@ SPDX-License-Identifier: AGPL-3.0-or-later
 						</div>
 					</details>
 				{/if}
-				{#if role.summary}
+				{#if role.summary || related?.length}
 					<details class="text-xs text-muted-foreground">
 						<summary class="cursor-pointer">{m.Fcaf_row_what_it_checks()}</summary>
-						<p class="mt-1">{role.summary}</p>
+						{#if role.summary}<p class="mt-1">{role.summary}</p>{/if}
+						{#if related?.length}
+							{@render tests(related)}
+						{/if}
 					</details>
 				{/if}
 			</li>

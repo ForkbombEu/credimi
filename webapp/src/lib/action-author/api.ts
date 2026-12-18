@@ -124,6 +124,8 @@ export type FcafRunStep = {
 	fixture_id: string;
 	/** The scenario's readable name. */
 	scenario: string;
+	/** Tests mapped directly to this fixture, not necessarily failed. */
+	test_ids: string[];
 	status: FcafRunStepStatus;
 	/** failing: the Maestro command it failed at. */
 	failed_command?: string;
@@ -174,6 +176,8 @@ export type FcafRunStatus =
 
 /** FCAF relying-party coverage of a wallet (GET /api/action-author/fcaf-coverage). */
 export type FcafCoverage = {
+	/** Directly related tests, independent of the wallet's run history. */
+	role_test_ids: Partial<Record<string, string[]>>;
 	roles: FcafRoleCoverage[];
 	warnings: string[];
 	/** The counts of the wallet's last finished FCAF run, null when none. */
@@ -184,9 +188,10 @@ export type FcafCoverage = {
 	state_counts: Record<FcafState, number>;
 	/** The scenarios to run again after a fix, from the server; never null. */
 	rerun_scenarios: FcafRerunScenario[];
+	rerun_actions: string[];
 };
 
-/** A scenario "Re-run affected scenarios" runs: file (base name, as POST /fcaf-pipeline takes it) and readable name. */
+/** A scenario "Validate updated actions" runs: file (base name, as POST /fcaf-pipeline takes it) and readable name. */
 export type FcafRerunScenario = { file: string; name: string };
 
 /** A scenario an FCAF run left out, with the roles the wallet has no action for. */

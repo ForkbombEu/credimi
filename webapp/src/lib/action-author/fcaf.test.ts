@@ -26,7 +26,7 @@ import {
 	queueStatusLabel,
 	roleStatusBadge,
 	roleStatusLabel,
-	runStepLine,
+	runStepFacts,
 	runSummaryCounts,
 	stateBadge,
 	stateHeadline,
@@ -144,44 +144,50 @@ describe('role states', () => {
 	});
 });
 
-describe('runStepLine', () => {
+describe('runStepFacts', () => {
 	it('names the command a step failed at and what the wallet did', () => {
 		expect(
-			runStepLine({
+			runStepFacts({
+				test_ids: [],
 				fixture_id: 'f',
 				scenario: 'Alpha',
 				status: 'failing',
 				failed_command: 'Tap on "Share"',
 				wallet: 'silent'
 			})
-		).toBe('failed at Tap on "Share" · wallet: fetched the request, never answered');
+		).toEqual({ action: 'Tap on "Share"', wallet: 'fetched the request, never answered' });
 	});
 
 	it('says when a failed step has no Maestro command, and leaves out an absent wallet fact', () => {
-		expect(runStepLine({ fixture_id: 'f', scenario: 'Alpha', status: 'failing' })).toBe(
-			'failed at no command'
-		);
+		expect(
+			runStepFacts({ test_ids: [], fixture_id: 'f', scenario: 'Alpha', status: 'failing' })
+		).toEqual({
+			action: 'no command',
+			wallet: ''
+		});
 	});
 
 	it('gives the reason a step did not run', () => {
 		expect(
-			runStepLine({
+			runStepFacts({
+				test_ids: [],
 				fixture_id: 'f',
 				scenario: 'Alpha',
 				status: 'not_run',
 				not_run_reason: 'earlier_action_failed',
 				wallet: ''
 			})
-		).toBe('not run: an earlier action of the flow failed');
+		).toEqual({ action: 'an earlier action of the flow failed', wallet: '' });
 		expect(
-			runStepLine({
+			runStepFacts({
+				test_ids: [],
 				fixture_id: 'f',
 				scenario: 'Alpha',
 				status: 'not_run',
 				not_run_reason: 'device_disconnected',
 				wallet: 'not_received'
 			})
-		).toBe('not run: the device disconnected · wallet: never received the request');
+		).toEqual({ action: 'the device disconnected', wallet: 'never received the request' });
 	});
 });
 
@@ -195,12 +201,14 @@ describe('fixRoleLabel', () => {
 				status: 'failing',
 				steps: [
 					{
+						test_ids: [],
 						fixture_id: 'a',
 						scenario: 'A',
 						status: 'not_run',
 						not_run_reason: 'not_reached'
 					},
 					{
+						test_ids: [],
 						fixture_id: 'b',
 						scenario: 'B',
 						status: 'failing',

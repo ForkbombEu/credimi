@@ -1443,6 +1443,7 @@ func TestActionAuthorFCAFCoverage(t *testing.T) {
 		ExpectedContent: []string{
 			`"warnings":[]`,
 			`"rerun_scenarios":[]`,
+			`"rerun_actions":[]`,
 		},
 		NotExpectedContent: []string{`"profile"`, `"readiness`},
 		TestAppFactory:     setupActionAuthorApp,
@@ -1452,6 +1453,12 @@ func TestActionAuthorFCAFCoverage(t *testing.T) {
 	}).Test(t)
 	require.Equal(t, actionauthor.FCAFRelyingPartySuite, response.Suite)
 	require.NotEmpty(t, response.Roles)
+	require.Contains(
+		t,
+		response.RoleTestIDs["fcaf-present-claims-union"],
+		"WS_RP_IA_MainInteraction__014",
+	)
+	require.NotContains(t, response.RoleTestIDs, "fcaf-reset-and-onboard")
 	require.True(
 		t,
 		slices.IsSortedFunc(response.Roles, func(a, b actionauthor.FCAFRoleCoverage) int {

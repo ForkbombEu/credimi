@@ -415,11 +415,20 @@ func fcafCoverageWithRun(
 	for i := range coverage {
 		entry := &coverage[i]
 		entry.Run = lastRun.Run(entry.Action)
-		if entry.Run != nil {
+		if entry.Run != nil && len(entry.Run.Steps) > 0 {
+			tests, err := scope.Contract.FixtureTests(scope.Root, scope.Suite, entry.Role)
+			if err != nil {
+				return nil, nil, nil, nil, fmt.Errorf("load tests for %s: %w", entry.Role, err)
+			}
 			for j := range entry.Run.Steps {
-				scenario, _, _ := strings.Cut(entry.Run.Steps[j].FixtureID, "#")
+				step := &entry.Run.Steps[j]
+				step.TestIDs = tests[step.FixtureID]
+				if step.TestIDs == nil {
+					step.TestIDs = []string{}
+				}
+				scenario, _, _ := strings.Cut(step.FixtureID, "#")
 				if scenario != "" {
-					entry.Run.Steps[j].Scenario = scenarioName(scenario)
+					step.Scenario = scenarioName(scenario)
 				}
 			}
 		}
@@ -430,7 +439,11 @@ func fcafCoverageWithRun(
 			continue
 		}
 		// Saved since its failing run: the failed scenarios are to run again.
-		for _, base := range lastRun.failedScenarios[entry.Action] {
+		scenarios := lastRun.failedScenarios[entry.Action]
+		if len(scenarios) > 0 {
+			lastRun.RerunActions = append(lastRun.RerunActions, entry.Role)
+		}
+		for _, base := range scenarios {
 			if !slices.ContainsFunc(lastRun.RerunScenarios, func(s FCAFRerunScenario) bool {
 				return s.File == base
 			}) {
@@ -440,6 +453,7 @@ func fcafCoverageWithRun(
 		}
 	}
 	if lastRun != nil {
+		slices.Sort(lastRun.RerunActions)
 		slices.SortFunc(lastRun.RerunScenarios, func(a, b FCAFRerunScenario) int {
 			return strings.Compare(a.File, b.File)
 		})

@@ -100,7 +100,7 @@ var ActionAuthorRoutes = routing.RouteGroup{
 			Handler:        HandleActionAuthorFCAFCoverage,
 			OperationID:    "actionAuthor.fcafCoverage",
 			Summary:        "FCAF coverage of a wallet",
-			Description:    "Lists the FCAF relying-party roles with, for each, the caller organization's action on the wallet (status missing, current, stale or unmanaged), its state and the warnings about the wallet. state is to_write (no action, or one not saved for the role), out_of_date (saved under another version of the role), not_run (no pipeline ran it since it was saved), completed or failed (how it did in the last pipeline that ran it since it was saved). Roles are sorted by state in the order failed, to_write, out_of_date, not_run, completed, then by role name; state_counts counts every state. note is the agent's note on the role, empty without one, as the agent wrote it, whether or not the role has an action. run is how the role's action did in the latest finished run that ran it (the complete run, or a newer subset run), null when none did: status ok, failing (one of its steps failed in a Maestro command) or not_run, the counts steps_ok, steps_failing and steps_not_run, run_url, run_date, and steps (at most 32, never null): each failing or not-run step with its fixture_id <scenario>#<step>, scenario (readable name), status, failed_command, not_run_reason (not_reached, device_disconnected, no_maestro_command, earlier_action_failed or key_attestation_required) and wallet (what Capture recorded the wallet doing: completed, declined, silent, not_received or issued; empty when Capture recorded nothing it can tell). run_summary (null without a run: test counts, pipeline, created, status of a run that ended without a report, subset when it is a subset run) and run_url are those of the newest finished complete run of the wallet's FCAF pipelines (POST /api/action-author/fcaf-pipeline), else of the newest finished subset run. rerun_scenarios (never null, {file, name} sorted by file) are the scenarios to run again after a fix: every scenario of a failing step, uncapped, of each current action whose run is failing and that was saved since that run; POST /api/action-author/fcaf-pipeline takes their files as scenarios. Only the 20 newest runs of the caller's organization on the wallet's FCAF records are read.",
+			Description:    "Lists the FCAF relying-party roles with, for each, the caller organization's action on the wallet (status missing, current, stale or unmanaged), its state and the warnings about the wallet. state is to_write (no action, or one not saved for the role), out_of_date (saved under another version of the role), not_run (no pipeline ran it since it was saved), completed or failed (how it did in the last pipeline that ran it since it was saved). Roles are sorted by state in the order failed, to_write, out_of_date, not_run, completed, then by role name; state_counts counts every state. note is the agent's note on the role, empty without one, as the agent wrote it, whether or not the role has an action. run is how the role's action did in the latest finished run that ran it (the complete run, or a newer subset run), null when none did: status ok, failing (one of its steps failed in a Maestro command) or not_run, the counts steps_ok, steps_failing and steps_not_run, run_url, run_date, and steps (at most 32, never null): each failing or not-run step with its fixture_id <scenario>#<step>, scenario (readable name), status, failed_command, not_run_reason (not_reached, device_disconnected, no_maestro_command, earlier_action_failed or key_attestation_required) and wallet (what Capture recorded the wallet doing: completed, declined, silent, not_received or issued; empty when Capture recorded nothing it can tell). run_summary (null without a run: test counts, pipeline, created, status of a run that ended without a report, subset when it is a subset run) and run_url are those of the newest finished complete run of the wallet's FCAF pipelines (POST /api/action-author/fcaf-pipeline), else of the newest finished subset run. role_test_ids maps each role with directly associated tests to their sorted IDs, regardless of run status. Each listed step has test_ids, the related FCAF tests mapped directly to its fixture, not test results (empty array without a mapping). rerun_actions lists the updated action names contributing to rerun_scenarios, sorted, never null. rerun_scenarios (never null, {file, name} sorted by file) are the scenarios to run again after a fix: every scenario of a failing step, uncapped, of each current action whose run is failing and that was saved since that run; POST /api/action-author/fcaf-pipeline takes their files as scenarios. Only the 20 newest runs of the caller's organization on the wallet's FCAF records are read.",
 			ResponseSchema: ActionAuthorFCAFCoverageResponse{},
 			QuerySearchAttributes: []routing.QuerySearchAttribute{
 				{
@@ -848,9 +848,11 @@ type ActionAuthorSessionListItem struct {
 // ActionAuthorFCAFCoverageResponse is the FCAF relying-party coverage of a
 // wallet by the caller organization's actions.
 type ActionAuthorFCAFCoverageResponse struct {
-	Suite    string                          `json:"suite"`
-	Roles    []actionauthor.FCAFRoleCoverage `json:"roles"`
-	Warnings []string                        `json:"warnings"`
+	Suite string                          `json:"suite"`
+	Roles []actionauthor.FCAFRoleCoverage `json:"roles"`
+	// RoleTestIDs lists directly associated tests even before the first run.
+	RoleTestIDs map[string][]string `json:"role_test_ids"`
+	Warnings    []string            `json:"warnings"`
 	// RunSummary is the test summary of the wallet's latest finished FCAF
 	// run, null without one; RunURL its link, empty without one.
 	RunSummary *actionauthor.FCAFRunSummary `json:"run_summary"`
@@ -858,9 +860,10 @@ type ActionAuthorFCAFCoverageResponse struct {
 	// StateCounts counts the roles per state (actionauthor.FCAFStateCounts),
 	// every state present.
 	StateCounts map[string]int `json:"state_counts"`
-	// RerunScenarios are the scenarios "Re-run affected scenarios" runs
+	// RerunScenarios are the scenarios "Validate updated actions" runs
 	// (actionauthor.FCAFLastRun.RerunScenarios); never null.
 	RerunScenarios []actionauthor.FCAFRerunScenario `json:"rerun_scenarios"`
+	RerunActions   []string                         `json:"rerun_actions"`
 }
 
 // ActionAuthorTranscriptResponse is the transcript of a session's chat, in event order.
@@ -1507,18 +1510,25 @@ func HandleActionAuthorFCAFCoverage() func(*core.RequestEvent) error {
 		if err != nil {
 			return authoringAPIError(e, err)
 		}
+		roleTests, err := scope.Contract.RoleTests(scope.Root, scope.Suite)
+		if err != nil {
+			return authoringAPIError(e, fmt.Errorf("load FCAF role tests: %w", err))
+		}
 		actionauthor.SortFCAFByState(roles)
 		response := ActionAuthorFCAFCoverageResponse{
 			Suite:          actionauthor.FCAFRelyingPartySuite,
 			Roles:          roles,
+			RoleTestIDs:    roleTests,
 			Warnings:       actionauthor.FCAFWarnings(profile),
 			StateCounts:    actionauthor.FCAFStateCounts(roles),
 			RerunScenarios: []actionauthor.FCAFRerunScenario{},
+			RerunActions:   []string{},
 		}
 		if lastRun != nil {
 			response.RunSummary = &lastRun.Summary
 			response.RunURL = lastRun.RunURL
 			response.RerunScenarios = lastRun.RerunScenarios
+			response.RerunActions = lastRun.RerunActions
 		}
 		return e.JSON(http.StatusOK, response)
 	}

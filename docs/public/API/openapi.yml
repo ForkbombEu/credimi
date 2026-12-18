@@ -79,12 +79,17 @@ paths:
         pipeline, created, status of a run that ended without a report, subset when
         it is a subset run) and run_url are those of the newest finished complete
         run of the wallet''s FCAF pipelines (POST /api/action-author/fcaf-pipeline),
-        else of the newest finished subset run. rerun_scenarios (never null, {file,
-        name} sorted by file) are the scenarios to run again after a fix: every scenario
-        of a failing step, uncapped, of each current action whose run is failing and
-        that was saved since that run; POST /api/action-author/fcaf-pipeline takes
-        their files as scenarios. Only the 20 newest runs of the caller''s organization
-        on the wallet''s FCAF records are read.'
+        else of the newest finished subset run. role_test_ids maps each role with
+        directly associated tests to their sorted IDs, regardless of run status. Each
+        listed step has test_ids, the related FCAF tests mapped directly to its fixture,
+        not test results (empty array without a mapping). rerun_actions lists the
+        updated action names contributing to rerun_scenarios, sorted, never null.
+        rerun_scenarios (never null, {file, name} sorted by file) are the scenarios
+        to run again after a fix: every scenario of a failing step, uncapped, of each
+        current action whose run is failing and that was saved since that run; POST
+        /api/action-author/fcaf-pipeline takes their files as scenarios. Only the
+        20 newest runs of the caller''s organization on the wallet''s FCAF records
+        are read.'
       operationId: actionAuthor.fcafCoverage
       parameters:
       - description: 'Wallet: organization/wallet (canonified names).'
@@ -1138,6 +1143,11 @@ components:
           type: string
         status:
           type: string
+        test_ids:
+          items:
+            type: string
+          nullable: true
+          type: array
         wallet:
           type: string
       type: object
@@ -1347,11 +1357,23 @@ components:
       type: object
     HandlersActionAuthorFCAFCoverageResponse:
       properties:
+        rerun_actions:
+          items:
+            type: string
+          nullable: true
+          type: array
         rerun_scenarios:
           items:
             $ref: '#/components/schemas/ActionauthorFCAFRerunScenario'
           nullable: true
           type: array
+        role_test_ids:
+          additionalProperties:
+            items:
+              type: string
+            type: array
+          nullable: true
+          type: object
         roles:
           items:
             $ref: '#/components/schemas/ActionauthorFCAFRoleCoverage'

@@ -1110,3 +1110,14 @@ Do not treat an entry here as approved policy until a human maintainer resolves 
 - decision: facts only. Coverage shows the five states and each run's failing and not-run steps as facts; the agent decides while authoring whether its action does the role's job and saves it or ends the role blocked, and its notes live in `fcaf_role_notes`; fix sessions work on the roles the user picks among those that failed in the last pipeline. FCAF tests are unchanged; only the engine's unreached-evidence input is derived from the facts.
 - default risk: a failed role may be the wallet's fault and still show "failed"; only the steps' facts (the failed command, what Capture recorded the wallet doing) and the agent's note tell the user it is not the action's.
 - follow-up: none.
+
+### 2026-12-18 - FCAF coverage names actions and related tests
+
+- status: accepted
+- owner: human maintainer
+- question: how should coverage identify selective reruns and step evidence?
+- context: scenario files are execution units, not wallet actions or test identifiers.
+- options considered: infer from capped steps in the UI, or extend coverage with rerun_actions and per-step test_ids.
+- decision: user approved the additive API fields. Keep scenario execution unchanged and collapse long action lists.
+- default risk: treating related IDs as failed tests would misrepresent the report. Show only direct mappings and label them as related.
+- follow-up: the user approved adding role_test_ids to coverage so users can see related tests before a run, independently of any one step.
