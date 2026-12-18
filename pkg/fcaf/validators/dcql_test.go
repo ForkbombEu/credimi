@@ -1191,7 +1191,7 @@ func TestDCQLResponseConstraintsValidator(t *testing.T) {
 			mode: "multiple_false",
 			evidence: map[string]any{
 				"dcql_query": map[string]any{
-					"credentials": []any{credentialQueryWithMultiple("pid", false)},
+					"credentials": []any{credentialQueryWithMultiple(false)},
 				},
 				"vp_token": map[string]any{"pid": []any{signedSDJWTPresentation()}},
 			},
@@ -1202,7 +1202,7 @@ func TestDCQLResponseConstraintsValidator(t *testing.T) {
 			mode: "multiple_false",
 			evidence: map[string]any{
 				"dcql_query": map[string]any{
-					"credentials": []any{credentialQueryWithMultiple("pid", false)},
+					"credentials": []any{credentialQueryWithMultiple(false)},
 				},
 				"vp_token": map[string]any{"pid": []any{"not-an-sd-jwt"}},
 			},
@@ -1239,7 +1239,7 @@ func TestDCQLResponseConstraintsValidator(t *testing.T) {
 			mode: "multiple_true",
 			evidence: map[string]any{
 				"dcql_query": map[string]any{
-					"credentials": []any{credentialQueryWithMultiple("pid", true)},
+					"credentials": []any{credentialQueryWithMultiple(true)},
 				},
 				"vp_token": map[string]any{"pid": []any{"presentation-1", "presentation-2"}},
 			},
@@ -1250,7 +1250,7 @@ func TestDCQLResponseConstraintsValidator(t *testing.T) {
 			mode: "multiple_true",
 			evidence: map[string]any{
 				"dcql_query": map[string]any{
-					"credentials": []any{credentialQueryWithMultiple("pid", true)},
+					"credentials": []any{credentialQueryWithMultiple(true)},
 				},
 				"vp_token": map[string]any{"pid": []any{"presentation"}},
 			},
@@ -1261,7 +1261,7 @@ func TestDCQLResponseConstraintsValidator(t *testing.T) {
 			mode: "multiple_true",
 			evidence: map[string]any{
 				"dcql_query": map[string]any{
-					"credentials": []any{credentialQueryWithMultiple("pid", false)},
+					"credentials": []any{credentialQueryWithMultiple(false)},
 				},
 				"vp_token": map[string]any{"pid": []any{"presentation-1", "presentation-2"}},
 			},
@@ -3265,8 +3265,8 @@ func validSDJWTCredentialQuery(id string) map[string]any {
 	}
 }
 
-func credentialQueryWithMultiple(id string, multiple bool) map[string]any {
-	credential := validSDJWTCredentialQuery(id)
+func credentialQueryWithMultiple(multiple bool) map[string]any {
+	credential := validSDJWTCredentialQuery("pid")
 	credential["multiple"] = multiple
 	return credential
 }
