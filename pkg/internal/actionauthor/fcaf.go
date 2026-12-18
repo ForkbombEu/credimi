@@ -21,7 +21,7 @@ import (
 // FCAFScope is the role contract, its templates root and the suite of a
 // session that authors FCAF actions. Fix, set only for a fix session, maps
 // each role it fixes to the contract fixtures the role's action failed on
-// in the wallet's last FCAF run (FCAFFixCoverage, FCAFFixRoles).
+// in the wallet's last FCAF run (activities.FCAFFixScope).
 type FCAFScope struct {
 	Contract *walletroles.Contract
 	Root     string // the FCAF templates root the contract was loaded from
@@ -172,7 +172,8 @@ type FCAFRoleCoverage struct {
 	// the wallet's last FCAF run.
 	Fix         bool     `json:"fix,omitempty"`
 	FixFixtures []string `json:"fix_fixtures,omitempty"`
-	// Note is the agent's note on the role, empty without one.
+	// Note is the agent's note on the role (RecordFCAFNote), with or without
+	// an action; empty without one.
 	Note string `json:"note"`
 	// State is one of FCAFStates (fcafState).
 	State string `json:"state"`
@@ -325,6 +326,10 @@ func fcafCoverage(
 			newest, newestSaved, profile = record, saved, provenance.FCAFProfile
 		}
 	}
+	notes, err := fcafNotes(app, selection.Organization.Id, selection.Wallet.Id)
+	if err != nil {
+		return nil, nil, nil, err
+	}
 	coverage := []FCAFRoleCoverage{}
 	for _, role := range fcafSuiteRoles(scope) {
 		entry := FCAFRoleCoverage{
@@ -357,6 +362,7 @@ func fcafCoverage(
 				entry.Status = FCAFStale
 			}
 		}
+		entry.Note = notes[role.Name]
 		entry.State = fcafState(entry, nil, time.Time{})
 		coverage = append(coverage, entry)
 	}

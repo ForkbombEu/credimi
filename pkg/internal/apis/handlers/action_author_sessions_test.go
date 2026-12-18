@@ -496,11 +496,11 @@ func TestActionAuthorSessionReadsTheFCAFProgress(t *testing.T) {
 	progress := map[string]any{
 		"current_role": "fcaf-issue-pid",
 		"roles": []map[string]any{
-			{"role": "fcaf-reset-and-onboard", "status": "passed", "key": "a1", "note": ""},
+			{"role": "fcaf-reset-and-onboard", "status": "saved", "key": "a1", "note": ""},
 			{"role": "fcaf-issue-pid", "status": "working", "key": "", "note": ""},
 			{
 				"role":   "fcaf-expect-credential-rejected",
-				"status": "finding",
+				"status": "blocked",
 				"key":    "a2",
 				"note":   "RI-WALLET-009",
 			},
@@ -510,14 +510,14 @@ func TestActionAuthorSessionReadsTheFCAFProgress(t *testing.T) {
 	hostile := map[string]any{
 		"current_role": "evil",
 		"roles": []map[string]any{
-			{"role": "evil", "status": "passed", "key": "a1", "note": ""},
+			{"role": "evil", "status": "saved", "key": "a1", "note": ""},
 			{
 				"role":   "fcaf-reset-and-onboard",
-				"status": "unsupported",
+				"status": "blocked",
 				"key":    "../x",
 				"note":   strings.Repeat("é", 600),
 			},
-			{"role": "fcaf-reset-and-onboard", "status": "passed", "key": "a2", "note": ""},
+			{"role": "fcaf-reset-and-onboard", "status": "saved", "key": "a2", "note": ""},
 			{"role": "fcaf-issue-pid", "status": "done", "key": "a3", "note": ""},
 		},
 	}
@@ -525,7 +525,7 @@ func TestActionAuthorSessionReadsTheFCAFProgress(t *testing.T) {
 	for i := range 100 {
 		hostile["roles"] = append(
 			hostile["roles"].([]map[string]any),
-			map[string]any{"role": fmt.Sprintf("evil-%d", i), "status": "passed"},
+			map[string]any{"role": fmt.Sprintf("evil-%d", i), "status": "saved"},
 		)
 	}
 	hostile["roles"] = append(
@@ -544,9 +544,9 @@ func TestActionAuthorSessionReadsTheFCAFProgress(t *testing.T) {
 			want: &ActionAuthorFCAFProgress{
 				CurrentRole: "fcaf-issue-pid",
 				Roles: []ActionAuthorFCAFRole{
-					{Role: "fcaf-reset-and-onboard", Status: "passed", Key: "a1"},
+					{Role: "fcaf-reset-and-onboard", Status: "saved", Key: "a1"},
 					{Role: "fcaf-issue-pid", Status: "working"},
-					{Role: "fcaf-expect-credential-rejected", Status: "finding", Key: "a2", Note: "RI-WALLET-009"},
+					{Role: "fcaf-expect-credential-rejected", Status: "blocked", Key: "a2", Note: "RI-WALLET-009"},
 				},
 			},
 		},
@@ -557,7 +557,7 @@ func TestActionAuthorSessionReadsTheFCAFProgress(t *testing.T) {
 				Roles: []ActionAuthorFCAFRole{
 					{
 						Role:   "fcaf-reset-and-onboard",
-						Status: "unsupported",
+						Status: "blocked",
 						Note:   strings.Repeat("é", 500),
 					},
 				},

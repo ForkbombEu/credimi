@@ -1099,3 +1099,14 @@ Do not treat an entry here as approved policy until a human maintainer resolves 
 - decision: FCAF sessions always save without a review, on any runner the user can use. The save records no approver; an FCAF session saves only actions of its roles and refuses to replace a published action (an owner unpublishes it first).
 - default risk: a shared runner's owner controls the agent and can write or replace any unpublished FCAF role action of the wallet, with no mark and no undo; its profile notes reach later sessions' prompts. Published actions are protected only by the save's refusal to replace them.
 - follow-up: none.
+
+### 2026-12-18 - FCAF coverage reports facts, not fault verdicts
+
+- status: accepted
+- owner: human maintainer (decided by the user)
+- context: FCAF authoring guessed whose fault every failed wallet step was, the action's or the wallet's, from the role outcome, the Maestro stop kind, wallet checks parsed from the action YAML, Capture's record, opened links and a scenario cascade. It produced a verdict per step (works, the wallet's fault, the action's fault, can't tell), 8 coverage labels, fix targets computed by Credimi, an authoring evidence verdict and the agent's verdict word; every local test exposed a new case and added a rule.
+- question: should Credimi keep judging whose fault a failed step is, or report only what happened?
+- options considered: keep refining the fault rules; report facts only (per step: completed, failed at a Maestro command, or not run with a reason, plus what Capture recorded the wallet doing; per role one of five states: to write, out of date, not run, completed, failed), store every agent note, and let the user pick the failed roles a fix session works on.
+- decision: facts only. Coverage shows the five states and each run's failing and not-run steps as facts; the agent decides while authoring whether its action does the role's job and saves it or ends the role blocked, and its notes live in `fcaf_role_notes`; fix sessions work on the roles the user picks among those that failed in the last pipeline. FCAF tests are unchanged; only the engine's unreached-evidence input is derived from the facts.
+- default risk: a failed role may be the wallet's fault and still show "failed"; only the steps' facts (the failed command, what Capture recorded the wallet doing) and the agent's note tell the user it is not the action's.
+- follow-up: none.

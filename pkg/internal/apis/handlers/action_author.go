@@ -1180,13 +1180,11 @@ const actionAuthorProgressMaxRoles = 64
 
 // fcafProgressStatuses are the statuses of a role in an FCAF campaign.
 var fcafProgressStatuses = map[string]bool{
-	"pending":     true,
-	"working":     true,
-	"passed":      true,
-	"unsupported": true,
-	"finding":     true,
-	"blocked":     true,
-	"skipped":     true,
+	"pending": true,
+	"working": true,
+	"saved":   true,
+	"blocked": true,
+	"skipped": true,
 }
 
 // fcafProgress keeps, from the first actionAuthorProgressMaxRoles roles of the runner's
