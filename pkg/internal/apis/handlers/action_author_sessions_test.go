@@ -1444,7 +1444,7 @@ func TestActionAuthorFCAFCoverage(t *testing.T) {
 			`"warnings":[]`,
 			`"rerun_scenarios":[]`,
 		},
-		NotExpectedContent: []string{`"profile"`},
+		NotExpectedContent: []string{`"profile"`, `"readiness`},
 		TestAppFactory:     setupActionAuthorApp,
 		AfterTestFunc: func(t testing.TB, _ *tests.TestApp, res *http.Response) {
 			decodeBody(t, res, &response)
@@ -1461,7 +1461,10 @@ func TestActionAuthorFCAFCoverage(t *testing.T) {
 	)
 	for _, role := range response.Roles {
 		require.Equal(t, actionauthor.FCAFMissing, role.Status, role.Role)
+		require.Equal(t, actionauthor.FCAFStateToWrite, role.State, role.Role)
 	}
+	require.Equal(t, len(actionauthor.FCAFStates), len(response.StateCounts))
+	require.Equal(t, len(response.Roles), response.StateCounts[actionauthor.FCAFStateToWrite])
 	require.Equal(t, []string{}, response.Warnings)
 
 	for _, tc := range []struct{ wallet, user, reason string }{
@@ -1512,8 +1515,7 @@ func TestActionAuthorFCAFCoverage(t *testing.T) {
 			action.Set("code", "appId: eu.wallet\n---\n- launchApp\n")
 			action.Set("category", "onboarding")
 			action.Set("authoring_provenance", actionauthor.Provenance{
-				FCAFRole:   "fcaf-reset-and-onboard",
-				FCAFResult: &actionauthor.FCAFResult{Status: actionauthor.FCAFResultPassed},
+				FCAFRole: "fcaf-reset-and-onboard",
 			})
 			require.NoError(t, app.Save(action))
 			return app
@@ -1525,7 +1527,8 @@ func TestActionAuthorFCAFCoverage(t *testing.T) {
 	require.Len(t, foreign.Roles, len(response.Roles))
 	for _, role := range foreign.Roles {
 		require.Equal(t, actionauthor.FCAFMissing, role.Status, role.Role)
-		require.Empty(t, role.Result, role.Role)
+		require.Equal(t, actionauthor.FCAFStateToWrite, role.State, role.Role)
+		require.Nil(t, role.Run, role.Role)
 	}
 }
 

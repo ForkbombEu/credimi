@@ -89,10 +89,12 @@ func FCAFScope(ref ActionAuthorSessionRef) (*actionauthor.FCAFScope, error) {
 	return LoadFCAFScope(ref.FCAFSuite)
 }
 
-// FCAFFixScope returns scope with the roles a fix session (ref.FCAFFix)
-// fixes and the fixtures each failed on (actionauthor.FCAFFixCoverage since
-// the session started, reading the Temporal state of runs without a report
-// through state, which may be nil); scope itself for any other session.
+// FCAFFixScope returns scope with the roles a fix session fixes
+// (ref.FCAFFixRoles), each mapped to the contract fixtures of its action's
+// failing steps in the wallet's last FCAF run (actionauthor.FCAFCoverageWithRun,
+// reading the Temporal state of runs without a report through state, which
+// may be nil), empty when that run no longer shows it failing; scope itself
+// for any other session.
 func FCAFFixScope(
 	app core.App,
 	ref ActionAuthorSessionRef,
@@ -100,15 +102,24 @@ func FCAFFixScope(
 	scope *actionauthor.FCAFScope,
 	state actionauthor.FCAFRunStateFunc,
 ) (*actionauthor.FCAFScope, error) {
-	if scope == nil || !ref.FCAFFix {
+	if scope == nil || len(ref.FCAFFixRoles) == 0 {
 		return scope, nil
 	}
-	coverage, _, err := actionauthor.FCAFFixCoverage(app, selection, scope, state, ref.Started)
+	coverage, _, _, err := actionauthor.FCAFCoverageWithRun(app, selection, scope, state)
 	if err != nil {
 		return nil, err
 	}
 	fixed := *scope
-	fixed.Fix = actionauthor.FCAFFixRoles(coverage)
+	fixed.Fix = make(map[string][]string, len(ref.FCAFFixRoles))
+	for _, role := range ref.FCAFFixRoles {
+		fixed.Fix[role] = []string{}
+	}
+	for _, entry := range coverage {
+		if _, fix := fixed.Fix[entry.Role]; fix && entry.Run != nil &&
+			entry.Run.Status == actionauthor.FCAFRunFailing {
+			fixed.Fix[entry.Role] = entry.Run.FailedFixtures()
+		}
+	}
 	return &fixed, nil
 }
 

@@ -26,7 +26,7 @@ const (
 )
 
 // fcafFixSessionLookup fakes a running, Credimi-signed FCAF fix session of
-// the relying-party suite on session's build.
+// the relying-party suite on session's build, fixing fcafFixRole.
 func fcafFixSessionLookup(
 	t *testing.T,
 	app core.App,
@@ -40,7 +40,7 @@ func fcafFixSessionLookup(
 		"actor_id":                  session.ActorID,
 		"mode":                      actionauthor.SessionModeFCAF,
 		"fcaf_suite":                actionauthor.FCAFRelyingPartySuite,
-		"fcaf_fix":                  true,
+		"fcaf_fix_roles":            []string{fcafFixRole},
 	})
 	return lookup
 }
@@ -81,7 +81,6 @@ func seedFCAFFixRun(
 	recordProvenance(t, app, reset, actionauthor.Provenance{
 		FCAFRole:       fcafFixReset,
 		FCAFRoleSHA256: resetRole.SHA256(),
-		FCAFResult:     &actionauthor.FCAFResult{Status: actionauthor.FCAFResultPassed},
 	})
 	selection, err := actionauthor.Select(app, "", session)
 	require.NoError(t, err)
@@ -102,11 +101,10 @@ func seedFCAFFixRun(
 		"role_outcomes": actionauthor.FCAFRoleOutcomes{
 			WalletPrefix: walletPath + "/",
 			Steps: []actionauthor.FCAFStepOutcome{{
-				StepID:  "s0",
-				Action:  reset,
-				Role:    fcafFixReset,
-				Status:  actionauthor.FCAFRunOK,
-				Verdict: actionauthor.FCAFStepWorks,
+				StepID: "s0",
+				Action: reset,
+				Role:   fcafFixReset,
+				Status: actionauthor.FCAFRunOK,
 			}, {
 				StepID:        "s1",
 				Action:        action,
@@ -114,7 +112,6 @@ func seedFCAFFixRun(
 				FixtureID:     reported,
 				Status:        actionauthor.FCAFRunFailing,
 				FailedCommand: `Assert that "Request rejected" is visible`,
-				Verdict:       actionauthor.FCAFStepBroken,
 			}},
 		},
 	})
@@ -146,20 +143,17 @@ func TestFCAFFixSessionListsAndDescribesTheFailedFixtures(t *testing.T) {
 	require.NoError(t, err)
 	fixed := []string{}
 	for _, role := range output.Roles {
-		// The agent never sees the run nor a pipeline verdict.
+		// The agent never sees the run.
 		require.Nil(t, role.Run, role.Role)
-		require.NotEqual(t, actionauthor.FCAFVerdictFromPipeline, role.VerdictSource, role.Role)
 		if role.Fix {
 			fixed = append(fixed, role.Role)
 			require.Equal(t, []string{failed.ID}, role.FixFixtures)
-			require.Equal(t, `Assert that "Request rejected" is visible`, role.FailedCommand)
+		} else {
+			require.Empty(t, role.FixFixtures, role.Role)
 		}
 	}
+	// Only the role the user chose is marked.
 	require.Equal(t, []string{fcafFixRole}, fixed)
-	reset := output.Roles[0]
-	require.Equal(t, fcafFixReset, reset.Role)
-	require.Equal(t, actionauthor.FCAFResultPassed, reset.Verdict, "the agent's own verdict")
-	require.Equal(t, actionauthor.FCAFVerdictFromAuthoring, reset.VerdictSource)
 
 	describe := func(lookup sessionLookup) DescribeActionAuthorFCAFRoleOutput {
 		a := NewDescribeActionAuthorFCAFRoleActivity(app)
@@ -185,28 +179,32 @@ func TestFCAFFixSessionListsAndDescribesTheFailedFixtures(t *testing.T) {
 		require.NotEqual(t, failed.ID, fixture.ID)
 	}
 
-	// The replays of a fix session may cover the failed fixture.
+	// A session without chosen roles fixes nothing.
 	ref := ActionAuthorSessionRef{
 		Mode:      actionauthor.SessionModeFCAF,
 		FCAFSuite: actionauthor.FCAFRelyingPartySuite,
 	}
 	selection, err := actionauthor.Select(app, "", session)
 	require.NoError(t, err)
-	replays := []actionauthor.FCAFReplay{{
-		Fixture: failed.ID, Class: failed.Class, Status: actionauthor.FCAFReplayPassed,
-	}}
 	scope, err := FCAFFixScope(app, ref, selection, testFCAFScope(t), nil)
 	require.NoError(t, err)
-	require.ErrorIs(
-		t,
-		actionauthor.CheckFCAFReplays(scope, replays, fcafFixRole),
-		actionauthor.ErrInvalid,
-	)
-	ref.FCAFFix = true
+	require.Nil(t, scope.Fix)
+
+	// A chosen role fixes the fixtures it failed on in the last run; a chosen
+	// role the run no longer shows failing fixes none.
+	ref.FCAFFixRoles = []string{fcafFixRole, fcafFixReset}
 	scope, err = FCAFFixScope(app, ref, selection, testFCAFScope(t), nil)
 	require.NoError(t, err)
-	require.Equal(t, map[string][]string{fcafFixRole: {failed.ID}}, scope.Fix)
-	require.NoError(t, actionauthor.CheckFCAFReplays(scope, replays, fcafFixRole))
+	require.Equal(t, map[string][]string{
+		fcafFixRole:  {failed.ID},
+		fcafFixReset: {},
+	}, scope.Fix)
+	require.NoError(t, actionauthor.CheckFCAFFixRole(scope, fcafFixRole))
+	require.ErrorIs(
+		t,
+		actionauthor.CheckFCAFFixRole(scope, "fcaf-issue-pid"),
+		actionauthor.ErrForbidden,
+	)
 }
 
 func TestFCAFFixFlagIsSignedByCredimi(t *testing.T) {
@@ -233,7 +231,7 @@ func TestFCAFFixFlagIsSignedByCredimi(t *testing.T) {
 		"actor_id":                  session.ActorID,
 		"mode":                      actionauthor.SessionModeFCAF,
 		"fcaf_suite":                actionauthor.FCAFRelyingPartySuite,
-		"fcaf_fix":                  true,
+		"fcaf_fix_roles":            []string{fcafFixRole},
 		"namespace":                 authorTestNamespace,
 		"organization":              organization,
 		"grant":                     grant,

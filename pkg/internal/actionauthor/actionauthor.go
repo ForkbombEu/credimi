@@ -533,11 +533,6 @@ type SaveRequest struct {
 	FCAF *FCAFScope `json:"-"`
 	// FCAFProfile is the agent's notes on the wallet, kept with an FCAF action.
 	FCAFProfile map[string]any `json:"fcaf_profile,omitempty"`
-	// FCAFResult is the agent's verdict on an FCAF action, kept with it.
-	FCAFResult *FCAFResult `json:"fcaf_result,omitempty"`
-	// FCAFReplays are the action's replays on fixtures of its role's
-	// authoring set, kept with it.
-	FCAFReplays []FCAFReplay `json:"fcaf_replays,omitempty"`
 }
 
 // maxFCAFProfileBytes bounds the JSON encoding of an FCAF profile.
@@ -590,10 +585,6 @@ type Provenance struct {
 	FCAFRoleSHA256 string `json:"fcaf_role_sha256,omitempty"`
 	// FCAFProfile is the agent's notes on the wallet, given with the save.
 	FCAFProfile map[string]any `json:"fcaf_profile,omitempty"`
-	// FCAFResult is the agent's verdict on the FCAF action, given with the save.
-	FCAFResult *FCAFResult `json:"fcaf_result,omitempty"`
-	// FCAFReplays are the action's replays the save carried.
-	FCAFReplays []FCAFReplay `json:"fcaf_replays,omitempty"`
 }
 
 // savedTime is SavedAt as a time: the zero time when it is empty or
@@ -728,44 +719,6 @@ func validFCAFNoteValues(notes []any) bool {
 	return true
 }
 
-// FCAFResult is what the agent found when it wrote an FCAF action: the wallet
-// did the role (passed), cannot do it (unsupported) or does not conform
-// (finding), and its note.
-type FCAFResult struct {
-	Status string `json:"status"`
-	Note   string `json:"note"`
-}
-
-// FCAF result statuses, and the bound of a result's note.
-const (
-	FCAFResultPassed      = "passed"
-	FCAFResultUnsupported = "unsupported"
-	// FCAFResultFinding: the action is right and the wallet does not conform:
-	// it does what the role forbids, or misbehaves on a feature it has.
-	FCAFResultFinding      = "finding"
-	maxFCAFResultNoteRunes = 2000
-)
-
-// CheckFCAFResult refuses a result for an action without an FCAF role, a
-// status other than passed, unsupported or finding, and a note over 2000 characters.
-func CheckFCAFResult(result *FCAFResult, fcafRole string) error {
-	switch {
-	case result == nil:
-		return nil
-	case fcafRole == "":
-		return fmt.Errorf("%w: fcaf_result: only FCAF actions carry a result", ErrInvalid)
-	case result.Status != FCAFResultPassed && result.Status != FCAFResultUnsupported &&
-		result.Status != FCAFResultFinding:
-		return fmt.Errorf(
-			"%w: fcaf_result: status must be passed, unsupported or finding",
-			ErrInvalid,
-		)
-	case utf8.RuneCountInString(result.Note) > maxFCAFResultNoteRunes:
-		return fmt.Errorf("%w: fcaf_result: note is longer than 2000 characters", ErrInvalid)
-	}
-	return nil
-}
-
 // validateAcceptedAction checks the accepted candidate and its code; for an
 // FCAF plan it also checks the plan and code against the role, which it
 // returns, nil otherwise.
@@ -780,9 +733,6 @@ func validateAcceptedAction(in *SaveRequest, selection Selection) (*walletroles.
 	if err := CheckFCAFProfile(in.FCAFProfile, in.Spec.FCAFRole); err != nil {
 		return nil, err
 	}
-	if err := CheckFCAFResult(in.FCAFResult, in.Spec.FCAFRole); err != nil {
-		return nil, err
-	}
 	scope, role, err := ActionCodeScope(&in.Spec, selection, in.PackageID, in.FCAF)
 	if err != nil {
 		return nil, err
@@ -793,9 +743,6 @@ func validateAcceptedAction(in *SaveRequest, selection Selection) (*walletroles.
 			ErrInvalid,
 			role.Name,
 		)
-	}
-	if err := CheckFCAFReplays(in.FCAF, in.FCAFReplays, in.Spec.FCAFRole); err != nil {
-		return nil, err
 	}
 	if problems := ValidateCode(in.Code, scope); len(problems) > 0 {
 		return nil, fmt.Errorf("%w: %s", ErrInvalid, strings.Join(problems, "; "))
@@ -823,8 +770,6 @@ func fcafProvenance(
 	provenance.FCAFRole = role.Name
 	provenance.FCAFRoleSHA256 = role.SHA256()
 	provenance.FCAFProfile = in.FCAFProfile
-	provenance.FCAFResult = in.FCAFResult
-	provenance.FCAFReplays = in.FCAFReplays
 	return nil
 }
 

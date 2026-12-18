@@ -181,6 +181,12 @@ func TestListActionAuthorFCAFRoles(t *testing.T) {
 	)
 	for _, role := range output.Roles {
 		require.Equal(t, actionauthor.FCAFMissing, role.Status, role.Role)
+		require.Equal(t, actionauthor.FCAFStateToWrite, role.State, role.Role)
+		// A session that fixes nothing marks no role, and the listing
+		// carries no pipeline run.
+		require.False(t, role.Fix, role.Role)
+		require.Empty(t, role.FixFixtures, role.Role)
+		require.Nil(t, role.Run, role.Role)
 	}
 
 	// A profile whose PID issuer is jwt-proof misses FCAF's key attestation.
@@ -502,12 +508,6 @@ func TestDescribeFCAFRoleStoredCredentialOffers(t *testing.T) {
 				`"offer":{"credential_id":"`+tc.credential+`"}}]`, string(encoded))
 		})
 	}
-
-	require.NoError(t, actionauthor.CheckFCAFReplays(&scope, []actionauthor.FCAFReplay{{
-		Fixture: offerFixture,
-		Class:   "credential offer, dc+sd-jwt, openid-credential-offer://",
-		Status:  actionauthor.FCAFReplayPassed,
-	}}, getCredential))
 }
 
 func TestCheckActionAuthorFCAFEvidence(t *testing.T) {
@@ -550,19 +550,23 @@ func TestCheckActionAuthorFCAFEvidence(t *testing.T) {
 	require.NoError(t, err)
 	// The fixture's fetches read back the captured session.
 	require.Contains(t, fetched.Load(), "GET /openid4vp/sessions/s1")
-	require.Positive(t, refused.Tests)
+	require.NotEmpty(t, refused.Tests)
 	require.Contains(t, []string{"passed", "failed"}, refused.Status)
-	require.NotEqual(t, actionauthor.FCAFStepBroken, refused.Verdict)
-	require.Empty(t, refused.Defects)
+	for _, test := range refused.Tests {
+		require.NotEmpty(t, test.ID)
+		require.NotNil(t, test.Messages, test.ID)
+	}
 
-	// A strict role's missing screenshot is the action's defect.
+	// Without the screenshot the role's tests look for, a test fails and
+	// says why.
 	other := valid
 	other.Screenshots = []string{"other"}
 	wrong, err := check(other)
 	require.NoError(t, err)
 	require.Equal(t, "failed", wrong.Status)
-	require.Equal(t, actionauthor.FCAFStepBroken, wrong.Verdict)
-	require.NotEmpty(t, wrong.Defects)
+	require.True(t, slices.ContainsFunc(wrong.Tests, func(test FCAFEvidenceTestResult) bool {
+		return test.Status != "passed" && len(test.Messages) > 0
+	}), wrong.Tests)
 
 	chatPlan := actionauthor.Spec{Slot: "onboarding"}
 	for name, tc := range map[string]struct {
@@ -620,39 +624,38 @@ func TestCheckActionAuthorFCAFEvidence(t *testing.T) {
 	}
 }
 
-// TestEvidenceOutputJudgesTheReplay pins that the evidence check judges
-// the report's assertions that did not pass with JudgeFCAFEvidence.
-func TestEvidenceOutputJudgesTheReplay(t *testing.T) {
+// TestEvidenceOutputReportsEachTest pins that the evidence check reports
+// every test with the messages of its assertions that did not pass.
+func TestEvidenceOutputReportsEachTest(t *testing.T) {
 	output := evidenceOutput(engine.Report{Tests: []engine.TestResult{
 		{
 			ID:     "T1",
 			Status: validators.StatusFail,
 			Assertions: []engine.AssertionResult{
-				{ID: "pass", Status: validators.StatusPass},
+				{ID: "pass", Status: validators.StatusPass, Message: "seen"},
 				{
 					ID:        "shot",
 					Validator: "evidence.screenshot_named",
 					Status:    validators.StatusFail,
 					Message:   "no screenshot request-refused",
-					Details:   map[string]any{validators.DetailScreenshot: "request-refused"},
 				},
 			},
 		},
 		{
-			ID:     "T2",
-			Status: validators.StatusBlocked,
-			Assertions: []engine.AssertionResult{{
-				ID: "missing", Status: validators.StatusBlocked,
-				Details: map[string]any{engine.DetailBlocked: engine.BlockedMissingEvidence},
-			}},
+			ID:      "T2",
+			Status:  validators.StatusBlocked,
+			Message: "missing evidence",
 		},
-	}}, walletroles.Role{Outcome: walletroles.OutcomeRejection})
-	require.Equal(t, "failed", output.Status)
-	require.Equal(t, 2, output.Tests)
-	require.Equal(t, actionauthor.FCAFStepBroken, output.Verdict)
-	require.Equal(t, []string{"T1: no screenshot request-refused"}, output.Defects)
-	require.Equal(t, []string{"T2"}, output.Blocked)
-	require.Empty(t, output.Findings)
+		{ID: "T3", Status: validators.StatusPass},
+	}})
+	require.Equal(t, CheckActionAuthorFCAFEvidenceOutput{
+		Status: "failed",
+		Tests: []FCAFEvidenceTestResult{
+			{ID: "T1", Status: "failed", Messages: []string{"no screenshot request-refused"}},
+			{ID: "T2", Status: "blocked", Messages: []string{"missing evidence"}},
+			{ID: "T3", Status: "passed", Messages: []string{}},
+		},
+	}, output)
 }
 
 // A test reading a field of the response that created the request (test 064
@@ -696,7 +699,7 @@ func TestCheckActionAuthorFCAFEvidenceReadsTheCreateStepFields(t *testing.T) {
 	const redirect = "https://verifier.example/openid4vp/redirect"
 	output, err := check(map[string]string{"session_id": "s1", "redirect_uri": redirect})
 	require.NoError(t, err)
-	require.Equal(t, len(fixture.TestIDs), output.Tests)
+	require.Len(t, output.Tests, len(fixture.TestIDs))
 
 	// The engine gets the captured redirect_uri as test 064's callback evidence.
 	contractFixture, err := fcafEvidenceFixture(scope, role, fixture.ID)
@@ -754,10 +757,6 @@ func fcafResetSave(
 			FCAFRole: role.Name,
 		},
 		BatchKey: "a1",
-		FCAFResult: &actionauthor.FCAFResult{
-			Status: actionauthor.FCAFResultPassed,
-			Note:   "reset done",
-		},
 	}
 }
 
@@ -780,15 +779,6 @@ func TestFCAFSessionSavesWithoutApproval(t *testing.T) {
 		app, session, namespace := authorSaveFixture(t)
 		payload := fcafResetSave(t, app, session, namespace)
 		payload.FCAFProfile = map[string]any{"pin": "123456"}
-		payload.FCAFResult = &actionauthor.FCAFResult{
-			Status: actionauthor.FCAFResultUnsupported,
-			Note:   "no Deny button",
-		}
-
-		invalid := payload
-		invalid.FCAFResult = &actionauthor.FCAFResult{Status: "great"}
-		_, err := save(app, session, invalid)
-		require.ErrorContains(t, err, "fcaf_result: status must be passed, unsupported or finding")
 
 		receipt, err := save(app, session, payload)
 		require.NoError(t, err)
@@ -801,7 +791,6 @@ func TestFCAFSessionSavesWithoutApproval(t *testing.T) {
 			json.Unmarshal([]byte(record.GetString("authoring_provenance")), &stored),
 		)
 		require.Equal(t, payload.FCAFProfile, stored.FCAFProfile)
-		require.Equal(t, payload.FCAFResult, stored.FCAFResult)
 		require.Empty(t, stored.ApproverID)
 		require.Empty(t, stored.ApprovedAt)
 	})
@@ -811,7 +800,6 @@ func TestFCAFSessionSavesWithoutApproval(t *testing.T) {
 		payload := fcafResetSave(t, app, session, namespace)
 		payload.Name = "Install helper"
 		payload.Spec.FCAFRole = ""
-		payload.FCAFResult = nil
 		target := seedAuthorAction(t, app, session, "Onboard", oldCode)
 		replacing := payload
 		replacing.Spec.Replaces = &actionauthor.ReplaceSpec{Action: target}
@@ -887,7 +875,7 @@ func TestFCAFEvidenceStatusIgnoresNotApplicableAndSkippedTests(t *testing.T) {
 	// applicable or skipped test is not a wallet finding.
 	require.Equal(t, "passed", evidenceOutput(report(
 		validators.StatusPass, validators.StatusNotApplicable, validators.StatusSkipped,
-	), walletroles.Role{}).Status)
+	)).Status)
 	for _, status := range []validators.Status{
 		validators.StatusFail, validators.StatusBlocked, validators.StatusError,
 		validators.StatusInconclusive,
@@ -895,7 +883,7 @@ func TestFCAFEvidenceStatusIgnoresNotApplicableAndSkippedTests(t *testing.T) {
 		require.Equal(
 			t,
 			"failed",
-			evidenceOutput(report(validators.StatusPass, status), walletroles.Role{}).Status,
+			evidenceOutput(report(validators.StatusPass, status)).Status,
 			status,
 		)
 	}

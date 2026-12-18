@@ -690,12 +690,6 @@ func flowReport(report *mobile.FlowReport) *maestroflow.Report {
 			Depth:       command.Depth,
 		}
 	}
-	if report.OpenedLinks != nil {
-		converted.OpenedLinks = make(map[string]maestroflow.OpenedLink, len(report.OpenedLinks))
-		for key, link := range report.OpenedLinks {
-			converted.OpenedLinks[key] = maestroflow.OpenedLink{Browser: link.Browser}
-		}
-	}
 	if link := report.UnhandledLink; link != nil {
 		converted.UnhandledLink = &maestroflow.UnhandledLink{
 			Command:    link.Command,

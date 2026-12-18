@@ -264,9 +264,8 @@ type storedFCAFReport struct {
 
 // fcafRoleOutcomes reads how each wallet action of the run did from its
 // definition and its steps' ends, naming each action's role from its saved
-// fcaf_role and judging each step with the role contract (LoadFCAFContract)
-// and the wallet checks of the action's code; nil without a run. It fails
-// when the suite's scenarios or the role contract do not load.
+// fcaf_role; nil without a run. It fails when the suite's scenarios do not
+// load.
 func fcafRoleOutcomes(
 	app core.App,
 	run *pipelinehistory.Run,
@@ -283,29 +282,21 @@ func fcafRoleOutcomes(
 	for _, path := range paths {
 		scenarioFiles[aggregate.ScenarioPrefix(suite, path)] = filepath.Base(path)
 	}
-	contract, err := LoadFCAFContract()
-	if err != nil {
-		return nil, fmt.Errorf("load FCAF role contract: %w", err)
-	}
-	return fcafRoleOutcomesWith(app, run, scenarioFiles, contract), nil
+	return fcafRoleOutcomesWith(app, run, scenarioFiles), nil
 }
 
 // fcafRoleOutcomesWith is fcafRoleOutcomes with the scenario files of the
-// suite and the role contract.
+// suite.
 func fcafRoleOutcomesWith(
 	app core.App,
 	run *pipelinehistory.Run,
 	scenarioFiles map[string]string,
-	contract *walletroles.Contract,
 ) *actionauthor.FCAFRoleOutcomes {
-	walletChecks := actionauthor.WalletCheckFailures(app, contract)
 	return actionauthor.FCAFRoleOutcomesOf(
 		run.Definition,
 		fcafStepResults(run),
 		scenarioFiles,
 		actionauthor.FCAFActionRoles(app),
-		contract,
-		walletChecks,
 	)
 }
 

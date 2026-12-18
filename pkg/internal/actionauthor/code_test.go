@@ -1233,160 +1233,6 @@ func TestValidateCodeChatRefusesFCAFCommands(t *testing.T) {
 	}, ValidateCode(code, CodeScope{AppIDs: []string{codeTestWallet}}))
 }
 
-func TestWalletCheckFailureCommands(t *testing.T) {
-	const header = "appId: eu.wallet\n---\n"
-	const branch = "- runFlow:\n    when:\n      visible: \"Requested data\"\n    commands:\n"
-	cases := []struct {
-		name    string
-		code    string
-		outcome walletroles.Outcome
-		want    []string
-	}{
-		{
-			name: "unlabelled in a conditional runFlow",
-			code: header + "- launchApp\n" + branch + "      - assertTrue: false\n",
-			want: []string{WalletCheckFailureMaestroText},
-		},
-		{
-			name: "labelled in a conditional runFlow",
-			code: header + branch +
-				"      - assertTrue:\n          condition: \"false\"\n          label: \"Accepted it\"\n",
-			want: []string{"Accepted it"},
-		},
-		{
-			name: "top level is not a wallet check",
-			code: header + "- launchApp\n- assertTrue: false\n" +
-				"- assertTrue:\n    condition: \"false\"\n    label: \"Accepted it\"\n",
-		},
-		{
-			name: "runFlow without when is not a wallet check",
-			code: header + "- runFlow:\n    commands:\n      - assertTrue: false\n",
-		},
-		{
-			name: "nested in a retry of a conditional runFlow",
-			code: header + branch +
-				"      - retry:\n          maxRetries: 1\n          commands:\n" +
-				"            - assertTrue: false\n",
-			want: []string{WalletCheckFailureMaestroText},
-		},
-		{
-			name: "labelled assertions after the last interaction of the branch",
-			code: header + "- assertVisible:\n    text: \"Welcome\"\n    label: \"Home shown\"\n" +
-				branch +
-				"      - assertVisible:\n          text: \"Given Name\"\n" +
-				"          label: \"Consent lists the data\"\n" +
-				"      - tapOn: \"Share\"\n" +
-				"      - assertNotVisible:\n          text: \".*shared.*\"\n" +
-				"          label: \"Wallet must not complete it\"\n" +
-				"      - assertTrue:\n          condition: \"false\"\n          label: \"Showed consent\"\n",
-			want: []string{"Wallet must not complete it", "Showed consent"},
-		},
-		{
-			name: "labelled assertion in a nested list of the branch",
-			code: header + branch +
-				"      - tapOn: \"Share\"\n" +
-				"      - retry:\n          commands:\n" +
-				"            - assertNotVisible:\n                text: \".*shared.*\"\n" +
-				"                label: \"Wallet must not complete it\"\n" +
-				"      - assertTrue: false\n",
-			want: []string{"Wallet must not complete it", WalletCheckFailureMaestroText},
-		},
-		{
-			name: "labelled assertion before a nested interaction",
-			code: header + branch +
-				"      - assertNotVisible:\n          text: \".*shared.*\"\n" +
-				"          label: \"Wallet must not complete it\"\n" +
-				"      - retry:\n          commands:\n            - tapOn: \"Share\"\n" +
-				"      - assertTrue: false\n",
-			want: []string{WalletCheckFailureMaestroText},
-		},
-		{
-			name: "labelled assertion of a branch without a deliberate failure",
-			code: header + branch + "      - tapOn: \"Share\"\n" +
-				"      - assertNotVisible:\n          text: \".*shared.*\"\n" +
-				"          label: \"Wallet must not complete it\"\n",
-		},
-		{
-			name: "duplicate label",
-			code: header + "- assertVisible:\n    text: \"Home\"\n    label: \"Back home\"\n" +
-				branch + "      - tapOn: \"Share\"\n" +
-				"      - assertVisible:\n          text: \"Home\"\n          label: \"Back home\"\n" +
-				"      - assertTrue: false\n",
-			want: []string{WalletCheckFailureMaestroText},
-		},
-		{
-			name: "assertNotVisible of a strict-rejection role",
-			code: header + "- tapOn: \"Accept\"\n- assertNotVisible: \"View details\"\n" +
-				"- assertNotVisible:\n    text: \".*shared.*\"\n    label: \"Not shared\"\n" +
-				"- assertNotVisible:\n    id: \"eu.wallet:id/done\"\n" +
-				"- assertNotVisible:\n    text: \"Done\"\n    id: \"eu.wallet:id/done\"\n" +
-				"- assertNotVisible:\n    text: \"Maybe\"\n    optional: true\n" +
-				"- assertNotVisible:\n    text: \"Share\"\n    enabled: true\n",
-			outcome: walletroles.OutcomeRejection,
-			want: []string{
-				`Assert that "View details" is not visible`,
-				"Not shared",
-				`Assert that id: eu.wallet:id/done is not visible`,
-				`Assert that "Done", id: eu.wallet:id/done is not visible`,
-			},
-		},
-		{
-			name:    "assertNotVisible of another role",
-			code:    header + "- tapOn: \"Accept\"\n- assertNotVisible: \"View details\"\n",
-			outcome: walletroles.OutcomeTolerant,
-		},
-		{
-			name: "none",
-			code: header + "- launchApp\n- assertTrue: ${output.ok}\n",
-		},
-		{
-			name: "no command list",
-			code: "- assertTrue: false\n",
-		},
-		{
-			name: "invalid YAML",
-			code: header + "- assertTrue: [false\n",
-		},
-	}
-	for _, tc := range cases {
-		t.Run(tc.name, func(t *testing.T) {
-			assert.Equal(t, tc.want, WalletCheckFailureCommands(tc.code, tc.outcome))
-		})
-	}
-}
-
-// TestWalletCheckFailureCommandsOfReferences pins the wallet checks of the
-// strict-rejection reference flows: their assertNotVisible checks, by
-// Maestro's text or label, and the labelled checks of the consent branch.
-func TestWalletCheckFailureCommandsOfReferences(t *testing.T) {
-	contract := fcafTestScope(t).Contract
-	cases := map[string][]string{
-		"fcaf-expect-request-rejected": {
-			"Wallet must not complete a presentation for a rejected request",
-			"Wallet displayed consent for a request it must reject",
-		},
-		"fcaf-expect-credential-rejected": {`Assert that "View details" is not visible`},
-		"fcaf-dc-api-expect-rejected": {
-			`Assert that "Share" is not visible`,
-			`Assert that ".*Presentation accepted.*" is not visible`,
-		},
-		"fcaf-user-authentication-failed": {
-			`Assert that ".*successfully shared.*" is not visible`,
-		},
-	}
-	for name, want := range cases {
-		t.Run(name, func(t *testing.T) {
-			role, ok := contract.Role(name)
-			require.True(t, ok)
-			require.Equal(t, walletroles.OutcomeRejection, role.Outcome)
-			assert.Equal(t, want, WalletCheckFailureCommands(role.ReferenceCode, role.Outcome))
-		})
-	}
-	// The consent branch's labelled checks hold for any role.
-	role, _ := contract.Role("fcaf-expect-request-rejected")
-	assert.Equal(t, cases[role.Name], WalletCheckFailureCommands(role.ReferenceCode, ""))
-}
-
 // codeLoopingAlias is an action whose runFlow lists itself through an alias.
 const codeLoopingAlias = "appId: eu.europa.ec.euidi\n---\n" +
 	"- launchApp\n" +
@@ -1415,24 +1261,22 @@ func codeAliasChain(levels int) string {
 // alias chain neither recurse forever nor walk every expanded node: the
 // walks return, and the command checks still reach a command after the
 // chain. A cycle is skipped, so the looping alias is checked whole. The
-// chain spends the budget of the walks that follow every path (wallet checks,
-// screenshots, FCAF tap anchors), so it reads no wallet check and an FCAF
-// role refuses it with CodeTooLargeProblem, after what it found; a chat
-// action's walks enter each node once, so they check the chain whole.
+// chain spends the budget of the walks that follow every path (screenshots,
+// FCAF tap anchors), so an FCAF role refuses it with CodeTooLargeProblem,
+// after what it found; a chat action's walks enter each node once, so they
+// check the chain whole.
 func TestCodeWalksBoundAliases(t *testing.T) {
 	role, ok := fcafTestScope(t).Contract.Role("fcaf-expect-request-rejected")
 	require.True(t, ok)
 	chat := CodeScope{AppIDs: []string{"eu.europa.ec.euidi"}}
 	for name, tc := range map[string]struct {
 		code    string
-		checks  []string
 		stopped bool
 	}{
-		"looping alias": {codeLoopingAlias, []string{WalletCheckFailureMaestroText}, false},
-		"alias chain":   {codeAliasChain(30), nil, true},
+		"looping alias": {codeLoopingAlias, false},
+		"alias chain":   {codeAliasChain(30), true},
 	} {
 		t.Run(name, func(t *testing.T) {
-			assert.Equal(t, tc.checks, WalletCheckFailureCommands(tc.code, role.Outcome))
 			problems := ValidateCode(tc.code, fcafRoleCodeScope(role))
 			if tc.stopped {
 				require.NotEmpty(t, problems)
@@ -1573,11 +1417,6 @@ func TestCodeWalksBoundWork(t *testing.T) {
 	require.True(t, ok)
 	wide := codeWideAliasChain(150000, 17)
 	wideBound := codeParseBound(t, wide)
-	t.Run("wide mapping: wallet checks", func(t *testing.T) {
-		codeWithin(t, wideBound, func() {
-			assert.Nil(t, WalletCheckFailureCommands(wide, role.Outcome))
-		})
-	})
 	t.Run("wide mapping: validation", func(t *testing.T) {
 		codeWithin(t, wideBound, func() {
 			problems := ValidateCode(wide, fcafRoleCodeScope(role))
@@ -1618,30 +1457,6 @@ func TestCodeWalksBoundWork(t *testing.T) {
 			assert.Equal(t, CodeTooLargeProblem, problems[maxCodeProblems-1])
 		})
 	})
-}
-
-// TestWalletCheckFailureCommandsSpentBudget pins that a label is counted
-// over the whole code, not only where the check walk got to: when an alias
-// chain spends the walk's budget, a later command could share the label of
-// a check found before it, so no failure is read as a wallet check.
-func TestWalletCheckFailureCommandsSpentBudget(t *testing.T) {
-	check := "appId: eu.europa.ec.euidi\n---\n- launchApp\n" +
-		"- runFlow:\n    when:\n      visible: \"Requested data\"\n    commands:\n" +
-		"      - assertTrue:\n          condition: \"false\"\n          label: Shared\n"
-	tap := "- runFlow:\n    commands:\n      - tapOn:\n          text: \"Share\"\n" +
-		"          label: Shared\n"
-	var chain strings.Builder
-	chain.WriteString("- runFlow: &b0\n    when:\n      visible: \"Never\"\n" +
-		"    commands:\n      - back\n")
-	for i := 1; i <= 30; i++ {
-		fmt.Fprintf(&chain, "- runFlow: &b%d\n    commands:\n      - runFlow: *b%d\n"+
-			"      - runFlow: *b%d\n", i, i-1, i-1)
-	}
-	outcome := walletroles.OutcomeRejection
-	assert.Equal(t, []string{"Shared"}, WalletCheckFailureCommands(check, outcome))
-	assert.Empty(t, WalletCheckFailureCommands(check+tap, outcome))
-	assert.Nil(t, WalletCheckFailureCommands(check+chain.String()+tap, outcome))
-	assert.Nil(t, WalletCheckFailureCommands(check+chain.String(), outcome))
 }
 
 // fcafRolePlan is a valid plan of the named role of the test scope: its slot,

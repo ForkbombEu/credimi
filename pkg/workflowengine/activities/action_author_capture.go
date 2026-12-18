@@ -15,7 +15,6 @@ import (
 	"github.com/forkbombeu/credimi/pkg/fcaf/walletroles"
 	"github.com/forkbombeu/credimi/pkg/internal/actionauthor"
 	"github.com/forkbombeu/credimi/pkg/workflowengine"
-	"github.com/forkbombeu/credimi/pkg/workflowengine/maestroflow"
 	"github.com/pocketbase/pocketbase/core"
 )
 
@@ -28,32 +27,22 @@ const ReadActionAuthorCaptureSessionActivityName = "Read action author capture s
 const captureSessionPath = "/sessions/${session_id}"
 
 // ReadActionAuthorCaptureSessionInput is a candidate's plan, the fixture its
-// replay ran, the values captured when the fixture's parameter was
-// generated, how the replay ended (Passed, and Flow, the replay's Maestro
-// flow report: its failed command, the links it opened and the link no app
-// handled; nil when unknown) and the candidate's Code (for its wallet
-// checks).
+// replay ran and the values captured when the fixture's parameter was
+// generated.
 type ReadActionAuthorCaptureSessionInput struct {
-	Plan     actionauthor.Spec   `json:"plan"`
-	Fixture  string              `json:"fixture"`
-	Captures map[string]string   `json:"captures"`
-	Passed   bool                `json:"passed"`
-	Flow     *maestroflow.Report `json:"flow_report"`
-	Code     string              `json:"code"`
+	Plan     actionauthor.Spec `json:"plan"`
+	Fixture  string            `json:"fixture"`
+	Captures map[string]string `json:"captures"`
 }
 
 // ReadActionAuthorCaptureSessionOutput is the Capture session of a
-// fixture's session fetch (captureSessionPath): Status the session's status,
-// Wallet, Stop and Verdict the replay's judgement (actionauthor.JudgeFCAFStep,
-// as a pipeline step without a run-level notification); all empty for a
-// fixture without that fetch and for a failed replay whose flow report gives
-// it no stop of its own (actionauthor.FCAFFlowStop), which a pipeline counts
-// not run.
+// fixture's session fetch (captureSessionPath): Status the session's status
+// and Wallet what Capture recorded the wallet doing
+// (validators.DescribeCaptureSession; empty when Capture cannot tell). Both
+// are empty for a fixture without that fetch.
 type ReadActionAuthorCaptureSessionOutput struct {
-	Status  string `json:"status"`
-	Wallet  string `json:"wallet"`
-	Stop    string `json:"stop"`
-	Verdict string `json:"verdict"`
+	Status string `json:"status"`
+	Wallet string `json:"wallet"`
 }
 
 // ReadActionAuthorCaptureSessionActivity reads the Capture session of a
@@ -143,30 +132,6 @@ func (a *ReadActionAuthorCaptureSessionActivity) readSession(
 	if !ok {
 		return output, nil
 	}
-	// fcafEvidenceFixture found the fixture, so the contract knows the role.
-	role, _ := scope.Contract.Role(plan.FCAFRole)
-	facts := actionauthor.FCAFStepFacts{
-		Outcome: role.Outcome,
-		Link:    len(role.Parameters) > 0,
-		Passed:  payload.Passed,
-	}
-	if facts.Link {
-		facts.LinkKey = role.Parameters[0]
-	}
-	if !payload.Passed {
-		var stopped bool
-		facts.FailedCommand, facts.UnhandledLink, stopped = actionauthor.FCAFFlowStop(
-			payload.Flow, facts.LinkKey,
-		)
-		if !stopped {
-			// As a pipeline counts it not run: no stop of its own to judge.
-			return output, nil
-		}
-		facts.WalletChecks = actionauthor.WalletCheckFailureCommands(payload.Code, role.Outcome)
-	}
-	if payload.Flow != nil {
-		facts.OpenedLinks = payload.Flow.OpenedLinks
-	}
 	sessionID, err := fcafCapturedSessionID(payload.Captures)
 	if err != nil {
 		return ReadActionAuthorCaptureSessionOutput{}, err
@@ -177,9 +142,7 @@ func (a *ReadActionAuthorCaptureSessionActivity) readSession(
 	}
 	body, _ := response["body"].(map[string]any)
 	output.Status, _ = body["status"].(string)
-	facts.Capture = validators.DescribeCaptureSession(body)
-	judged := actionauthor.JudgeFCAFStep(facts)
-	output.Wallet, output.Stop, output.Verdict = string(judged.Wallet), judged.Stop, judged.Verdict
+	output.Wallet = string(validators.DescribeCaptureSession(body).Wallet)
 	return output, nil
 }
 

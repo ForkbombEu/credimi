@@ -24,10 +24,6 @@ type Report struct {
 	// FailedCommand is the first command Maestro reported FAILED that has no
 	// FAILED command inside it; "" when none.
 	FailedCommand string `json:"failed_command,omitempty"`
-	// OpenedLinks holds, per step parameter whose exact value a completed
-	// openLink opened, whether only in the browser; empty when none opened,
-	// nil when unknown.
-	OpenedLinks map[string]OpenedLink `json:"opened_links"`
 	// UnhandledLink is the direct openLink that ended the flow because no app
 	// on the device handles its link; nil otherwise.
 	UnhandledLink *UnhandledLink `json:"unhandled_link,omitempty"`
@@ -47,11 +43,6 @@ const (
 	StatusCompleted = "COMPLETED"
 	StatusFailed    = "FAILED"
 )
-
-// OpenedLink says how a flow opened a parameter's link.
-type OpenedLink struct {
-	Browser bool `json:"browser"`
-}
 
 // UnhandledLink is an openLink Android could not resolve to any app.
 type UnhandledLink struct {

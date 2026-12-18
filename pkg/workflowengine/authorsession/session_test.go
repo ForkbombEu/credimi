@@ -763,12 +763,12 @@ func TestSessionFCAFModeUsesLongerAgentTimeout(t *testing.T) {
 func TestSessionFixModeReachesTheAgent(t *testing.T) {
 	h := newSessionHarness(t, "android_emulator")
 	session := fcafSessionInput()
-	session.FCAFFix = true
+	session.FCAFFixRoles = []string{"fcaf-expect-request-rejected"}
 
 	require.NoError(t, h.run(session))
 
 	require.NotNil(t, h.childContext)
-	require.True(t, h.childContext.FCAFFix)
+	require.Equal(t, []string{"fcaf-expect-request-rejected"}, h.childContext.FCAFFixRoles)
 }
 
 func TestSessionRejectsInvalidMode(t *testing.T) {
@@ -777,7 +777,7 @@ func TestSessionRejectsInvalidMode(t *testing.T) {
 		platform string
 		mode     string
 		suite    string
-		fix      bool
+		fix      []string
 		want     string
 	}{
 		{
@@ -802,8 +802,8 @@ func TestSessionRejectsInvalidMode(t *testing.T) {
 		{
 			name:     "fix in a chat",
 			platform: actionauthor.PlatformAndroid,
-			fix:      true,
-			want:     "fcaf_fix needs mode fcaf",
+			fix:      []string{"fcaf-expect-request-rejected"},
+			want:     "fcaf_fix_roles needs mode fcaf",
 		},
 	}
 	for _, tc := range tests {
@@ -812,7 +812,7 @@ func TestSessionRejectsInvalidMode(t *testing.T) {
 			session := sessionInput(tc.platform)
 			session.Mode = tc.mode
 			session.FCAFSuite = tc.suite
-			session.FCAFFix = tc.fix
+			session.FCAFFixRoles = tc.fix
 
 			require.ErrorContains(t, h.run(session), tc.want)
 			require.Nil(t, h.childContext)

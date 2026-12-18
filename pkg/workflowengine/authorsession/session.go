@@ -91,11 +91,11 @@ type SessionInput struct {
 	Grant string `json:"grant,omitempty"`
 	// Mode is actionauthor.SessionModeFCAF for an FCAF authoring session,
 	// empty for chat; FCAFSuite is the suite an FCAF session authors;
-	// FCAFFix is set for an FCAF session that fixes the roles failing in the
-	// wallet's last FCAF pipeline run.
-	Mode      string `json:"mode,omitempty"`
-	FCAFSuite string `json:"fcaf_suite,omitempty"`
-	FCAFFix   bool   `json:"fcaf_fix,omitempty"`
+	// FCAFFixRoles are the roles an FCAF fix session fixes, which the user
+	// chose among those that failed in the wallet's last FCAF pipeline run.
+	Mode         string   `json:"mode,omitempty"`
+	FCAFSuite    string   `json:"fcaf_suite,omitempty"`
+	FCAFFixRoles []string `json:"fcaf_fix_roles,omitempty"`
 }
 
 // AuthoringBuild is the resolved build the agent authors against. Store
@@ -134,7 +134,7 @@ type AuthoringContext struct {
 	Device                  AuthoringDevice `json:"device"`
 	Mode                    string          `json:"mode,omitempty"`
 	FCAFSuite               string          `json:"fcaf_suite,omitempty"`
-	FCAFFix                 bool            `json:"fcaf_fix,omitempty"`
+	FCAFFixRoles            []string        `json:"fcaf_fix_roles,omitempty"`
 }
 
 // Workflow is the "Action author session" workflow.
@@ -227,8 +227,8 @@ func (w *Workflow) ExecuteWorkflow(
 	}
 	switch session.Mode {
 	case "":
-		if session.FCAFFix {
-			return result, invalidSessionError("fcaf_fix needs mode fcaf")
+		if len(session.FCAFFixRoles) > 0 {
+			return result, invalidSessionError("fcaf_fix_roles needs mode fcaf")
 		}
 	case actionauthor.SessionModeFCAF:
 		if session.FCAFSuite != actionauthor.FCAFRelyingPartySuite ||
@@ -436,7 +436,7 @@ func authoringContext(
 		Platform:                session.Platform,
 		Mode:                    session.Mode,
 		FCAFSuite:               session.FCAFSuite,
-		FCAFFix:                 session.FCAFFix,
+		FCAFFixRoles:            session.FCAFFixRoles,
 		Build: AuthoringBuild{
 			WalletID:          build.WalletID,
 			VersionID:         build.VersionID,

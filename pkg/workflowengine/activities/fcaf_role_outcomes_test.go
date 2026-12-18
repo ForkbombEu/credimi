@@ -259,27 +259,95 @@ func TestFCAFValidationActivityStoresRoleOutcomes(t *testing.T) {
 		{
 			StepID: aggregate.PreludeStepID, Action: outcomeWallet + "fcaf-reset-and-onboard",
 			Role: "fcaf-reset-and-onboard", Status: actionauthor.FCAFRunOK,
-			Verdict: actionauthor.FCAFStepWorks,
 		},
 		{
 			StepID: prefix + "-present", Action: outcomeWallet + "fcaf-issue-pid",
 			Role: "fcaf-issue-pid", FixtureID: fixture + "present", Status: actionauthor.FCAFRunOK,
-			Verdict: actionauthor.FCAFStepWorks,
 		},
 		{
 			StepID: prefix + "-present", Action: outcomeWallet + "fcaf-engagement-haip-vp",
 			Role: "fcaf-engagement-haip-vp", FixtureID: fixture + "present",
+			// The step failed at a Maestro command; no Capture session of
+			// the step says what the wallet did.
 			Status: actionauthor.FCAFRunFailing, FailedCommand: `Tap on "Share"`,
-			// The role opens a link, and no Capture session says what the
-			// wallet did with it.
-			Stop: actionauthor.FCAFStopInteraction, Verdict: actionauthor.FCAFStepUnjudged,
 		},
 		{
 			StepID: prefix + "-again", Action: outcomeWallet + "fcaf-expect-request-rejected",
 			Role: "fcaf-expect-request-rejected", FixtureID: fixture + "again",
-			Status: actionauthor.FCAFRunNotRun,
+			Status: actionauthor.FCAFRunNotRun, NotRunReason: actionauthor.FCAFNotRunNotReached,
 		},
 	}, stored.RoleOutcomes.Steps)
+}
+
+// TestFCAFUnreachedEvidenceFollowsStepFacts pins that the evidence of a
+// wallet step is unreached when the step did not run, or failed while
+// Capture recorded no wallet request; a failure after the wallet answered,
+// or at a link no app handles, leaves its evidence to the tests.
+func TestFCAFUnreachedEvidenceFollowsStepFacts(t *testing.T) {
+	const action = outcomeWallet + "fcaf-engagement-haip-vp"
+	run := &pipelinehistory.Run{Definition: &pipelineinternal.WorkflowDefinition{
+		Steps: []pipelineinternal.StepDefinition{{StepSpec: pipelineinternal.StepSpec{
+			ID:   "present",
+			Use:  actionauthor.StepUseMobileAutomation,
+			With: pipelineinternal.StepInputs{Payload: map[string]any{"action_id": action}},
+		}}},
+	}}
+	leaves := collectFCAFEvidenceLeaves(map[string]any{
+		"present": map[string]any{
+			"output": map[string]any{"shot": "${{ present.outputs.screenshot }}"},
+		},
+	})
+	unreached := map[string]string{"present.outputs.shot": "present"}
+	for name, tc := range map[string]struct {
+		outcome actionauthor.FCAFStepOutcome
+		want    map[string]string
+	}{
+		"not run": {
+			outcome: actionauthor.FCAFStepOutcome{
+				Status: actionauthor.FCAFRunNotRun, NotRunReason: actionauthor.FCAFNotRunNotReached,
+			},
+			want: unreached,
+		},
+		"failed, wallet never received the request": {
+			outcome: actionauthor.FCAFStepOutcome{
+				Status: actionauthor.FCAFRunFailing, Wallet: "not_received",
+			},
+			want: unreached,
+		},
+		"failed without a Capture read-back": {
+			outcome: actionauthor.FCAFStepOutcome{Status: actionauthor.FCAFRunFailing},
+			want:    unreached,
+		},
+		"failed after the wallet completed": {
+			outcome: actionauthor.FCAFStepOutcome{
+				Status: actionauthor.FCAFRunFailing, Wallet: "completed",
+			},
+			want: map[string]string{},
+		},
+		"failed at an unhandled link": {
+			outcome: actionauthor.FCAFStepOutcome{
+				Status: actionauthor.FCAFRunFailing, UnhandledLink: true,
+			},
+			want: map[string]string{},
+		},
+		"completed": {
+			outcome: actionauthor.FCAFStepOutcome{Status: actionauthor.FCAFRunOK},
+			want:    map[string]string{},
+		},
+	} {
+		t.Run(name, func(t *testing.T) {
+			outcome := tc.outcome
+			outcome.StepID, outcome.Action = "present", action
+			require.Equal(
+				t,
+				tc.want,
+				fcafUnreachedEvidence(leaves, run, &actionauthor.FCAFRoleOutcomes{
+					WalletPrefix: outcomeWallet,
+					Steps:        []actionauthor.FCAFStepOutcome{outcome},
+				}),
+			)
+		})
+	}
 }
 
 // TestFCAFRoleOutcomesRefusesASuiteWithoutScenarios pins that a run is not

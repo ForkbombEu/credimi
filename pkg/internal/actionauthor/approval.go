@@ -7,6 +7,7 @@ package actionauthor
 import (
 	"errors"
 	"fmt"
+	"reflect"
 	"time"
 
 	"github.com/forkbombeu/credimi/pkg/internal/canonify"
@@ -85,9 +86,9 @@ type SessionGrant struct {
 	Mode string `json:"mode,omitempty"`
 	// FCAFSuite is the suite an FCAF session authors, empty for chat.
 	FCAFSuite string `json:"fcaf_suite,omitempty"`
-	// FCAFFix is set for an FCAF session that fixes the roles failing in the
-	// wallet's last FCAF pipeline run.
-	FCAFFix bool `json:"fcaf_fix,omitempty"`
+	// FCAFFixRoles are the roles an FCAF fix session fixes, which the user
+	// chose among those that failed in the wallet's last FCAF pipeline run.
+	FCAFFixRoles []string `json:"fcaf_fix_roles,omitempty"`
 }
 
 // SignSession returns the token base64url(json).base64url(hmac) of g.
@@ -131,10 +132,14 @@ func VerifyTicket(app core.App, token string, want SessionGrant) error {
 }
 
 func verifyGrant(app core.App, label, token string, want SessionGrant, refusal string) error {
-	want.DeviceID = canonify.NormalizePath(want.DeviceID)
-	return verifyExact(app, label, token, want, refusal, func(got *SessionGrant) {
-		got.DeviceID = canonify.NormalizePath(got.DeviceID)
-	})
+	normalize := func(g *SessionGrant) {
+		g.DeviceID = canonify.NormalizePath(g.DeviceID)
+		if len(g.FCAFFixRoles) == 0 {
+			g.FCAFFixRoles = nil
+		}
+	}
+	normalize(&want)
+	return verifyExact(app, label, token, want, refusal, normalize)
 }
 
 // RunGrant is Credimi's signature of the run it started for a session: the
@@ -164,7 +169,7 @@ func VerifyRun(app core.App, token string, want RunGrant) error {
 // verifyExact accepts only a token signed with the key of label whose
 // payload, after normalize, is want; every other token is ErrForbidden with
 // refusal.
-func verifyExact[T comparable](
+func verifyExact[T any](
 	app core.App,
 	label, token string,
 	want T,
@@ -181,7 +186,7 @@ func verifyExact[T comparable](
 	for _, n := range normalize {
 		n(&got)
 	}
-	if got != want {
+	if !reflect.DeepEqual(got, want) {
 		return fmt.Errorf("%w: %s", ErrForbidden, refusal)
 	}
 	return nil

@@ -120,7 +120,7 @@ func TestSessionSignAndVerify(t *testing.T) {
 		"actor":     func(g *SessionGrant) { g.ActorID = "user-2" },
 		"mode":      func(g *SessionGrant) { g.Mode = SessionModeFCAF },
 		"suite":     func(g *SessionGrant) { g.FCAFSuite = FCAFRelyingPartySuite },
-		"fix":       func(g *SessionGrant) { g.FCAFFix = true },
+		"fix":       func(g *SessionGrant) { g.FCAFFixRoles = []string{"fcaf-issue-pid"} },
 	}
 	for name, change := range changed {
 		t.Run(name, func(t *testing.T) {
@@ -163,15 +163,22 @@ func TestFCAFSessionTokenIsNotAChatSession(t *testing.T) {
 	require.ErrorIs(t, err, ErrForbidden)
 	assert.ErrorContains(t, err, "action author session was not started by Credimi")
 
-	// A session started to author is not a fix session, and the reverse.
+	// A session started to author is not a fix session, and the reverse; a
+	// fix session is bound to its roles.
+	noRoles := grant
+	noRoles.FCAFFixRoles = []string{}
+	require.NoError(t, VerifySession(app, token, noRoles), "no fix roles, empty or nil")
 	fix := grant
-	fix.FCAFFix = true
+	fix.FCAFFixRoles = []string{"fcaf-issue-pid", "fcaf-engagement-haip-vp"}
 	err = VerifySession(app, token, fix)
 	require.ErrorIs(t, err, ErrForbidden)
 	fixToken, err := SignSession(app, fix)
 	require.NoError(t, err)
 	require.NoError(t, VerifySession(app, fixToken, fix))
 	require.ErrorIs(t, VerifySession(app, fixToken, grant), ErrForbidden)
+	otherRoles := grant
+	otherRoles.FCAFFixRoles = []string{"fcaf-issue-pid"}
+	require.ErrorIs(t, VerifySession(app, fixToken, otherRoles), ErrForbidden)
 	ticket, err := SignTicket(app, grant)
 	require.NoError(t, err)
 	require.ErrorIs(t, VerifyTicket(app, ticket, fix), ErrForbidden)

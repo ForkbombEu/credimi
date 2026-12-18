@@ -392,11 +392,11 @@ type ActionAuthorSessionRef struct {
 	DeviceID     string
 	// Mode is actionauthor.SessionModeFCAF for an FCAF authoring session,
 	// empty for chat; FCAFSuite is the suite an FCAF session authors;
-	// FCAFFix is set for an FCAF session that fixes the roles failing in the
-	// wallet's last FCAF pipeline run.
-	Mode      string
-	FCAFSuite string
-	FCAFFix   bool
+	// FCAFFixRoles are the roles an FCAF fix session fixes, which the user
+	// chose among those that failed in the wallet's last FCAF pipeline run.
+	Mode         string
+	FCAFSuite    string
+	FCAFFixRoles []string
 	// Started is when the session's run started.
 	Started time.Time
 }
@@ -442,17 +442,17 @@ func sessionForbidden(reason string) error {
 // sessionStart is the part of an authorsession.SessionInput that Credimi's
 // grants cover, and the grants (activities cannot import authorsession).
 type sessionStart struct {
-	DeviceID                string `json:"device_id"`
-	Platform                string `json:"platform"`
-	WalletVersionIdentifier string `json:"wallet_version_identifier"`
-	ActorID                 string `json:"actor_id"`
-	Namespace               string `json:"namespace"`
-	Organization            string `json:"organization"`
-	TicketGrant             string `json:"ticket_grant"`
-	Grant                   string `json:"grant"`
-	Mode                    string `json:"mode"`
-	FCAFSuite               string `json:"fcaf_suite"`
-	FCAFFix                 bool   `json:"fcaf_fix"`
+	DeviceID                string   `json:"device_id"`
+	Platform                string   `json:"platform"`
+	WalletVersionIdentifier string   `json:"wallet_version_identifier"`
+	ActorID                 string   `json:"actor_id"`
+	Namespace               string   `json:"namespace"`
+	Organization            string   `json:"organization"`
+	TicketGrant             string   `json:"ticket_grant"`
+	Grant                   string   `json:"grant"`
+	Mode                    string   `json:"mode"`
+	FCAFSuite               string   `json:"fcaf_suite"`
+	FCAFFixRoles            []string `json:"fcaf_fix_roles"`
 }
 
 // grant is what Credimi signs for the session workflowID in namespace that
@@ -468,7 +468,7 @@ func (s sessionStart) grant(namespace, workflowID string) actionauthor.SessionGr
 		ActorID:                 s.ActorID,
 		Mode:                    s.Mode,
 		FCAFSuite:               s.FCAFSuite,
-		FCAFFix:                 s.FCAFFix,
+		FCAFFixRoles:            s.FCAFFixRoles,
 	}
 }
 
@@ -776,7 +776,7 @@ func readSessionStart(
 		DeviceID:          start.DeviceID,
 		Mode:              start.Mode,
 		FCAFSuite:         start.FCAFSuite,
-		FCAFFix:           start.FCAFFix,
+		FCAFFixRoles:      start.FCAFFixRoles,
 	}, nil
 }
 

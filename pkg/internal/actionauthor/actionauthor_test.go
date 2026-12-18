@@ -6,7 +6,6 @@ package actionauthor
 
 import (
 	"encoding/json"
-	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -1395,36 +1394,6 @@ func TestAuthoringSaveFCAFAction(t *testing.T) {
 			message: "fcaf_profile is only for FCAF actions, at most 8 KiB",
 		},
 		{
-			name: "result of a chat plan",
-			edit: func(in *SaveRequest) {
-				*in = acceptedRequest(request, build.InstallerSHA256)
-				in.FCAFResult = &FCAFResult{Status: FCAFResultPassed}
-			},
-			message: "fcaf_result: only FCAF actions carry a result",
-		},
-		{
-			name: "result off the statuses",
-			edit: func(in *SaveRequest) {
-				in.FCAFResult = &FCAFResult{Status: "blocked"}
-			},
-			message: "fcaf_result: status must be passed, unsupported or finding",
-		},
-		{
-			name: "replays of a chat plan",
-			edit: func(in *SaveRequest) {
-				*in = acceptedRequest(request, build.InstallerSHA256)
-				in.FCAFReplays = []FCAFReplay{{Fixture: "x#y", Status: FCAFReplayPassed}}
-			},
-			message: "fcaf_replays: only FCAF actions carry replays",
-		},
-		{
-			name: "replay off the authoring set",
-			edit: func(in *SaveRequest) {
-				in.FCAFReplays = []FCAFReplay{{Fixture: "x#y", Status: FCAFReplayPassed}}
-			},
-			message: "fcaf_replays: x#y is not a fixture of the authoring set of fcaf-reset-and-onboard",
-		},
-		{
 			name: "code off the contract",
 			edit: func(in *SaveRequest) {
 				in.Code += "- takeScreenshot: home\n"
@@ -1444,7 +1413,6 @@ func TestAuthoringSaveFCAFAction(t *testing.T) {
 	}
 
 	in := fcafResetRequest(t, request, build.InstallerSHA256, scope)
-	in.FCAFResult = &FCAFResult{Status: FCAFResultUnsupported, Note: "no Deny button"}
 	receipt, err := Save(app, namespace, "workflow", "run", in, &testApproval)
 	require.NoError(t, err)
 	record, err := app.FindRecordById("wallet_actions", receipt.RecordID)
@@ -1454,8 +1422,6 @@ func TestAuthoringSaveFCAFAction(t *testing.T) {
 	assert.Equal(t, role.Name, provenance.FCAFRole)
 	assert.Equal(t, role.SHA256(), provenance.FCAFRoleSHA256)
 	assert.Equal(t, map[string]any{"pin": "123456"}, provenance.FCAFProfile)
-	assert.Equal(t, in.FCAFResult, provenance.FCAFResult)
-	assert.Empty(t, provenance.FCAFReplays)
 	assert.Equal(t, provenance, receipt.Provenance)
 
 	// A replacing save merges the FCAF tags into the record's own.
@@ -1556,64 +1522,6 @@ func TestFCAFSaveOnAnotherOrganizationsWallet(t *testing.T) {
 	require.ErrorIs(t, err, ErrInvalid)
 	assert.ErrorContains(t, err, "an FCAF fcaf-engagement-haip-vp action starts from "+
 		"[fcaf-reset-and-onboard fcaf-issue-pid]")
-}
-
-func TestCheckFCAFReplays(t *testing.T) {
-	scope := fcafTestScope(t)
-	const role = "fcaf-dc-api-present" // one authoring fixture and two pins
-	set, err := scope.Contract.AuthoringSet(scope.Root, scope.Suite, role)
-	require.NoError(t, err)
-	require.Greater(t, len(set), 1)
-	first, second := set[0], set[1]
-	valid := []FCAFReplay{
-		{Fixture: first.ID, Class: first.Class, Status: FCAFReplayPassed},
-		{Fixture: second.ID, Class: second.Class, Status: FCAFReplayFinding},
-	}
-	require.NoError(t, CheckFCAFReplays(scope, valid, role))
-	require.NoError(t, CheckFCAFReplays(scope, nil, ""))
-	many := make([]FCAFReplay, 65)
-	for name, tc := range map[string]struct {
-		replays []FCAFReplay
-		role    string
-		message string
-	}{
-		"no role":  {valid, "", "fcaf_replays: only FCAF actions carry replays"},
-		"too many": {many, role, "fcaf_replays: at most 64 replays"},
-		"twice":    {append(slices.Clone(valid), valid[0]), role, "is replayed twice"},
-		"off class": {
-			[]FCAFReplay{{Fixture: first.ID, Class: "x", Status: FCAFReplayPassed}},
-			role,
-			"the class of",
-		},
-		"status": {
-			[]FCAFReplay{{Fixture: first.ID, Class: first.Class, Status: "blocked"}},
-			role,
-			"status must be passed, finding or action_failed",
-		},
-		"unknown fixture": {
-			[]FCAFReplay{{Fixture: "x#y", Class: first.Class, Status: FCAFReplayActionFailed}},
-			role,
-			"x#y is not a fixture of the authoring set",
-		},
-	} {
-		err := CheckFCAFReplays(scope, tc.replays, tc.role)
-		require.ErrorIs(t, err, ErrInvalid, name)
-		assert.ErrorContains(t, err, tc.message, name)
-	}
-}
-
-func TestCheckFCAFResultStatuses(t *testing.T) {
-	const role = "fcaf-expect-credential-rejected"
-	for _, status := range []string{FCAFResultPassed, FCAFResultUnsupported, FCAFResultFinding} {
-		require.NoError(
-			t,
-			CheckFCAFResult(&FCAFResult{Status: status, Note: "RI-WALLET-009"}, role),
-			status,
-		)
-	}
-	err := CheckFCAFResult(&FCAFResult{Status: "blocked"}, role)
-	require.ErrorIs(t, err, ErrInvalid)
-	assert.ErrorContains(t, err, "fcaf_result: status must be passed, unsupported or finding")
 }
 
 func TestCheckFCAFProfile(t *testing.T) {
@@ -1784,20 +1692,16 @@ func TestFCAFCoverage(t *testing.T) {
 	reset, issue := coverage["fcaf-reset-and-onboard"], coverage["fcaf-issue-pid"]
 	role, _ := scope.Contract.Role("fcaf-reset-and-onboard")
 	assert.Equal(t, FCAFRoleCoverage{
-		Role:            role.Name,
-		Summary:         role.Summary,
-		FailsWhen:       role.FailsWhen,
-		Outcome:         OutcomeSuccess,
-		Category:        "onboarding",
-		StartsFrom:      []string{},
-		Status:          FCAFMissing,
-		Result:          "",
-		Note:            "",
-		RoleSHA256:      role.SHA256(),
-		MissingFixtures: []string{},
-		Replays:         []FCAFReplay{},
-		Readiness:       FCAFReadinessToWrite,
-		ReadinessDetail: FCAFReadinessDetail{Scenarios: []string{}},
+		Role:       role.Name,
+		Summary:    role.Summary,
+		FailsWhen:  role.FailsWhen,
+		Outcome:    OutcomeSuccess,
+		Category:   "onboarding",
+		StartsFrom: []string{},
+		Status:     FCAFMissing,
+		Note:       "",
+		RoleSHA256: role.SHA256(),
+		State:      FCAFStateToWrite,
 	}, reset)
 	assert.Equal(t, FCAFMissing, issue.Status)
 	assert.Equal(t, []string{"fcaf-reset-and-onboard"}, issue.StartsFrom)
@@ -1817,15 +1721,8 @@ func TestFCAFCoverage(t *testing.T) {
 	assert.Equal(t, path, coverage["fcaf-reset-and-onboard"].Action)
 	assert.Equal(t, map[string]any{"pin": "123456"}, profile)
 
-	// The agent's verdict, recorded with the save, shows with the action.
+	assert.Equal(t, FCAFStateNotRun, coverage["fcaf-reset-and-onboard"].State, "no pipeline ran it")
 	provenance := savedProvenance(record)
-	provenance.FCAFResult = &FCAFResult{Status: FCAFResultUnsupported, Note: "no Deny button"}
-	record.Set("authoring_provenance", provenance)
-	require.NoError(t, app.Save(record))
-	coverage, _ = statuses()
-	assert.Equal(t, FCAFCurrent, coverage["fcaf-reset-and-onboard"].Status)
-	assert.Equal(t, FCAFResultUnsupported, coverage["fcaf-reset-and-onboard"].Result)
-	assert.Equal(t, "no Deny button", coverage["fcaf-reset-and-onboard"].Note)
 
 	// Saved without the IDs of its starting actions, a current action is
 	// stale: its plan can't be checked, so a campaign writes it again.
@@ -1842,6 +1739,7 @@ func TestFCAFCoverage(t *testing.T) {
 	require.NoError(t, app.Save(record))
 	coverage, _ = statuses()
 	assert.Equal(t, FCAFStale, coverage["fcaf-reset-and-onboard"].Status)
+	assert.Equal(t, FCAFStateOutOfDate, coverage["fcaf-reset-and-onboard"].State)
 
 	_, issuePath := seedWalletAction(
 		t,
@@ -1855,76 +1753,9 @@ func TestFCAFCoverage(t *testing.T) {
 	)
 	coverage, _ = statuses()
 	assert.Equal(t, FCAFUnmanaged, coverage["fcaf-issue-pid"].Status)
+	assert.Equal(t, FCAFStateToWrite, coverage["fcaf-issue-pid"].State)
 	assert.Equal(t, issuePath, coverage["fcaf-issue-pid"].Action)
 	assert.Equal(t, FCAFMissing, coverage["fcaf-engagement-haip-vp"].Status)
-	assert.Equal(t, []string{}, coverage["fcaf-issue-pid"].MissingFixtures)
-
-	// A current action is incomplete until it has replayed on its whole authoring set.
-	const haip = "fcaf-engagement-haip-vp"
-	haipRole, _ := scope.Contract.Role(haip)
-	set, err := scope.Contract.AuthoringSet(scope.Root, scope.Suite, haip)
-	require.NoError(t, err)
-	haipRecord, _ := seedWalletAction(
-		t,
-		app,
-		selection.Organization.Id,
-		selection.Wallet,
-		haip,
-		"verify-credential",
-		"appId: eu.europa.ec.euidi\n---\n- back\n",
-		false,
-	)
-	replays := make([]FCAFReplay, 0, len(set))
-	for _, fixture := range set[1:] {
-		replays = append(replays, FCAFReplay{
-			Fixture: fixture.ID, Class: fixture.Class, Status: FCAFReplayPassed,
-		})
-	}
-	haipProvenance := Provenance{FCAFRole: haip, FCAFRoleSHA256: haipRole.SHA256()}
-	haipRecord.Set("authoring_provenance", haipProvenance)
-	require.NoError(t, app.Save(haipRecord))
-	coverage, _ = statuses()
-	assert.Equal(t, FCAFIncomplete, coverage[haip].Status, "saved before fcaf_replays")
-	assert.Len(t, coverage[haip].MissingFixtures, len(set))
-	haipProvenance.FCAFReplays = replays
-	haipRecord.Set("authoring_provenance", haipProvenance)
-	require.NoError(t, app.Save(haipRecord))
-	coverage, _ = statuses()
-	assert.Equal(t, FCAFIncomplete, coverage[haip].Status)
-	assert.Equal(t, []string{set[0].ID}, coverage[haip].MissingFixtures)
-	replays = append(replays, FCAFReplay{
-		Fixture: set[0].ID, Class: set[0].Class, Status: FCAFReplayActionFailed,
-	})
-	haipProvenance.FCAFReplays = replays
-	haipRecord.Set("authoring_provenance", haipProvenance)
-	require.NoError(t, app.Save(haipRecord))
-	coverage, _ = statuses()
-	assert.Equal(t, FCAFCurrent, coverage[haip].Status)
-	assert.Equal(t, []string{}, coverage[haip].MissingFixtures)
-	assert.Equal(t, replays, coverage[haip].Replays)
-
-	// A stored replay of an outdated class comes back with its fixture's current class;
-	// one of a fixture outside the authoring set keeps its stored class.
-	outdated := append(slices.Clone(replays), FCAFReplay{
-		Fixture: "elsewhere.yaml#gone", Class: "kept", Status: FCAFReplayPassed,
-	})
-	outdated[0].Class = "an old class"
-	haipProvenance.FCAFReplays = outdated
-	haipRecord.Set("authoring_provenance", haipProvenance)
-	require.NoError(t, app.Save(haipRecord))
-	coverage, _ = statuses()
-	assert.Equal(t, append(slices.Clone(replays), FCAFReplay{
-		Fixture: "elsewhere.yaml#gone", Class: "kept", Status: FCAFReplayPassed,
-	}), coverage[haip].Replays)
-
-	// A stale action's replays were made under another contract: coverage drops them.
-	haipProvenance.FCAFRoleSHA256 = strings.Repeat("0", 64)
-	haipRecord.Set("authoring_provenance", haipProvenance)
-	require.NoError(t, app.Save(haipRecord))
-	coverage, _ = statuses()
-	assert.Equal(t, FCAFStale, coverage[haip].Status)
-	assert.Equal(t, []FCAFReplay{}, coverage[haip].Replays)
-	assert.Equal(t, []string{}, coverage[haip].MissingFixtures)
 }
 
 func TestSelectWallet(t *testing.T) {

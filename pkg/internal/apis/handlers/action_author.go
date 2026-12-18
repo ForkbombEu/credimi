@@ -73,7 +73,7 @@ var ActionAuthorRoutes = routing.RouteGroup{
 			Handler:        HandleActionAuthorStart,
 			OperationID:    "actionAuthor.startSession",
 			Summary:        "Queue a wallet-action authoring session on a runner device",
-			Description:    "Queue an authoring session for a member of an organization (the user's first organization, as for pipeline runs) on the selected device through the mobile-device semaphore. The session runs in the device runner's namespace, runner-<runner record id>. The device type decides the platform (Android devices: android, iOS simulators: ios). wallet_version_identifier is organization/wallet/version for an uploaded installer of that platform of a wallet of the caller's organization or a published wallet of another organization (downloadable versions only), or, on an Android device only, organization/wallet for its wallet installed from the Play Store at session start (the device needs the Play Store with a signed-in account; otherwise the agent reports the failure in the chat and closes the session); GET /api/action-author/wallet-versions lists both. Saved actions are owned by the caller's organization. The iOS simulator has no App Store: organization/wallet on an iOS simulator answers 400 invalid_request before anything is queued. An unpublished wallet of another organization, or a non-downloadable version of one, answers 403 forbidden. The device must belong to an enabled, online runner of the caller's organization, or to a published runner of another organization that offers the agent to other organizations; any other device answers 404 device_not_found, and a disabled runner answers like an offline one (503). A caller who is not a member of any organization answers 403 forbidden. A runner whose action author has not polled <runner_id>-ActionAuthor in the runner's namespace in the last two minutes answers 503 agent_unavailable. The agent sets each action's plan in the chat and Credimi checks it on every call that uses it; the session can save several actions. mode fcaf (Android devices only, else 422 fcaf_not_supported) authors the wallet's FCAF actions of the relying-party suite; with fcaf_fix true (only with mode fcaf, else 400 invalid_request) the session fixes only the roles whose action failed in the wallet's last FCAF pipeline run (their coverage verdict is failing), starting from their saved actions and replaying them on the requests they failed on, and answers 422 fcaf_nothing_to_fix when no role failed. An FCAF session saves the actions of its campaign without a review, notifies the session's starter and closes. The runner owner sets two daily limits of model tokens (UTC day) in the runner's configuration: one for sessions of the runner's own organization (0: no limit) and one shared by every other organization (0: the agent is not offered to them). A start after the day's tokens of the caller's pool reach its limit answers 429 quota_exceeded. Poll GET /api/pipeline/queue/{ticket_id}?device_ids=<device_id>: once running, its workflow_id is the session and <workflow_id>-author is the chat workflow. This endpoint does not save an action: in a chat session the session's user accepts or refuses each candidate through POST /api/action-author/reviews.",
+			Description:    "Queue an authoring session for a member of an organization (the user's first organization, as for pipeline runs) on the selected device through the mobile-device semaphore. The session runs in the device runner's namespace, runner-<runner record id>. The device type decides the platform (Android devices: android, iOS simulators: ios). wallet_version_identifier is organization/wallet/version for an uploaded installer of that platform of a wallet of the caller's organization or a published wallet of another organization (downloadable versions only), or, on an Android device only, organization/wallet for its wallet installed from the Play Store at session start (the device needs the Play Store with a signed-in account; otherwise the agent reports the failure in the chat and closes the session); GET /api/action-author/wallet-versions lists both. Saved actions are owned by the caller's organization. The iOS simulator has no App Store: organization/wallet on an iOS simulator answers 400 invalid_request before anything is queued. An unpublished wallet of another organization, or a non-downloadable version of one, answers 403 forbidden. The device must belong to an enabled, online runner of the caller's organization, or to a published runner of another organization that offers the agent to other organizations; any other device answers 404 device_not_found, and a disabled runner answers like an offline one (503). A caller who is not a member of any organization answers 403 forbidden. A runner whose action author has not polled <runner_id>-ActionAuthor in the runner's namespace in the last two minutes answers 503 agent_unavailable. The agent sets each action's plan in the chat and Credimi checks it on every call that uses it; the session can save several actions. mode fcaf (Android devices only, else 422 fcaf_not_supported) authors the wallet's FCAF actions of the relying-party suite; fcaf_fix_roles (only with mode fcaf, else 400 invalid_request) lists the roles the session fixes, each a role of the suite given once (else 400 invalid_request) whose state is failed in the wallet's coverage (else 422 fcaf_nothing_to_fix); the session starts from their saved actions and replays them on the requests they failed on. An FCAF session saves the actions of its campaign without a review, notifies the session's starter and closes. The runner owner sets two daily limits of model tokens (UTC day) in the runner's configuration: one for sessions of the runner's own organization (0: no limit) and one shared by every other organization (0: the agent is not offered to them). A start after the day's tokens of the caller's pool reach its limit answers 429 quota_exceeded. Poll GET /api/pipeline/queue/{ticket_id}?device_ids=<device_id>: once running, its workflow_id is the session and <workflow_id>-author is the chat workflow. This endpoint does not save an action: in a chat session the session's user accepts or refuses each candidate through POST /api/action-author/reviews.",
 			ResponseStatus: http.StatusAccepted,
 			RequestSchema:  ActionAuthorStartRequest{},
 			ResponseSchema: ActionAuthorStartResponse{},
@@ -100,7 +100,7 @@ var ActionAuthorRoutes = routing.RouteGroup{
 			Handler:        HandleActionAuthorFCAFCoverage,
 			OperationID:    "actionAuthor.fcafCoverage",
 			Summary:        "FCAF coverage of a wallet",
-			Description:    "Lists the FCAF relying-party roles with, for each, the caller organization's action on the wallet (status missing, current, incomplete, stale or unmanaged), its readiness (broken, cannot_judge, to_write, out_of_date, partly_checked, not_possible, not_run, ready) and readiness_detail (for not_run, agent_checked: the agent replayed the action or recorded a verdict on it), the role's fails_when (what the wallet does when the action's wallet check trips), and for a saved FCAF action the agent's verdict (passed, unsupported or finding) and note (as the agent wrote it), with the warnings about the wallet. Roles are sorted by readiness in that order, then by role name. readiness_counts counts every state. run_summary (null without a run: test counts, pipeline, created, status of a run that ended without a report, subset when it is a subset run) and run_url are those of the newest finished complete run of the wallet's FCAF pipelines (POST /api/action-author/fcaf-pipeline), else of the newest finished subset run. rerun_scenarios (never null, {file, name} sorted by file) are the scenarios to run again after a fix: every scenario of a broken step, uncapped, of each current or incomplete action whose run is failing and that was saved since that run; POST /api/action-author/fcaf-pipeline takes their files as scenarios. Each role's run is how its action did in the latest finished run that ran it (the complete run, or a newer subset run): status ok, failing (the action stopped somewhere other than one of its wallet checks, the assertTrue: false it runs only when the wallet does what the role forbids and the labelled assertions of the same command list, with the Maestro command and the fixture of its first such step; failed_fixtures lists the fixtures <scenario>#<step> of every such step, at most 32), finding (the action failed only at its wallet checks: the wallet did what the role forbids; finding_fixtures lists the fixtures of those steps, at most 32) or not_run, with steps_run the requests the action ran, and the role's verdict from the run: failing, finding (a finding run, or the action ran and one of the role's tests failed, failed_tests lists at most 20), blocked, passed or not_run, with tests_run; null when no such run ran it. Test statuses merge across runs like the outcomes. A current or incomplete action the run covered has verdict_source pipeline and the run's verdict as verdict; otherwise a recorded agent verdict is the verdict with verdict_source authoring (not verified yet). Only the 20 newest runs of the caller's organization on the wallet's FCAF records are read. A failing run changes neither status nor result.",
+			Description:    "Lists the FCAF relying-party roles with, for each, the caller organization's action on the wallet (status missing, current, stale or unmanaged), its state and the warnings about the wallet. state is to_write (no action, or one not saved for the role), out_of_date (saved under another version of the role), not_run (no pipeline ran it since it was saved), completed or failed (how it did in the last pipeline that ran it since it was saved). Roles are sorted by state in the order failed, to_write, out_of_date, not_run, completed, then by role name; state_counts counts every state. note is the agent's note on the role, empty without one, as the agent wrote it, whether or not the role has an action. run is how the role's action did in the latest finished run that ran it (the complete run, or a newer subset run), null when none did: status ok, failing (one of its steps failed in a Maestro command) or not_run, the counts steps_ok, steps_failing and steps_not_run, run_url, run_date, and steps (at most 32, never null): each failing or not-run step with its fixture_id <scenario>#<step>, scenario (readable name), status, failed_command, not_run_reason (not_reached, device_disconnected, no_maestro_command, earlier_action_failed or key_attestation_required) and wallet (what Capture recorded the wallet doing: completed, declined, silent, not_received or issued; empty when Capture recorded nothing it can tell). run_summary (null without a run: test counts, pipeline, created, status of a run that ended without a report, subset when it is a subset run) and run_url are those of the newest finished complete run of the wallet's FCAF pipelines (POST /api/action-author/fcaf-pipeline), else of the newest finished subset run. rerun_scenarios (never null, {file, name} sorted by file) are the scenarios to run again after a fix: every scenario of a failing step, uncapped, of each current action whose run is failing and that was saved since that run; POST /api/action-author/fcaf-pipeline takes their files as scenarios. Only the 20 newest runs of the caller's organization on the wallet's FCAF records are read.",
 			ResponseSchema: ActionAuthorFCAFCoverageResponse{},
 			QuerySearchAttributes: []routing.QuerySearchAttribute{
 				{
@@ -116,7 +116,7 @@ var ActionAuthorRoutes = routing.RouteGroup{
 			Handler:        HandleActionAuthorFCAFPipeline,
 			OperationID:    "actionAuthor.runFCAFPipeline",
 			Summary:        "Build and run a wallet's FCAF relying-party validation",
-			Description:    "Build the FCAF relying-party validation pipeline of a wallet build (wallet_version_identifier as for sessions, Android installer or store build) from the caller organization's FCAF actions of the wallet, and queue it on device_id as POST /api/pipeline/queue does. Only an owner of the caller's organization may (403 forbidden otherwise). Roles whose action is current, incomplete or stale are the wallet's (a stale one runs until it is written again); a scenario needing another role is left out and listed in skipped with its missing roles, and only its tests are dropped: every build keeps only the tests whose evidence it produces. The pipeline record \"FCAF relying-party validation - <wallet owner>/<wallet>\" (the canonified wallet path) of the caller's organization is created unpublished or its yaml replaced (a published one answers 409 conflict); scenarios (scenario file names of the suite, with or without .yaml) limits the build to those scenarios and stores it on the record of that set of scenarios, suffixed \" - scenarios <hash>\" (the first 8 hex digits of the sha256 of the sorted file names joined by newlines). The pipeline runs the scenarios' reference credentials and use cases, which must be the caller organization's own or published: 422 fcaf_credential_unavailable lists the others. When the wallet's FCAF profile says credential_issuer jwt-proof, the pipeline issues Capture's jwt-proof twin of every credential (from Capture's /fcaf list) and needs the published `<record>-jwt-proof` reference credentials; 503 capture_unavailable when that list cannot be read. An unknown or repeated scenario answers 422 fcaf_unknown_scenario, no scenario that can run 422 fcaf_nothing_to_run, a device that is not Android 422 fcaf_not_supported; device access and availability are checked as for pipelines.",
+			Description:    "Build the FCAF relying-party validation pipeline of a wallet build (wallet_version_identifier as for sessions, Android installer or store build) from the caller organization's FCAF actions of the wallet, and queue it on device_id as POST /api/pipeline/queue does. Only an owner of the caller's organization may (403 forbidden otherwise). Roles whose action is current or stale are the wallet's (a stale one runs until it is written again); a scenario needing another role is left out and listed in skipped with its missing roles, and only its tests are dropped: every build keeps only the tests whose evidence it produces. The pipeline record \"FCAF relying-party validation - <wallet owner>/<wallet>\" (the canonified wallet path) of the caller's organization is created unpublished or its yaml replaced (a published one answers 409 conflict); scenarios (scenario file names of the suite, with or without .yaml) limits the build to those scenarios and stores it on the record of that set of scenarios, suffixed \" - scenarios <hash>\" (the first 8 hex digits of the sha256 of the sorted file names joined by newlines). The pipeline runs the scenarios' reference credentials and use cases, which must be the caller organization's own or published: 422 fcaf_credential_unavailable lists the others. When the wallet's FCAF profile says credential_issuer jwt-proof, the pipeline issues Capture's jwt-proof twin of every credential (from Capture's /fcaf list) and needs the published `<record>-jwt-proof` reference credentials; 503 capture_unavailable when that list cannot be read. An unknown or repeated scenario answers 422 fcaf_unknown_scenario, no scenario that can run 422 fcaf_nothing_to_run, a device that is not Android 422 fcaf_not_supported; device access and availability are checked as for pipelines.",
 			RequestSchema:  ActionAuthorFCAFPipelineRequest{},
 			ResponseSchema: ActionAuthorFCAFPipelineResponse{},
 		},
@@ -333,9 +333,10 @@ type ActionAuthorStartRequest struct {
 	// Mode is "fcaf" for a session that authors the FCAF wallet actions of
 	// the relying-party suite; "chat" or empty starts a chat session.
 	Mode string `json:"mode" validate:"omitempty,oneof=chat fcaf"`
-	// FCAFFix, only with mode fcaf, starts a session that fixes the roles
-	// whose action failed in the wallet's last FCAF pipeline run.
-	FCAFFix bool `json:"fcaf_fix"`
+	// FCAFFixRoles, only with mode fcaf, starts a session that fixes these
+	// roles, each of which must have failed in the wallet's last FCAF
+	// pipeline run.
+	FCAFFixRoles []string `json:"fcaf_fix_roles"`
 }
 
 // ActionAuthorStartResponse identifies the queued session ticket.
@@ -418,35 +419,48 @@ func authoringAPIError(e *core.RequestEvent, err error) *apierror.APIError {
 	}
 }
 
-// requireFCAFFixRoles answers 422 fcaf_nothing_to_fix unless the selected
-// wallet's coverage has a role whose pipeline verdict is failing, the roles
-// a fix session fixes (actionauthor.FCAFFixCoverage as of now).
+// requireFCAFFixRoles answers 400 invalid_request for a role the
+// relying-party suite does not have or that is given twice, and 422
+// fcaf_nothing_to_fix for a role whose state is not failed in the selected
+// wallet's coverage (actionauthor.FCAFCoverageWithRun).
 func requireFCAFFixRoles(
 	e *core.RequestEvent,
 	selection actionauthor.Selection,
 	organization string,
+	roles []string,
 ) *apierror.APIError {
 	scope, err := activities.LoadFCAFScope(actionauthor.FCAFRelyingPartySuite)
 	if err != nil {
 		return authoringAPIError(e, fmt.Errorf("load fcaf role contract: %w", err))
 	}
-	coverage, _, err := actionauthor.FCAFFixCoverage(
+	for i, role := range roles {
+		if _, err := actionauthor.FCAFSuiteRole(scope, role); err != nil ||
+			slices.Contains(roles[:i], role) {
+			return authoringAPIError(e, fmt.Errorf(
+				"%w: unknown or repeated role %s", actionauthor.ErrInvalid, role,
+			))
+		}
+	}
+	coverage, _, _, err := actionauthor.FCAFCoverageWithRun(
 		e.App,
 		selection,
 		scope,
 		fcafRunStateReader(e, organization),
-		time.Now(),
 	)
 	if err != nil {
 		return authoringAPIError(e, err)
 	}
-	if len(actionauthor.FCAFFixRoles(coverage)) == 0 {
-		return apierror.New(
-			http.StatusUnprocessableEntity,
-			"action_author",
-			"fcaf_nothing_to_fix",
-			"no FCAF role of this wallet failed in its last FCAF pipeline run",
-		)
+	for _, role := range roles {
+		if !slices.ContainsFunc(coverage, func(entry actionauthor.FCAFRoleCoverage) bool {
+			return entry.Role == role && entry.State == actionauthor.FCAFStateFailed
+		}) {
+			return apierror.New(
+				http.StatusUnprocessableEntity,
+				"action_author",
+				"fcaf_nothing_to_fix",
+				"role "+role+" did not fail in the wallet's last FCAF pipeline run",
+			)
+		}
 	}
 	return nil
 }
@@ -507,9 +521,9 @@ func HandleActionAuthorStart() func(*core.RequestEvent) error {
 			)
 		}
 		fcaf := input.Mode == actionauthor.SessionModeFCAF
-		if input.FCAFFix && !fcaf {
+		if len(input.FCAFFixRoles) > 0 && !fcaf {
 			return authoringAPIError(e, fmt.Errorf(
-				"%w: fcaf_fix needs mode fcaf", actionauthor.ErrInvalid,
+				"%w: fcaf_fix_roles needs mode fcaf", actionauthor.ErrInvalid,
 			))
 		}
 		if fcaf && platform != actionauthor.PlatformAndroid {
@@ -535,8 +549,10 @@ func HandleActionAuthorStart() func(*core.RequestEvent) error {
 		if err != nil {
 			return authoringAPIError(e, err)
 		}
-		if input.FCAFFix {
-			if apiErr := requireFCAFFixRoles(e, selection, orgNamespace); apiErr != nil {
+		if len(input.FCAFFixRoles) > 0 {
+			if apiErr := requireFCAFFixRoles(
+				e, selection, orgNamespace, input.FCAFFixRoles,
+			); apiErr != nil {
 				return apiErr
 			}
 		}
@@ -566,7 +582,7 @@ func HandleActionAuthorStart() func(*core.RequestEvent) error {
 		if fcaf {
 			sessionInput.Mode = actionauthor.SessionModeFCAF
 			sessionInput.FCAFSuite = actionauthor.FCAFRelyingPartySuite
-			sessionInput.FCAFFix = input.FCAFFix
+			sessionInput.FCAFFixRoles = input.FCAFFixRoles
 		}
 		sessionInput.TicketGrant, err = actionauthor.SignTicket(e.App, actionauthor.SessionGrant{
 			SessionWorkflowID:       actionauthor.SessionWorkflowID(runner.Id, ticketID),
@@ -578,7 +594,7 @@ func HandleActionAuthorStart() func(*core.RequestEvent) error {
 			ActorID:                 sessionInput.ActorID,
 			Mode:                    sessionInput.Mode,
 			FCAFSuite:               sessionInput.FCAFSuite,
-			FCAFFix:                 sessionInput.FCAFFix,
+			FCAFFixRoles:            sessionInput.FCAFFixRoles,
 		})
 		if err != nil {
 			return authoringAPIError(e, err)
@@ -839,9 +855,9 @@ type ActionAuthorFCAFCoverageResponse struct {
 	// run, null without one; RunURL its link, empty without one.
 	RunSummary *actionauthor.FCAFRunSummary `json:"run_summary"`
 	RunURL     string                       `json:"run_url"`
-	// ReadinessCounts counts the roles per readiness
-	// (actionauthor.FCAFReadinessCounts), every state present.
-	ReadinessCounts map[string]int `json:"readiness_counts"`
+	// StateCounts counts the roles per state (actionauthor.FCAFStateCounts),
+	// every state present.
+	StateCounts map[string]int `json:"state_counts"`
 	// RerunScenarios are the scenarios "Re-run affected scenarios" runs
 	// (actionauthor.FCAFLastRun.RerunScenarios); never null.
 	RerunScenarios []actionauthor.FCAFRerunScenario `json:"rerun_scenarios"`
@@ -1493,13 +1509,13 @@ func HandleActionAuthorFCAFCoverage() func(*core.RequestEvent) error {
 		if err != nil {
 			return authoringAPIError(e, err)
 		}
-		actionauthor.SortFCAFByReadiness(roles)
+		actionauthor.SortFCAFByState(roles)
 		response := ActionAuthorFCAFCoverageResponse{
-			Suite:           actionauthor.FCAFRelyingPartySuite,
-			Roles:           roles,
-			Warnings:        actionauthor.FCAFWarnings(profile),
-			ReadinessCounts: actionauthor.FCAFReadinessCounts(roles),
-			RerunScenarios:  []actionauthor.FCAFRerunScenario{},
+			Suite:          actionauthor.FCAFRelyingPartySuite,
+			Roles:          roles,
+			Warnings:       actionauthor.FCAFWarnings(profile),
+			StateCounts:    actionauthor.FCAFStateCounts(roles),
+			RerunScenarios: []actionauthor.FCAFRerunScenario{},
 		}
 		if lastRun != nil {
 			response.RunSummary = &lastRun.Summary

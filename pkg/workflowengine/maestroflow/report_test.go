@@ -20,7 +20,6 @@ func TestDecode(t *testing.T) {
 		"commands": []any{
 			map[string]any{"description": "action a", "status": "RUNNING", "depth": 0},
 		},
-		"opened_links": nil,
 		"unhandled_link": map[string]any{
 			"command":    "Open ${deeplink}",
 			"parameters": []any{"deeplink"},
@@ -28,7 +27,6 @@ func TestDecode(t *testing.T) {
 		},
 	})
 	require.NotNil(t, decoded)
-	require.Nil(t, decoded.OpenedLinks, "unknown opened links stay unknown")
 	require.Equal(t, []Command{{Description: "action a", Status: StatusRunning}}, decoded.Commands)
 	require.Equal(
 		t,
@@ -39,8 +37,4 @@ func TestDecode(t *testing.T) {
 		},
 		decoded.UnhandledLink,
 	)
-
-	decoded = Decode(map[string]any{"opened_links": map[string]any{}})
-	require.NotNil(t, decoded.OpenedLinks, "no link opened is known")
-	require.Empty(t, decoded.OpenedLinks)
 }

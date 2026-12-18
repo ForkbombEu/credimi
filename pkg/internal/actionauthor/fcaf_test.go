@@ -248,190 +248,79 @@ func TestCheckFCAFRecords(t *testing.T) {
 	}
 }
 
-// TestFCAFReadiness pins each readiness rule, first match first: the
-// pipeline's word counts only as evidence (a run of the action since its
-// last save), a finding run is ready, and neither a run that did not run the
-// action (a lost device) nor an older run makes it broken.
-func TestFCAFReadiness(t *testing.T) {
+// TestFCAFState pins each state rule, first match first: a run counts only
+// when it ran the action at or after its last save (RanAfter).
+func TestFCAFState(t *testing.T) {
 	ranAt, err := types.ParseDateTime("2026-11-30 09:15:00.000Z")
 	require.NoError(t, err)
-	const url = "https://credimi.test/my/tests/runs/w/r"
-	run := func(status string, failed, stepsRun int) *fcafRunEvidence {
-		return &fcafRunEvidence{
-			run: FCAFRoleRun{
-				Status:        status,
-				FailedSteps:   failed,
-				FailedCommand: `Tap on "Share"`,
-				StepsRun:      stepsRun,
-				RunURL:        url,
-			},
-			ranAt:           ranAt,
-			brokenScenarios: []string{"b", "a", "b"},
+	const action = "o/w/a"
+	last := &FCAFLastRun{ranAt: map[string]types.DateTime{action: ranAt}}
+	before, after := ranAt.Time().Add(-time.Minute), ranAt.Time().Add(time.Minute)
+	entry := func(status, runStatus string) FCAFRoleCoverage {
+		e := FCAFRoleCoverage{Status: status, Action: action}
+		if runStatus != "" {
+			e.Run = &FCAFRoleRun{Status: runStatus}
 		}
+		return e
 	}
-	entry := func(status, result string, missing ...string) FCAFRoleCoverage {
-		return FCAFRoleCoverage{
-			Status:          status,
-			Result:          result,
-			MissingFixtures: append([]string{}, missing...),
-			kinds:           3,
-		}
-	}
-	names := func(base string) string { return map[string]string{"a": "Alpha", "b": "Beta"}[base] }
-	empty := FCAFReadinessDetail{Scenarios: []string{}}
-	ready := FCAFReadinessDetail{
-		StepsRun:  3,
-		Scenarios: []string{},
-		RunURL:    url,
-		RunDate:   "2026-11-30T09:15:00Z",
-	}
-	findings := ready
-	findings.FindingSteps = 2
-	falsePass := run(FCAFRunFailing, 2, 5)
-	falsePass.run.FailedCommand = ""
-	falsePass.run.FalsePassSteps = 2
-	replayed := entry(FCAFCurrent, "")
-	replayed.Replays = []FCAFReplay{{Fixture: "x#1"}}
-	finding := run(FCAFRunFinding, 0, 3)
-	finding.run.FindingSteps = 2
 	cases := []struct {
-		name     string
-		entry    FCAFRoleCoverage
-		evidence *fcafRunEvidence
-		want     string
-		detail   FCAFReadinessDetail
+		name    string
+		entry   FCAFRoleCoverage
+		lastRun *FCAFLastRun
+		savedAt time.Time
+		want    string
 	}{
-		{"missing", entry(FCAFMissing, ""), nil, FCAFReadinessToWrite, empty},
-		{"not saved for the role", entry(FCAFUnmanaged, ""), nil, FCAFReadinessToWrite, empty},
-		{"stale, even when broken in a run", entry(FCAFStale, ""), run(FCAFRunFailing, 1, 2),
-			FCAFReadinessOutOfDate, empty},
-		{"agent's unsupported", entry(FCAFCurrent, FCAFResultUnsupported), nil,
-			FCAFReadinessNotPossible, empty},
-		{"broken in a run since the save", entry(FCAFCurrent, FCAFResultUnsupported),
-			run(FCAFRunFailing, 4, 9), FCAFReadinessBroken, FCAFReadinessDetail{
-				FailedCommand: `Tap on "Share"`,
-				BrokenSteps:   4,
-				StepsRun:      9,
-				Scenarios:     []string{"Beta", "Alpha"},
-				RunURL:        url,
-				RunDate:       "2026-11-30T09:15:00Z",
-			}},
-		{"broken and incomplete", entry(FCAFIncomplete, "", "x#1"), run(FCAFRunFailing, 1, 1),
-			FCAFReadinessBroken, FCAFReadinessDetail{
-				FailedCommand: `Tap on "Share"`,
-				BrokenSteps:   1,
-				StepsRun:      1,
-				Scenarios:     []string{"Beta", "Alpha"},
-				RunURL:        url,
-				RunDate:       "2026-11-30T09:15:00Z",
-			}},
-		{"broken by false passes", entry(FCAFCurrent, ""), falsePass,
-			FCAFReadinessBroken, FCAFReadinessDetail{
-				BrokenSteps:    2,
-				FalsePassSteps: 2,
-				StepsRun:       5,
-				Scenarios:      []string{"Beta", "Alpha"},
-				RunURL:         url,
-				RunDate:        "2026-11-30T09:15:00Z",
-			}},
-		{"incomplete", entry(FCAFIncomplete, FCAFResultPassed, "x#1"), nil,
-			FCAFReadinessPartlyChecked, FCAFReadinessDetail{
-				Scenarios: []string{}, CheckedKinds: 2, TotalKinds: 3,
-			}},
-		{"incomplete, ok in a run", entry(FCAFIncomplete, "", "x#1", "x#2"), run(FCAFRunOK, 0, 3),
-			FCAFReadinessPartlyChecked, FCAFReadinessDetail{
-				Scenarios: []string{}, CheckedKinds: 1, TotalKinds: 3,
-			}},
-		{"ok in a run", entry(FCAFCurrent, FCAFResultPassed), run(FCAFRunOK, 0, 3),
-			FCAFReadinessReady, ready},
-		{"wallet finding in a run", entry(FCAFCurrent, FCAFResultFinding),
-			finding, FCAFReadinessReady, findings},
-		{"not run in the run, after an authoring pass", entry(FCAFCurrent, FCAFResultPassed),
-			run(FCAFRunNotRun, 0, 0), FCAFReadinessNotRun,
-			FCAFReadinessDetail{Scenarios: []string{}, AgentChecked: true}},
-		{"lost device: failing steps not counted", entry(FCAFCurrent, ""),
-			run(FCAFRunNotRun, 2, 0), FCAFReadinessNotRun, empty},
-		{"never run", entry(FCAFCurrent, ""), nil, FCAFReadinessNotRun, empty},
-		{"never run, replayed by the agent", replayed, nil, FCAFReadinessNotRun,
-			FCAFReadinessDetail{Scenarios: []string{}, AgentChecked: true}},
+		{"missing", entry(FCAFMissing, ""), nil, time.Time{}, FCAFStateToWrite},
+		{"not saved for the role", entry(FCAFUnmanaged, FCAFRunOK), last, before, FCAFStateToWrite},
+		{"stale, even when it failed", entry(FCAFStale, FCAFRunFailing), last, before,
+			FCAFStateOutOfDate},
+		{"never run", entry(FCAFCurrent, ""), nil, before, FCAFStateNotRun},
+		{"saved since the run", entry(FCAFCurrent, FCAFRunFailing), last, after, FCAFStateNotRun},
+		{"not run in the run", entry(FCAFCurrent, FCAFRunNotRun), last, before, FCAFStateNotRun},
+		{"failed", entry(FCAFCurrent, FCAFRunFailing), last, before, FCAFStateFailed},
+		{"failed, saved without saved_at", entry(FCAFCurrent, FCAFRunFailing), last, time.Time{},
+			FCAFStateFailed},
+		{"completed", entry(FCAFCurrent, FCAFRunOK), last, ranAt.Time(), FCAFStateCompleted},
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
-			got, detail := fcafReadiness(tc.entry, tc.evidence, names)
-			assert.Equal(t, tc.want, got)
-			assert.Equal(t, tc.detail, detail)
+			assert.Equal(t, tc.want, fcafState(tc.entry, tc.lastRun, tc.savedAt))
 		})
 	}
 }
 
-func TestSortFCAFByReadiness(t *testing.T) {
-	inState := func(role, readiness string) FCAFRoleCoverage {
-		return FCAFRoleCoverage{Role: role, Readiness: readiness}
+func TestSortFCAFByState(t *testing.T) {
+	inState := func(role, state string) FCAFRoleCoverage {
+		return FCAFRoleCoverage{Role: role, State: state}
 	}
 	coverage := []FCAFRoleCoverage{
-		inState("z", FCAFReadinessReady),
-		inState("b", FCAFReadinessNotRun),
-		inState("a", FCAFReadinessNotRun),
-		inState("c", FCAFReadinessNotPossible),
-		inState("d", FCAFReadinessPartlyChecked),
-		inState("e", FCAFReadinessOutOfDate),
-		inState("f", FCAFReadinessToWrite),
-		inState("h", FCAFReadinessCannotJudge),
-		inState("g", FCAFReadinessBroken),
+		inState("z", FCAFStateCompleted),
+		inState("b", FCAFStateNotRun),
+		inState("a", FCAFStateNotRun),
+		inState("e", FCAFStateOutOfDate),
+		inState("f", FCAFStateToWrite),
+		inState("g", FCAFStateFailed),
 	}
-	SortFCAFByReadiness(coverage)
+	SortFCAFByState(coverage)
 	roles := make([]string, len(coverage))
 	for i, entry := range coverage {
 		roles[i] = entry.Role
 	}
-	assert.Equal(t, []string{"g", "h", "f", "e", "d", "c", "a", "b", "z"}, roles)
+	assert.Equal(t, []string{"g", "f", "e", "a", "b", "z"}, roles)
 }
 
-// TestFCAFLastRunEvidence pins that the pipeline's outcome is evidence only
-// for an action the run ran at or after its provenance's saved_at
-// (RanAfter), and for one saved without saved_at.
-func TestFCAFLastRunEvidence(t *testing.T) {
-	ranAt, err := types.ParseDateTime("2026-11-30 09:15:00.000Z")
-	require.NoError(t, err)
-	last := &FCAFLastRun{
-		Actions:         map[string]FCAFRoleRun{"o/w/a": {Status: FCAFRunFailing, FailedSteps: 1}},
-		NotRun:          &FCAFRoleRun{Status: FCAFRunNotRun},
-		ranAt:           map[string]types.DateTime{"o/w/a": ranAt},
-		brokenScenarios: map[string][]string{"o/w/a": {"s"}},
-	}
-	before, after := ranAt.Time().Add(-time.Minute), ranAt.Time().Add(time.Minute)
-	evidence := last.evidence("o/w/a", before)
-	require.NotNil(t, evidence)
-	assert.Equal(t, FCAFRunFailing, evidence.run.Status)
-	assert.Equal(t, []string{"s"}, evidence.brokenScenarios)
-	assert.Nil(t, last.evidence("o/w/a", after), "saved since the run")
-	assert.Nil(t, last.evidence("o/w/other", before), "an action the run left not run")
-	assert.Nil(t, (*FCAFLastRun)(nil).evidence("o/w/a", before), "no run")
-	assert.NotNil(t, last.evidence("o/w/a", time.Time{}), "provenance without saved_at")
-	got, _ := fcafReadiness(
-		FCAFRoleCoverage{Status: FCAFCurrent},
-		last.evidence("o/w/a", after),
-		nil,
-	)
-	assert.Equal(t, FCAFReadinessNotRun, got)
-}
-
-func TestFCAFReadinessCounts(t *testing.T) {
-	counts := FCAFReadinessCounts([]FCAFRoleCoverage{
-		{Readiness: FCAFReadinessReady},
-		{Readiness: FCAFReadinessReady},
-		{Readiness: FCAFReadinessCannotJudge},
-		{Readiness: FCAFReadinessBroken},
+func TestFCAFStateCounts(t *testing.T) {
+	counts := FCAFStateCounts([]FCAFRoleCoverage{
+		{State: FCAFStateCompleted},
+		{State: FCAFStateCompleted},
+		{State: FCAFStateFailed},
 	})
 	assert.Equal(t, map[string]int{
-		FCAFReadinessBroken:        1,
-		FCAFReadinessCannotJudge:   1,
-		FCAFReadinessToWrite:       0,
-		FCAFReadinessOutOfDate:     0,
-		FCAFReadinessPartlyChecked: 0,
-		FCAFReadinessNotPossible:   0,
-		FCAFReadinessNotRun:        0,
-		FCAFReadinessReady:         2,
+		FCAFStateFailed:    1,
+		FCAFStateToWrite:   0,
+		FCAFStateOutOfDate: 0,
+		FCAFStateNotRun:    0,
+		FCAFStateCompleted: 2,
 	}, counts)
 }
 

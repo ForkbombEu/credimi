@@ -72,11 +72,10 @@ func (l authorSessionLookup) fcafSession(
 
 // ListActionAuthorFCAFRolesOutput is the session suite, the contract's
 // authoring rules, the coverage of every role of the suite in the session
-// wallet (in a fix session with the roles it fixes marked fix, with the
-// fixtures their action failed on in the wallet's last FCAF run and the
-// command it failed at; actionauthor.FCAFFixCoverage), each role whose
-// action FCAF pipelines run (actionauthor.FCAFWrittenActions: current,
-// incomplete or stale) to its path, which the agent's plans start from, the
+// wallet without any run (in a fix session with the roles it fixes marked
+// fix, with the fixtures their action failed on in the wallet's last FCAF
+// run; FCAFFixScope), each role whose action FCAF pipelines run
+// (actionauthor.FCAFWrittenActions: current or stale) to its path, which the agent's plans start from, the
 // newest saved FCAF profile, null when none, the wallet's credential issuer
 // that profile records (actionauthor.FCAFProfileCredentialIssuer:
 // key-attestation without one) and the FCAF findings about the wallet that
@@ -139,25 +138,26 @@ func (a *ListActionAuthorFCAFRolesActivity) list(
 	if err != nil {
 		return ListActionAuthorFCAFRolesOutput{}, err
 	}
-	// The agent's coverage reads no run. A fix session's marks the roles it
-	// fixes, which keep only their failed fixtures and command: no role
-	// carries the run or the pipeline's verdict.
-	var roles []actionauthor.FCAFRoleCoverage
-	var profile map[string]any
-	if ref.FCAFFix {
-		roles, profile, err = actionauthor.FCAFFixCoverage(
-			a.app,
-			selection,
-			scope,
-			a.fcafRunState(ctx, ref.Organization),
-			ref.Started,
-		)
-		withoutRuns(roles)
-	} else {
-		roles, profile, err = actionauthor.FCAFCoverage(a.app, selection, scope)
-	}
+	// The agent's coverage reads no run; a fix session's marks the roles it
+	// fixes, with the fixtures their action failed on.
+	fixScope, err := FCAFFixScope(
+		a.app,
+		ref,
+		selection,
+		scope,
+		a.fcafRunState(ctx, ref.Organization),
+	)
 	if err != nil {
 		return ListActionAuthorFCAFRolesOutput{}, actionAuthorError(&a.BaseActivity, err)
+	}
+	roles, profile, err := actionauthor.FCAFCoverage(a.app, selection, scope)
+	if err != nil {
+		return ListActionAuthorFCAFRolesOutput{}, actionAuthorError(&a.BaseActivity, err)
+	}
+	for i := range roles {
+		if fixtures, fix := fixScope.Fix[roles[i].Role]; fix {
+			roles[i].Fix, roles[i].FixFixtures = true, fixtures
+		}
 	}
 	return ListActionAuthorFCAFRolesOutput{
 		Suite:            scope.Suite,
@@ -168,22 +168,6 @@ func (a *ListActionAuthorFCAFRolesActivity) list(
 		CredentialIssuer: actionauthor.FCAFProfileCredentialIssuer(profile),
 		Warnings:         actionauthor.FCAFWarnings(profile),
 	}, nil
-}
-
-// withoutRuns drops from coverage what the wallet's FCAF runs say: each
-// role's run, and a pipeline verdict and readiness, replaced by the agent's
-// as coverage without runs gives them.
-func withoutRuns(coverage []actionauthor.FCAFRoleCoverage) {
-	for i := range coverage {
-		entry := &coverage[i]
-		entry.Run = nil
-		entry.Verdict, entry.VerdictSource = "", ""
-		if entry.Result != "" &&
-			(entry.Status == actionauthor.FCAFCurrent || entry.Status == actionauthor.FCAFIncomplete) {
-			entry.Verdict, entry.VerdictSource = entry.Result, actionauthor.FCAFVerdictFromAuthoring
-		}
-		actionauthor.SetFCAFAgentReadiness(entry)
-	}
 }
 
 // DescribeActionAuthorFCAFRoleInput names a role of the session suite and
@@ -634,15 +618,21 @@ type CheckActionAuthorFCAFEvidenceInput struct {
 	Screenshots []string          `json:"screenshots"`
 }
 
-// CheckActionAuthorFCAFEvidenceOutput is the verdict of the fixture's FCAF
-// tests on the replay: Status "no_tests" when the fixture runs none, else
-// "failed" when a test failed, errored, was blocked or inconclusive and
-// "passed" otherwise; Tests how many ran; and the replay's verdict
-// (actionauthor.JudgeFCAFEvidence).
+// CheckActionAuthorFCAFEvidenceOutput is what the fixture's FCAF tests
+// report on the replay: Status "no_tests" when the fixture runs none, else
+// "failed" when a test failed, was blocked or inconclusive and "passed"
+// otherwise; Tests each test's ID, status (engine.ExecutionStatus) and the
+// messages of its assertions that did not pass, never nil.
 type CheckActionAuthorFCAFEvidenceOutput struct {
-	Status string `json:"status"`
-	Tests  int    `json:"tests"`
-	actionauthor.FCAFEvidenceJudgement
+	Status string                   `json:"status"`
+	Tests  []FCAFEvidenceTestResult `json:"tests"`
+}
+
+// FCAFEvidenceTestResult is one FCAF test of an evidence check.
+type FCAFEvidenceTestResult struct {
+	ID       string   `json:"id"`
+	Status   string   `json:"status"`
+	Messages []string `json:"messages"`
 }
 
 // CheckActionAuthorFCAFEvidenceActivity runs the FCAF validators of a
@@ -730,12 +720,10 @@ func (a *CheckActionAuthorFCAFEvidenceActivity) checkEvidence(
 	if err := checkEvidenceInput(fixture, payload); err != nil {
 		return CheckActionAuthorFCAFEvidenceOutput{}, err
 	}
-	// fcafEvidenceFixture found the fixture, so the contract knows the role.
-	role, _ := scope.Contract.Role(plan.FCAFRole)
 	if len(fixture.TestIDs) == 0 {
 		return CheckActionAuthorFCAFEvidenceOutput{
-			Status:                fcafEvidenceNoTests,
-			FCAFEvidenceJudgement: actionauthor.JudgeFCAFEvidence(role, nil),
+			Status: fcafEvidenceNoTests,
+			Tests:  []FCAFEvidenceTestResult{},
 		}, nil
 	}
 	dataCtx, err := a.evidenceContext(ctx, fixture, payload)
@@ -769,7 +757,7 @@ func (a *CheckActionAuthorFCAFEvidenceActivity) checkEvidence(
 		return CheckActionAuthorFCAFEvidenceOutput{}, fmt.Errorf("run the FCAF tests: %w", err)
 	}
 	report.PopulateDerivedViews()
-	return evidenceOutput(report, role), nil
+	return evidenceOutput(report), nil
 }
 
 // fcafEvidenceFixture returns the fixture id of the role.
@@ -910,40 +898,33 @@ func (a *CheckActionAuthorFCAFEvidenceActivity) evidenceContext(
 	return dataCtx, nil
 }
 
-// evidenceOutput is the verdict of report on a replay of role's action
-// (actionauthor.JudgeFCAFEvidence). Its status is "failed" when a test is
-// a finding or blocked (actionauthor.FCAFTestKind).
-func evidenceOutput(
-	report engine.Report,
-	role walletroles.Role,
-) CheckActionAuthorFCAFEvidenceOutput {
-	output := CheckActionAuthorFCAFEvidenceOutput{Status: "passed", Tests: len(report.Tests)}
-	tests := make([]actionauthor.FCAFEvidenceTest, 0, len(report.Tests))
+// evidenceOutput is what report says of a replay: its status is "failed"
+// when a test failed, was blocked or inconclusive.
+func evidenceOutput(report engine.Report) CheckActionAuthorFCAFEvidenceOutput {
+	output := CheckActionAuthorFCAFEvidenceOutput{
+		Status: "passed",
+		Tests:  make([]FCAFEvidenceTestResult, 0, len(report.Tests)),
+	}
 	for _, test := range report.Tests {
-		evidence := actionauthor.FCAFEvidenceTest{
-			ID:      test.ID,
-			Status:  test.Status,
-			Message: test.Message,
+		result := FCAFEvidenceTestResult{
+			ID:       test.ID,
+			Status:   engine.ExecutionStatus(test.Status),
+			Messages: []string{},
 		}
 		for _, assertion := range test.Assertions {
-			if assertion.Status == validators.StatusPass {
-				continue
+			if assertion.Status != validators.StatusPass && assertion.Message != "" {
+				result.Messages = append(result.Messages, assertion.Message)
 			}
-			screenshot, _ := assertion.Details[validators.DetailScreenshot].(string)
-			evidence.Problems = append(evidence.Problems, actionauthor.FCAFEvidenceProblem{
-				Validator:  assertion.Validator,
-				Status:     assertion.Status,
-				Message:    assertion.Message,
-				Screenshot: screenshot,
-			})
 		}
-		switch actionauthor.FCAFTestKind(engine.ExecutionStatus(test.Status)) {
-		case actionauthor.FCAFVerdictFinding, actionauthor.FCAFVerdictBlocked:
+		if len(result.Messages) == 0 && test.Message != "" && test.Status != validators.StatusPass {
+			result.Messages = append(result.Messages, test.Message)
+		}
+		switch result.Status {
+		case "failed", "blocked", "inconclusive":
 			output.Status = "failed"
 		}
-		tests = append(tests, evidence)
+		output.Tests = append(output.Tests, result)
 	}
-	output.FCAFEvidenceJudgement = actionauthor.JudgeFCAFEvidence(role, tests)
 	return output
 }
 
