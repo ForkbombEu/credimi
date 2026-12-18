@@ -74,7 +74,7 @@ func TestGenerateCompleteFCAFPipeline(t *testing.T) {
 			"each response-encryption case needs its own verifier metadata scenario",
 		)
 	}
-	require.NotEmpty(t, with["pipeline_outputs"])
+	require.Contains(t, with["pipeline_outputs"], "pipeline.credential-formats.public-claim")
 
 	stepsByID := make(map[string]map[string]any, len(definition.Steps))
 	for _, step := range definition.Steps {
@@ -329,7 +329,11 @@ func TestGenerateHappyFlowFCAFPipeline(t *testing.T) {
 		"WS_RP_IA_MainInteraction__015",
 		"happy flow must omit tests whose exact evidence source is not selected",
 	)
-	require.Len(t, walletroles.StringList(with["test_ids"]), 282)
+	require.NotContains(
+		t,
+		walletroles.StringList(with["test_ids"]),
+		"WS_RP_MS_CredentialFormats_004",
+	)
 	require.NotContains(
 		t,
 		walletroles.StringList(with["test_ids"]),

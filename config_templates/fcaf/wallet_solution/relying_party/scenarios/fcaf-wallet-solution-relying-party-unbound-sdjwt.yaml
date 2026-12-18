@@ -1,0 +1,142 @@
+# SPDX-FileCopyrightText: 2026 Forkbomb BV
+#
+# SPDX-License-Identifier: AGPL-3.0-or-later
+
+name: FCAF unbound SD-JWT presentation
+runtime:
+  fixture:
+    issuer_url: https://test-issuer-verifier.credimi.io
+    log_checker: capture-wallet
+  temporal:
+    activity_options:
+      schedule_to_close_timeout: 50m
+      start_to_close_timeout: 50m
+      retry_policy:
+        maximum_attempts: 1
+steps:
+  - id: create-issuance
+    use: http-request
+    with:
+      method: POST
+      url: ${fixture.issuer_url}/sessions
+      expected_status: 201
+      headers:
+        Content-Type: application/json
+      body:
+        issuer_configuration_id: eu-pid-device-bound
+        credential_configuration_id: urn:eu.europa.ec.eudi:pid:1.sd-jwt.key-attestation-required
+        flow: pre_authorized_code
+        evidence_mode: full
+        fixture_id: pid_default
+        document_number: CREDIMI-UNBOUND-006
+        claim_edits:
+          omit: [cnf]
+  - id: obtain-credential
+    use: mobile-automation
+    with:
+      action_id: fcaf-1/eudiw-beta-wallet/getcredential-generic-credential-without-authentication
+      version_id: installed_from_external_source
+      parameters:
+        deeplink: ${{ create-issuance.outputs.body.deeplink }}
+  - id: fetch-issuance
+    use: http-request
+    with:
+      method: GET
+      url: ${fixture.issuer_url}/sessions/${{ create-issuance.outputs.body.session_id }}
+      expected_status: 200
+  - id: create-binding-required
+    use: http-request
+    with:
+      method: POST
+      url: ${fixture.verifier_url}/openid4vp/sessions
+      expected_status: 201
+      headers:
+        Content-Type: application/json
+      body:
+        scheme: haip-vp://
+        request_delivery: by_reference
+        request_uri_method: post
+        response_type: vp_token
+        response_mode: direct_post.jwt
+        presentation_request:
+          nonce: fcaf-binding-required
+          dcql_query:
+            credentials:
+              - id: pid
+                format: dc+sd-jwt
+                require_cryptographic_holder_binding: true
+                meta:
+                  vct_values: ['urn:eudi:pid:1']
+                claims:
+                  - path: [given_name]
+                  - path: [document_number]
+                    values: [CREDIMI-UNBOUND-006]
+  - id: exercise-binding-required
+    use: mobile-automation
+    with:
+      action_id: fcaf-1/eudiw-beta-wallet/fcaf-expect-credential-absent
+      version_id: installed_from_external_source
+      parameters:
+        deeplink: ${{ create-binding-required.outputs.body.deeplink }}
+  - id: fetch-binding-required
+    use: http-request
+    with:
+      method: GET
+      url: ${fixture.verifier_url}/openid4vp/sessions/${{ create-binding-required.outputs.body.session_id }}
+      expected_status: 200
+  - id: create-presentation
+    use: http-request
+    with:
+      method: POST
+      url: ${fixture.verifier_url}/openid4vp/sessions
+      expected_status: 201
+      headers:
+        Content-Type: application/json
+      body:
+        scheme: haip-vp://
+        request_delivery: by_reference
+        request_uri_method: post
+        response_type: vp_token
+        response_mode: direct_post.jwt
+        presentation_request:
+          nonce: fcaf-unbound-sdjwt
+          dcql_query:
+            credentials:
+              - id: pid
+                format: dc+sd-jwt
+                require_cryptographic_holder_binding: false
+                meta:
+                  vct_values: ['urn:eudi:pid:1']
+                claims:
+                  - path: [given_name]
+                  - path: [document_number]
+                    values: [CREDIMI-UNBOUND-006]
+  - id: present-credential
+    use: mobile-automation
+    with:
+      action_id: fcaf-1/eudiw-beta-wallet/fcaf-engagement-haip-vp
+      version_id: installed_from_external_source
+      parameters:
+        deeplink: ${{ create-presentation.outputs.body.deeplink }}
+  - id: fetch-presentation
+    use: http-request
+    with:
+      method: GET
+      url: ${fixture.verifier_url}/openid4vp/sessions/${{ create-presentation.outputs.body.session_id }}
+      expected_status: 200
+  - id: run-fcaf-validators
+    use: fcaf-validation
+    with:
+      suite: wallet_solution/relying_party
+      test_ids: [WS_RP_IA_MainInteraction__006, WS_RP_IA_MainInteraction__008, WS_RP_MS_CredentialFormats__046]
+      pipeline_outputs:
+        pipeline.credential-formats.unbound-sdjwt:
+          output:
+            issuance:
+              issuer_session: ${{ fetch-issuance.outputs.body | optional }}
+              wallet_screenshots: ${{ obtain-credential.outputs.flow_output.maestro_screenshot_urls | optional }}
+            binding_required_exchange: ${{ fetch-binding-required.outputs.body | optional }}
+            binding_required_visual: ${{ exercise-binding-required.outputs.flow_output.maestro_screenshot_urls | optional }}
+            exchange: ${{ fetch-presentation.outputs.body | optional }}
+            presentation: ${{ fetch-presentation.outputs.body.raw.presentation_response_decrypted.vp_token | optional }}
+            visual: ${{ present-credential.outputs.flow_output.maestro_screenshot_urls | optional }}

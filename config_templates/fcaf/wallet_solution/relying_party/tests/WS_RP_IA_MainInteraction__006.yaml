@@ -13,20 +13,40 @@ normative_references:
 - title: OpenID for Verifiable Presentations 1.0
   section: '6.1'
   url: https://openid.net/specs/openid-4-verifiable-presentations-1_0.html
-- ref: pipeline.dcql.baseline
 evidence:
-  dcql_exchange:
-    from: pipeline.dcql.baseline.outputs.session
+  issuance:
+    from: pipeline.credential-formats.unbound-sdjwt.outputs.issuance
+  refusal:
+    from: pipeline.credential-formats.unbound-sdjwt.outputs.binding_required_exchange
+  refusal_visual:
+    from: pipeline.credential-formats.unbound-sdjwt.outputs.binding_required_visual
+  control:
+    from: pipeline.credential-formats.unbound-sdjwt.outputs.exchange
+  presentation:
+    from: pipeline.credential-formats.unbound-sdjwt.outputs.presentation
 assertions:
-- id: unbound_credential_precondition_is_unavailable
-  validator: fcaf.skipped
-  input: evidence.dcql_exchange
-  params:
-    reason: >-
-      needs a credential of the queried type that has no cryptographic holder
-      binding, so the Wallet can be shown to refuse a query that requires
-      holder binding; Capture issues only holder-bound credentials, because
-      Credo refuses unbound issuance until credo-ts#2936 (open, checked
-      13/10/2026)
+- id: credential_was_stored
+  validator: oid4vci.fixtures_stored
+  input: evidence.issuance
+  params: { fixtures: [pid_default], stored_screenshot: credential-added }
+- id: binding_required_query_returns_no_presentation
+  validator: oid4vp.no_presentation_returned
+  input: evidence.refusal
+- id: wallet_reports_no_matching_credential
+  validator: evidence.screenshot_named
+  input: evidence.refusal_visual
+  params: { name: no-match-notice }
+- id: control_query_is_satisfied
+  validator: dcql.response_satisfies_constraints
+  input: evidence.control
+  params: { mode: property_equals, property: require_cryptographic_holder_binding, expected_value: false }
+- id: control_credential_has_no_holder_key
+  validator: sdjwt.claim_presence
+  input: evidence.presentation
+  params: { claim: cnf, present: false }
+- id: control_presentation_has_no_key_binding
+  validator: sdjwt.compact_serialization
+  input: evidence.presentation
+  params: { key_binding: false }
 verdict:
   pass_when: all_assertions_pass

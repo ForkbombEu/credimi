@@ -201,6 +201,7 @@ func DefaultRegistry() (*Registry, error) {
 		SDJWTCNFConformsValidator{},
 		SDJWTKeyBindingMatchesCNFValidator{},
 		SDJWTKBJWTPresentValidator{},
+		SDJWTPresentationShapeValidator{},
 		SDJWTKBJWTAlgorithmAllowedValidator{},
 		SDJWTKBJWTClaimStringPrefixValidator{},
 		SDJWTCompactSerializationValidator{},

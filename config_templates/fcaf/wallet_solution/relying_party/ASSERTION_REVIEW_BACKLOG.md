@@ -109,12 +109,31 @@ assert `fcaf.skipped` naming that input, unless stated otherwise.
   `101c_UF`, and a Wallet-trusted certificate for an EdDSA signing key for
   `WS_RP_SM_RpIntegrity__013c_UF` (without it the Wallet rejects on trust, not on
   the algorithm). No Credimi definitions yet.
-- Credential without cryptographic holder binding: Credo refuses
-  `require_cryptographic_holder_binding: false` on issuance
-  (credo-ts#2936, open 13/10/2026): `WS_RP_IA_MainInteraction__006`, `008`,
-  `010`, `WS_RP_MS_CredentialFormats__046`.
-- Credential without selective disclosure, so an empty `claims` object means
-  full disclosure: `WS_RP_IA_MainInteraction__028`.
+- Credential variants supported by Capture that still need scenarios and
+  assertions:
+  - `WS_RP_SM_PrivacyMechanisms_002` (`cnf` jwk with `x5u` and `x5t#S256` and a
+    tester-controlled `x5u` listener that logs requests);
+  - `WS_RP_UC_Presentation_006` (a 10000-character claim and one with markup;
+    the display verdict also cannot be read from screenshots);
+  - `WS_RP_MS_ProtocolMessages_183` (an mdoc whose MSO lists
+    `KeyAuthorizations`; the Wallet's supported transaction data types are not
+    readable from any evidence either).
+- A credential with an invalid issuer signature or an unresolvable `x5c`:
+  `WS_RP_SM_IssuerIntegrity__013`. A valid credential is accepted whether or
+  not the Wallet validates it, so the discriminating precondition cannot be
+  built.
+- Multisigned (JWS JSON Serialization) DC API requests with controlled
+  headers and payload: `WS_RP_MS_ProtocolMessages_179` (`client_id` only in the
+  payload), `_180` (`verifier_info` only in the payload) and `_182` (`nonce` in
+  a protected header). `request_mutation.request_object_header` answers `400
+  signature_behavior_unsupported_for_multisigned`, `verifier_info` is rejected
+  for multisigned delivery, and the multisigned payload omits `client_id` by
+  construction (probed 15/12/2026).
+- W3C Verifiable Credentials (`ldp_vc`): Capture issues only SD-JWT VC and
+  mdoc, so `WS_RP_MS_CredentialFormats_054` cannot be run.
+- Unbound-credential selection case `WS_RP_IA_MainInteraction__010` still
+  needs a scenario. Capture can omit `cnf` after issuance; the Wallet's
+  acceptance of that credential needs a reference run.
 - Credential whose data the Wallet cannot parse ("Encrypted data" profile):
   `WS_RP_IA_MainInteraction__024`.
 - Credential large enough to exceed user-agent URL limits:

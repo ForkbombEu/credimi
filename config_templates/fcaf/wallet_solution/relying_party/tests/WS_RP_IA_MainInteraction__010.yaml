@@ -24,9 +24,8 @@ assertions:
   params:
     reason: >-
       needs a wallet holding both a holder-bound and a non-holder-bound
-      credential of the queried type, so the Wallet can be shown to offer only
-      the holder-bound one; Capture issues only holder-bound credentials,
-      because Credo refuses unbound issuance until credo-ts#2936 (open,
-      checked 13/10/2026)
+      credential of the queried type, and evidence that only the bound one
+      is selectable; presenting a bound credential alone cannot show whether
+      the wallet also offered the unbound credential
 verdict:
   pass_when: all_assertions_pass

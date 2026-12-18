@@ -1208,6 +1208,87 @@ steps:
         method: GET
         url: ${fixture.verifier_url}/openid4vp/sessions/${{ credential-status-list-13040d21-create-status-mdoc-presentation.outputs.body.session_id }}
     - continue_on_error: true
+      id: data-uri-claim-da6a2b4c-create-issuance
+      use: http-request
+      with:
+        body:
+            claim_edits:
+                set:
+                    - name: https://credimi.io/claims/binary
+                      sd: true
+                      value: data:application/octet-stream;base64,AAEC
+            credential_configuration_id: urn:eu.europa.ec.eudi:pid:1.sd-jwt.key-attestation-required
+            evidence_mode: full
+            fixture_id: pid_default
+            flow: pre_authorized_code
+            issuer_configuration_id: eu-pid-device-bound
+        expected_status: 201
+        headers:
+            Content-Type: application/json
+        method: POST
+        url: https://test-issuer-verifier.credimi.io/sessions
+    - continue_on_error: true
+      id: data-uri-claim-da6a2b4c-obtain-credential
+      linked_to: data-uri-claim-da6a2b4c-create-issuance
+      use: mobile-automation
+      with:
+        actions:
+            - id: fcaf-1/eudiw-beta-wallet/fcaf-reset-and-onboard
+            - id: fcaf-1/eudiw-beta-wallet/getcredential-generic-credential-without-authentication
+              parameters:
+                deeplink: ${{ data-uri-claim-da6a2b4c-create-issuance.outputs.body.deeplink }}
+        version_id: installed_from_external_source
+    - continue_on_error: true
+      id: data-uri-claim-da6a2b4c-fetch-issuance
+      use: http-request
+      with:
+        expected_status: 200
+        method: GET
+        url: https://test-issuer-verifier.credimi.io/sessions/${{ data-uri-claim-da6a2b4c-create-issuance.outputs.body.session_id }}
+    - continue_on_error: true
+      id: data-uri-claim-da6a2b4c-create-presentation
+      use: http-request
+      with:
+        body:
+            presentation_request:
+                dcql_query:
+                    credentials:
+                        - claims:
+                            - path:
+                                - https://credimi.io/claims/binary
+                          format: dc+sd-jwt
+                          id: pid
+                          meta:
+                            vct_values:
+                                - urn:eudi:pid:1
+                nonce: fcaf-data-uri-claim
+            request_delivery: by_reference
+            request_uri_method: post
+            response_mode: direct_post.jwt
+            response_type: vp_token
+            scheme: haip-vp://
+        expected_status: 201
+        headers:
+            Content-Type: application/json
+        method: POST
+        url: ${fixture.verifier_url}/openid4vp/sessions
+    - continue_on_error: true
+      id: data-uri-claim-da6a2b4c-present-credential
+      linked_to: data-uri-claim-da6a2b4c-create-presentation
+      use: mobile-automation
+      with:
+        action_id: fcaf-1/eudiw-beta-wallet/fcaf-engagement-haip-vp
+        parameters:
+            deeplink: ${{ data-uri-claim-da6a2b4c-create-presentation.outputs.body.deeplink }}
+        version_id: installed_from_external_source
+    - continue_on_error: true
+      id: data-uri-claim-da6a2b4c-fetch-presentation
+      use: http-request
+      with:
+        expected_status: 200
+        method: GET
+        url: ${fixture.verifier_url}/openid4vp/sessions/${{ data-uri-claim-da6a2b4c-create-presentation.outputs.body.session_id }}
+    - continue_on_error: true
       id: dc-api-invalid-signature-32532cf2-create-dc-api-invalid-signature
       use: http-request
       with:
@@ -16722,6 +16803,130 @@ steps:
         method: GET
         url: ${fixture.verifier_url}/openid4vp/sessions/${{ malformed-dcql-1e84df7a-create.outputs.body.session_id }}/request
     - continue_on_error: true
+      id: mandatory-type-claim-0717f6f9-create-issuance
+      use: http-request
+      with:
+        body:
+            claim_edits:
+                set:
+                    - name: attribute_A
+                      sd: false
+                      value: FCAF mandatory
+            credential_configuration_id: urn:credimi:degree:1.sd-jwt.key-attestation-required
+            evidence_mode: full
+            fixture_id: fcaf_metadata_e
+            issuer_configuration_id: eu-pid-device-bound
+            status_list_enabled: true
+            type_metadata:
+                documents:
+                    base:
+                        body:
+                            claims:
+                                - mandatory: true
+                                  path:
+                                    - attribute_A
+                                  sd: never
+                            display:
+                                - locale: en-US
+                                  name: FCAF mandatory claim
+                            vct: '{{url:base}}'
+                vct: base
+                vct_integrity: valid
+        expected_status: 201
+        headers:
+            Content-Type: application/json
+        method: POST
+        url: https://test-issuer-verifier.credimi.io/sessions
+    - continue_on_error: true
+      id: mandatory-type-claim-0717f6f9-obtain-credential
+      linked_to: mandatory-type-claim-0717f6f9-create-issuance
+      use: mobile-automation
+      with:
+        actions:
+            - id: fcaf-1/eudiw-beta-wallet/fcaf-reset-and-onboard
+            - id: fcaf-1/eudiw-beta-wallet/getcredential-generic-credential-without-authentication
+              parameters:
+                deeplink: ${{ mandatory-type-claim-0717f6f9-create-issuance.outputs.body.deeplink }}
+        version_id: installed_from_external_source
+    - continue_on_error: true
+      id: mandatory-type-claim-0717f6f9-fetch-issuance
+      use: http-request
+      with:
+        expected_status: 200
+        method: GET
+        url: https://test-issuer-verifier.credimi.io/sessions/${{ mandatory-type-claim-0717f6f9-create-issuance.outputs.body.session_id }}
+    - continue_on_error: true
+      id: mandatory-type-claim-0717f6f9-fetch-type-metadata
+      use: http-request
+      with:
+        expected_status: 200
+        method: GET
+        url: ${{ mandatory-type-claim-0717f6f9-fetch-issuance.outputs.body.type_metadata.vct }}
+    - continue_on_error: true
+      id: mandatory-type-claim-0717f6f9-create-presentation
+      use: http-request
+      with:
+        body:
+            presentation_request:
+                dcql_query:
+                    credentials:
+                        - format: dc+sd-jwt
+                          id: degree
+                          meta:
+                            vct_values:
+                                - ${{ mandatory-type-claim-0717f6f9-fetch-issuance.outputs.body.type_metadata.vct }}
+                nonce: fcaf-mandatory-claim
+            request_delivery: by_reference
+            request_uri_method: post
+            response_mode: direct_post.jwt
+            response_type: vp_token
+            scheme: haip-vp://
+        expected_status: 201
+        headers:
+            Content-Type: application/json
+        method: POST
+        url: ${fixture.verifier_url}/openid4vp/sessions
+    - continue_on_error: true
+      id: mandatory-type-claim-0717f6f9-present-credential-issue-pid-session
+      linked_to: mandatory-type-claim-0717f6f9-create-presentation
+      use: http-request
+      with:
+        body:
+            credential_configuration_id: urn:eu.europa.ec.eudi:pid:1.sd-jwt.key-attestation-required
+            issuer_configuration_id: eu-pid-device-bound
+        expected_status: 201
+        headers:
+            Content-Type: application/json
+        method: POST
+        url: https://test-issuer-verifier.credimi.io/sessions
+    - continue_on_error: true
+      id: mandatory-type-claim-0717f6f9-present-credential
+      linked_to: mandatory-type-claim-0717f6f9-present-credential-issue-pid-session
+      use: mobile-automation
+      with:
+        actions:
+            - id: fcaf-1/eudiw-beta-wallet/fcaf-issue-pid
+              parameters:
+                deeplink: ${{ mandatory-type-claim-0717f6f9-present-credential-issue-pid-session.outputs.body.deeplink }}
+            - id: fcaf-1/eudiw-beta-wallet/fcaf-engagement-haip-vp
+              parameters:
+                deeplink: ${{ mandatory-type-claim-0717f6f9-create-presentation.outputs.body.deeplink }}
+        version_id: installed_from_external_source
+    - continue_on_error: true
+      id: mandatory-type-claim-0717f6f9-present-credential-issue-pid-fetch
+      use: http-request
+      with:
+        expected_status: 200
+        method: GET
+        url: https://test-issuer-verifier.credimi.io/sessions/${{ mandatory-type-claim-0717f6f9-present-credential-issue-pid-session.outputs.body.session_id }}
+    - continue_on_error: true
+      id: mandatory-type-claim-0717f6f9-fetch-presentation
+      use: http-request
+      with:
+        expected_status: 200
+        method: GET
+        url: ${fixture.verifier_url}/openid4vp/sessions/${{ mandatory-type-claim-0717f6f9-create-presentation.outputs.body.session_id }}
+    - continue_on_error: true
       id: mdoc-absent-namespace-8c8f84c8-create-pid-mdoc-offer
       use: credential-offer
       with:
@@ -18287,6 +18492,81 @@ steps:
         method: GET
         url: ${fixture.verifier_url}/openid4vp/sessions/${{ metadata-request-object-delivery-8ca4f941-create-absent-client-metadata.outputs.body.session_id }}
     - continue_on_error: true
+      id: nonselective-sdjwt-54ed2917-create-issuance
+      use: http-request
+      with:
+        body:
+            claim_edits:
+                selective_disclosure: false
+            credential_configuration_id: urn:eu.europa.ec.eudi:pid:1.sd-jwt.key-attestation-required
+            evidence_mode: full
+            fixture_id: pid_default
+            flow: pre_authorized_code
+            issuer_configuration_id: eu-pid-device-bound
+        expected_status: 201
+        headers:
+            Content-Type: application/json
+        method: POST
+        url: https://test-issuer-verifier.credimi.io/sessions
+    - continue_on_error: true
+      id: nonselective-sdjwt-54ed2917-obtain-credential
+      linked_to: nonselective-sdjwt-54ed2917-create-issuance
+      use: mobile-automation
+      with:
+        actions:
+            - id: fcaf-1/eudiw-beta-wallet/fcaf-reset-and-onboard
+            - id: fcaf-1/eudiw-beta-wallet/getcredential-generic-credential-without-authentication
+              parameters:
+                deeplink: ${{ nonselective-sdjwt-54ed2917-create-issuance.outputs.body.deeplink }}
+        version_id: installed_from_external_source
+    - continue_on_error: true
+      id: nonselective-sdjwt-54ed2917-fetch-issuance
+      use: http-request
+      with:
+        expected_status: 200
+        method: GET
+        url: https://test-issuer-verifier.credimi.io/sessions/${{ nonselective-sdjwt-54ed2917-create-issuance.outputs.body.session_id }}
+    - continue_on_error: true
+      id: nonselective-sdjwt-54ed2917-create-presentation
+      use: http-request
+      with:
+        body:
+            presentation_request:
+                dcql_query:
+                    credentials:
+                        - format: dc+sd-jwt
+                          id: pid
+                          meta:
+                            vct_values:
+                                - urn:eudi:pid:1
+                nonce: fcaf-nonselective-sdjwt
+            request_delivery: by_reference
+            request_uri_method: post
+            response_mode: direct_post.jwt
+            response_type: vp_token
+            scheme: haip-vp://
+        expected_status: 201
+        headers:
+            Content-Type: application/json
+        method: POST
+        url: ${fixture.verifier_url}/openid4vp/sessions
+    - continue_on_error: true
+      id: nonselective-sdjwt-54ed2917-present-credential
+      linked_to: nonselective-sdjwt-54ed2917-create-presentation
+      use: mobile-automation
+      with:
+        action_id: fcaf-1/eudiw-beta-wallet/fcaf-engagement-haip-vp
+        parameters:
+            deeplink: ${{ nonselective-sdjwt-54ed2917-create-presentation.outputs.body.deeplink }}
+        version_id: installed_from_external_source
+    - continue_on_error: true
+      id: nonselective-sdjwt-54ed2917-fetch-presentation
+      use: http-request
+      with:
+        expected_status: 200
+        method: GET
+        url: ${fixture.verifier_url}/openid4vp/sessions/${{ nonselective-sdjwt-54ed2917-create-presentation.outputs.body.session_id }}
+    - continue_on_error: true
       id: pid-candidate-selection-e35c6cf5-create-baseline-issuance
       use: http-request
       with:
@@ -19111,6 +19391,87 @@ steps:
         expected_status: 200
         method: GET
         url: ${fixture.verifier_url}/openid4vp/sessions/${{ plain-redirect-uri-82b46bbe-create-presentation.outputs.body.session_id }}
+    - continue_on_error: true
+      id: public-claim-401c74f9-create-issuance
+      use: http-request
+      with:
+        body:
+            claim_edits:
+                set:
+                    - name: https://credimi.io/claims/test
+                      sd: true
+                      value: sample
+            credential_configuration_id: urn:eu.europa.ec.eudi:pid:1.sd-jwt.key-attestation-required
+            evidence_mode: full
+            fixture_id: pid_default
+            flow: pre_authorized_code
+            issuer_configuration_id: eu-pid-device-bound
+        expected_status: 201
+        headers:
+            Content-Type: application/json
+        method: POST
+        url: https://test-issuer-verifier.credimi.io/sessions
+    - continue_on_error: true
+      id: public-claim-401c74f9-obtain-credential
+      linked_to: public-claim-401c74f9-create-issuance
+      use: mobile-automation
+      with:
+        actions:
+            - id: fcaf-1/eudiw-beta-wallet/fcaf-reset-and-onboard
+            - id: fcaf-1/eudiw-beta-wallet/getcredential-generic-credential-without-authentication
+              parameters:
+                deeplink: ${{ public-claim-401c74f9-create-issuance.outputs.body.deeplink }}
+        version_id: installed_from_external_source
+    - continue_on_error: true
+      id: public-claim-401c74f9-fetch-issuance
+      use: http-request
+      with:
+        expected_status: 200
+        method: GET
+        url: https://test-issuer-verifier.credimi.io/sessions/${{ public-claim-401c74f9-create-issuance.outputs.body.session_id }}
+    - continue_on_error: true
+      id: public-claim-401c74f9-create-presentation
+      use: http-request
+      with:
+        body:
+            presentation_request:
+                dcql_query:
+                    credentials:
+                        - claims:
+                            - path:
+                                - https://credimi.io/claims/test
+                          format: dc+sd-jwt
+                          id: pid
+                          meta:
+                            vct_values:
+                                - urn:eudi:pid:1
+                nonce: fcaf-public-claim
+            request_delivery: by_reference
+            request_uri_method: post
+            response_mode: direct_post.jwt
+            response_type: vp_token
+            scheme: haip-vp://
+        expected_status: 201
+        headers:
+            Content-Type: application/json
+        method: POST
+        url: ${fixture.verifier_url}/openid4vp/sessions
+    - continue_on_error: true
+      id: public-claim-401c74f9-present-credential
+      linked_to: public-claim-401c74f9-create-presentation
+      use: mobile-automation
+      with:
+        action_id: fcaf-1/eudiw-beta-wallet/fcaf-engagement-haip-vp
+        parameters:
+            deeplink: ${{ public-claim-401c74f9-create-presentation.outputs.body.deeplink }}
+        version_id: installed_from_external_source
+    - continue_on_error: true
+      id: public-claim-401c74f9-fetch-presentation
+      use: http-request
+      with:
+        expected_status: 200
+        method: GET
+        url: ${fixture.verifier_url}/openid4vp/sessions/${{ public-claim-401c74f9-create-presentation.outputs.body.session_id }}
     - continue_on_error: true
       id: request-object-by-value-f1c94061-create-presentation
       use: http-request
@@ -22860,6 +23221,139 @@ steps:
         method: GET
         url: ${fixture.verifier_url}/openid4vp/sessions/${{ transaction-data-type-non-string-22c10bda-create.outputs.body.session_id }}/request
     - continue_on_error: true
+      id: unbound-sdjwt-c71458ef-create-issuance
+      use: http-request
+      with:
+        body:
+            claim_edits:
+                omit:
+                    - cnf
+            credential_configuration_id: urn:eu.europa.ec.eudi:pid:1.sd-jwt.key-attestation-required
+            document_number: CREDIMI-UNBOUND-006
+            evidence_mode: full
+            fixture_id: pid_default
+            flow: pre_authorized_code
+            issuer_configuration_id: eu-pid-device-bound
+        expected_status: 201
+        headers:
+            Content-Type: application/json
+        method: POST
+        url: https://test-issuer-verifier.credimi.io/sessions
+    - continue_on_error: true
+      id: unbound-sdjwt-c71458ef-obtain-credential
+      linked_to: unbound-sdjwt-c71458ef-create-issuance
+      use: mobile-automation
+      with:
+        actions:
+            - id: fcaf-1/eudiw-beta-wallet/fcaf-reset-and-onboard
+            - id: fcaf-1/eudiw-beta-wallet/getcredential-generic-credential-without-authentication
+              parameters:
+                deeplink: ${{ unbound-sdjwt-c71458ef-create-issuance.outputs.body.deeplink }}
+        version_id: installed_from_external_source
+    - continue_on_error: true
+      id: unbound-sdjwt-c71458ef-fetch-issuance
+      use: http-request
+      with:
+        expected_status: 200
+        method: GET
+        url: https://test-issuer-verifier.credimi.io/sessions/${{ unbound-sdjwt-c71458ef-create-issuance.outputs.body.session_id }}
+    - continue_on_error: true
+      id: unbound-sdjwt-c71458ef-create-binding-required
+      use: http-request
+      with:
+        body:
+            presentation_request:
+                dcql_query:
+                    credentials:
+                        - claims:
+                            - path:
+                                - given_name
+                            - path:
+                                - document_number
+                              values:
+                                - CREDIMI-UNBOUND-006
+                          format: dc+sd-jwt
+                          id: pid
+                          meta:
+                            vct_values:
+                                - urn:eudi:pid:1
+                          require_cryptographic_holder_binding: true
+                nonce: fcaf-binding-required
+            request_delivery: by_reference
+            request_uri_method: post
+            response_mode: direct_post.jwt
+            response_type: vp_token
+            scheme: haip-vp://
+        expected_status: 201
+        headers:
+            Content-Type: application/json
+        method: POST
+        url: ${fixture.verifier_url}/openid4vp/sessions
+    - continue_on_error: true
+      id: unbound-sdjwt-c71458ef-exercise-binding-required
+      linked_to: unbound-sdjwt-c71458ef-create-binding-required
+      use: mobile-automation
+      with:
+        action_id: fcaf-1/eudiw-beta-wallet/fcaf-expect-credential-absent
+        parameters:
+            deeplink: ${{ unbound-sdjwt-c71458ef-create-binding-required.outputs.body.deeplink }}
+        version_id: installed_from_external_source
+    - continue_on_error: true
+      id: unbound-sdjwt-c71458ef-fetch-binding-required
+      use: http-request
+      with:
+        expected_status: 200
+        method: GET
+        url: ${fixture.verifier_url}/openid4vp/sessions/${{ unbound-sdjwt-c71458ef-create-binding-required.outputs.body.session_id }}
+    - continue_on_error: true
+      id: unbound-sdjwt-c71458ef-create-presentation
+      use: http-request
+      with:
+        body:
+            presentation_request:
+                dcql_query:
+                    credentials:
+                        - claims:
+                            - path:
+                                - given_name
+                            - path:
+                                - document_number
+                              values:
+                                - CREDIMI-UNBOUND-006
+                          format: dc+sd-jwt
+                          id: pid
+                          meta:
+                            vct_values:
+                                - urn:eudi:pid:1
+                          require_cryptographic_holder_binding: false
+                nonce: fcaf-unbound-sdjwt
+            request_delivery: by_reference
+            request_uri_method: post
+            response_mode: direct_post.jwt
+            response_type: vp_token
+            scheme: haip-vp://
+        expected_status: 201
+        headers:
+            Content-Type: application/json
+        method: POST
+        url: ${fixture.verifier_url}/openid4vp/sessions
+    - continue_on_error: true
+      id: unbound-sdjwt-c71458ef-present-credential
+      linked_to: unbound-sdjwt-c71458ef-create-presentation
+      use: mobile-automation
+      with:
+        action_id: fcaf-1/eudiw-beta-wallet/fcaf-engagement-haip-vp
+        parameters:
+            deeplink: ${{ unbound-sdjwt-c71458ef-create-presentation.outputs.body.deeplink }}
+        version_id: installed_from_external_source
+    - continue_on_error: true
+      id: unbound-sdjwt-c71458ef-fetch-presentation
+      use: http-request
+      with:
+        expected_status: 200
+        method: GET
+        url: ${fixture.verifier_url}/openid4vp/sessions/${{ unbound-sdjwt-c71458ef-create-presentation.outputs.body.session_id }}
+    - continue_on_error: true
       id: unknown-parameter-controls-e7438d99-create-unknown-request-parameter
       use: http-request
       with:
@@ -24279,6 +24773,23 @@ steps:
                     capture_session: ${{ callback-redirect-298d09a0-fetch-callback-session.outputs.body | optional }}
                     request_object: ${{ callback-redirect-298d09a0-fetch-callback-session.outputs.body.raw.authorization_request_jwt | optional }}
                     visual_evidence: ${{ callback-redirect-298d09a0-exercise-wallet.outputs.flow_output.maestro_screenshot_urls | optional }}
+            pipeline.credential-formats.data-uri:
+                output:
+                    checks: ${{ data-uri-claim-da6a2b4c-fetch-presentation.outputs.body.checks | optional }}
+                    issuance:
+                        issuer_session: ${{ data-uri-claim-da6a2b4c-fetch-issuance.outputs.body | optional }}
+                        wallet_screenshots: ${{ data-uri-claim-da6a2b4c-obtain-credential.outputs.flow_output.maestro_screenshot_urls | optional }}
+                    presentation: ${{ data-uri-claim-da6a2b4c-fetch-presentation.outputs.body.raw.presentation_response_decrypted.vp_token | optional }}
+                    visual: ${{ data-uri-claim-da6a2b4c-present-credential.outputs.flow_output.maestro_screenshot_urls | optional }}
+            pipeline.credential-formats.mandatory-type-claim:
+                output:
+                    checks: ${{ mandatory-type-claim-0717f6f9-fetch-presentation.outputs.body.checks | optional }}
+                    issuance:
+                        issuer_session: ${{ mandatory-type-claim-0717f6f9-fetch-issuance.outputs.body | optional }}
+                        wallet_screenshots: ${{ mandatory-type-claim-0717f6f9-obtain-credential.outputs.flow_output.maestro_screenshot_urls | optional }}
+                    metadata: ${{ mandatory-type-claim-0717f6f9-fetch-type-metadata.outputs.body | optional }}
+                    presentation: ${{ mandatory-type-claim-0717f6f9-fetch-presentation.outputs.body.raw.presentation_response_decrypted.vp_token | optional }}
+                    visual: ${{ mandatory-type-claim-0717f6f9-present-credential.outputs.flow_output.maestro_screenshot_urls | optional }}
             pipeline.credential-formats.mdoc-presentation:
                 output:
                     create-capture-session: ${{ dcql-credential-formats-3cfeac03-credential-formats-035-create-capture-session.outputs | optional }}
@@ -24289,6 +24800,24 @@ steps:
                     pid_mdoc: ${{ dcql-credential-formats-3cfeac03-credential-formats-035-fetch-capture-session.outputs.body.raw.presentation_response_decrypted.vp_token | optional }}
                     present-pid-mdoc: ${{ dcql-credential-formats-3cfeac03-credential-formats-035-present-pid-mdoc.outputs | optional }}
                     visual_evidence: ${{ dcql-credential-formats-3cfeac03-credential-formats-035-present-pid-mdoc.outputs.flow_output.maestro_screenshot_urls | optional }}
+            pipeline.credential-formats.nonselective-sdjwt:
+                output:
+                    checks: ${{ nonselective-sdjwt-54ed2917-fetch-presentation.outputs.body.checks | optional }}
+                    claim_edits: ${{ nonselective-sdjwt-54ed2917-fetch-issuance.outputs.body.claim_edits | optional }}
+                    exchange: ${{ nonselective-sdjwt-54ed2917-fetch-presentation.outputs.body | optional }}
+                    issuance:
+                        issuer_session: ${{ nonselective-sdjwt-54ed2917-fetch-issuance.outputs.body | optional }}
+                        wallet_screenshots: ${{ nonselective-sdjwt-54ed2917-obtain-credential.outputs.flow_output.maestro_screenshot_urls | optional }}
+                    presentation: ${{ nonselective-sdjwt-54ed2917-fetch-presentation.outputs.body.raw.presentation_response_decrypted.vp_token | optional }}
+                    visual: ${{ nonselective-sdjwt-54ed2917-present-credential.outputs.flow_output.maestro_screenshot_urls | optional }}
+            pipeline.credential-formats.public-claim:
+                output:
+                    checks: ${{ public-claim-401c74f9-fetch-presentation.outputs.body.checks | optional }}
+                    issuance:
+                        issuer_session: ${{ public-claim-401c74f9-fetch-issuance.outputs.body | optional }}
+                        wallet_screenshots: ${{ public-claim-401c74f9-obtain-credential.outputs.flow_output.maestro_screenshot_urls | optional }}
+                    presentation: ${{ public-claim-401c74f9-fetch-presentation.outputs.body.raw.presentation_response_decrypted.vp_token | optional }}
+                    visual: ${{ public-claim-401c74f9-present-credential.outputs.flow_output.maestro_screenshot_urls | optional }}
             pipeline.credential-formats.sdjwt-presentation:
                 output:
                     create-capture-session: ${{ dcql-credential-formats-3cfeac03-credential-formats-036-create-capture-session.outputs | optional }}
@@ -24299,6 +24828,16 @@ steps:
                     pid_sdjwt: ${{ dcql-credential-formats-3cfeac03-credential-formats-036-fetch-capture-session.outputs.body.raw.presentation_response_decrypted.vp_token | optional }}
                     present-pid-sdjwt: ${{ dcql-credential-formats-3cfeac03-credential-formats-036-present-pid-sdjwt.outputs | optional }}
                     visual_evidence: ${{ dcql-credential-formats-3cfeac03-credential-formats-036-present-pid-sdjwt.outputs.flow_output.maestro_screenshot_urls | optional }}
+            pipeline.credential-formats.unbound-sdjwt:
+                output:
+                    binding_required_exchange: ${{ unbound-sdjwt-c71458ef-fetch-binding-required.outputs.body | optional }}
+                    binding_required_visual: ${{ unbound-sdjwt-c71458ef-exercise-binding-required.outputs.flow_output.maestro_screenshot_urls | optional }}
+                    exchange: ${{ unbound-sdjwt-c71458ef-fetch-presentation.outputs.body | optional }}
+                    issuance:
+                        issuer_session: ${{ unbound-sdjwt-c71458ef-fetch-issuance.outputs.body | optional }}
+                        wallet_screenshots: ${{ unbound-sdjwt-c71458ef-obtain-credential.outputs.flow_output.maestro_screenshot_urls | optional }}
+                    presentation: ${{ unbound-sdjwt-c71458ef-fetch-presentation.outputs.body.raw.presentation_response_decrypted.vp_token | optional }}
+                    visual: ${{ unbound-sdjwt-c71458ef-present-credential.outputs.flow_output.maestro_screenshot_urls | optional }}
             pipeline.credential-formats.unsupported-response-type-code:
                 output:
                     create-capture-session: ${{ dcql-credential-formats-3cfeac03-credential-formats-040-create-capture-session.outputs | optional }}
