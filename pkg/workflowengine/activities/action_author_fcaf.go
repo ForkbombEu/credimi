@@ -72,9 +72,7 @@ func (l authorSessionLookup) fcafSession(
 
 // ListActionAuthorFCAFRolesOutput is the session suite, the contract's
 // authoring rules, the coverage of every role of the suite in the session
-// wallet without any run (in a fix session with the roles it fixes marked
-// fix, with the fixtures their action failed on in the wallet's last FCAF
-// run; FCAFFixScope), each role whose action FCAF pipelines run
+// wallet without any run, each role whose action FCAF pipelines run
 // (actionauthor.FCAFWrittenActions: current or stale) to its path, which the agent's plans start from, the
 // newest saved FCAF profile, null when none, the wallet's credential issuer
 // that profile records (actionauthor.FCAFProfileCredentialIssuer:
@@ -134,30 +132,14 @@ func (a *ListActionAuthorFCAFRolesActivity) list(
 	ctx context.Context,
 	caller authorCaller,
 ) (ListActionAuthorFCAFRolesOutput, error) {
-	ref, selection, scope, err := a.fcafSession(ctx, &a.BaseActivity, a.app, caller)
+	_, selection, scope, err := a.fcafSession(ctx, &a.BaseActivity, a.app, caller)
 	if err != nil {
 		return ListActionAuthorFCAFRolesOutput{}, err
 	}
-	// The agent's coverage reads no run; a fix session's marks the roles it
-	// fixes, with the fixtures their action failed on.
-	fixScope, err := FCAFFixScope(
-		a.app,
-		ref,
-		selection,
-		scope,
-		a.fcafRunState(ctx, ref.Organization),
-	)
-	if err != nil {
-		return ListActionAuthorFCAFRolesOutput{}, actionAuthorError(&a.BaseActivity, err)
-	}
+	// The agent's coverage reads no run.
 	roles, profile, err := actionauthor.FCAFCoverage(a.app, selection, scope)
 	if err != nil {
 		return ListActionAuthorFCAFRolesOutput{}, actionAuthorError(&a.BaseActivity, err)
-	}
-	for i := range roles {
-		if fixtures, fix := fixScope.Fix[roles[i].Role]; fix {
-			roles[i].Fix, roles[i].FixFixtures = true, fixtures
-		}
 	}
 	return ListActionAuthorFCAFRolesOutput{
 		Suite:            scope.Suite,
@@ -208,8 +190,8 @@ type DescribeActionAuthorFCAFRoleOutput struct {
 // source is then that credential_offer). Setup is what
 // the start state holds beyond StartsFrom, never nil; Complete is set when it
 // holds all of it. Fix is set, in a fix session, on the fixtures the role's
-// action failed on in the wallet's last FCAF run. Required: a verdict needs
-// a replay on it (actionauthor.FCAFFixturesRequired).
+// action failed on in the wallet's last FCAF run. Required: the role's action
+// must be replayed on it (actionauthor.FCAFFixturesRequired).
 type FCAFFixtureOption struct {
 	ID           string                     `json:"id"`
 	Scenario     string                     `json:"scenario"`
@@ -639,8 +621,8 @@ type FCAFEvidenceTestResult struct {
 // fixture on a candidate's replay: the protocol session the fixture's
 // fetches read, the create-step fields captured when the parameter was
 // generated and the screenshots the replay stored. The screenshot names and
-// captures come from the agent: the verdict is an authoring aid, which the
-// wallet's next FCAF pipeline judges again, not a security boundary.
+// captures come from the agent: the validators' facts are an authoring aid,
+// which the wallet's next FCAF pipeline reads again, not a security boundary.
 type CheckActionAuthorFCAFEvidenceActivity struct {
 	workflowengine.BaseActivity
 	authorSessionLookup

@@ -182,10 +182,7 @@ func TestListActionAuthorFCAFRoles(t *testing.T) {
 	for _, role := range output.Roles {
 		require.Equal(t, actionauthor.FCAFMissing, role.Status, role.Role)
 		require.Equal(t, actionauthor.FCAFStateToWrite, role.State, role.Role)
-		// A session that fixes nothing marks no role, and the listing
-		// carries no pipeline run.
-		require.False(t, role.Fix, role.Role)
-		require.Empty(t, role.FixFixtures, role.Role)
+		// The listing carries no pipeline run.
 		require.Nil(t, role.Run, role.Role)
 	}
 

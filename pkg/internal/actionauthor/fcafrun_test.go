@@ -330,6 +330,21 @@ func TestFCAFUnreachedStepsFromFacts(t *testing.T) {
 	assert.Equal(t, want, FCAFUnreachedSteps(definition, outcomes))
 }
 
+// The wallet received the request whenever Capture recorded what it did with
+// it: every wallet fact but none and not_received.
+func TestFCAFWalletReached(t *testing.T) {
+	for wallet, reached := range map[string]bool{
+		"":             false,
+		"not_received": false,
+		"silent":       true,
+		"declined":     true,
+		"completed":    true,
+		"issued":       true,
+	} {
+		assert.Equal(t, reached, FCAFWalletReached(wallet), wallet)
+	}
+}
+
 func TestFCAFRoleOutcomesOfASingleActionAndAnUnlabeledFlow(t *testing.T) {
 	definition := &pipeline.WorkflowDefinition{Steps: []pipeline.StepDefinition{
 		fcafRunStep("single", "", map[string]any{"action_id": fcafRunPrefix + "fcaf-share"}),

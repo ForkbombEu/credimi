@@ -36,13 +36,16 @@ type ReadActionAuthorCaptureSessionInput struct {
 }
 
 // ReadActionAuthorCaptureSessionOutput is the Capture session of a
-// fixture's session fetch (captureSessionPath): Status the session's status
-// and Wallet what Capture recorded the wallet doing
-// (validators.DescribeCaptureSession; empty when Capture cannot tell). Both
-// are empty for a fixture without that fetch.
+// fixture's session fetch (captureSessionPath): Status the session's status,
+// Wallet what Capture recorded the wallet doing
+// (validators.DescribeCaptureSession; empty when Capture cannot tell) and
+// Reached whether the wallet received the request
+// (actionauthor.FCAFWalletReached). All are zero for a fixture without that
+// fetch.
 type ReadActionAuthorCaptureSessionOutput struct {
-	Status string `json:"status"`
-	Wallet string `json:"wallet"`
+	Status  string `json:"status"`
+	Wallet  string `json:"wallet"`
+	Reached bool   `json:"reached"`
 }
 
 // ReadActionAuthorCaptureSessionActivity reads the Capture session of a
@@ -143,6 +146,7 @@ func (a *ReadActionAuthorCaptureSessionActivity) readSession(
 	body, _ := response["body"].(map[string]any)
 	output.Status, _ = body["status"].(string)
 	output.Wallet = string(validators.DescribeCaptureSession(body).Wallet)
+	output.Reached = actionauthor.FCAFWalletReached(output.Wallet)
 	return output, nil
 }
 

@@ -66,6 +66,10 @@ const (
 	agentReadyTimeout = 3 * time.Minute
 )
 
+// FCAFRoleStatuses are the statuses the Python agent reports for a role of
+// an FCAF session's campaign (its fcaf_progress).
+var FCAFRoleStatuses = []string{"pending", "working", "saved", "blocked", "skipped"}
+
 // SessionInput selects the device and build of a session.
 type SessionInput struct {
 	DeviceID string `json:"device_id"`

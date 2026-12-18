@@ -86,10 +86,8 @@ export type FcafRoleCoverage = {
 	note: string;
 	/** Where the role stands, from facts only. */
 	state: FcafState;
-	/** The action's outcome in the wallet's last FCAF pipeline, null when no run has it. */
+	/** The action's outcome in the wallet's last FCAF pipeline, null when no run has it; never null for a completed or failed role. */
 	run: FcafRoleRun | null;
-	/** Whether a fix session works on the role. */
-	fix: boolean;
 };
 
 /**
@@ -111,13 +109,7 @@ export type FcafNotRunReason =
 	| 'key_attestation_required';
 
 /** What Capture recorded the wallet doing on a step. */
-export type FcafWalletFact =
-	| 'completed'
-	| 'declined'
-	| 'silent'
-	| 'not_received'
-	| 'issued'
-	| 'unknown';
+export type FcafWalletFact = 'completed' | 'declined' | 'silent' | 'not_received' | 'issued';
 
 /** A failing or not-run step of a role's action in the last pipeline. */
 export type FcafRunStep = {
@@ -126,13 +118,16 @@ export type FcafRunStep = {
 	scenario: string;
 	/** Tests mapped directly to this fixture, not necessarily failed. */
 	test_ids: string[];
-	status: FcafRunStepStatus;
-	/** failing: the Maestro command it failed at. */
-	failed_command?: string;
-	not_run_reason?: FcafNotRunReason;
-	/** Empty or absent when the step has no Capture read-back. */
-	wallet?: FcafWalletFact | '';
-};
+	/** Absent when Capture cannot tell or the step has no Capture read-back. */
+	wallet?: FcafWalletFact;
+} & (
+	| {
+			status: 'failing';
+			/** The Maestro command it failed at; absent when it failed without one. */
+			failed_command?: string;
+	  }
+	| { status: 'not_run'; not_run_reason: FcafNotRunReason }
+);
 
 /** A role's action in the wallet's last FCAF pipeline. */
 export type FcafRoleRun = {

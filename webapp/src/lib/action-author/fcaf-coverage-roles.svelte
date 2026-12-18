@@ -14,6 +14,7 @@ SPDX-License-Identifier: AGPL-3.0-or-later
 	import type { FcafCoverage, FcafRunStep } from './api';
 
 	import {
+		roleRunStatusLabel,
 		runDateTime,
 		runStepFacts,
 		runSummaryCounts,
@@ -38,29 +39,35 @@ SPDX-License-Identifier: AGPL-3.0-or-later
 
 	let { coverage, wallet, walletOwner, isOwner }: Props = $props();
 
-	// Keep the first occurrence in run order. Different evidence mappings stay separate.
+	// Keep the first occurrence in run order. Steps merge only when their scenario, status, facts
+	// (command or reason, wallet) and tests all match.
 	function groupSteps(steps: FcafRunStep[]) {
-		const groups: { step: FcafRunStep; count: number }[] = [];
+		const groups: {
+			step: FcafRunStep;
+			facts: ReturnType<typeof runStepFacts>;
+			count: number;
+		}[] = [];
 		for (const step of steps) {
+			const facts = runStepFacts(step);
 			const group = groups.find(
-				({ step: other }) =>
-					other.status === step.status &&
-					other.failed_command === step.failed_command &&
-					other.not_run_reason === step.not_run_reason &&
-					other.wallet === step.wallet &&
-					other.test_ids.length === step.test_ids.length &&
-					other.test_ids.every((id, i) => id === step.test_ids[i])
+				(other) =>
+					other.step.scenario === step.scenario &&
+					other.step.status === step.status &&
+					other.facts.action === facts.action &&
+					other.facts.wallet === facts.wallet &&
+					other.step.test_ids.length === step.test_ids.length &&
+					other.step.test_ids.every((id, i) => id === step.test_ids[i])
 			);
 			if (group) group.count++;
-			else groups.push({ step, count: 1 });
+			else groups.push({ step, facts, count: 1 });
 		}
 		return groups;
 	}
 </script>
 
-{#snippet tests(ids: string[])}
+{#snippet tests(label: string, ids: string[])}
 	<details class="mt-1 text-muted-foreground">
-		<summary class="cursor-pointer">{m.Fcaf_related_tests()} ({ids.length})</summary>
+		<summary class="cursor-pointer">{label}</summary>
 		<ul
 			class="mt-1 max-h-40 space-y-1 overflow-y-auto pl-4 text-xs wrap-anywhere text-foreground"
 		>
@@ -131,9 +138,7 @@ SPDX-License-Identifier: AGPL-3.0-or-later
 						</Badge>
 					</div>
 				</div>
-				{#if role.state !== 'failed' || (role.run && role.run.steps_failing > 1)}
-					<p class="text-sm break-words">{stateReason(role)}</p>
-				{/if}
+				<p class="text-sm break-words">{stateReason(role)}</p>
 				{#if role.run}
 					{@const run = role.run}
 					{#snippet runDetails()}
@@ -160,12 +165,9 @@ SPDX-License-Identifier: AGPL-3.0-or-later
 								class="my-2 divide-y border-y text-xs"
 								data-testid="fcaf-role-steps"
 							>
-								{#each groupSteps(run.steps) as { step, count }, i (i)}
-									{@const facts = runStepFacts(step)}
+								{#each groupSteps(run.steps) as { step, facts, count }, i (i)}
 									<li class="space-y-2 py-3 wrap-anywhere">
-										{#if step.test_ids.length}{@render tests(
-												step.test_ids
-											)}{/if}
+										<p data-testid="fcaf-step-scenario">{step.scenario}</p>
 										<dl
 											class="grid grid-cols-[minmax(0,5rem)_1fr] gap-x-2 gap-y-1.5"
 										>
@@ -174,7 +176,10 @@ SPDX-License-Identifier: AGPL-3.0-or-later
 													? m.Fcaf_failed_at()
 													: m.Fcaf_not_run()}
 											</dt>
-											<dd class:font-mono={!!step.failed_command}>
+											<dd
+												class:font-mono={step.status === 'failing' &&
+													!!step.failed_command}
+											>
 												{facts.action}{#if count > 1}
 													<span
 														class="ms-2 font-sans font-medium whitespace-nowrap text-muted-foreground"
@@ -186,17 +191,19 @@ SPDX-License-Identifier: AGPL-3.0-or-later
 												<dd>{facts.wallet}</dd>
 											{/if}
 										</dl>
+										{#if step.test_ids.length}{@render tests(
+												m.Fcaf_step_tests({ count: step.test_ids.length }),
+												step.test_ids
+											)}{/if}
 									</li>
 								{/each}
 							</ul>
 						{/if}
 					{/snippet}
-					{#if role.state === 'not_run' && run.status !== 'not_run'}
+					{#if role.state === 'not_run'}
 						<details class="text-xs">
 							<summary class="cursor-pointer text-muted-foreground"
-								>{m.Fcaf_previous_run()} · {run.status === 'failing'
-									? m.Fcaf_state_failed()
-									: m.Fcaf_state_completed()}</summary
+								>{m.Fcaf_previous_run()} · {roleRunStatusLabel(run.status)}</summary
 							>
 							<div class="mt-2">{@render runDetails()}</div>
 						</details>
@@ -217,7 +224,10 @@ SPDX-License-Identifier: AGPL-3.0-or-later
 						<summary class="cursor-pointer">{m.Fcaf_row_what_it_checks()}</summary>
 						{#if role.summary}<p class="mt-1">{role.summary}</p>{/if}
 						{#if related?.length}
-							{@render tests(related)}
+							{@render tests(
+								`${m.Fcaf_related_tests()} (${related.length})`,
+								related
+							)}
 						{/if}
 					</details>
 				{/if}

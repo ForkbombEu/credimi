@@ -21,6 +21,7 @@ import type {
 	FcafRoleProgress,
 	FcafRunStatus,
 	FcafRunStep,
+	FcafRunStepStatus,
 	FcafRunSummary,
 	FcafState,
 	FcafWalletFact
@@ -77,7 +78,7 @@ export function roleStatusLabel(status: string): string {
 }
 
 /** The role states in the coverage sheet's order. */
-export const FCAF_STATES: readonly FcafState[] = [
+const FCAF_STATES: readonly FcafState[] = [
 	'failed',
 	'to_write',
 	'out_of_date',
@@ -133,13 +134,13 @@ export function stateReason(role: FcafRoleCoverage): string {
 			return m.Fcaf_reason_not_run();
 		case 'completed':
 			return m.Fcaf_reason_completed({
-				date: formatExecutionDate(role.run?.run_date ?? '') ?? ''
+				date: formatExecutionDate(role.run!.run_date) ?? ''
 			});
 		case 'failed': {
-			const run = role.run;
+			const run = role.run!;
 			return m.Fcaf_reason_failed({
-				failed: run?.steps_failing ?? 0,
-				total: run ? run.steps_ok + run.steps_failing + run.steps_not_run : 0
+				failed: run.steps_failing,
+				total: run.steps_ok + run.steps_failing + run.steps_not_run
 			});
 		}
 	}
@@ -165,19 +166,8 @@ const WALLET_LABELS: Record<FcafWalletFact, () => string> = {
 	declined: m.Fcaf_wallet_declined,
 	silent: m.Fcaf_wallet_silent,
 	not_received: m.Fcaf_wallet_not_received,
-	issued: m.Fcaf_wallet_issued,
-	unknown: m.Fcaf_wallet_unknown
+	issued: m.Fcaf_wallet_issued
 };
-
-/** A label of the map, or the value itself when the server sends one the webapp does not know. */
-function labelOf<K extends string>(labels: Record<K, () => string>, value: string): string {
-	return Object.hasOwn(labels, value) ? labels[value as K]() : value;
-}
-
-/** "failed at <command>", with a placeholder when the step failed without a Maestro command. */
-function failedAt(step: FcafRunStep): string {
-	return m.Fcaf_step_failed_at({ command: step.failed_command || m.Fcaf_step_no_command() });
-}
 
 /** Keep the command or skip reason separate from Capture's observation. */
 export function runStepFacts(step: FcafRunStep) {
@@ -185,15 +175,37 @@ export function runStepFacts(step: FcafRunStep) {
 		action:
 			step.status === 'failing'
 				? step.failed_command || m.Fcaf_step_no_command()
-				: labelOf(NOT_RUN_REASON_LABELS, step.not_run_reason ?? ''),
-		wallet: step.wallet ? labelOf(WALLET_LABELS, step.wallet) : ''
+				: NOT_RUN_REASON_LABELS[step.not_run_reason](),
+		wallet: step.wallet ? WALLET_LABELS[step.wallet]() : ''
 	};
 }
 
-/** A failed role as the fix picker lists it: "<role> · failed at <its first failing step's command>". */
-export function fixRoleLabel(role: FcafRoleCoverage): string {
-	const step = role.run?.steps.find((s) => s.status === 'failing');
-	return step ? `${role.role} · ${failedAt(step)}` : role.role;
+/**
+ * What the fix picker says of a failed role: "failed at <command>" of its first failing step and
+ * that step's wallet fact ("wallet: <fact>", empty without one); undefined when its listed steps,
+ * capped, show no failing one.
+ */
+export function fixRoleFacts(
+	role: FcafRoleCoverage
+): { failedAt: string; wallet: string } | undefined {
+	const step = role.run!.steps.find((s) => s.status === 'failing');
+	if (!step) return undefined;
+	const facts = runStepFacts(step);
+	return {
+		failedAt: m.Fcaf_step_failed_at({ command: facts.action }),
+		wallet: facts.wallet && m.Fcaf_fix_wallet({ fact: facts.wallet })
+	};
+}
+
+const ROLE_RUN_STATUS_LABELS: Record<FcafRunStepStatus, () => string> = {
+	ok: m.Fcaf_state_completed,
+	failing: m.Fcaf_state_failed,
+	not_run: m.Fcaf_not_run
+};
+
+/** How a role's action did in a run: completed, failed or not run. */
+export function roleRunStatusLabel(status: FcafRunStepStatus): string {
+	return ROLE_RUN_STATUS_LABELS[status]();
 }
 
 const RUN_STATUS_LABELS: Record<FcafRunStatus, () => string> = {

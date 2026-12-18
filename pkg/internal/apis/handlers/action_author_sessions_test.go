@@ -1445,7 +1445,7 @@ func TestActionAuthorFCAFCoverage(t *testing.T) {
 			`"rerun_scenarios":[]`,
 			`"rerun_actions":[]`,
 		},
-		NotExpectedContent: []string{`"profile"`, `"readiness`},
+		NotExpectedContent: []string{`"profile"`},
 		TestAppFactory:     setupActionAuthorApp,
 		AfterTestFunc: func(t testing.TB, _ *tests.TestApp, res *http.Response) {
 			decodeBody(t, res, &response)

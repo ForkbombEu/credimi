@@ -72,12 +72,12 @@ func TestReadActionAuthorCaptureSession(t *testing.T) {
 	}
 
 	// The output is the Capture session's status and what Capture recorded
-	// the wallet doing, as recorded.
+	// the wallet doing, as recorded, and whether the wallet received the request.
 	for sessionID, want := range map[string]ReadActionAuthorCaptureSessionOutput{
-		"s1":        {Status: "request_retrieved", Wallet: "silent"},
+		"s1":        {Status: "request_retrieved", Wallet: "silent", Reached: true},
 		"created":   {Status: "created", Wallet: "not_received"},
-		"answered":  {Status: "request_retrieved", Wallet: "declined"},
-		"validated": {Status: "presentation_validated", Wallet: "completed"},
+		"answered":  {Status: "request_retrieved", Wallet: "declined", Reached: true},
+		"validated": {Status: "presentation_validated", Wallet: "completed", Reached: true},
 		"dcapi":     {Status: "created", Wallet: "not_received"},
 	} {
 		in := valid
@@ -204,8 +204,9 @@ func TestReadActionAuthorCaptureSessionReadsIssuerSessions(t *testing.T) {
 	output := read(ReadActionAuthorCaptureSessionInput{})
 	require.Equal(t, "GET /sessions/s1", fetched.Load())
 	require.Equal(t, ReadActionAuthorCaptureSessionOutput{
-		Status: "credential_issued",
-		Wallet: "completed",
+		Status:  "credential_issued",
+		Wallet:  "completed",
+		Reached: true,
 	}, output)
 
 	// An issued credential without a notification is reported as recorded.
@@ -213,8 +214,9 @@ func TestReadActionAuthorCaptureSessionReadsIssuerSessions(t *testing.T) {
 		Captures: map[string]string{"session_id": "issued"},
 	})
 	require.Equal(t, ReadActionAuthorCaptureSessionOutput{
-		Status: "credential_issued",
-		Wallet: "issued",
+		Status:  "credential_issued",
+		Wallet:  "issued",
+		Reached: true,
 	}, issued)
 }
 

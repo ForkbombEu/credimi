@@ -130,7 +130,7 @@ func seedFCAFFixRun(
 	return failed
 }
 
-func TestFCAFFixSessionListsAndDescribesTheFailedFixtures(t *testing.T) {
+func TestFCAFFixSessionDescribesTheFailedFixtures(t *testing.T) {
 	setFCAFTestEnv(t)
 	serveTestCaptureTwins(t)
 	app, session, _ := authorSaveFixture(t)
@@ -141,19 +141,10 @@ func TestFCAFFixSessionListsAndDescribesTheFailedFixtures(t *testing.T) {
 	list.authorSessionLookup = fcafFixSessionLookup(t, app, session).lookup()
 	output, err := list.list(t.Context(), caller)
 	require.NoError(t, err)
-	fixed := []string{}
 	for _, role := range output.Roles {
 		// The agent never sees the run.
 		require.Nil(t, role.Run, role.Role)
-		if role.Fix {
-			fixed = append(fixed, role.Role)
-			require.Equal(t, []string{failed.ID}, role.FixFixtures)
-		} else {
-			require.Empty(t, role.FixFixtures, role.Role)
-		}
 	}
-	// Only the role the user chose is marked.
-	require.Equal(t, []string{fcafFixRole}, fixed)
 
 	describe := func(lookup sessionLookup) DescribeActionAuthorFCAFRoleOutput {
 		a := NewDescribeActionAuthorFCAFRoleActivity(app)

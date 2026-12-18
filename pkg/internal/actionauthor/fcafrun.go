@@ -405,7 +405,7 @@ type FCAFRoleRun struct {
 type FCAFRunStep struct {
 	FixtureID string `json:"fixture_id"`
 	Scenario  string `json:"scenario"`
-	// TestIDs are related tests, not verdicts.
+	// TestIDs are the FCAF tests that read the step's fixture.
 	TestIDs       []string `json:"test_ids"`
 	Status        string   `json:"status"`
 	FailedCommand string   `json:"failed_command,omitempty"`
@@ -479,7 +479,8 @@ type FCAFLastRun struct {
 	// since the run that gave it (RanAfter false), once each, sorted by File;
 	// never nil.
 	RerunScenarios []FCAFRerunScenario
-	// RerunActions names the updated actions contributing to RerunScenarios.
+	// RerunActions are the names of the actions contributing to
+	// RerunScenarios, sorted; an FCAF action is named after its role.
 	RerunActions []string
 }
 
@@ -1018,23 +1019,28 @@ func FCAFUnreachedSteps(
 	return unreached
 }
 
+// FCAFWalletReached reports whether a Capture wallet fact
+// (validators.CaptureWallet) shows the wallet received the request: every
+// fact but none (CaptureWalletUnknown, Capture cannot tell) and not_received.
+func FCAFWalletReached(wallet string) bool {
+	switch validators.CaptureWallet(wallet) {
+	case validators.CaptureWalletUnknown, validators.CaptureWalletNotReceived:
+		return false
+	}
+	return true
+}
+
 // fcafStepUnreached reports whether a wallet action's step stopped before
 // the wallet received its request, as far as the facts show: it did not run,
-// or it failed while Capture recorded no wallet request (not_received) or
-// nothing it can tell, unless it stopped at an openLink no app handles,
-// which is the wallet's own answer to the request.
+// or it failed while Capture recorded no wallet request (FCAFWalletReached),
+// unless it stopped at an openLink no app handles, which is the wallet's own
+// answer to the request.
 func fcafStepUnreached(outcome FCAFStepOutcome) bool {
 	switch outcome.Status {
 	case FCAFRunNotRun:
 		return true
 	case FCAFRunFailing:
-		if outcome.UnhandledLink {
-			return false
-		}
-		switch validators.CaptureWallet(outcome.Wallet) {
-		case validators.CaptureWalletUnknown, validators.CaptureWalletNotReceived:
-			return true
-		}
+		return !outcome.UnhandledLink && !FCAFWalletReached(outcome.Wallet)
 	}
 	return false
 }

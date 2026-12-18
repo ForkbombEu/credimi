@@ -1121,3 +1121,14 @@ Do not treat an entry here as approved policy until a human maintainer resolves 
 - decision: user approved the additive API fields. Keep scenario execution unchanged and collapse long action lists.
 - default risk: treating related IDs as failed tests would misrepresent the report. Show only direct mappings and label them as related.
 - follow-up: the user approved adding role_test_ids to coverage so users can see related tests before a run, independently of any one step.
+
+### 2026-12-18 - An unhandled openLink counts as the wallet's answer in FCAF unreached evidence
+
+- status: accepted
+- owner: human maintainer (decided by the user)
+- context: the engine's unreached evidence blocks the tests that read a wallet step the wallet never received (not run, or failed with Capture recording no request). A step that stopped at an openLink no app handles is counted as reached: the wallet's own answer to the request (it registers no handler for the link), so the tests reading it fail instead of being blocked.
+- question: should a step that stopped at an unhandled openLink count as reached in the unreached evidence?
+- options considered: keep it reached (its tests fail); drop the exception, so it is unreached like any failed step without a Capture request (the eu-eaap engagement test turns blocked).
+- decision: keep the exception: an unhandled openLink is reached.
+- default risk: a link that no app handles because of a harness or device problem, not the wallet, fails the tests reading that step instead of blocking them.
+- follow-up: none.

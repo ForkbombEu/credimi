@@ -151,8 +151,8 @@ func fcafReplacesMismatch(role walletroles.Role) error {
 type FCAFRoleCoverage struct {
 	Role    string `json:"role"`
 	Summary string `json:"summary"`
-	// FailsWhen is the role's fails_when: what the wallet does when its
-	// action's wallet check trips.
+	// FailsWhen is the role's fails_when: what the wallet does that makes
+	// its action fail.
 	FailsWhen  string   `json:"fails_when"`
 	Outcome    string   `json:"outcome"`
 	Category   string   `json:"category"`
@@ -167,11 +167,6 @@ type FCAFRoleCoverage struct {
 	// pipeline run (FCAFCoverageWithRun); nil when that run did not run it,
 	// there is none or runs were not read.
 	Run *FCAFRoleRun `json:"run"`
-	// Fix is set, only in a fix session's listing, on the roles the session
-	// fixes; FixFixtures are the contract fixtures their action failed on in
-	// the wallet's last FCAF run.
-	Fix         bool     `json:"fix,omitempty"`
-	FixFixtures []string `json:"fix_fixtures,omitempty"`
 	// Note is the agent's note on the role (RecordFCAFNote), with or without
 	// an action; empty without one.
 	Note string `json:"note"`
@@ -439,6 +434,7 @@ func fcafCoverageWithRun(
 			continue
 		}
 		// Saved since its failing run: the failed scenarios are to run again.
+		// The action is named after its role (byName in fcafCoverage).
 		scenarios := lastRun.failedScenarios[entry.Action]
 		if len(scenarios) > 0 {
 			lastRun.RerunActions = append(lastRun.RerunActions, entry.Role)
@@ -508,10 +504,10 @@ func FCAFWarnings(profile map[string]any) []string {
 	return []string{}
 }
 
-// FCAFFixturesRequired reports whether a verdict on the role's action needs a
-// replay on every fixture Describe lists: a role with parameters that is not
-// injected. The injected PID issuance's fixtures are alternative PID issuers,
-// of which one suffices.
+// FCAFFixturesRequired reports whether the role's action must be replayed on
+// every fixture Describe lists: a role with parameters that is not injected.
+// The injected PID issuance's fixtures are alternative PID issuers, of which
+// one suffices.
 func FCAFFixturesRequired(role walletroles.Role) bool {
 	return role.Injected == "" && len(role.Parameters) > 0
 }

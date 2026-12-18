@@ -41,7 +41,7 @@ SPDX-License-Identifier: AGPL-3.0-or-later
 		walletBuilds,
 		walletPath
 	} from './builds';
-	import { fcafGuidance, fixRoleLabel, modePlatforms } from './fcaf';
+	import { fcafGuidance, fixRoleFacts, modePlatforms } from './fcaf';
 
 	//
 
@@ -77,7 +77,7 @@ SPDX-License-Identifier: AGPL-3.0-or-later
 	async function loadFixable() {
 		const id = ++coverageId;
 		const res = await getFcafCoverage(walletPath(walletOwner, wallet));
-		if (id !== coverageId || res.isErr || res.value.state_counts.failed === 0) return;
+		if (id !== coverageId || res.isErr) return;
 		failedRoles = res.value.roles.filter((r) => r.state === 'failed');
 		fixRoles = failedRoles.map((r) => r.role);
 	}
@@ -245,9 +245,10 @@ SPDX-License-Identifier: AGPL-3.0-or-later
 								{#if fcafFix}
 									<fieldset class="space-y-1 pl-6">
 										<legend class="text-xs text-muted-foreground">
-											{m.Fcaf_fix_pick_roles()}
+											{m.Fcaf_fix_pick_actions()}
 										</legend>
 										{#each failedRoles as role (role.role)}
+											{@const facts = fixRoleFacts(role)}
 											<div class="flex items-start gap-2">
 												<Checkbox
 													id="{wallet.id}-fcaf-fix-{role.role}"
@@ -264,9 +265,17 @@ SPDX-License-Identifier: AGPL-3.0-or-later
 												/>
 												<Label
 													for="{wallet.id}-fcaf-fix-{role.role}"
-													class="font-mono text-xs font-normal break-all"
+													class="flex-wrap gap-x-1 gap-y-0.5 text-xs font-normal"
 												>
-													{fixRoleLabel(role)}
+													<span class="font-mono break-all"
+														>{role.role}</span
+													>
+													{#if facts}
+														<span>· {facts.failedAt}</span>
+														{#if facts.wallet}<span
+																>· {facts.wallet}</span
+															>{/if}
+													{/if}
 												</Label>
 											</div>
 										{/each}

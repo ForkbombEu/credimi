@@ -126,7 +126,7 @@ var ActionAuthorRoutes = routing.RouteGroup{
 			Handler:        HandleActionAuthorSession,
 			OperationID:    "actionAuthor.getSession",
 			Summary:        "Read an authoring session",
-			Description:    "Read the authoring session session_id (ActionAuthorSession-<runner record id>-<ticket uuid>, the session_id of the start response) that the caller started for their organization, running or closed: its run, agent chat workflow (chat_workflow_id), Temporal status, times, build, device, runner and model. live_view is true while a session runs on an Android device that streams its screen (POST /api/pipeline/live-view opens it with the session ID and run). For a running session, chat_ready reports whether the agent chat has started its first turn, closes_at (RFC 3339, empty while a turn runs or when unknown) when the idle session closes to free the device, fcaf_progress the campaign of an FCAF session (the role being written and each role's status: pending, working, passed, unsupported, finding, blocked or skipped, with the agent's note), null otherwise or when the agent does not answer it, and pending_review the review waiting for the caller's decisions (POST /api/action-author/reviews), null otherwise: its tool_id and its actions, one per candidate key, each with its name, build, code, candidate_sha256, plan, the candidate keys among its plan's prerequisites (starts_from) and their names (starts_from_names: the review's action of that key, else the action the session saved for it, else the key), the action it replaces with the pipelines using it (used_by), and why its previous accept did not save (error). A session that has not started yet, an unknown session and one another user started all answer 404 session_not_found (follow a queued session's ticket in the device queue).",
+			Description:    "Read the authoring session session_id (ActionAuthorSession-<runner record id>-<ticket uuid>, the session_id of the start response) that the caller started for their organization, running or closed: its run, agent chat workflow (chat_workflow_id), Temporal status, times, build, device, runner and model. live_view is true while a session runs on an Android device that streams its screen (POST /api/pipeline/live-view opens it with the session ID and run). For a running session, chat_ready reports whether the agent chat has started its first turn, closes_at (RFC 3339, empty while a turn runs or when unknown) when the idle session closes to free the device, fcaf_progress the campaign of an FCAF session (the role being written and each role's status: pending, working, saved, blocked or skipped, with the agent's note), null otherwise or when the agent does not answer it, and pending_review the review waiting for the caller's decisions (POST /api/action-author/reviews), null otherwise: its tool_id and its actions, one per candidate key, each with its name, build, code, candidate_sha256, plan, the candidate keys among its plan's prerequisites (starts_from) and their names (starts_from_names: the review's action of that key, else the action the session saved for it, else the key), the action it replaces with the pipelines using it (used_by), and why its previous accept did not save (error). A session that has not started yet, an unknown session and one another user started all answer 404 session_not_found (follow a queued session's ticket in the device queue).",
 			ResponseSchema: ActionAuthorSessionResponse{},
 		},
 		{
@@ -797,7 +797,8 @@ type ActionAuthorFCAFProgress struct {
 }
 
 // ActionAuthorFCAFRole is one role of the campaign: pending, working,
-// passed, unsupported, finding, blocked or skipped, with the agent's note.
+// saved, blocked or skipped (authorsession.FCAFRoleStatuses), with the
+// agent's note.
 type ActionAuthorFCAFRole struct {
 	Role   string `json:"role"`
 	Status string `json:"status"`
@@ -1181,15 +1182,6 @@ const actionAuthorProgressNoteRunes = 500
 // actionAuthorProgressMaxRoles caps the roles read from the runner's answer.
 const actionAuthorProgressMaxRoles = 64
 
-// fcafProgressStatuses are the statuses of a role in an FCAF campaign.
-var fcafProgressStatuses = map[string]bool{
-	"pending": true,
-	"working": true,
-	"saved":   true,
-	"blocked": true,
-	"skipped": true,
-}
-
 // fcafProgress keeps, from the first actionAuthorProgressMaxRoles roles of the runner's
 // answer, the roles of the session's suite once each with a known status, each note cut to
 // actionAuthorProgressNoteRunes and each key a candidate key; current_role only when it is a
@@ -1208,7 +1200,7 @@ func fcafProgress(
 	seen := map[string]bool{}
 	for _, r := range in.Roles[:min(len(in.Roles), actionAuthorProgressMaxRoles)] {
 		if _, err := actionauthor.FCAFSuiteRole(scope, r.Role); err != nil ||
-			seen[r.Role] || !fcafProgressStatuses[r.Status] {
+			seen[r.Role] || !slices.Contains(authorsession.FCAFRoleStatuses, r.Status) {
 			continue
 		}
 		seen[r.Role] = true

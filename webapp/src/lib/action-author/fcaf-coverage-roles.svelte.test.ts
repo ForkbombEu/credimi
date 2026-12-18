@@ -34,8 +34,7 @@ function role(
 		action: `org/wallet/${name}`,
 		note: '',
 		state,
-		run,
-		fix: false
+		run
 	};
 }
 
@@ -171,7 +170,7 @@ describe('FcafCoverageRoles', () => {
 		expect(text[0]).toContain('Failed in 2 of 23 steps of the last pipeline.');
 		expect(text[1]).toContain('To write');
 		expect(text[1]).toContain('No action yet.');
-		expect(text[2]).toContain('The role changed since this action was written.');
+		expect(text[2]).toContain('What this action checks changed since it was written.');
 		expect(text[3]).toContain('Not run yet');
 		expect(text[3]).toContain('Written; no pipeline has run it since it was saved.');
 		expect(text[4]).toContain('Completed in the pipeline of 30/11/2026.');
@@ -198,6 +197,24 @@ describe('FcafCoverageRoles', () => {
 		await expect.element(steps).toHaveTextContent('Tap on "Share"');
 	});
 
+	it('keeps any run of a not-run role behind the previous run disclosure', async () => {
+		const notRun = role('r-not-run', 'not_run', 'current', roleRun({ status: 'not_run' }));
+		const screen = await renderSheet([notRun]);
+		const run = screen.getByTestId('fcaf-role-run');
+		await expect.element(run).not.toBeVisible();
+		await screen.getByText('Previous run · Not run').click();
+		await expect.element(run).toBeVisible();
+	});
+
+	it('explains a failed role with a single failing step', async () => {
+		const failed = failedRole();
+		failed.run = { ...failed.run!, steps_failing: 1, steps: [failed.run!.steps[0]] };
+		const screen = await renderSheet([failed]);
+		await expect
+			.element(screen.getByText('Failed in 1 of 22 steps of the last pipeline.'))
+			.toBeVisible();
+	});
+
 	it('keeps current failures visible', async () => {
 		const screen = await renderSheet([failedRole()]);
 		await expect.element(screen.getByTestId('fcaf-role-steps')).toBeVisible();
@@ -213,10 +230,18 @@ describe('FcafCoverageRoles', () => {
 				.trim()
 		).toMatch(/^30 Nov 2026, \d\d:\d\d\s*See run ↗$/);
 		const steps = [...(row?.querySelectorAll('[data-testid="fcaf-role-steps"] > li') ?? [])];
+		// Each step starts with its scenario's name and ends with the tests reading it.
+		expect(steps.map((s) => s.firstElementChild?.textContent)).toEqual([
+			'Alpha scenario',
+			'Beta scenario',
+			'Gamma scenario'
+		]);
 		expect(steps.map((s) => [...s.querySelectorAll('code')].map((e) => e.textContent))).toEqual(
 			[['WS_RP_IA_MainInteraction__014', 'WS_RP_IA_MainInteraction__015'], [], []]
 		);
-		expect(row?.textContent).not.toContain('scenario');
+		expect(steps[0].lastElementChild?.querySelector('summary')?.textContent).toBe(
+			'FCAF tests reading this step (2)'
+		);
 		expect(
 			steps.map((s) => [...s.querySelectorAll('dt,dd')].map((e) => e.textContent))
 		).toEqual([
@@ -231,16 +256,19 @@ describe('FcafCoverageRoles', () => {
 		]);
 	});
 
-	it('counts identical failures but separates different test mappings', async () => {
+	it('counts identical failures but separates other scenarios and test mappings', async () => {
 		const failed = failedRole();
 		const steps = failed.run!.steps;
 		steps[0] = { ...steps[1], fixture_id: 'a' };
 		steps[2] = { ...steps[1], fixture_id: 'c', test_ids: ['T1'] };
+		steps.push({ ...steps[1], fixture_id: 'd', scenario: 'Delta scenario' });
 		const screen = await renderSheet([failed]);
 		const rows = screen.container.querySelectorAll('[data-testid="fcaf-role-steps"] > li');
-		expect(rows).toHaveLength(2);
+		expect(rows).toHaveLength(3);
 		expect(rows[0].textContent).toContain('×2');
-		expect(rows[1].textContent).toContain('Related FCAF tests (1)');
+		expect(rows[1].textContent).toContain('FCAF tests reading this step (1)');
+		expect(rows[2].textContent).toContain('Delta scenario');
+		expect(rows[2].textContent).not.toContain('×');
 	});
 
 	it.each([1, 4])('collapses %i related step tests', async (count) => {
@@ -250,7 +278,7 @@ describe('FcafCoverageRoles', () => {
 		const screen = await renderSheet([failed]);
 		const first = screen.getByText(ids[0], { exact: true });
 		await expect.element(first).not.toBeVisible();
-		await screen.getByText(`Related FCAF tests (${count})`).click();
+		await screen.getByText(`FCAF tests reading this step (${count})`).click();
 		await expect.element(first).toBeVisible();
 		await expect.element(screen.getByText(ids[count - 1], { exact: true })).toBeVisible();
 	});
@@ -262,7 +290,10 @@ describe('FcafCoverageRoles', () => {
 					...role('present', 'to_write', 'missing'),
 					summary: 'Show the requested claims.'
 				},
-				{ ...role('reset', 'completed'), summary: 'Reset the wallet.' }
+				{
+					...role('reset', 'completed', 'current', roleRun()),
+					summary: 'Reset the wallet.'
+				}
 			],
 			{ role_test_ids: { present: ['WS_RP_IA_MainInteraction__014', 'T2'] } }
 		);

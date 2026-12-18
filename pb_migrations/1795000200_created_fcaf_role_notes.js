@@ -107,24 +107,33 @@ migrate((app) => {
 
   app.save(collection);
 
-  // The agent's notes so far live in each FCAF action's provenance: keep the
-  // newest per owner, wallet and role.
+  // The agent's notes so far live in the provenance of the action named after
+  // its FCAF role: keep the newest per owner, wallet and role.
   app.db()
     .newQuery(
       `
-    INSERT OR IGNORE INTO fcaf_role_notes (id, owner, wallet, role, note, created, updated)
+    INSERT INTO fcaf_role_notes (id, owner, wallet, role, note, created, updated)
     WITH provenance AS (
-      SELECT owner, wallet,
+      SELECT owner, wallet, name, updated,
              CASE WHEN json_valid(authoring_provenance) THEN authoring_provenance ELSE '{}' END AS p
       FROM wallet_actions
+    ),
+    notes AS (
+      SELECT owner, wallet,
+             json_extract(p, '$.fcaf_role') AS role,
+             json_extract(p, '$.fcaf_result.note') AS note,
+             ROW_NUMBER() OVER (
+               PARTITION BY owner, wallet, json_extract(p, '$.fcaf_role')
+               ORDER BY json_extract(p, '$.saved_at') DESC, updated DESC
+             ) AS newest
+      FROM provenance
+      WHERE name = json_extract(p, '$.fcaf_role')
+        AND coalesce(json_extract(p, '$.fcaf_result.note'), '') != ''
     )
-    SELECT substr(lower(hex(randomblob(8))), 1, 15), owner, wallet,
-           json_extract(p, '$.fcaf_role'), json_extract(p, '$.fcaf_result.note'),
+    SELECT substr(lower(hex(randomblob(8))), 1, 15), owner, wallet, role, note,
            strftime('%Y-%m-%d %H:%M:%fZ', 'now'), strftime('%Y-%m-%d %H:%M:%fZ', 'now')
-    FROM provenance
-    WHERE coalesce(json_extract(p, '$.fcaf_role'), '') != ''
-      AND coalesce(json_extract(p, '$.fcaf_result.note'), '') != ''
-    ORDER BY json_extract(p, '$.saved_at') DESC
+    FROM notes
+    WHERE newest = 1
   `,
     )
     .execute();

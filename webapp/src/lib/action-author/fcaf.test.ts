@@ -13,13 +13,14 @@ import type {
 	FcafRoleProgress,
 	FcafRoleRun,
 	FcafRoleStatus,
+	FcafRunStep,
 	FcafRunSummary,
 	FcafState
 } from './api';
 
 import {
 	fcafDeviceRecords,
-	fixRoleLabel,
+	fixRoleFacts,
 	modePlatforms,
 	pipelineRunLink,
 	progressDone,
@@ -59,7 +60,7 @@ function inState(
 	status: FcafCoverageStatus = 'current',
 	roleRun: FcafRoleRun | null = null
 ): FcafRoleCoverage {
-	return { role, summary: '', status, action: '', note: '', state, run: roleRun, fix: false };
+	return { role, summary: '', status, action: '', note: '', state, run: roleRun };
 }
 
 /** A device of GET /api/mobile-devices. */
@@ -98,13 +99,13 @@ describe('role states', () => {
 				inState('a', 'to_write', 'unmanaged'),
 				'To write',
 				'secondary',
-				'An action with this name exists, but it was not written for this role.'
+				'An action with this name exists, but it was not written as this FCAF action.'
 			],
 			[
 				inState('a', 'out_of_date', 'stale', run()),
 				'Out of date',
 				'outline',
-				'The role changed since this action was written.'
+				'What this action checks changed since it was written.'
 			],
 			[
 				inState('a', 'not_run'),
@@ -174,8 +175,7 @@ describe('runStepFacts', () => {
 				fixture_id: 'f',
 				scenario: 'Alpha',
 				status: 'not_run',
-				not_run_reason: 'earlier_action_failed',
-				wallet: ''
+				not_run_reason: 'earlier_action_failed'
 			})
 		).toEqual({ action: 'an earlier action of the flow failed', wallet: '' });
 		expect(
@@ -191,35 +191,46 @@ describe('runStepFacts', () => {
 	});
 });
 
-describe('fixRoleLabel', () => {
-	it('names a failed role with the command of its first failing step', () => {
-		const role = inState(
-			'fcaf-present',
-			'failed',
-			'current',
-			run({
-				status: 'failing',
-				steps: [
-					{
-						test_ids: [],
-						fixture_id: 'a',
-						scenario: 'A',
-						status: 'not_run',
-						not_run_reason: 'not_reached'
-					},
-					{
-						test_ids: [],
-						fixture_id: 'b',
-						scenario: 'B',
-						status: 'failing',
-						failed_command: 'Assert that "Requested data" is visible'
-					}
-				]
-			})
-		);
-		expect(fixRoleLabel(role)).toBe(
-			'fcaf-present · failed at Assert that "Requested data" is visible'
-		);
+describe('fixRoleFacts', () => {
+	function failed(...steps: FcafRunStep[]): FcafRoleCoverage {
+		return inState('fcaf-present', 'failed', 'current', run({ status: 'failing', steps }));
+	}
+	const notReached: FcafRunStep = {
+		test_ids: [],
+		fixture_id: 'a',
+		scenario: 'A',
+		status: 'not_run',
+		not_run_reason: 'not_reached'
+	};
+
+	it('gives the command and the wallet fact of its first failing step', () => {
+		expect(
+			fixRoleFacts(
+				failed(notReached, {
+					test_ids: [],
+					fixture_id: 'b',
+					scenario: 'B',
+					status: 'failing',
+					failed_command: 'Assert that "Requested data" is visible',
+					wallet: 'completed'
+				})
+			)
+		).toEqual({
+			failedAt: 'failed at Assert that "Requested data" is visible',
+			wallet: 'wallet: completed the exchange'
+		});
+	});
+
+	it('leaves out an absent wallet fact', () => {
+		expect(
+			fixRoleFacts(
+				failed({ test_ids: [], fixture_id: 'b', scenario: 'B', status: 'failing' })
+			)
+		).toEqual({ failedAt: 'failed at no command', wallet: '' });
+	});
+
+	it('gives nothing when the listed steps show no failing one', () => {
+		expect(fixRoleFacts(failed(notReached))).toBeUndefined();
 	});
 });
 
