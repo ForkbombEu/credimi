@@ -9,63 +9,57 @@ import { describe, expect, it } from 'vitest';
 import type {
 	FcafCoverageStatus,
 	FcafPipelineRun,
-	FcafReadiness,
-	FcafReadinessDetail,
 	FcafRoleCoverage,
 	FcafRoleProgress,
+	FcafRoleRun,
 	FcafRoleStatus,
-	FcafRunSummary
+	FcafRunSummary,
+	FcafState
 } from './api';
 
 import {
-	brokenScenarios,
 	fcafDeviceRecords,
+	fixRoleLabel,
 	modePlatforms,
 	pipelineRunLink,
 	progressDone,
 	queueStatusLabel,
-	readinessBadge,
-	readinessHeadline,
-	readinessLabel,
-	readinessReason,
+	roleStatusBadge,
 	roleStatusLabel,
-	roleStatusVariant,
-	runSummaryCounts
+	runStepLine,
+	runSummaryCounts,
+	stateBadge,
+	stateHeadline,
+	stateLabel,
+	stateReason
 } from './fcaf';
 
 function progress(role: string, status: FcafRoleStatus): FcafRoleProgress {
 	return { role, status, key: '', note: '' };
 }
 
-/** An empty readiness detail, as the backend sends for a state that needs none. */
-function detail(fields: Partial<FcafReadinessDetail> = {}): FcafReadinessDetail {
+/** A role's run in the last pipeline. */
+function run(fields: Partial<FcafRoleRun> = {}): FcafRoleRun {
 	return {
-		failed_command: '',
-		broken_steps: 0,
-		false_pass_steps: 0,
-		finding_steps: 0,
-		steps_run: 0,
-		scenarios: [],
-		run_url: '',
-		run_date: '',
-		checked_kinds: 0,
-		total_kinds: 0,
-		agent_checked: false,
+		status: 'ok',
+		steps_ok: 0,
+		steps_failing: 0,
+		steps_not_run: 0,
+		steps: [],
+		run_url: 'https://example.org/my/tests/runs/w/r',
+		run_date: '2026-11-30T09:15:00Z',
 		...fields
 	};
 }
 
-/** A coverage entry as the backend sends it, not run. */
-function coverage(role: string, status: FcafCoverageStatus): FcafRoleCoverage {
-	return {
-		role,
-		summary: '',
-		status,
-		action: '',
-		note: '',
-		readiness: 'not_run',
-		readiness_detail: detail()
-	};
+/** A coverage entry in a state, as the backend sends it. */
+function inState(
+	role: string,
+	state: FcafState,
+	status: FcafCoverageStatus = 'current',
+	roleRun: FcafRoleRun | null = null
+): FcafRoleCoverage {
+	return { role, summary: '', status, action: '', note: '', state, run: roleRun, fix: false };
 }
 
 /** A device of GET /api/mobile-devices. */
@@ -85,162 +79,139 @@ function device(
 	};
 }
 
-/** A role in a readiness state with its detail. */
-function inState(
-	role: string,
-	readiness: FcafReadiness,
-	fields: Partial<FcafReadinessDetail> = {},
-	status: FcafCoverageStatus = 'current'
-): FcafRoleCoverage {
-	return { ...coverage(role, status), readiness, readiness_detail: detail(fields) };
-}
-
-describe('readiness', () => {
+describe('role states', () => {
 	it('labels, colours and explains each state', () => {
-		const url = 'https://example.org/my/tests/runs/w/r';
 		const cases: [FcafRoleCoverage, string, string, string][] = [
 			[
-				inState('a', 'broken', {
-					failed_command: 'Tap on "Share"',
-					broken_steps: 3,
-					steps_run: 9,
-					run_url: url
-				}),
-				'Broken',
+				inState(
+					'a',
+					'failed',
+					'current',
+					run({ status: 'failing', steps_ok: 5, steps_failing: 3, steps_not_run: 1 })
+				),
+				'Failed',
 				'destructive',
-				'Stopped at Tap on "Share" on 3 of 9 requests'
+				'Failed in 3 of 9 steps of the last pipeline.'
 			],
+			[inState('a', 'to_write', 'missing'), 'To write', 'secondary', 'No action yet.'],
 			[
-				inState('a', 'broken', { broken_steps: 1, steps_run: 1 }),
-				'Broken',
-				'destructive',
-				'Stopped on 1 of 1 requests'
-			],
-			[
-				inState('a', 'broken', { broken_steps: 2, false_pass_steps: 2, steps_run: 6 }),
-				'Broken',
-				'destructive',
-				'Reported success on 2 of 6 requests the wallet never received'
-			],
-			[
-				inState('a', 'cannot_judge', {
-					steps_run: 5,
-					scenarios: ['Alpha', 'Beta'],
-					run_url: url
-				}),
-				"Can't be judged",
-				'outline',
-				"The last pipeline couldn't show whether the wallet received the request, in: Alpha · Beta"
-			],
-			[
-				inState('a', 'cannot_judge', { steps_run: 1 }),
-				"Can't be judged",
-				'outline',
-				"The last pipeline couldn't show whether the wallet received the request"
-			],
-			[inState('a', 'to_write', {}, 'missing'), 'To write', 'outline', 'No action yet.'],
-			[
-				inState('a', 'to_write', {}, 'unmanaged'),
+				inState('a', 'to_write', 'unmanaged'),
 				'To write',
-				'outline',
+				'secondary',
 				'An action with this name exists, but it was not written for this role.'
 			],
 			[
-				inState('a', 'out_of_date', {}, 'stale'),
+				inState('a', 'out_of_date', 'stale', run()),
 				'Out of date',
 				'outline',
 				'The role changed since this action was written.'
 			],
 			[
-				inState('a', 'partly_checked', { checked_kinds: 1, total_kinds: 3 }, 'incomplete'),
-				'Partly checked',
-				'outline',
-				'Checked by the agent on 1 of 3 kinds of request.'
-			],
-			[
-				{ ...inState('a', 'not_possible'), note: 'No control to deselect a claim.' },
-				'Not possible',
-				'secondary',
-				'The agent found the wallet cannot do this role.'
-			],
-			[
-				inState('a', 'not_run', { agent_checked: true }),
-				'Not run yet',
-				'secondary',
-				'Checked by the agent; not run in a pipeline yet.'
-			],
-			[
 				inState('a', 'not_run'),
 				'Not run yet',
 				'secondary',
-				'Written; not run in a pipeline yet.'
+				'Written; no pipeline has run it since it was saved.'
 			],
 			[
-				inState('a', 'ready', { run_url: url, run_date: '2026-11-30T09:15:00Z' }),
-				'Ready',
+				inState('a', 'completed', 'current', run({ steps_ok: 4 })),
+				'Completed',
 				'outline',
-				'Works: ran in the pipeline of 30/11/2026.'
-			],
-			[
-				inState('a', 'ready', {
-					finding_steps: 3,
-					steps_run: 8,
-					run_url: url,
-					run_date: '2026-11-30T09:15:00Z'
-				}),
-				'Ready',
-				'outline',
-				'Works: ran in the pipeline of 30/11/2026; the wallet failed 3 of 8 requests (see the report).'
+				'Completed in the pipeline of 30/11/2026.'
 			]
 		];
 		for (const [role, label, variant, reason] of cases) {
-			expect(readinessLabel(role.readiness)).toBe(label);
-			expect(readinessBadge(role.readiness).variant).toBe(variant);
-			expect(readinessReason(role)).toBe(reason);
+			expect(stateLabel(role.state)).toBe(label);
+			expect(stateBadge(role.state).variant).toBe(variant);
+			expect(stateReason(role)).toBe(reason);
 		}
-		expect(readinessBadge('ready').class).toContain('green');
-		expect(readinessBadge('cannot_judge').class).toContain('muted');
-		expect(readinessBadge('partly_checked').class).toContain('yellow');
+		expect(stateBadge('completed').class).toContain('green');
+		expect(stateBadge('out_of_date').class).toContain('yellow');
+		expect(stateBadge('not_run').class).toContain('muted');
 	});
 
-	it('says where a broken role stopped, and nothing for other rows', () => {
-		const broken = inState('a', 'broken', { scenarios: ['Alpha', 'Beta'] });
-		expect(brokenScenarios(broken)).toBe('in: Alpha · Beta');
-		expect(brokenScenarios(inState('a', 'broken'))).toBeUndefined();
-		expect(
-			brokenScenarios(inState('a', 'cannot_judge', { scenarios: ['Alpha'] }))
-		).toBeUndefined();
-		expect(brokenScenarios(inState('a', 'ready', { scenarios: ['Alpha'] }))).toBeUndefined();
-	});
-
-	it('heads the sheet with the ready roles and what is left, leaving out zero counts', () => {
-		const counts: Record<FcafReadiness, number> = {
-			broken: 2,
-			cannot_judge: 1,
+	it('heads the sheet with the states that have roles, failed first', () => {
+		const counts: Record<FcafState, number> = {
 			to_write: 3,
 			out_of_date: 1,
-			partly_checked: 4,
-			not_possible: 1,
-			not_run: 2,
-			ready: 7
+			not_run: 0,
+			completed: 7,
+			failed: 2
 		};
-		expect(readinessHeadline(counts, 21)).toBe(
-			'7 of 21 roles ready · 3 to write · 2 to fix · 6 to check'
-		);
+		expect(stateHeadline(counts)).toBe('2 failed · 3 to write · 1 out of date · 7 completed');
 		expect(
-			readinessHeadline(
-				{
-					...counts,
-					ready: 0,
-					to_write: 0,
-					broken: 0,
-					cannot_judge: 0,
-					out_of_date: 0,
-					partly_checked: 0
-				},
-				3
-			)
-		).toBe('0 of 3 roles ready');
+			stateHeadline({ to_write: 0, out_of_date: 0, not_run: 2, completed: 0, failed: 0 })
+		).toBe('2 not run yet');
+	});
+});
+
+describe('runStepLine', () => {
+	it('names the command a step failed at and what the wallet did', () => {
+		expect(
+			runStepLine({
+				fixture_id: 'f',
+				scenario: 'Alpha',
+				status: 'failing',
+				failed_command: 'Tap on "Share"',
+				wallet: 'silent'
+			})
+		).toBe('failed at Tap on "Share" · wallet: fetched the request, never answered');
+	});
+
+	it('says when a failed step has no Maestro command, and leaves out an absent wallet fact', () => {
+		expect(runStepLine({ fixture_id: 'f', scenario: 'Alpha', status: 'failing' })).toBe(
+			'failed at no command'
+		);
+	});
+
+	it('gives the reason a step did not run', () => {
+		expect(
+			runStepLine({
+				fixture_id: 'f',
+				scenario: 'Alpha',
+				status: 'not_run',
+				not_run_reason: 'earlier_action_failed',
+				wallet: ''
+			})
+		).toBe('not run: an earlier action of the flow failed');
+		expect(
+			runStepLine({
+				fixture_id: 'f',
+				scenario: 'Alpha',
+				status: 'not_run',
+				not_run_reason: 'device_disconnected',
+				wallet: 'not_received'
+			})
+		).toBe('not run: the device disconnected · wallet: never received the request');
+	});
+});
+
+describe('fixRoleLabel', () => {
+	it('names a failed role with the command of its first failing step', () => {
+		const role = inState(
+			'fcaf-present',
+			'failed',
+			'current',
+			run({
+				status: 'failing',
+				steps: [
+					{
+						fixture_id: 'a',
+						scenario: 'A',
+						status: 'not_run',
+						not_run_reason: 'not_reached'
+					},
+					{
+						fixture_id: 'b',
+						scenario: 'B',
+						status: 'failing',
+						failed_command: 'Assert that "Requested data" is visible'
+					}
+				]
+			})
+		);
+		expect(fixRoleLabel(role)).toBe(
+			'fcaf-present · failed at Assert that "Requested data" is visible'
+		);
 	});
 });
 
@@ -335,7 +306,7 @@ describe('modePlatforms', () => {
 describe('progressDone', () => {
 	it('counts the roles neither pending nor being written', () => {
 		const roles = [
-			progress('a', 'passed'),
+			progress('a', 'saved'),
 			progress('b', 'working'),
 			progress('c', 'pending'),
 			progress('d', 'blocked')
@@ -344,27 +315,20 @@ describe('progressDone', () => {
 	});
 });
 
-describe('roleStatusVariant', () => {
-	it('marks a blocked role as destructive and a passed one as default', () => {
-		expect(roleStatusVariant('blocked')).toBe('destructive');
-		expect(roleStatusVariant('passed')).toBe('default');
-	});
-
-	it('marks a wallet finding as destructive', () => {
-		expect(roleStatusVariant('finding')).toBe('destructive');
+describe('roleStatusBadge', () => {
+	it('marks a saved role as success and a blocked one as destructive', () => {
+		expect(roleStatusBadge('saved').class).toContain('green');
+		expect(roleStatusBadge('blocked').variant).toBe('destructive');
 	});
 
 	it('falls back to outline for an unknown status', () => {
-		expect(roleStatusVariant('done')).toBe('outline');
+		expect(roleStatusBadge('done').variant).toBe('outline');
 	});
 });
 
 describe('roleStatusLabel', () => {
-	it('shows an unknown status as is', () => {
+	it('labels a saved role and shows an unknown status as is', () => {
+		expect(roleStatusLabel('saved')).toBe('Saved');
 		expect(roleStatusLabel('done')).toBe('done');
-	});
-
-	it('labels a wallet finding', () => {
-		expect(roleStatusLabel('finding')).toBe('Wallet finding');
 	});
 });

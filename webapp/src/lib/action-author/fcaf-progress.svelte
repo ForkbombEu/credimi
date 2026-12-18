@@ -11,7 +11,7 @@ SPDX-License-Identifier: AGPL-3.0-or-later
 
 	import type { FcafProgress } from './api';
 
-	import { progressDone, roleStatusLabel, roleStatusVariant } from './fcaf';
+	import { progressDone, roleStatusBadge, roleStatusLabel } from './fcaf';
 
 	//
 
@@ -36,12 +36,13 @@ SPDX-License-Identifier: AGPL-3.0-or-later
 	<ol class="space-y-2">
 		{#each progress.roles as role (role.role)}
 			{@const current = role.role === progress.current_role}
+			{@const badge = roleStatusBadge(role.status)}
 			<li class="space-y-1" aria-current={current ? 'step' : undefined}>
 				<div class="flex items-center justify-between gap-2">
 					<span class={['truncate font-mono text-xs', { 'font-semibold': current }]}>
 						{role.role}
 					</span>
-					<Badge variant={roleStatusVariant(role.status)}>
+					<Badge variant={badge.variant} class={badge.class}>
 						{roleStatusLabel(role.status)}
 					</Badge>
 				</div>

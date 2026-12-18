@@ -14,13 +14,13 @@ SPDX-License-Identifier: AGPL-3.0-or-later
 	import type { FcafCoverage } from './api';
 
 	import {
-		brokenScenarios,
-		readinessBadge,
-		readinessHeadline,
-		readinessLabel,
-		readinessReason,
 		runDateTime,
-		runSummaryCounts
+		runStepLine,
+		runSummaryCounts,
+		stateBadge,
+		stateHeadline,
+		stateLabel,
+		stateReason
 	} from './fcaf';
 	import FcafRoleNote from './fcaf-role-note.svelte';
 	import FcafRunForm from './fcaf-run-form.svelte';
@@ -47,8 +47,8 @@ SPDX-License-Identifier: AGPL-3.0-or-later
 	{/each}
 
 	<div class="space-y-1">
-		<p class="font-medium" data-testid="fcaf-readiness-headline">
-			{readinessHeadline(coverage.readiness_counts, coverage.roles.length)}
+		<p class="font-medium" data-testid="fcaf-state-headline">
+			{stateHeadline(coverage.state_counts)}
 		</p>
 		{#if coverage.run_summary}
 			<p class="text-xs text-muted-foreground" data-testid="fcaf-last-run">
@@ -99,46 +99,58 @@ SPDX-License-Identifier: AGPL-3.0-or-later
 
 	<ul class="space-y-2">
 		{#each coverage.roles as role (role.role)}
-			{@const badge = readinessBadge(role.readiness)}
-			{@const reason = readinessReason(role)}
-			{@const command = role.readiness_detail.failed_command}
-			{@const where = brokenScenarios(role)}
+			{@const badge = stateBadge(role.state)}
 			<li
 				class="space-y-1 rounded-md border p-3"
 				data-testid="fcaf-role"
-				data-readiness={role.readiness}
+				data-state={role.state}
 			>
 				<div class="flex items-center justify-between gap-2">
 					<span class="truncate font-mono text-xs">{role.role}</span>
 					<div class="flex shrink-0 flex-wrap justify-end gap-1">
 						<Badge variant={badge.variant} class={badge.class}>
-							{readinessLabel(role.readiness)}
+							{stateLabel(role.state)}
 						</Badge>
 					</div>
 				</div>
-				<p class="text-sm break-words">
-					{#if role.readiness === 'broken' && command && reason.includes(command)}
-						{@const at = reason.indexOf(command)}
-						{reason.slice(0, at)}<span class="font-mono text-xs">{command}</span
-						>{reason.slice(at + command.length)}
-					{:else}
-						{reason}
+				<p class="text-sm break-words">{stateReason(role)}</p>
+				{#if role.run}
+					<p class="text-xs text-muted-foreground" data-testid="fcaf-role-run">
+						{m.Fcaf_pipeline_of({ date: runDateTime(role.run.run_date) })}
+						{#if role.run.run_url}
+							·
+							<a
+								href={role.run.run_url}
+								target="_blank"
+								rel="noreferrer"
+								class="text-primary hover:underline"
+							>
+								{m.Fcaf_see_the_run()}
+							</a>
+						{/if}
+					</p>
+					{#if role.run.steps.length}
+						<ul class="space-y-0.5 text-xs break-words" data-testid="fcaf-role-steps">
+							{#each role.run.steps as step, i (i)}
+								{@const line = runStepLine(step)}
+								{@const command =
+									step.status === 'failing' ? step.failed_command : ''}
+								{@const at = command ? line.indexOf(command) : -1}
+								<li>
+									{step.scenario}:
+									<span class="text-muted-foreground">
+										{#if command && at >= 0}
+											{line.slice(0, at)}<span class="font-mono"
+												>{command}</span
+											>{line.slice(at + command.length)}
+										{:else}
+											{line}
+										{/if}
+									</span>
+								</li>
+							{/each}
+						</ul>
 					{/if}
-				</p>
-				{#if where}
-					<p class="text-xs break-words text-muted-foreground">{where}</p>
-				{/if}
-				{#if role.readiness_detail.run_url}
-					<a
-						href={role.readiness_detail.run_url}
-						target="_blank"
-						rel="noreferrer"
-						class="text-xs text-primary hover:underline"
-					>
-						{role.readiness === 'broken'
-							? m.Fcaf_see_where_stopped()
-							: m.Fcaf_see_the_run()}
-					</a>
 				{/if}
 				{#if role.note}
 					<details class="text-xs text-muted-foreground">

@@ -29,7 +29,8 @@ SPDX-License-Identifier: AGPL-3.0-or-later
 		startSession,
 		type AuthorDevice,
 		type AuthoringMode,
-		type BuildOption
+		type BuildOption,
+		type FcafRoleCoverage
 	} from './api';
 	import {
 		buildLabel,
@@ -40,7 +41,7 @@ SPDX-License-Identifier: AGPL-3.0-or-later
 		walletBuilds,
 		walletPath
 	} from './builds';
-	import { fcafGuidance, modePlatforms } from './fcaf';
+	import { fcafGuidance, fixRoleLabel, modePlatforms } from './fcaf';
 
 	//
 
@@ -65,8 +66,10 @@ SPDX-License-Identifier: AGPL-3.0-or-later
 	let startError = $state('');
 	let guidance = $state('');
 	let fcafFix = $state(false);
-	/** The wallet's roles that failed in its last FCAF run; 0 until its coverage loads, or when that fails. */
-	let fixableCount = $state(0);
+	/** The wallet's roles that failed in its last FCAF pipeline; empty until its coverage loads, or when that fails. */
+	let failedRoles = $state<FcafRoleCoverage[]>([]);
+	/** The failed roles the user picked for the fix session; all of them when the coverage loads. */
+	let fixRoles = $state<string[]>([]);
 
 	// A slower earlier coverage load must not show the option in another mode or dialog.
 	let coverageId = 0;
@@ -74,7 +77,16 @@ SPDX-License-Identifier: AGPL-3.0-or-later
 	async function loadFixable() {
 		const id = ++coverageId;
 		const res = await getFcafCoverage(walletPath(walletOwner, wallet));
-		if (id === coverageId && res.isOk) fixableCount = res.value.readiness_counts.broken;
+		if (id !== coverageId || res.isErr || res.value.state_counts.failed === 0) return;
+		failedRoles = res.value.roles.filter((r) => r.state === 'failed');
+		fixRoles = failedRoles.map((r) => r.role);
+	}
+
+	function resetFix() {
+		fcafFix = false;
+		failedRoles = [];
+		fixRoles = [];
+		coverageId++;
 	}
 
 	// A slower earlier load (after a quick close and reopen) must not overwrite the selection.
@@ -98,18 +110,14 @@ SPDX-License-Identifier: AGPL-3.0-or-later
 		if (!open) return;
 		mode = 'chat';
 		guidance = '';
-		fcafFix = false;
-		fixableCount = 0;
-		coverageId++;
+		resetFix();
 		options = loadOptions();
 		startError = '';
 	});
 
 	function setMode(next: AuthoringMode, opts: Options) {
 		mode = next;
-		fcafFix = false;
-		fixableCount = 0;
-		coverageId++;
+		resetFix();
 		if (next === 'fcaf') void loadFixable();
 		selectPreferred(opts, next);
 	}
@@ -139,7 +147,7 @@ SPDX-License-Identifier: AGPL-3.0-or-later
 			selectedDevice.path,
 			selectedBuild,
 			mode,
-			fcafFix && fixableCount > 0
+			fcafFix ? fixRoles : []
 		);
 		starting = false;
 		if (res.isErr) {
@@ -224,19 +232,46 @@ SPDX-License-Identifier: AGPL-3.0-or-later
 							</RadioGroup.Root>
 						</div>
 
-						{#if mode === 'fcaf' && fixableCount > 0}
-							<div class="flex items-start gap-2">
-								<Checkbox
-									id="{wallet.id}-fcaf-fix"
-									bind:checked={fcafFix}
-									class="mt-0.5"
-								/>
-								<div class="space-y-0.5">
+						{#if mode === 'fcaf' && failedRoles.length > 0}
+							<div class="space-y-2">
+								<div class="flex items-start gap-2">
+									<Checkbox
+										id="{wallet.id}-fcaf-fix"
+										bind:checked={fcafFix}
+										class="mt-0.5"
+									/>
 									<Label for="{wallet.id}-fcaf-fix">{m.Fcaf_fix_failing()}</Label>
-									<p class="text-xs text-muted-foreground">
-										{m.Fcaf_fix_failing_description({ count: fixableCount })}
-									</p>
 								</div>
+								{#if fcafFix}
+									<fieldset class="space-y-1 pl-6">
+										<legend class="text-xs text-muted-foreground">
+											{m.Fcaf_fix_pick_roles()}
+										</legend>
+										{#each failedRoles as role (role.role)}
+											<div class="flex items-start gap-2">
+												<Checkbox
+													id="{wallet.id}-fcaf-fix-{role.role}"
+													bind:checked={
+														() => fixRoles.includes(role.role),
+														(checked) =>
+															(fixRoles = checked
+																? [...fixRoles, role.role]
+																: fixRoles.filter(
+																		(r) => r !== role.role
+																	))
+													}
+													class="mt-0.5"
+												/>
+												<Label
+													for="{wallet.id}-fcaf-fix-{role.role}"
+													class="font-mono text-xs font-normal break-all"
+												>
+													{fixRoleLabel(role)}
+												</Label>
+											</div>
+										{/each}
+									</fieldset>
+								{/if}
 							</div>
 						{/if}
 
@@ -292,7 +327,10 @@ SPDX-License-Identifier: AGPL-3.0-or-later
 							<div class="flex justify-end">
 								<Button
 									onclick={start}
-									disabled={!selectedDevice || !selectedBuild || starting}
+									disabled={!selectedDevice ||
+										!selectedBuild ||
+										starting ||
+										(fcafFix && fixRoles.length === 0)}
 								>
 									{#if starting}
 										<Spinner size={14} />
