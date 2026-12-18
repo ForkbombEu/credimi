@@ -31,9 +31,8 @@ assertions:
   validator: fcaf.skipped
   input: evidence.pid_sdjwt
   params:
-    reason: needs an SD-JWT VC whose cnf jwk carries x5u and x5t#S256 parameters and a tester-controlled
-      x5u URL that logs requests; Capture's issuance session offers no option to add or change the claims
-      of an issued credential (its options are fixture_id, document_number, status_list_enabled, status_reference,
-      digest_algorithm, offer_mutation and issuance_response_scenario), and Capture exposes no such listener
+    reason: Capture can add x5u to the holder JWK and host the target, but this test still needs
+      a valid certificate and matching thumbprint for the holder key and session-specific evidence
+      that the target received no request throughout both issuance and presentation
 verdict:
   pass_when: all_assertions_pass

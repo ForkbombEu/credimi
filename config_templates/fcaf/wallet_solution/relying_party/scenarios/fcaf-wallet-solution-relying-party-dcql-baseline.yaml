@@ -100,7 +100,6 @@ steps:
   use: fcaf-validation
   with:
     test_ids:
-    - WS_RP_IA_MainInteraction__006
     - WS_RP_IA_MainInteraction__010
     - WS_RP_IA_MainInteraction__024
     - WS_RP_IA_MainInteraction__036
@@ -110,7 +109,6 @@ steps:
     - WS_RP_IA_Metadata__012
     - WS_RP_IA_ProtocolFlow__002
     - WS_RP_IA_ProtocolFlow__002d
-    - WS_RP_MS_CredentialFormats__046
     - WS_RP_MS_CredentialFormats__048
     - WS_RP_MS_Metadata__114
     - WS_RP_MS_Metadata__115

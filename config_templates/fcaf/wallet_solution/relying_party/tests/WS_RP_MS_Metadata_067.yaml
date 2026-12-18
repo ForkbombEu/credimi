@@ -22,17 +22,43 @@ normative_references:
   section: '7.2'
   url: https://www.rfc-editor.org/rfc/rfc9901
 evidence:
-  pid_sdjwt:
-    from: pipeline.pid.presentation.sdjwt.all-claims.outputs.pid_sdjwt
+  issuance:
+    from: pipeline.credential-formats.mandatory-type-claim.outputs.issuance
+  metadata:
+    from: pipeline.credential-formats.mandatory-type-claim.outputs.metadata
+  presentation:
+    from: pipeline.credential-formats.mandatory-type-claim.outputs.presentation
+  checks:
+    from: pipeline.credential-formats.mandatory-type-claim.outputs.checks
+  visual:
+    from: pipeline.credential-formats.mandatory-type-claim.outputs.visual
 assertions:
-- id: mandatory_claim_is_presented
-  validator: fcaf.skipped
-  input: evidence.pid_sdjwt
+- id: credential_was_stored
+  validator: oid4vci.fixtures_stored
+  input: evidence.issuance
+  params: { fixtures: [fcaf_metadata_e], stored_screenshot: credential-added }
+- id: type_metadata_makes_claim_mandatory_and_nonselective
+  validator: json.field_equals
+  input: evidence.metadata
   params:
-    reason: needs default_credential_E, whose type metadata sets mandatory to true on a claim that is
-      not selectively disclosable; Capture's issuance session offers no option to add or change the claims
-      of an issued credential (its options are fixture_id, document_number, status_list_enabled, status_reference,
-      digest_algorithm, offer_mutation and issuance_response_scenario), and none of its credential configurations
-      carries such type metadata
+    field: claims
+    value:
+      - path: [attribute_A]
+        mandatory: true
+        sd: never
+- id: presentation_verified
+  validator: json.field_equals
+  input: evidence.checks
+  params: { field: presentation_valid, value: true }
+- id: mandatory_claim_is_presented
+  validator: sdjwt.presentation_shape
+  input: evidence.presentation
+  params:
+    clear_claims: [attribute_A]
+    claim_values: { attribute_A: FCAF mandatory }
+- id: presentation_screenshot_is_stored
+  validator: evidence.screenshot_named
+  input: evidence.visual
+  params: { name: fcaf-engagement-haip-vp-shared }
 verdict:
   pass_when: all_assertions_pass

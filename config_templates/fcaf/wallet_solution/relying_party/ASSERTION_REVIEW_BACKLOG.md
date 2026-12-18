@@ -126,15 +126,8 @@ assert `fcaf.skipped` naming that input, unless stated otherwise.
   `101c_UF`, and a Wallet-trusted certificate for an EdDSA signing key for
   `WS_RP_SM_RpIntegrity_013c_UF` (without it the Wallet rejects on trust, not on
   the algorithm). No Credimi definitions yet.
-- Credentials with content the issuance session cannot set. Its options are
-  `fixture_id`, `document_number`, status list options, `digest_algorithm`,
-  `offer_mutation` and `issuance_response_scenario`, none of which adds or
-  changes claims:
-  - `WS_RP_MS_CredentialFormats_004` (an extra selectively disclosable claim
-    with a collision-resistant name), `_006` (a binary data URI claim), `_007`
-    (an SD-JWT VC with no selectively disclosable claim);
-  - `WS_RP_MS_Metadata_067` (type metadata with `mandatory: true` on a claim
-    that is not selectively disclosable);
+- Credential variants supported by Capture that still need scenarios and
+  assertions:
   - `WS_RP_SM_PrivacyMechanisms_002` (`cnf` jwk with `x5u` and `x5t#S256` and a
     tester-controlled `x5u` listener that logs requests);
   - `WS_RP_UC_Presentation_006` (a 10000-character claim and one with markup;
@@ -155,12 +148,9 @@ assert `fcaf.skipped` naming that input, unless stated otherwise.
   construction (probed 15/12/2026).
 - W3C Verifiable Credentials (`ldp_vc`): Capture issues only SD-JWT VC and
   mdoc, so `WS_RP_MS_CredentialFormats_054` cannot be run.
-- Credential without cryptographic holder binding: Credo refuses
-  `require_cryptographic_holder_binding: false` on issuance
-  (credo-ts#2936, open 13/10/2026): `WS_RP_IA_MainInteraction__006`, `008`,
-  `010`, `WS_RP_MS_CredentialFormats__046`.
-- Credential without selective disclosure, so an empty `claims` object means
-  full disclosure: `WS_RP_IA_MainInteraction__028`.
+- Unbound-credential selection case `WS_RP_IA_MainInteraction__010` still
+  needs a scenario. Capture can omit `cnf` after issuance; the Wallet's
+  acceptance of that credential needs a reference run.
 - Credential whose data the Wallet cannot parse ("Encrypted data" profile):
   `WS_RP_IA_MainInteraction__024`.
 - Credential large enough to exceed user-agent URL limits:

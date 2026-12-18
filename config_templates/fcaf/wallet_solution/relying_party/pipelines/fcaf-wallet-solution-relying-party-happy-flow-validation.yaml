@@ -2676,7 +2676,6 @@ steps:
             - WS_RP_DM_IdentifyingData_Sex_PID_ISO-mdoc_003
             - WS_RP_IA_Engagement__001
             - WS_RP_IA_Engagement__001a
-            - WS_RP_IA_MainInteraction__006
             - WS_RP_IA_MainInteraction__010
             - WS_RP_IA_MainInteraction__012b
             - WS_RP_IA_MainInteraction__018
@@ -2687,7 +2686,6 @@ steps:
             - WS_RP_IA_MainInteraction__025
             - WS_RP_IA_MainInteraction__026
             - WS_RP_IA_MainInteraction__027
-            - WS_RP_IA_MainInteraction__028
             - WS_RP_IA_MainInteraction__029
             - WS_RP_IA_MainInteraction__030
             - WS_RP_IA_MainInteraction__031
@@ -2704,9 +2702,6 @@ steps:
             - WS_RP_IA_Metadata__013
             - WS_RP_IA_ProtocolFlow__002
             - WS_RP_IA_ProtocolFlow__002d
-            - WS_RP_MS_CredentialFormats_004
-            - WS_RP_MS_CredentialFormats_006
-            - WS_RP_MS_CredentialFormats_007
             - WS_RP_MS_CredentialFormats_054
             - WS_RP_MS_CredentialFormats__034
             - WS_RP_MS_CredentialFormats__035
@@ -2720,10 +2715,8 @@ steps:
             - WS_RP_MS_CredentialFormats__045b
             - WS_RP_MS_CredentialFormats__045c
             - WS_RP_MS_CredentialFormats__045d
-            - WS_RP_MS_CredentialFormats__046
             - WS_RP_MS_CredentialFormats__048
             - WS_RP_MS_Metadata_001
-            - WS_RP_MS_Metadata_067
             - WS_RP_MS_Metadata__082
             - WS_RP_MS_Metadata__104
             - WS_RP_MS_Metadata__108

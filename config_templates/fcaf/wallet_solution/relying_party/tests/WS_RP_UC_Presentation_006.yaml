@@ -28,10 +28,8 @@ assertions:
   validator: fcaf.skipped
   input: evidence.pid_sdjwt
   params:
-    reason: needs two additional claims, one of 10000 characters and one with markup and non-printable
-      characters, and a judgement of the Wallet's rendering; Capture's issuance session offers no option
-      to add or change the claims of an issued credential (its options are fixture_id, document_number,
-      status_list_enabled, status_reference, digest_algorithm, offer_mutation and issuance_response_scenario),
-      and screenshots are evidence only, so the display verdict cannot be derived from them
+    reason: Capture can issue the long and special-character claims, but the scenario needs evidence
+      that both values are displayed and a manual judgment of escaping and layout; a screenshot
+      taken without showing both claims cannot establish the source's expected result
 verdict:
   pass_when: all_assertions_pass
