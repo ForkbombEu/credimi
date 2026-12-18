@@ -31,6 +31,7 @@ export type HeadlessWalletFormData = {
 		credentials?: Record<string, string>;
 		disclose?: Record<string, string[]>;
 		strict_areas?: string[];
+		omit_images?: boolean;
 		/**
 		 * Values a switch cannot write: they turn a pipeline-wide option back to
 		 * the wallet's default for this step, and stay while the switch is left as is.

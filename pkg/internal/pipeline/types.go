@@ -134,6 +134,9 @@ type RuntimeConfig struct {
 // set for all its wallet steps and a step can set for itself. Unset fields
 // keep the wallet's default.
 type HeadlessWalletOptions struct {
+	// OmitImages removes inline Base64 images from step output and the wallet
+	// log by default. Set false to keep the original images.
+	OmitImages *bool `yaml:"omit_images,omitempty" json:"omit_images,omitempty"`
 	// Federation false skips the issuer trust check (receive).
 	Federation *bool `yaml:"federation,omitempty" json:"federation,omitempty"`
 	// ProofType is jwt or attestation (receive).

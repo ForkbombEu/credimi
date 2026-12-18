@@ -15,6 +15,8 @@ import (
 	"testing"
 	"time"
 
+	"github.com/forkbombeu/credimi/pkg/internal/actionauthor"
+	"github.com/forkbombeu/credimi/pkg/internal/errorcodes"
 	"github.com/forkbombeu/credimi/pkg/internal/pipeline"
 	"github.com/forkbombeu/credimi/pkg/temporalid"
 	"github.com/forkbombeu/credimi/pkg/workflowengine"
@@ -296,6 +298,61 @@ func TestLinkedStepsInputErrorIsNotRetried(t *testing.T) {
 	require.Len(t, errorsList, 1)
 	require.Equal(t, "CRE228", errorsList[0]["code"])
 	require.Equal(t, "use", errorsList[0]["details"].(map[string]any)["step_id"])
+}
+
+func TestLinkedStepsKeepFCAFEvidenceWhenParentCompactsFailures(t *testing.T) {
+	env := newLinkedStepsTestEnv(t)
+	stdout := "action wallet/issue... COMPLETED\n" + strings.Repeat("x", pipelineErrorBudget) +
+		"\nTap on Share... FAILED\naction wallet/present... FAILED\n"
+	registerScriptedActivity(
+		t,
+		env,
+		"exchange",
+		func(p runtimeCapturePayload) (map[string]any, error) {
+			if p.Text == "create" {
+				return map[string]any{"text": "request"}, nil
+			}
+			return nil, workflowengine.NewAppError(workflowengine.WorkflowError{
+				Code:    errorcodes.MobileAutomationStepError,
+				Summary: "presentation failed",
+				Details: map[string]any{
+					"stdout": stdout,
+					"opened_links": map[string]actionauthor.FCAFOpenedLink{
+						"request": {Browser: false},
+					},
+				},
+			})
+		},
+	)
+	var blockErr error
+	env.SetOnChildWorkflowCompletedListener(
+		func(_ *workflow.Info, _ converter.EncodedValue, err error) {
+			blockErr = err
+		},
+	)
+	runLinkedTestPipeline(env, []pipeline.StepDefinition{
+		linkedTestStep("create", "exchange", "create", ""),
+		linkedTestStep("present", "exchange", "${{ create.outputs.text }}", "create"),
+	}, 1)
+
+	// FCAF reads the linked block's failure from history, not the parent summary.
+	require.Error(t, blockErr)
+	block := workflowengine.ParseWorkflowError(blockErr)
+	steps := workflowengine.StepFailures(block)
+	require.Len(t, steps, 1)
+	require.Equal(t, "present", steps[0].Details["step_id"])
+	require.Equal(t, stdout, steps[0].Details["stdout"])
+	links := actionauthor.DecodeFCAFOpenedLinks(steps[0].Details["opened_links"])
+	require.Contains(t, links, "request")
+	create := block.Details["output"].(map[string]any)["create"].(map[string]any)
+	require.Equal(t, map[string]any{"text": "request"}, create["outputs"])
+
+	parent := requireFailureErrors(t, env.GetWorkflowError())
+	require.Len(t, parent, 1)
+	details := parent[0]["details"].(map[string]any)
+	require.Equal(t, true, details["details_omitted"])
+	require.Contains(t, details["stdout"], "Tap on Share... FAILED")
+	require.Less(t, len(details["stdout"].(string)), pipelineErrorBudget)
 }
 
 func TestLinkedStepsContinueOnError(t *testing.T) {

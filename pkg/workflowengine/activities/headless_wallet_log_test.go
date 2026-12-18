@@ -84,3 +84,38 @@ func TestStoreHeadlessWalletLog(t *testing.T) {
 		)
 	})
 }
+
+func TestHeadlessWalletLogDeeplinkURLs(t *testing.T) {
+	f := setupMedusaFake(t)
+	f.setOperation(t, "", "issuance failed", "1")
+	input := walletInput(HeadlessWalletActivityPayload{
+		Operation: "receive",
+		Deeplink:  "openid-credential-offer://dl",
+	})
+	input.Config[HeadlessWalletSourceConfigKey] = "credential/forkbomb-bv-andrea/misc-credentials/credenco-fake-pid"
+	_, err := f.activity().Execute(context.Background(), input)
+	require.Error(t, err)
+
+	dir := f.directory(testHeadlessWalletID)
+	request := map[string]any{"id": "request"}
+	require.NoError(t, saveWalletMetadata(dir, []any{request}, walletExchangeMetadata{
+		Source: "verification/org/verifier/a&b",
+	}))
+	first := map[string]any{"id": "e1", "status": "failed"}
+	second := map[string]any{"id": "e2"}
+	literal := map[string]any{"id": "other"}
+	log := []any{second, request, literal, first}
+	prepareWalletLog(dir, log, "")
+	assert.NotContains(t, first, "deeplink_url")
+	prepareWalletLog(dir, log, "https://example.org/credimi/")
+	const offer = "https://example.org/credimi/api/credential/deeplink?id=forkbomb-bv-andrea/misc-credentials/credenco-fake-pid"
+	assert.Equal(t, offer, first["deeplink_url"])
+	assert.Equal(t, offer, second["deeplink_url"])
+	assert.Equal(t, "failed", first["status"])
+	assert.Equal(
+		t,
+		"https://example.org/credimi/api/verification/deeplink?id=org/verifier/a%26b",
+		request["deeplink_url"],
+	)
+	assert.NotContains(t, literal, "deeplink_url")
+}

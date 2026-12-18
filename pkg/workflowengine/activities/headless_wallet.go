@@ -37,6 +37,8 @@ const (
 	// HeadlessWalletIDConfigKey names the step config key holding the run's
 	// wallet ID, written by the pipeline setup.
 	HeadlessWalletIDConfigKey = "headless_wallet_id"
+	// HeadlessWalletSourceConfigKey holds the source kind and record path.
+	HeadlessWalletSourceConfigKey = "headless_wallet_source"
 	// HeadlessWalletDeeplinkPlaceholder is the deeplink the composer writes when
 	// no earlier step provides one.
 	HeadlessWalletDeeplinkPlaceholder = "<deeplink-placeholder>"
@@ -353,7 +355,15 @@ func (a *HeadlessWalletActivity) Execute(
 	if ctx.Err() != nil {
 		return result, ctx.Err()
 	}
+	meta := walletExchangeMetadata{
+		Source:     input.Config[HeadlessWalletSourceConfigKey],
+		KeepImages: payload.OmitImages != nil && !*payload.OmitImages,
+	}
+	err = errors.Join(err, saveWalletMetadata(cli.dir, exchanges, meta))
 	output["exchanges"] = exchanges
+	if !meta.KeepImages {
+		omitWalletImages(output)
+	}
 	if err != nil {
 		output["exchanges_error"] = err.Error()
 	}

@@ -7,9 +7,11 @@ package pipeline
 import (
 	"errors"
 	"fmt"
+	"strings"
 	"time"
 
 	"github.com/forkbombeu/credimi/pkg/internal/pipeline"
+	"github.com/forkbombeu/credimi/pkg/internal/pipelineexpr"
 	"github.com/forkbombeu/credimi/pkg/workflowengine"
 	"github.com/forkbombeu/credimi/pkg/workflowengine/activities"
 	"go.temporal.io/sdk/log"
@@ -38,6 +40,7 @@ func HeadlessWalletSetupHook(
 	_ *map[string]any,
 	_ log.Logger,
 ) error {
+	var sources map[string]string
 	var walletID string
 	return walkMutableStepSpecs(wfDef.Steps, func(step *pipeline.StepSpec) error {
 		if step.Use != headlessWalletStepUse {
@@ -49,6 +52,19 @@ func HeadlessWalletSetupHook(
 				return err
 			}
 			walletID = id
+		}
+		if sources == nil {
+			sources = walletDeeplinkSources(wfDef)
+		}
+		delete(step.With.Config, activities.HeadlessWalletSourceConfigKey)
+		link, _ := step.With.Payload["deeplink"].(string)
+		if match := pipelineexpr.Pattern.FindStringSubmatch(
+			link,
+		); match != nil &&
+			match[0] == link {
+			if source := sources[match[1]]; source != "" {
+				SetConfigValue(&step.With.Config, activities.HeadlessWalletSourceConfigKey, source)
+			}
 		}
 		SetConfigValue(&step.With.Config, activities.HeadlessWalletIDConfigKey, walletID)
 		if step.With.Payload == nil {
@@ -62,6 +78,28 @@ func HeadlessWalletSetupHook(
 		}
 		return nil
 	})
+}
+
+// Only a direct output reference identifies the record. A literal or a link
+// assembled from several outputs has no unambiguous regeneration endpoint.
+func walletDeeplinkSources(def *pipeline.WorkflowDefinition) map[string]string {
+	sources := make(map[string]string)
+	for i := range def.Steps {
+		step := &def.Steps[i]
+		var kind, key string
+		switch step.Use {
+		case "credential-offer":
+			kind, key = "credential", "credential_id"
+		case "use-case-verification-deeplink":
+			kind, key = "verification", "use_case_id"
+		default:
+			continue
+		}
+		if id, _ := step.With.Payload[key].(string); strings.TrimSpace(id) != "" {
+			sources[step.ID+".outputs"] = kind + "/" + id
+		}
+	}
+	return sources
 }
 
 // HeadlessWalletCleanupHook stores the run's wallet log on its pipeline result

@@ -5,14 +5,115 @@
 package pipeline
 
 import (
+	"encoding/json"
 	"errors"
+	"fmt"
+	"strings"
 	"testing"
 
+	"github.com/forkbombeu/credimi/pkg/internal/actionauthor"
 	"github.com/forkbombeu/credimi/pkg/internal/errorcodes"
 	internalpipeline "github.com/forkbombeu/credimi/pkg/internal/pipeline"
 	"github.com/forkbombeu/credimi/pkg/workflowengine"
 	"github.com/stretchr/testify/require"
 )
+
+func TestPipelineFailureBudgetPreservesMobileDiagnostics(t *testing.T) {
+	const command = "Tap on secret-value"
+	stdout := command + "... FAILED\n" + strings.Repeat("ignored\n", 50)
+	for i := range 40 {
+		stdout += fmt.Sprintf("line %d secret-value\n", i)
+	}
+	step := newPipelineStepFailure(
+		"mobile",
+		workflowengine.NewAppError(workflowengine.WorkflowError{
+			Code:    "CRE315",
+			Summary: "Mobile step failed",
+			Message: "Could not tap secret-value",
+			Details: map[string]any{
+				"args":   []string{"-e", "LABEL=secret-value"},
+				"stdout": stdout,
+				"raw":    strings.Repeat("x", 1<<20),
+			},
+		}),
+	)
+	err := newPipelineExecutionError([]pipelineStepFailure{step}, nil, nil)
+	failure := workflowengine.ParseWorkflowError(err)
+	got := workflowengine.StepFailures(failure)
+	require.Len(t, got, 1)
+	require.Equal(t, "Could not tap ${LABEL}", got[0].Message)
+	data, marshalErr := json.Marshal(failure)
+	require.NoError(t, marshalErr)
+	require.NotContains(t, string(data), "secret-value")
+	require.NotContains(t, got[0].Details, "raw")
+	text := got[0].Details["stdout"].(string)
+	require.Equal(t, "Tap on ${LABEL}", actionauthor.FailedMaestroCommand(text))
+	_, tail := actionauthor.MaestroFailure(text)
+	require.Len(t, strings.Split(tail, "\n"), 40)
+	require.True(t, strings.HasPrefix(tail, "line 0 ${LABEL}\n"))
+	require.True(t, strings.HasSuffix(tail, "line 39 ${LABEL}"))
+}
+
+func TestPipelineFailureBudget(t *testing.T) {
+	exchange := strings.Repeat("x", 500_000)
+	steps := make([]pipelineStepFailure, 0, 15)
+	for i := range 14 {
+		id := fmt.Sprintf("receive-%d", i)
+		steps = append(steps, newPipelineStepFailure(id, workflowengine.NewAppError(
+			workflowengine.WorkflowError{
+				Code:    "CRE317",
+				Summary: "Wallet operation failed",
+				Message: "Issuer refused the request",
+				Details: map[string]any{"exchanges": []any{exchange}},
+			},
+		)))
+	}
+	steps = append(steps, newPipelineStepFailure("other", workflowengine.NewAppError(
+		workflowengine.WorkflowError{
+			Code:    "CRE302",
+			Summary: "StepCI failed",
+			Details: map[string]any{"status": 400},
+		},
+	)))
+	err := newPipelineExecutionError(steps, map[string]any{}, nil)
+	failure := workflowengine.ParseWorkflowError(err)
+	data, marshalErr := json.Marshal(failure)
+	require.NoError(t, marshalErr)
+	require.Less(t, len(data), 1<<20)
+	got := workflowengine.StepFailures(failure)
+	require.Len(t, got, len(steps))
+	for i, step := range got[:14] {
+		require.Equal(t, steps[i].StepID, step.Details["step_id"])
+		require.Equal(t, "CRE317", step.Code)
+		require.Equal(t, "Issuer refused the request", step.Message)
+		require.NotContains(t, step.Details, "exchanges")
+		require.Contains(t, steps[i].Failure.Details, "exchanges")
+	}
+	require.EqualValues(t, 400, got[14].Details["status"])
+	require.Contains(t, pipelineResultErrors(steps[:1])[0].Details, "exchanges")
+}
+
+func TestPipelineFailureBudgetLargeMessages(t *testing.T) {
+	message := strings.Repeat("<", 5000)
+	steps := make([]pipelineStepFailure, 100)
+	for i := range steps {
+		steps[i] = pipelineStepFailure{
+			StepID: fmt.Sprintf("step-%d", i),
+			Failure: workflowengine.WorkflowError{
+				Code:    "CRE317",
+				Summary: message,
+				Message: message,
+			},
+		}
+	}
+	result := pipelineResultErrors(steps)
+	data, err := json.Marshal(result)
+	require.NoError(t, err)
+	require.LessOrEqual(t, len(data), pipelineErrorBudget)
+	require.Len(t, result, len(steps))
+	require.Equal(t, "step-99", result[99].Details["step_id"])
+	require.Less(t, len(buildPipelineFailureSummary(steps)), 5000)
+}
 
 func TestBuildPipelineFailureSummary(t *testing.T) {
 	summary := buildPipelineFailureSummary([]pipelineStepFailure{
