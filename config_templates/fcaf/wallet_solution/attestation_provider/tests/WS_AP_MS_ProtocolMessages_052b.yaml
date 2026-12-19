@@ -2,6 +2,7 @@ id: WS_AP_MS_ProtocolMessages_052b
 title: Send the typ header of the jwt proof as a string.
 source:
   path: MessageStructure/ProtocolMessages/WS_AP_MS_ProtocolMessages_052b.md
+  previous_path: MessageStructure/ProtocolMessages/WS_AP_MS_ProtocolMessages_052b.md
 suite:
   sut: wallet_solution
   role: attestation_provider

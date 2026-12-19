@@ -1,7 +1,8 @@
 id: WS_RP_MS_ProtocolMessages__124
 title: Ignore an unrecognized Authorization Request parameter under direct_post.jwt.
 source:
-  path: MessageStructure/ProtocolMessages/WS_RP_MS_ProtocolMessages__124.md
+  path: MessageStructure/ProtocolMessages/WS_RP_MS_ProtocolMessages_124.md
+  previous_path: MessageStructure/ProtocolMessages/WS_RP_MS_ProtocolMessages__124.md
 suite:
   sut: wallet_solution
   role: relying_party
@@ -18,6 +19,8 @@ evidence:
     from: pipeline.protocol.unknown-parameter-controls.outputs.unknown_request_parameter_session
   request_object:
     from: pipeline.protocol.unknown-parameter-controls.outputs.unknown_request_parameter_request_object
+  response_encryption:
+    from: pipeline.protocol.unknown-parameter-controls.outputs.unknown_request_parameter_response_encryption
   visual_evidence:
     from: pipeline.protocol.unknown-parameter-controls.outputs.unknown_request_parameter_visual_evidence
 assertions:
@@ -25,6 +28,10 @@ assertions:
   validator: jwt.payload_field_equals
   input: evidence.request_object
   params: { field: response_mode, value: direct_post.jwt }
+- id: delivered_request_carries_response_uri
+  validator: jwt.payload_field_presence
+  input: evidence.request_object
+  params: { field: response_uri, present: true }
 - id: delivered_request_carries_the_unrecognized_parameter
   validator: jwt.payload_field_equals
   input: evidence.request_object
@@ -36,6 +43,10 @@ assertions:
     method: POST
     media_type: application/x-www-form-urlencoded
     require_response_parameter: true
+- id: authorization_response_is_encrypted
+  validator: oid4vp.response_encryption
+  input: evidence.response_encryption
+  params: { require_compact_jwe: true }
 - id: wallet_returned_the_requested_credential
   validator: dcql.response_satisfies_constraints
   input: evidence.session

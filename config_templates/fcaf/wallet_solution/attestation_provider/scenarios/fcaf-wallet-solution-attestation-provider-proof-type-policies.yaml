@@ -1,0 +1,238 @@
+# SPDX-FileCopyrightText: 2026 Forkbomb BV
+#
+# SPDX-License-Identifier: AGPL-3.0-or-later
+
+name: FCAF attestation provider proof type policies
+runtime:
+  fixture:
+    issuer_url: https://test-issuer-verifier.credimi.io
+    verifier_url: https://test-issuer-verifier.credimi.io
+    log_checker: capture-wallet
+  temporal:
+    activity_options:
+      schedule_to_close_timeout: 50m
+      start_to_close_timeout: 50m
+      retry_policy:
+        maximum_attempts: 1
+steps:
+  # One authorization-code issuance per issuer configuration that advertises a different set of
+  # proof types, after a control issuance that shows the Wallet's own proof type. A Wallet that
+  # cannot use the advertised proof types must abort without a Credential Request. Each abort
+  # leaves the Wallet 20 s (fcaf-observe-wallet) to send one anyway before the session's requests
+  # are read. The configurations are selected by issuer_configuration_id: the credential
+  # configuration each offers is the one Capture advertises for it.
+  # The Wallet's profile: an issuance on the device-bound issuer, which advertises both proof types,
+  # shows which one the Wallet uses (raw.credential_request_proofs). WS_AP_IA_ProtocolFlow_010d,
+  # 010e_UF and 010f_UF apply only to a Wallet of one proof type, so every exchange below carries
+  # this session as profile_control.
+  - id: create-profile-control-issuance
+    use: http-request
+    with:
+      method: POST
+      url: ${fixture.issuer_url}/sessions
+      expected_status: 201
+      headers:
+        Content-Type: application/json
+      body:
+        issuer_configuration_id: eu-pid-device-bound
+        credential_configuration_id: urn:eu.europa.ec.eudi:pid:1.sd-jwt.key-attestation-required
+        flow: authorization_code
+        evidence_mode: full
+
+  - id: obtain-profile-control-credential
+    use: mobile-automation
+    with:
+      action_id: fcaf-1/eudiw-beta-wallet/getcredential-generic-credential-without-authentication
+      version_id: installed_from_external_source
+      parameters:
+        deeplink: ${{ create-profile-control-issuance.outputs.body.deeplink }}
+    continue_on_error: true
+
+  - id: fetch-profile-control-issuance
+    use: http-request
+    with:
+      method: GET
+      url: ${fixture.issuer_url}/sessions/${{ create-profile-control-issuance.outputs.body.session_id }}
+      expected_status: 200
+
+  # eu-pid-attestation-only: proof_types_supported has only `attestation`, with key
+  # attestations required. A Wallet that uses the `attestation` proof type issues from it
+  # (WS_AP_IA_ProtocolFlow_010d); one that uses `jwt` must abort (WS_AP_IA_ProtocolFlow_010e_UF).
+  - id: create-attestation-only-issuance
+    use: http-request
+    with:
+      method: POST
+      url: ${fixture.issuer_url}/sessions
+      expected_status: 201
+      headers:
+        Content-Type: application/json
+      body:
+        issuer_configuration_id: eu-pid-attestation-only
+        flow: authorization_code
+        evidence_mode: full
+
+  - id: accept-attestation-only-offer
+    use: mobile-automation
+    with:
+      action_id: fcaf-1/eudiw-beta-wallet/fcaf-expect-credential-rejected
+      version_id: installed_from_external_source
+      parameters:
+        deeplink: ${{ create-attestation-only-issuance.outputs.body.deeplink }}
+    continue_on_error: true
+
+  - id: observe-attestation-only-wallet
+    use: mobile-automation
+    with:
+      version_id: installed_from_external_source
+      action_id: fcaf-1/eudiw-beta-wallet/fcaf-observe-wallet
+
+  - id: fetch-attestation-only-issuance
+    use: http-request
+    with:
+      method: GET
+      url: ${fixture.issuer_url}/sessions/${{ create-attestation-only-issuance.outputs.body.session_id }}
+      expected_status: 200
+
+  - id: fetch-attestation-only-issuance-requests
+    use: http-request
+    with:
+      method: GET
+      url: ${fixture.issuer_url}/sessions/${{ create-attestation-only-issuance.outputs.body.session_id }}/requests
+      expected_status: 200
+
+  - id: fetch-attestation-only-issuer-metadata
+    use: http-request
+    with:
+      method: GET
+      url: ${fixture.issuer_url}/.well-known/openid-credential-issuer/issuers/eu-pid-attestation-only
+      expected_status: 200
+
+  # eu-pid-jwt-proof-only: proof_types_supported has only `jwt`. A Wallet that uses the
+  # `attestation` proof type must abort (WS_AP_IA_ProtocolFlow_010f_UF).
+  - id: create-jwt-proof-only-issuance
+    use: http-request
+    with:
+      method: POST
+      url: ${fixture.issuer_url}/sessions
+      expected_status: 201
+      headers:
+        Content-Type: application/json
+      body:
+        issuer_configuration_id: eu-pid-jwt-proof-only
+        flow: authorization_code
+        evidence_mode: full
+
+  - id: accept-jwt-proof-only-offer
+    use: mobile-automation
+    with:
+      action_id: fcaf-1/eudiw-beta-wallet/fcaf-expect-credential-rejected
+      version_id: installed_from_external_source
+      parameters:
+        deeplink: ${{ create-jwt-proof-only-issuance.outputs.body.deeplink }}
+    continue_on_error: true
+
+  - id: observe-jwt-proof-only-wallet
+    use: mobile-automation
+    with:
+      version_id: installed_from_external_source
+      action_id: fcaf-1/eudiw-beta-wallet/fcaf-observe-wallet
+
+  - id: fetch-jwt-proof-only-issuance
+    use: http-request
+    with:
+      method: GET
+      url: ${fixture.issuer_url}/sessions/${{ create-jwt-proof-only-issuance.outputs.body.session_id }}
+      expected_status: 200
+
+  - id: fetch-jwt-proof-only-issuance-requests
+    use: http-request
+    with:
+      method: GET
+      url: ${fixture.issuer_url}/sessions/${{ create-jwt-proof-only-issuance.outputs.body.session_id }}/requests
+      expected_status: 200
+
+  - id: fetch-jwt-proof-only-issuer-metadata
+    use: http-request
+    with:
+      method: GET
+      url: ${fixture.issuer_url}/.well-known/openid-credential-issuer/issuers/eu-pid-jwt-proof-only
+      expected_status: 200
+
+  # eu-pid-di-vp-only: proof_types_supported has neither `jwt` nor `attestation`, only `di_vp`, which
+  # cannot bind a JWK. Every Wallet must abort (WS_AP_IA_ProtocolFlow_010g_UF).
+  - id: create-di-vp-only-issuance
+    use: http-request
+    with:
+      method: POST
+      url: ${fixture.issuer_url}/sessions
+      expected_status: 201
+      headers:
+        Content-Type: application/json
+      body:
+        issuer_configuration_id: eu-pid-di-vp-only
+        flow: authorization_code
+        evidence_mode: full
+
+  - id: accept-di-vp-only-offer
+    use: mobile-automation
+    with:
+      action_id: fcaf-1/eudiw-beta-wallet/fcaf-expect-credential-rejected
+      version_id: installed_from_external_source
+      parameters:
+        deeplink: ${{ create-di-vp-only-issuance.outputs.body.deeplink }}
+    continue_on_error: true
+
+  - id: observe-di-vp-only-wallet
+    use: mobile-automation
+    with:
+      version_id: installed_from_external_source
+      action_id: fcaf-1/eudiw-beta-wallet/fcaf-observe-wallet
+
+  - id: fetch-di-vp-only-issuance
+    use: http-request
+    with:
+      method: GET
+      url: ${fixture.issuer_url}/sessions/${{ create-di-vp-only-issuance.outputs.body.session_id }}
+      expected_status: 200
+
+  - id: fetch-di-vp-only-issuance-requests
+    use: http-request
+    with:
+      method: GET
+      url: ${fixture.issuer_url}/sessions/${{ create-di-vp-only-issuance.outputs.body.session_id }}/requests
+      expected_status: 200
+
+  - id: fetch-di-vp-only-issuer-metadata
+    use: http-request
+    with:
+      method: GET
+      url: ${fixture.issuer_url}/.well-known/openid-credential-issuer/issuers/eu-pid-di-vp-only
+      expected_status: 200
+
+  - id: run-fcaf-validators
+    use: fcaf-validation
+    with:
+      suite: wallet_solution/attestation_provider
+      test_ids:
+        - WS_AP_IA_ProtocolFlow_010d
+        - WS_AP_IA_ProtocolFlow_010e_UF
+        - WS_AP_IA_ProtocolFlow_010f_UF
+        - WS_AP_IA_ProtocolFlow_010g_UF
+      pipeline_outputs:
+        pipeline.ap.proof-type-policies:
+          output:
+            attestation_only_exchange:
+              capture_session: ${{ fetch-attestation-only-issuance.outputs.body | optional }}
+              session_requests: ${{ fetch-attestation-only-issuance-requests.outputs.body | optional }}
+              issuer_metadata: ${{ fetch-attestation-only-issuer-metadata.outputs.body | optional }}
+              profile_control: ${{ fetch-profile-control-issuance.outputs.body | optional }}
+            jwt_proof_only_exchange:
+              capture_session: ${{ fetch-jwt-proof-only-issuance.outputs.body | optional }}
+              session_requests: ${{ fetch-jwt-proof-only-issuance-requests.outputs.body | optional }}
+              issuer_metadata: ${{ fetch-jwt-proof-only-issuer-metadata.outputs.body | optional }}
+              profile_control: ${{ fetch-profile-control-issuance.outputs.body | optional }}
+            di_vp_only_exchange:
+              capture_session: ${{ fetch-di-vp-only-issuance.outputs.body | optional }}
+              session_requests: ${{ fetch-di-vp-only-issuance-requests.outputs.body | optional }}
+              issuer_metadata: ${{ fetch-di-vp-only-issuer-metadata.outputs.body | optional }}
+              profile_control: ${{ fetch-profile-control-issuance.outputs.body | optional }}

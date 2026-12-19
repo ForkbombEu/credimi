@@ -1,7 +1,8 @@
 id: WS_RP_IA_MainInteraction__040
 title: Return one presentation when multiple is omitted.
 source:
-  path: Interaction/MainInteraction/WS_RP_IA_MainInteraction__040.md
+  path: Interaction/MainInteraction/WS_RP_IA_MainInteraction_040.md
+  previous_path: Interaction/MainInteraction/WS_RP_IA_MainInteraction__040.md
 suite:
   sut: wallet_solution
   role: relying_party

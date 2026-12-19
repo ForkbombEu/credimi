@@ -1,0 +1,38 @@
+id: WS_RP_SM_PrivacyMechanisms_002
+title: Do not retrieve key material from a cnf JWK x5u URL.
+source:
+  path: SecurityMechanisms/PrivacyMechanisms/WS_RP_SM_PrivacyMechanisms_002.md
+suite:
+  sut: wallet_solution
+  role: relying_party
+  section: security_mechanisms.privacy_mechanisms
+applicability:
+  profile: EUDI_generic
+  presentation_flow: redirects
+  credential_format: ietf_sd_jwt_vc
+normative_references:
+- title: Commission Implementing Regulation (EU) 2024/2979, as amended
+  section: Article 8
+- title: Commission Implementing Regulation (EU) 2024/2979, as amended
+  section: Annex II EAA-5.5-03, EAA-5.5-04
+- title: ETSI TS 119 472-1
+  section: clause 5.5 EAA-5.5-03, EAA-5.5-04
+- title: SD-JWT-based Verifiable Credentials
+  section: '11.3'
+  url: https://datatracker.ietf.org/doc/draft-ietf-oauth-sd-jwt-vc/
+- title: RFC 7517
+  section: '4.6'
+  url: https://www.rfc-editor.org/rfc/rfc7517
+evidence:
+  pid_sdjwt:
+    from: pipeline.pid.presentation.sdjwt.all-claims.outputs.pid_sdjwt
+assertions:
+- id: wallet_sends_no_request_to_the_x5u_url
+  validator: fcaf.skipped
+  input: evidence.pid_sdjwt
+  params:
+    reason: Capture can add x5u to the holder JWK and host the target, but this test still needs
+      a valid certificate and matching thumbprint for the holder key and session-specific evidence
+      that the target received no request throughout both issuance and presentation
+verdict:
+  pass_when: all_assertions_pass

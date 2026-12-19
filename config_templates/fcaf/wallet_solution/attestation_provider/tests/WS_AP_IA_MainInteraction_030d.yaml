@@ -1,0 +1,35 @@
+id: WS_AP_IA_MainInteraction_030d
+title: Send a well-formed Credential Request when the issuer supports but does not require encryption.
+source:
+  path: Interaction/MainInteraction/WS_AP_IA_MainInteraction_030d.md
+suite:
+  sut: wallet_solution
+  role: attestation_provider
+  section: interaction.main_interaction
+applicability:
+  profile: EUDI_generic
+  issuance_flow: authorization_code
+normative_references:
+- title: Commission Implementing Regulation (EU) 2024/2982, as amended
+  section: Article 4(1)
+- title: Commission Implementing Regulation (EU) 2024/2982, as amended
+  section: Annex I GEN-REQ-4.1-01
+- title: ETSI TS 119 472-3
+  section: 4.1 GEN-REQ-4.1-01
+- title: OpenID4VC High Assurance Interoperability Profile 1.0
+  section: '4'
+  url: https://openid.net/specs/openid4vc-high-assurance-interoperability-profile-1_0.html
+- title: OpenID for Verifiable Credential Issuance 1.0
+  section: 8.2, 10
+  url: https://openid.net/specs/openid-4-verifiable-credential-issuance-1_0.html
+evidence:
+  issuance_exchange:
+    from: pipeline.ap.authorization-code-issuance.outputs.issuance_exchange
+assertions:
+- id: credential_request_follows_the_optional_encryption_policy
+  validator: oid4vci.credential_request_encryption
+  input: evidence.issuance_exchange
+  params:
+    mode: optional
+verdict:
+  pass_when: all_assertions_pass

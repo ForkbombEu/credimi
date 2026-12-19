@@ -1,7 +1,8 @@
 id: WS_RP_IA_MainInteraction__034f
 title: Disclose the first SD-JWT VC array element only.
 source:
-  path: Interaction/MainInteraction/WS_RP_IA_MainInteraction__034f.md
+  path: Interaction/MainInteraction/WS_RP_IA_MainInteraction_034f.md
+  previous_path: Interaction/MainInteraction/WS_RP_IA_MainInteraction__034f.md
 suite:
   sut: wallet_solution
   role: relying_party

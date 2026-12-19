@@ -1,7 +1,8 @@
 id: WS_RP_IA_MainInteraction__066
-title: Raise an error when the Response Endpoint reply omits the redirect URI.
+title: Reject a Response Endpoint reply that omits the redirect URI without redirecting.
 source:
-  path: Interaction/MainInteraction/WS_RP_IA_MainInteraction__066.md
+  path: Interaction/MainInteraction/WS_RP_IA_MainInteraction_066.md
+  previous_path: Interaction/MainInteraction/WS_RP_IA_MainInteraction__066.md
 suite:
   sut: wallet_solution
   role: relying_party
@@ -49,8 +50,10 @@ assertions:
     media_type: application/json
     body_format: json
     forbidden_body_members: [redirect_uri]
-# The Wallet has already submitted its Authorization Response when the reply
-# arrives, so no protocol channel carries its error back to the verifier. The
+# The reply carries no redirect_uri, so the Wallet must not navigate to a
+# Verifier frontend. The Wallet has already submitted its Authorization
+# Response when the reply arrives, so no protocol channel carries its error
+# back to the verifier. The
 # screenshot of the terminal Wallet screen is the only evidence of the error or
 # termination, and the flow stores it only while the error screen is up, so a
 # Wallet that stays on its success screen fails here; do not add a synthetic

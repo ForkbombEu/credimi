@@ -6,7 +6,9 @@ Verify that the Wallet can handle an incorrect response when submitting a Pushed
 
 ## References
 
-- [ETSI TS 119 472-3] section 4.1
+- [CIR 2024/2982 amended] Article 4(1)
+- [CIR 2024/2982 amended] Annex I GEN-REQ-4.1-01, GEN-REQ-4.1-03
+- [ETSI TS 119 472-3] section 4.1 GEN-REQ-4.1-01, GEN-REQ-4.1-03
 - [HAIP] section 4
 - [OpenID4VCI] section 5.1.4
 - [RFC9126] section 2
@@ -34,7 +36,7 @@ Credential Issuance using the Authorization Code Flow.
 
 ## Test Scenario
 
-1. Issuer responds with a invalid PAR Response, with the `response_uri` omitted. That is a HTTP Response:
+1. Issuer responds with a invalid PAR Response, with the `request_uri` omitted. That is a HTTP Response:
     1. with a HTTP Header `Content-Type` with value `application/json`, containing:
     2. with the HTTP Response Body in JSON format:
         1. contains a `expires_in`

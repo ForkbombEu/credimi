@@ -21,6 +21,7 @@ path = [
     ".vscode/launch.json",
     ".vscode/settings.json",
     "config_templates/**/*",
+    "!config_templates/fcaf_sources/**/*",
     "docs/**/*",
     "agents/action-author-ui/.python-version",
     "agents/action-author-ui/uv.lock",
@@ -60,6 +61,12 @@ path = [
 precedence = "override"
 SPDX-FileCopyrightText = "Forkbomb BV"
 SPDX-License-Identifier = "AGPL-3.0-or-later"
+
+[[annotations]]
+path = ["config_templates/fcaf_sources/**/*"]
+precedence = "override"
+SPDX-FileCopyrightText = "2025-2026 European Union"
+SPDX-License-Identifier = "CC-BY-4.0"
 
 [[annotations]]
 path = ["deployment/grafana/**/*"]

@@ -1,7 +1,8 @@
 id: WS_RP_MS_ProtocolMessages__139
 title: Reject an empty scope value with invalid_scope.
 source:
-  path: MessageStructure/ProtocolMessages/WS_RP_MS_ProtocolMessages__139.md
+  path: MessageStructure/ProtocolMessages/WS_RP_MS_ProtocolMessages_139.md
+  previous_path: MessageStructure/ProtocolMessages/WS_RP_MS_ProtocolMessages__139.md
 suite:
   sut: wallet_solution
   role: relying_party
@@ -20,11 +21,10 @@ evidence:
   visual_evidence:
     from: pipeline.dcql.protocol-messages-139.outputs.visual_evidence
 assertions:
-- id: empty_scope_returns_invalid_scope
-  validator: oid4vp.error_response_required
+- id: empty_scope_is_rejected_without_a_presentation
+  validator: oid4vp.request_rejected
   input: evidence.capture_session
-  params:
-    code: invalid_scope
+  params: { allowed_errors: [invalid_request, invalid_scope] }
 - id: wallet_rejection_visual_evidence_is_stored
   validator: evidence.screenshot_named
   input: evidence.visual_evidence

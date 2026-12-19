@@ -2,6 +2,7 @@ id: WS_AP_SM_DeviceBinding_002b
 title: Sign the Client Attestation with the key of its x5c certificate.
 source:
   path: SecurityMechanisms/DeviceBinding/WS_AP_SM_DeviceBinding_002b.md
+  previous_path: SecurityMechanisms/DeviceBinding/WS_AP_SM_DeviceBinding_002b.md
 suite:
   sut: wallet_solution
   role: attestation_provider

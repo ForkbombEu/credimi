@@ -13,6 +13,7 @@ import (
 
 	"github.com/forkbombeu/credimi/pkg/fcaf/catalog"
 	"github.com/forkbombeu/credimi/pkg/fcaf/dsl"
+	"github.com/forkbombeu/credimi/pkg/fcaf/engine"
 )
 
 const (
@@ -20,6 +21,8 @@ const (
 	DefaultSuite       = "wallet_solution/relying_party"
 	catalogTemplates   = "config_templates/fcaf"
 	sourceTemplates    = "config_templates/fcaf_sources"
+	previousRevision   = "0ed4ab1184851160cbbc3e76322b516ab3508d56"
+	upstreamBlob       = "https://github.com/eu-digital-identity-wallet/eudi-doc-functional-conformance-assessment/blob/"
 	suiteFormatMessage = "FCAF report suite %q is not a <sut>/<role> suite"
 )
 
@@ -38,6 +41,7 @@ func reportSuite(suite string) (string, bool) {
 }
 
 type SourceDetails struct {
+	URL             string
 	Title           string
 	Objective       string
 	References      string
@@ -50,7 +54,7 @@ type SourceDetails struct {
 
 // LoadMaterials reads the catalog definition and the FCAF source Markdown of
 // each test of a report of the given suite (DefaultSuite when empty).
-func LoadMaterials(suite string, testIDs []string) (
+func LoadMaterials(suite, revision string, testIDs []string) (
 	map[string]dsl.TestDefinition,
 	map[string]SourceDetails,
 	[]string,
@@ -71,8 +75,22 @@ func LoadMaterials(suite string, testIDs []string) (
 		if err != nil {
 			warnings = append(warnings, fmt.Sprintf("load FCAF catalog: %v", err))
 		} else {
+			// Reports can name withdrawn tests even when they carry the current source revision.
+			var archived map[string]dsl.TestDefinition
 			for _, id := range testIDs {
 				definition, ok := loaded[id]
+				if !ok && archived == nil {
+					archived, err = catalog.LoadTests(filepath.Join(catalogRoot, "archive"))
+					if err != nil {
+						warnings = append(
+							warnings,
+							fmt.Sprintf("load archived FCAF definitions: %v", err),
+						)
+					}
+				}
+				if !ok {
+					definition, ok = archived[id]
+				}
 				if !ok {
 					warnings = append(warnings, "FCAF catalog definition was not found for "+id)
 					continue
@@ -82,7 +100,10 @@ func LoadMaterials(suite string, testIDs []string) (
 		}
 	}
 
-	sourceRoot, found := resolveProjectPath(filepath.Join(sourceTemplates, suite))
+	if revision != "" && revision != previousRevision && revision != engine.SourceRevision {
+		return definitions, sources, append(warnings, "unknown FCAF source revision: "+revision)
+	}
+	sourceRoot, found := resolveProjectPath(sourceTemplates)
 	if !found {
 		warnings = append(warnings, "FCAF source root was not found")
 		return definitions, sources, warnings
@@ -92,18 +113,34 @@ func LoadMaterials(suite string, testIDs []string) (
 		if !ok {
 			continue
 		}
-		sourcePath := filepath.Clean(definition.Source.Path)
-		if sourcePath == "." || filepath.IsAbs(sourcePath) ||
-			strings.HasPrefix(sourcePath, ".."+string(filepath.Separator)) {
+		source := definition.Source
+		if revision != engine.SourceRevision && source.PreviousPath != "" {
+			source.Path = source.PreviousPath
+			source.Archived = true
+		}
+		sourcePath := filepath.Clean(source.Path)
+		if sourcePath == "." || !filepath.IsLocal(sourcePath) {
 			warnings = append(warnings, fmt.Sprintf("FCAF source path for %s is invalid", id))
 			continue
 		}
-		data, err := os.ReadFile(filepath.Join(sourceRoot, sourcePath))
+		root := sourceRoot
+		if source.Archived {
+			root = filepath.Join(root, "archive", previousRevision)
+		}
+		data, err := os.ReadFile(filepath.Join(root, suite, sourcePath))
 		if err != nil {
 			warnings = append(warnings, fmt.Sprintf("load FCAF source for %s: %v", id, err))
 			continue
 		}
-		sources[id] = ParseSourceMarkdown(string(data))
+		details := ParseSourceMarkdown(string(data))
+		if source.Archived {
+			details.URL = upstreamBlob + previousRevision + "/docs/fcaf/suts/" + suite + "/" + filepath.ToSlash(
+				sourcePath,
+			)
+		} else {
+			details.URL = SourceURL(suite, details.Title)
+		}
+		sources[id] = details
 	}
 
 	return definitions, sources, warnings

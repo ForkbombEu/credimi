@@ -108,7 +108,9 @@ steps:
           first_encryption_evidence:
             request_object: ${{ fetch-first-capture-session.outputs.body.raw.authorization_request_jwt }}
             presentation_response_http: ${{ fetch-first-capture-session.outputs.body.raw.presentation_response_http }}
+            presentation_valid: ${{ fetch-first-capture-session.outputs.body.checks.presentation_valid }}
           second_encryption_evidence:
             request_object: ${{ fetch-second-capture-session.outputs.body.raw.authorization_request_jwt }}
             presentation_response_http: ${{ fetch-second-capture-session.outputs.body.raw.presentation_response_http }}
+            presentation_valid: ${{ fetch-second-capture-session.outputs.body.checks.presentation_valid }}
           visual_evidence: ${{ exercise-wallet-for-second-request.outputs.flow_output.maestro_screenshot_urls }}

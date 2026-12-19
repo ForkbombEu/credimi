@@ -2,6 +2,7 @@ id: WS_AP_MS_ProtocolMessages_052a
 title: Carry alg, typ and key_attestation in the header of the jwt proof.
 source:
   path: MessageStructure/ProtocolMessages/WS_AP_MS_ProtocolMessages_052a.md
+  previous_path: MessageStructure/ProtocolMessages/WS_AP_MS_ProtocolMessages_052a.md
 suite:
   sut: wallet_solution
   role: attestation_provider

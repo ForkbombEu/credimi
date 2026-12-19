@@ -2,6 +2,7 @@ id: WS_AP_MS_ProtocolMessages_035b
 title: Send the OAuth-Client-Attestation header as a compact signed JWT.
 source:
   path: MessageStructure/ProtocolMessages/WS_AP_MS_ProtocolMessages_035b.md
+  previous_path: MessageStructure/ProtocolMessages/WS_AP_MS_ProtocolMessages_035b.md
 suite:
   sut: wallet_solution
   role: attestation_provider

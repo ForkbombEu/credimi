@@ -1,0 +1,44 @@
+id: WS_RP_MS_ProtocolMessages_179
+title: Reject a JWS JSON DC API request that carries client_id in the payload.
+source:
+  path: MessageStructure/ProtocolMessages/WS_RP_MS_ProtocolMessages_179.md
+suite:
+  sut: wallet_solution
+  role: relying_party
+  section: message_structure.protocol_messages
+applicability:
+  profile: EUDI_generic
+  presentation_flow: digital_credentials_api
+normative_references:
+- title: Commission Implementing Regulation (EU) 2024/2982, as amended
+  section: Article 3(3)
+- title: Commission Implementing Regulation (EU) 2024/2982, as amended
+  section: Annex II OIDFVP-HAIP-API-01
+- title: ETSI TS 119 472-2
+  section: 6.5.1 OIDFVP-HAIP-API-01
+- title: OpenID for Verifiable Presentations 1.0
+  section: 8.3, 8.5
+  url: https://openid.net/specs/openid-4-verifiable-presentations-1_0.html
+- title: OpenID for Verifiable Presentations 1.0
+  section: Appendix A.2, A.3.2, A.3.2.2
+  url: https://openid.net/specs/openid-4-verifiable-presentations-1_0.html
+- title: RFC 7515
+  section: 7.2.1
+  url: https://www.rfc-editor.org/rfc/rfc7515
+- title: RFC 6749
+  section: 4.1.1, 4.1.2.1
+  url: https://www.rfc-editor.org/rfc/rfc6749
+evidence:
+  session:
+    from: pipeline.dc-api.request-controls.outputs.session_no_client_id
+assertions:
+- id: client_id_in_the_payload_is_rejected
+  validator: fcaf.skipped
+  input: evidence.session
+  params:
+    reason: needs a JWS JSON Serialization (openid4vp-v1-multisigned) request whose client_id sits in
+      the payload and in no protected header; Capture refuses to edit a multisigned request's signature
+      headers (request_mutation.request_object_header answers 400 signature_behavior_unsupported_for_multisigned,
+      probed 15/12/2026) and its multisigned payload omits client_id by construction
+verdict:
+  pass_when: all_assertions_pass

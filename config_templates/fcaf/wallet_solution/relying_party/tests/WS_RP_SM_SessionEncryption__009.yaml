@@ -1,7 +1,8 @@
 id: WS_RP_SM_SessionEncryption__009
 title: Prefer A256GCM when both GCM lengths are supported.
 source:
-  path: SecurityMechanisms/SessionEncryption/WS_RP_SM_SessionEncryption__009.md
+  path: SecurityMechanisms/SessionEncryption/WS_RP_SM_SessionEncryption_009.md
+  previous_path: SecurityMechanisms/SessionEncryption/WS_RP_SM_SessionEncryption__009.md
 suite:
   sut: wallet_solution
   role: relying_party
@@ -29,13 +30,16 @@ assertions:
   validator: oid4vp.presentation_response_http
   input: evidence.capture_session
   params: {method: POST, require_response_parameter: true}
-- id: both_gcm_lengths_offered_and_a256gcm_selected
+- id: verifier_metadata_offers_both_gcm_lengths
   validator: oid4vp.response_encryption
   input: evidence.encryption_evidence
   params:
     metadata_enc_values_supported: [A128GCM, A256GCM]
     metadata_enc_values_exclusive: true
-    expected_enc: A256GCM
+- id: wallet_selects_a256gcm_when_both_are_supported
+  validator: oid4vp.response_encryption
+  input: evidence.encryption_evidence
+  params: {expected_enc: A256GCM}
 - id: wallet_processing_has_visual_evidence
   validator: evidence.screenshot_named
   input: evidence.visual_evidence

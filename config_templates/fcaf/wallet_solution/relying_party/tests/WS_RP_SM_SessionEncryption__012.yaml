@@ -1,7 +1,8 @@
 id: WS_RP_SM_SessionEncryption__012
 title: Encrypt the redirect-flow response for direct_post.jwt.
 source:
-  path: SecurityMechanisms/SessionEncryption/WS_RP_SM_SessionEncryption__012.md
+  path: SecurityMechanisms/SessionEncryption/WS_RP_SM_SessionEncryption_012.md
+  previous_path: SecurityMechanisms/SessionEncryption/WS_RP_SM_SessionEncryption__012.md
 suite:
   sut: wallet_solution
   role: relying_party
@@ -29,11 +30,11 @@ assertions:
 - id: wallet_posted_an_encrypted_response
   validator: oid4vp.presentation_response_http
   input: evidence.capture_session
-  params: {method: POST, require_response_parameter: true}
+  params: {method: POST, media_type: application/x-www-form-urlencoded, require_response_parameter: true}
 - id: response_uses_the_client_metadata_key
   validator: oid4vp.response_encryption
   input: evidence.encryption_evidence
-  params: {match_metadata_kid: true}
+  params: {match_metadata_kid: true, match_metadata_alg: true}
 - id: verifier_decrypted_the_presentation
   validator: dcql.response_satisfies_constraints
   input: evidence.capture_session

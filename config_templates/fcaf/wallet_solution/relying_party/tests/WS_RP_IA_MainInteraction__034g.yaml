@@ -1,7 +1,8 @@
 id: WS_RP_IA_MainInteraction__034g
 title: Disclose the final SD-JWT VC array element only.
 source:
-  path: Interaction/MainInteraction/WS_RP_IA_MainInteraction__034g.md
+  path: Interaction/MainInteraction/WS_RP_IA_MainInteraction_034g.md
+  previous_path: Interaction/MainInteraction/WS_RP_IA_MainInteraction__034g.md
 suite:
   sut: wallet_solution
   role: relying_party

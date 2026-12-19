@@ -2,6 +2,7 @@ id: WS_AP_IA_MainInteraction_031a
 title: Store the credential of a valid Credential Response and present it.
 source:
   path: Interaction/MainInteraction/WS_AP_IA_MainInteraction_031a.md
+  previous_path: Interaction/MainInteraction/WS_AP_IA_MainInteraction_031a.md
 suite:
   sut: wallet_solution
   role: attestation_provider

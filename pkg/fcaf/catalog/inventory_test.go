@@ -17,8 +17,10 @@ import (
 	"github.com/stretchr/testify/require"
 )
 
-// The Test ID cell is =HYPERLINK("<upstream page>", "<label>"); the page file
-// name is the catalog test ID, while the label drops the double underscore.
+// The Test ID cell is =HYPERLINK("<upstream page>", "<label>"). Rows join the
+// catalog on that page: a test's source path names its upstream page, whose file
+// name differs from the test ID for tests that kept their identifier when the
+// upstream baseline renamed its pages.
 var inventoryHyperlink = regexp.MustCompile(`^=HYPERLINK\("([^"]+)","[^"]*"\)$`)
 
 func TestImplementationInventoryMatchesCatalog(t *testing.T) {
@@ -29,8 +31,11 @@ func TestImplementationInventoryMatchesCatalog(t *testing.T) {
 	for _, dir := range suites {
 		tests, err := LoadTests(dir)
 		require.NoError(t, err)
-		for id := range tests {
-			implemented[id] = true
+		for id, test := range tests {
+			require.NotEmpty(t, test.Source.Path, "test %s names no upstream page", id)
+			page := strings.TrimSuffix(path.Base(test.Source.Path), ".md")
+			require.False(t, implemented[page], "two tests share the upstream page %s", page)
+			implemented[page] = true
 		}
 	}
 

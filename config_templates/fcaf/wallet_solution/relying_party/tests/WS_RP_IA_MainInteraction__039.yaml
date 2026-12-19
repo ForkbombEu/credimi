@@ -1,7 +1,8 @@
 id: WS_RP_IA_MainInteraction__039
 title: VP token maps two distinct credential formats to their query IDs
 source:
-  path: Interaction/MainInteraction/WS_RP_IA_MainInteraction__039.md
+  path: Interaction/MainInteraction/WS_RP_IA_MainInteraction_039.md
+  previous_path: Interaction/MainInteraction/WS_RP_IA_MainInteraction__039.md
 suite:
   sut: wallet_solution
   role: relying_party

@@ -712,7 +712,6 @@ func TestValidateCodeAcceptsFCAFReferences(t *testing.T) {
 			"fcaf-149-consent-screen-before-authentication",
 			"fcaf-149-user-authentication-failed",
 		},
-		"fcaf-exercise-http-error-redirect-response": {"http-error-redirect-wallet-error"},
 	}
 	scope := fcafTestScope(t)
 	for _, role := range scope.Contract.Roles {
@@ -1199,7 +1198,7 @@ func TestValidateCodeFCAFStart(t *testing.T) {
 			head + "- launchApp:\n    stopApp: true\n" + body, false},
 		{"stopApp then launchApp", "fcaf-expect-request-rejected",
 			head + "- stopApp\n- launchApp\n" + body, false},
-		{"reference starting with stopApp", "fcaf-submit-and-follow-redirect",
+		{"reference starting with stopApp", "fcaf-submit-request-object-by-value",
 			head + "- openLink: ${deeplink}\n- takeScreenshot: x\n", true},
 		{"reference starting with openLink", "fcaf-engagement-haip-vp",
 			head + "- openLink: ${deeplink}\n- takeScreenshot: x\n", false},

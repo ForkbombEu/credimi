@@ -1,0 +1,49 @@
+id: WS_RP_MS_ProtocolMessages_178
+title: Do not present in response to an unsigned DC API request.
+source:
+  path: MessageStructure/ProtocolMessages/WS_RP_MS_ProtocolMessages_178.md
+suite:
+  sut: wallet_solution
+  role: relying_party
+  section: message_structure.protocol_messages
+applicability:
+  profile: EUDI_specific
+  presentation_flow: digital_credentials_api
+normative_references:
+- title: Commission Implementing Regulation (EU) 2024/2982, as amended
+  section: Article 3(3)
+- title: Commission Implementing Regulation (EU) 2024/2982, as amended
+  section: Annex II OIDFVP-HAIP-API-03
+- title: ETSI TS 119 472-2
+  section: 6.5.1 OIDFVP-HAIP-API-03
+- title: OpenID for Verifiable Presentations 1.0
+  section: '8.5'
+  url: https://openid.net/specs/openid-4-verifiable-presentations-1_0.html
+- title: OpenID for Verifiable Presentations 1.0
+  section: Appendix A.1, A.3.1
+  url: https://openid.net/specs/openid-4-verifiable-presentations-1_0.html
+evidence:
+  session:
+    from: pipeline.dc-api.request-controls.outputs.session_unsigned
+  visual_evidence:
+    from: pipeline.dc-api.request-controls.outputs.visual_evidence_unsigned
+assertions:
+- id: delivered_request_uses_the_unsigned_protocol
+  validator: oid4vp.dc_api_invocation
+  input: evidence.session
+  params:
+    protocol: openid4vp-v1-unsigned
+- id: wallet_did_not_present_over_the_dc_api
+  validator: oid4vp.dc_api_invocation
+  input: evidence.session
+  params:
+    allowed_outcomes:
+    - rejected
+    - no_vp_token
+    - failed
+    vp_token_present: false
+- id: visual_evidence_is_stored
+  validator: evidence.non_empty
+  input: evidence.visual_evidence
+verdict:
+  pass_when: all_assertions_pass

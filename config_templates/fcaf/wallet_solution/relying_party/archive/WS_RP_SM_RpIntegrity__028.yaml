@@ -1,0 +1,39 @@
+id: WS_RP_SM_RpIntegrity__028
+title: Answer an unsigned presentation request.
+source:
+  path: SecurityMechanisms/RpIntegrity/WS_RP_SM_RpIntegrity__028.md
+  archived: true
+suite:
+  sut: wallet_solution
+  role: relying_party
+  section: security_mechanisms.rp_integrity
+applicability:
+  profile: EUDI_generic
+  presentation_flow: digital_credentials_api
+normative_references:
+- title: OpenID for Verifiable Presentations 1.0
+  section: '5.9.2'
+  url: https://openid.net/specs/openid-4-verifiable-presentations-1_0.html
+- ref: pipeline.dc-api.unsigned
+evidence:
+  session:
+    from: pipeline.dc-api.unsigned.outputs.session
+  visual_evidence:
+    from: pipeline.dc-api.unsigned.outputs.visual_evidence
+assertions:
+- id: verifier_sends_an_unsigned_dc_api_request
+  validator: oid4vp.dc_api_invocation
+  input: evidence.session
+  params:
+    protocol: openid4vp-v1-unsigned
+    invoked: true
+- id: wallet_answers_unsigned_request
+  validator: dcql.response_satisfies_constraints
+  input: evidence.session
+  params:
+    mode: credentials_match
+- id: visual_evidence_is_stored
+  validator: evidence.non_empty
+  input: evidence.visual_evidence
+verdict:
+  pass_when: all_assertions_pass

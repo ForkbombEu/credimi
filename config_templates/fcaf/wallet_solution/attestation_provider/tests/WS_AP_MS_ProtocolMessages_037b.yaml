@@ -2,6 +2,7 @@ id: WS_AP_MS_ProtocolMessages_037b
 title: Carry typ in the Wallet Instance Attestation header.
 source:
   path: MessageStructure/ProtocolMessages/WS_AP_MS_ProtocolMessages_037b.md
+  previous_path: MessageStructure/ProtocolMessages/WS_AP_MS_ProtocolMessages_037b.md
 suite:
   sut: wallet_solution
   role: attestation_provider

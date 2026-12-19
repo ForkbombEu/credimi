@@ -33,12 +33,11 @@ steps:
         content_type: text/plain
         body: fcaf plain text response
 # 125: the verifier answers the Authorization Response with HTTP 200 and a
-# non-JSON body. The Wallet has already submitted its response by then, so no
-# protocol channel carries its error back and the terminal screen is the only
-# evidence. The screenshot is taken only while the error screen is up, so a
-# Wallet that stays on its success screen stores no `wallet-error`
-# file and fails the named-screenshot assertion instead of passing on any
-# screenshot.
+# non-JSON body. A non-JSON reply carries no redirect_uri, so the Wallet must
+# not navigate to a Verifier frontend; it shows an error or discontinues. The
+# screenshot is taken only while the error screen is up, so a Wallet that
+# stays on its success screen stores no `wallet-error` file and fails the
+# named-screenshot assertion instead of passing on any screenshot.
 - id: exercise-non-json-response
   use: mobile-automation
   with:
@@ -75,9 +74,10 @@ steps:
         content_type: application/json
         body: '{"error":"invalid_request","error_description":"fcaf verifier response control"}'
 # 126: the verifier answers the Authorization Response with HTTP 400 and a JSON
-# error body. As for 125, the terminal screen is the only evidence of the
-# Wallet's handling and the screenshot is stored only while the error screen is
-# up.
+# error body without a redirect_uri, so the Wallet must not navigate to a
+# Verifier frontend and shows an error or discontinues. As for 125, the
+# terminal screen is the only evidence of the Wallet's handling and the
+# screenshot is stored only while the error screen is up.
 - id: exercise-http-error-response
   use: mobile-automation
   with:
@@ -90,11 +90,12 @@ steps:
     method: GET
     url: ${fixture.verifier_url}/openid4vp/sessions/${{ create-http-error-response.outputs.body.session_id }}
     expected_status: 200
-# 064: the verifier answers the Authorization Response with HTTP 400 and a JSON
-# body carrying a redirect_uri. The configured redirect_uri is what makes Capture
-# return it with a fresh response_code; it is not signed into the Request
-# Object, so it reaches the Wallet only through the error reply.
-- id: create-http-error-redirect-response
+# 064: a capture redirect target supplies the fresh response_code Capture records
+# when the Wallet opens the URI. Capture itself only returns a configured
+# redirect_uri with a fresh response_code in a successful presentation reply; an
+# Authorization Error Response is acknowledged with `{}`. This session is only
+# the redirect target and is never fetched at its redirect_uri by the scenario.
+- id: create-redirect-target
   use: http-request
   with:
     method: POST
@@ -107,7 +108,31 @@ steps:
       response_mode: direct_post.jwt
       redirect_uri: ${fixture.verifier_url}/openid4vp/redirect
       presentation_request:
-        nonce: verifier-response-http-error-redirect
+        nonce: verifier-response-redirect-target
+        dcql_query:
+          credentials:
+          - id: pid
+            format: dc+sd-jwt
+            meta: { vct_values: ["urn:eudi:pid:1"] }
+            claims: [{ path: [given_name] }]
+# 064: the End-User declines consent, so the Wallet posts an Authorization Error
+# Response (error=access_denied) to the response_uri; the verifier replies HTTP
+# 200, application/json, with a JSON body carrying the absolute redirect_uri.
+# The body references the target session's redirect_uri with its fresh
+# response_code so Capture can record the Wallet's navigation.
+- id: create-denied-redirect
+  use: http-request
+  with:
+    method: POST
+    url: ${fixture.verifier_url}/openid4vp/sessions
+    expected_status: 201
+    headers: { Content-Type: application/json }
+    body:
+      request_delivery: by_reference
+      response_type: vp_token
+      response_mode: direct_post.jwt
+      presentation_request:
+        nonce: verifier-response-denied-redirect
         dcql_query:
           credentials:
           - id: pid
@@ -115,28 +140,30 @@ steps:
             meta: { vct_values: ["urn:eudi:pid:1"] }
             claims: [{ path: [given_name] }]
       response_scenario:
-        status: 400
-# 064: the verifier answers the Authorization Response with HTTP 400 and a JSON
-# body carrying a redirect_uri, and the source requires the Wallet to open it.
-# The reference Wallet parks on `Oups! Something went wrong / Verifier rejected
-# the response` whose only dismiss control is the X, so this flow dismisses that
-# screen when it is there and waits for Capture's `Presentation complete` page
-# in the browser. Every wait on Wallet-specific text is `optional` and the X tap
-# is conditional, because the source says nothing about the Wallet's screen
-# wording: a Wallet that never opens the redirect_uri is reported by
-# `oid4vp.redirect_uri_visited` instead of failing this step and, with it, the
-# validation step that 066, 125 and 126 share through this scenario.
-- id: exercise-http-error-redirect-response
+        status: 200
+        content_type: application/json
+        body: '{"redirect_uri":"${{ create-redirect-target.outputs.body.redirect_uri }}"}'
+# 064: the source requires the Wallet to navigate to the redirect_uri returned
+# in the error-response reply. The action denies consent; the protocol
+# assertions decide the error response, callback and redirect visit, so the
+# action's optional final wait does not fail the step.
+- id: exercise-denied-redirect
   use: mobile-automation
   with:
     version_id: installed_from_external_source
-    parameters: { deeplink: "${{ create-http-error-redirect-response.outputs.body.deeplink }}" }
-    action_id: fcaf-1/eudiw-beta-wallet/fcaf-exercise-http-error-redirect-response
-- id: fetch-http-error-redirect-response
+    parameters: { deeplink: "${{ create-denied-redirect.outputs.body.deeplink }}" }
+    action_id: fcaf-1/eudiw-beta-wallet/fcaf-user-denied-consent
+- id: fetch-denied-redirect
   use: http-request
   with:
     method: GET
-    url: ${fixture.verifier_url}/openid4vp/sessions/${{ create-http-error-redirect-response.outputs.body.session_id }}
+    url: ${fixture.verifier_url}/openid4vp/sessions/${{ create-denied-redirect.outputs.body.session_id }}
+    expected_status: 200
+- id: fetch-redirect-target
+  use: http-request
+  with:
+    method: GET
+    url: ${fixture.verifier_url}/openid4vp/sessions/${{ create-redirect-target.outputs.body.session_id }}
     expected_status: 200
 # 066: the default direct-post reply is HTTP 200 with an empty JSON object, so
 # the verifier supplies no redirect_uri.
@@ -188,19 +215,24 @@ steps:
       pipeline.protocol.verifier-response-controls:
         output:
           non_json_response_session: ${{ fetch-non-json-response.outputs.body }}
+          non_json_response_request_object: ${{ fetch-non-json-response.outputs.body.raw.authorization_request_jwt }}
           non_json_response_callback:
             verifier_http: ${{ fetch-non-json-response.outputs.body.raw.presentation_response_verifier_http }}
           non_json_response_visual_evidence: ${{ exercise-non-json-response.outputs.flow_output.maestro_screenshot_urls }}
           http_error_response_session: ${{ fetch-http-error-response.outputs.body }}
+          http_error_response_request_object: ${{ fetch-http-error-response.outputs.body.raw.authorization_request_jwt }}
           http_error_response_callback:
             verifier_http: ${{ fetch-http-error-response.outputs.body.raw.presentation_response_verifier_http }}
           http_error_response_visual_evidence: ${{ exercise-http-error-response.outputs.flow_output.maestro_screenshot_urls }}
-          http_error_redirect_session: ${{ fetch-http-error-redirect-response.outputs.body }}
-          http_error_redirect_request_object: ${{ fetch-http-error-redirect-response.outputs.body.raw.authorization_request_jwt }}
-          http_error_redirect_callback:
-            verifier_http: ${{ fetch-http-error-redirect-response.outputs.body.raw.presentation_response_verifier_http }}
-            configured_redirect_uri: ${{ create-http-error-redirect-response.outputs.body.redirect_uri }}
-          http_error_redirect_visual_evidence: ${{ exercise-http-error-redirect-response.outputs.flow_output.maestro_screenshot_urls }}
+          denied_redirect_session: ${{ fetch-denied-redirect.outputs.body }}
+          denied_redirect_request_object: ${{ fetch-denied-redirect.outputs.body.raw.authorization_request_jwt }}
+          denied_redirect_callback:
+            verifier_http: ${{ fetch-denied-redirect.outputs.body.raw.presentation_response_verifier_http }}
+            configured_redirect_uri: ${{ create-redirect-target.outputs.body.redirect_uri }}
+          denied_redirect_visit:
+            capture_session: ${{ fetch-redirect-target.outputs.body }}
+            presentation_session: ${{ fetch-denied-redirect.outputs.body }}
+          denied_redirect_visual_evidence: ${{ exercise-denied-redirect.outputs.flow_output.maestro_screenshot_urls }}
           no_redirect_session: ${{ fetch-no-redirect-response.outputs.body }}
           no_redirect_request_object: ${{ fetch-no-redirect-response.outputs.body.raw.authorization_request_jwt }}
           no_redirect_callback:

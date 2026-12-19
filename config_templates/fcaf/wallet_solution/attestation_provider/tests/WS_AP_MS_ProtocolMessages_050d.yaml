@@ -2,6 +2,7 @@ id: WS_AP_MS_ProtocolMessages_050d
 title: Send proofs as a JSON object.
 source:
   path: MessageStructure/ProtocolMessages/WS_AP_MS_ProtocolMessages_050d.md
+  previous_path: MessageStructure/ProtocolMessages/WS_AP_MS_ProtocolMessages_050d.md
 suite:
   sut: wallet_solution
   role: attestation_provider

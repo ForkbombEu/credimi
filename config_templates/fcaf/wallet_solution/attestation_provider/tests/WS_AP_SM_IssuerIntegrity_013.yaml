@@ -1,0 +1,57 @@
+id: WS_AP_SM_IssuerIntegrity_013
+title: Reject an SD-JWT VC signed with a self-signed x5c certificate.
+source:
+  path: SecurityMechanisms/IssuerIntegrity/WS_AP_SM_IssuerIntegrity_013.md
+suite:
+  sut: wallet_solution
+  role: attestation_provider
+  section: security_mechanisms.issuer_integrity
+applicability:
+  profile: EUDI_generic
+  issuance_flow: authorization_code
+normative_references:
+- title: Commission Implementing Regulation (EU) 2024/2982, as amended
+  section: Article 4(3)(d)
+- title: Commission Implementing Regulation (EU) 2024/2979, as amended
+  section: Article 8
+- title: Commission Implementing Regulation (EU) 2024/2979, as amended
+  section: Annex II EAA-5.1-01
+- title: ETSI TS 119 472-1
+  section: clause 5.1 EAA-5.1-01
+- title: SD-JWT-based Verifiable Credentials
+  section: '3.5'
+  url: https://datatracker.ietf.org/doc/draft-ietf-oauth-sd-jwt-vc/
+- title: RFC 7515
+  section: 4.1.6
+  url: https://www.rfc-editor.org/rfc/rfc7515
+- title: OpenID4VC High Assurance Interoperability Profile 1.0
+  section: 6.1.1
+  url: https://openid.net/specs/openid4vc-high-assurance-interoperability-profile-1_0.html
+evidence:
+  issuance_session:
+    from: pipeline.ap.credential-defects.outputs.self_signed_issuance
+  probe_exchange:
+    from: pipeline.ap.credential-defects.outputs.self_signed_probe
+  probe_visual_evidence:
+    from: pipeline.ap.credential-defects.outputs.self_signed_probe_visual_evidence
+assertions:
+# `x5c` is one self-signed certificate that is not the issuer's, and the JWT signature verifies
+# with its key.
+# The Wallet must not store the credential: the probe asks for this issuance's document_number,
+# which only the refused credential carries, so the no-match notice is the only passing outcome.
+# The delivered credential is only evidence of the defect when the Wallet stored the control.
+- id: issuer_delivered_the_credential_as_the_test_sets_it
+  validator: oid4vci.credential_delivered
+  input: evidence.issuance_session
+  params:
+    signing_chain: self_signed
+    control_screenshot: credential-added
+- id: refused_credential_is_not_stored
+  validator: oid4vp.no_presentation_returned
+  input: evidence.probe_exchange
+- id: wallet_reports_no_matching_credential
+  validator: evidence.screenshot_named
+  input: evidence.probe_visual_evidence
+  params: { name: no-match-notice }
+verdict:
+  pass_when: all_assertions_pass

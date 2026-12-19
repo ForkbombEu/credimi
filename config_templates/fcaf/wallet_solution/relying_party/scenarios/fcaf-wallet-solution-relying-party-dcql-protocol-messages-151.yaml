@@ -1,4 +1,4 @@
-name: 'FCAF ProtocolMessages 151: mso_mdoc-only request without mso_mdoc support'
+name: 'FCAF ProtocolMessages 151: ldp_vc-only request'
 runtime:
   temporal:
     activity_options:
@@ -23,13 +23,14 @@ steps:
         nonce: fcaf-151
         dcql_query:
           credentials:
-          - id: pid_mdoc
-            format: mso_mdoc
+          - id: pid_ldp_vc
+            format: ldp_vc
             meta:
-              doctype_value: eu.europa.ec.eudi.pid.1
+              type_values:
+              - - https://example.org/Credential
             claims:
             - path:
-              - eu.europa.ec.eudi.pid.1
+              - credentialSubject
               - given_name
 - id: exercise-wallet
   use: mobile-automation

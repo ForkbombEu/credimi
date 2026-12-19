@@ -2,6 +2,7 @@ id: WS_AP_SM_DeviceBinding_001a
 title: Serialize the Client Attestation as a compact signed JWT.
 source:
   path: SecurityMechanisms/DeviceBinding/WS_AP_SM_DeviceBinding_001a.md
+  previous_path: SecurityMechanisms/DeviceBinding/WS_AP_SM_DeviceBinding_001a.md
 suite:
   sut: wallet_solution
   role: attestation_provider
@@ -27,9 +28,8 @@ evidence:
   issuance_exchange:
     from: pipeline.ap.authorization-code-issuance.outputs.issuance_exchange
 assertions:
-# DEVIATION: the source applies Shared_JWT_JWE to the Client Attestation, which its objective
-# and the attestation-based client authentication draft define as a signed JWT. It is
-# validated with Shared_JWT_JWS (pkg/fcaf/TEST-AUTHOR-FEEDBACK.md).
+# The submitted source requires every Shared_JWT_JWS case on the Client Attestation
+# header value, a compact signed JWT.
 - id: client_attestation_passes_shared_jwt_jws
   validator: shared.jwt_jws
   input: evidence.issuance_exchange

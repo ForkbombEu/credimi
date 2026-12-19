@@ -256,6 +256,84 @@ func TestDCQLResponseConstraintsValidator(t *testing.T) {
 			status: StatusPass,
 		},
 		{
+			name: "required credential set rejects an empty optional entry",
+			mode: "credential_sets_required_optional",
+			evidence: map[string]any{
+				"dcql_query": map[string]any{
+					"credentials": []any{
+						validSDJWTCredentialQuery("available"),
+						validSDJWTCredentialQuery("unavailable"),
+					},
+					"credential_sets": []any{
+						map[string]any{"required": true, "options": []any{[]any{"available"}}},
+						map[string]any{"required": false, "options": []any{[]any{"unavailable"}}},
+					},
+				},
+				"vp_token": map[string]any{
+					"available":   []any{"presentation"},
+					"unavailable": []any{},
+				},
+			},
+			status: StatusFail,
+		},
+		{
+			name: "required credential set rejects an unexpected entry",
+			mode: "credential_sets_required_optional",
+			evidence: map[string]any{
+				"dcql_query": map[string]any{
+					"credentials": []any{
+						validSDJWTCredentialQuery("available"),
+						validSDJWTCredentialQuery("unavailable"),
+					},
+					"credential_sets": []any{
+						map[string]any{"required": true, "options": []any{[]any{"available"}}},
+						map[string]any{"required": false, "options": []any{[]any{"unavailable"}}},
+					},
+				},
+				"vp_token": map[string]any{
+					"available": []any{"presentation"},
+					"extra":     []any{"presentation"},
+				},
+			},
+			status: StatusFail,
+		},
+		{
+			name: "required credential set rejects an empty available array",
+			mode: "credential_sets_required_optional",
+			evidence: map[string]any{
+				"dcql_query": map[string]any{
+					"credentials": []any{
+						validSDJWTCredentialQuery("available"),
+						validSDJWTCredentialQuery("unavailable"),
+					},
+					"credential_sets": []any{
+						map[string]any{"required": true, "options": []any{[]any{"available"}}},
+						map[string]any{"required": false, "options": []any{[]any{"unavailable"}}},
+					},
+				},
+				"vp_token": map[string]any{"available": []any{}},
+			},
+			status: StatusFail,
+		},
+		{
+			name: "required credential set rejects a scalar available entry",
+			mode: "credential_sets_required_optional",
+			evidence: map[string]any{
+				"dcql_query": map[string]any{
+					"credentials": []any{
+						validSDJWTCredentialQuery("available"),
+						validSDJWTCredentialQuery("unavailable"),
+					},
+					"credential_sets": []any{
+						map[string]any{"required": true, "options": []any{[]any{"available"}}},
+						map[string]any{"required": false, "options": []any{[]any{"unavailable"}}},
+					},
+				},
+				"vp_token": map[string]any{"available": "presentation"},
+			},
+			status: StatusFail,
+		},
+		{
 			name: "unavailable optional credential query returns empty vp token",
 			mode: "credential_sets_optional_no_match",
 			evidence: map[string]any{
@@ -1091,9 +1169,44 @@ func TestDCQLResponseConstraintsValidator(t *testing.T) {
 				"dcql_query": map[string]any{
 					"credentials": []any{validSDJWTCredentialQuery("pid")},
 				},
-				"vp_token": map[string]any{"pid": []any{"presentation"}},
+				"vp_token": map[string]any{"pid": []any{signedSDJWTPresentation()}},
 			},
 			status: StatusPass,
+		},
+		{
+			name: "omitted multiple rejects a non SD-JWT presentation",
+			mode: "multiple_default_false",
+			evidence: map[string]any{
+				"dcql_query": map[string]any{
+					"credentials": []any{validSDJWTCredentialQuery("pid")},
+				},
+				"vp_token": map[string]any{"pid": []any{map[string]any{
+					"protected": "eyJhbGciOiJFUzI1NiJ9",
+				}}},
+			},
+			status: StatusFail,
+		},
+		{
+			name: "explicit multiple false returns one valid presentation",
+			mode: "multiple_false",
+			evidence: map[string]any{
+				"dcql_query": map[string]any{
+					"credentials": []any{credentialQueryWithMultiple(false)},
+				},
+				"vp_token": map[string]any{"pid": []any{signedSDJWTPresentation()}},
+			},
+			status: StatusPass,
+		},
+		{
+			name: "explicit multiple false rejects a malformed presentation",
+			mode: "multiple_false",
+			evidence: map[string]any{
+				"dcql_query": map[string]any{
+					"credentials": []any{credentialQueryWithMultiple(false)},
+				},
+				"vp_token": map[string]any{"pid": []any{"not-an-sd-jwt"}},
+			},
+			status: StatusFail,
 		},
 		{
 			name: "omitted multiple returns more than one credential",
@@ -1126,7 +1239,7 @@ func TestDCQLResponseConstraintsValidator(t *testing.T) {
 			mode: "multiple_true",
 			evidence: map[string]any{
 				"dcql_query": map[string]any{
-					"credentials": []any{credentialQueryWithMultiple("pid", true)},
+					"credentials": []any{credentialQueryWithMultiple(true)},
 				},
 				"vp_token": map[string]any{"pid": []any{"presentation-1", "presentation-2"}},
 			},
@@ -1137,7 +1250,7 @@ func TestDCQLResponseConstraintsValidator(t *testing.T) {
 			mode: "multiple_true",
 			evidence: map[string]any{
 				"dcql_query": map[string]any{
-					"credentials": []any{credentialQueryWithMultiple("pid", true)},
+					"credentials": []any{credentialQueryWithMultiple(true)},
 				},
 				"vp_token": map[string]any{"pid": []any{"presentation"}},
 			},
@@ -1148,7 +1261,7 @@ func TestDCQLResponseConstraintsValidator(t *testing.T) {
 			mode: "multiple_true",
 			evidence: map[string]any{
 				"dcql_query": map[string]any{
-					"credentials": []any{credentialQueryWithMultiple("pid", false)},
+					"credentials": []any{credentialQueryWithMultiple(false)},
 				},
 				"vp_token": map[string]any{"pid": []any{"presentation-1", "presentation-2"}},
 			},
@@ -2540,6 +2653,36 @@ func TestDCQLVPTokenResponseModes(t *testing.T) {
 			status: StatusFail,
 		},
 		{
+			name: "signed presentation accepts compact SD-JWT with key binding",
+			mode: "vp_token_signed_presentation",
+			mutate: func(evidence map[string]any) {
+				evidence["vp_token"] = map[string]any{"pid": []any{
+					newKeyBindingPresentation(t, keyBindingFixtureOptions{}).Raw,
+				}}
+			},
+			status: StatusPass,
+		},
+		{
+			name: "signed presentation rejects JWS JSON serialization",
+			mode: "vp_token_signed_presentation",
+			mutate: func(evidence map[string]any) {
+				evidence["vp_token"] = map[string]any{"pid": []any{map[string]any{
+					"protected": "eyJhbGciOiJFUzI1NiJ9",
+					"payload":   "eyJ2Y3QiOiJ1cm46ZXVkaTpwaWQ6MSJ9",
+					"signature": "c2lnbmF0dXJl",
+				}}}
+			},
+			status: StatusFail,
+		},
+		{
+			name: "signed presentation rejects empty presentation array",
+			mode: "vp_token_signed_presentation",
+			mutate: func(evidence map[string]any) {
+				evidence["vp_token"] = map[string]any{"pid": []any{}}
+			},
+			status: StatusFail,
+		},
+		{
 			name:   "json object accepts vp token object",
 			mode:   "vp_token_json_object",
 			status: StatusPass,
@@ -2553,9 +2696,41 @@ func TestDCQLVPTokenResponseModes(t *testing.T) {
 			status: StatusFail,
 		},
 		{
+			name: "json object rejects empty entry array",
+			mode: "vp_token_json_object",
+			mutate: func(evidence map[string]any) {
+				evidence["vp_token"] = map[string]any{"pid": []any{}}
+			},
+			status: StatusFail,
+		},
+		{
+			name: "json object rejects empty vp token object",
+			mode: "vp_token_json_object",
+			mutate: func(evidence map[string]any) {
+				evidence["vp_token"] = map[string]any{}
+			},
+			status: StatusFail,
+		},
+		{
 			name:   "query ids accept exact keys",
 			mode:   "vp_token_query_ids",
 			status: StatusPass,
+		},
+		{
+			name: "query ids reject missing query key",
+			mode: "vp_token_query_ids",
+			mutate: func(evidence map[string]any) {
+				evidence["vp_token"] = map[string]any{"other": []any{"presentation"}}
+			},
+			status: StatusFail,
+		},
+		{
+			name: "query ids reject empty presentation array",
+			mode: "vp_token_query_ids",
+			mutate: func(evidence map[string]any) {
+				evidence["vp_token"] = map[string]any{"pid": []any{}}
+			},
+			status: StatusFail,
 		},
 		{
 			name: "query ids reject additional key",
@@ -2578,6 +2753,36 @@ func TestDCQLVPTokenResponseModes(t *testing.T) {
 			mode: "vp_token_presentation_arrays",
 			mutate: func(evidence map[string]any) {
 				evidence["vp_token"] = map[string]any{"pid": "presentation"}
+			},
+			status: StatusFail,
+		},
+		{
+			name: "presentation arrays reject empty array",
+			mode: "vp_token_presentation_arrays",
+			mutate: func(evidence map[string]any) {
+				evidence["vp_token"] = map[string]any{"pid": []any{}}
+			},
+			status: StatusFail,
+		},
+		{
+			name: "presentation arrays reject malformed extra entry",
+			mode: "vp_token_presentation_arrays",
+			mutate: func(evidence map[string]any) {
+				evidence["vp_token"] = map[string]any{
+					"pid":   []any{"presentation"},
+					"other": "not-an-array",
+				}
+			},
+			status: StatusFail,
+		},
+		{
+			name: "presentation arrays reject empty extra entry array",
+			mode: "vp_token_presentation_arrays",
+			mutate: func(evidence map[string]any) {
+				evidence["vp_token"] = map[string]any{
+					"pid":   []any{"presentation"},
+					"other": []any{},
+				}
 			},
 			status: StatusFail,
 		},
@@ -2635,6 +2840,12 @@ func TestDCQLVPTokenEntryTypes(t *testing.T) {
 			status:  StatusFail,
 		},
 		{
+			name:    "object mode rejects an empty array entry",
+			mode:    "vp_token_json_object",
+			vpToken: map[string]any{"pid": []any{}},
+			status:  StatusFail,
+		},
+		{
 			name:    "arrays mode accepts string elements",
 			mode:    "vp_token_presentation_arrays",
 			vpToken: map[string]any{"pid": []any{compact}},
@@ -2662,6 +2873,12 @@ func TestDCQLVPTokenEntryTypes(t *testing.T) {
 			name:    "arrays mode rejects an array element",
 			mode:    "vp_token_presentation_arrays",
 			vpToken: map[string]any{"pid": []any{[]any{"presentation"}}},
+			status:  StatusFail,
+		},
+		{
+			name:    "arrays mode rejects an empty array entry",
+			mode:    "vp_token_presentation_arrays",
+			vpToken: map[string]any{"pid": []any{}},
 			status:  StatusFail,
 		},
 	}
@@ -2849,6 +3066,29 @@ func TestDCQLTwoDistinctFormatPresentations(t *testing.T) {
 	}{
 		{name: "accepts exact signed SD JWT and mdoc mappings", status: StatusPass},
 		{
+			name: "accepts key-bound SD JWT presentation",
+			mutate: func(evidence map[string]any) {
+				evidence["vp_token"].(map[string]any)["pid_sdjwt"] = []any{
+					newKeyBindingPresentation(t, keyBindingFixtureOptions{}).Raw,
+				}
+			},
+			status: StatusPass,
+		},
+		{
+			name: "rejects a missing query key",
+			mutate: func(evidence map[string]any) {
+				delete(evidence["vp_token"].(map[string]any), "pid_mdoc")
+			},
+			status: StatusFail,
+		},
+		{
+			name: "rejects an empty presentation array",
+			mutate: func(evidence map[string]any) {
+				evidence["vp_token"].(map[string]any)["pid_sdjwt"] = []any{}
+			},
+			status: StatusFail,
+		},
+		{
 			name: "rejects an extra response key",
 			mutate: func(evidence map[string]any) {
 				evidence["vp_token"].(map[string]any)["extra"] = []any{"presentation"}
@@ -2875,6 +3115,47 @@ func TestDCQLTwoDistinctFormatPresentations(t *testing.T) {
 					Params: map[string]any{"mode": "two_distinct_format_presentations"},
 				},
 			)
+			require.Equal(t, test.status, result.Status, result.Message)
+		})
+	}
+}
+
+func TestDCQLCredentialsMatchRequiresPresentationArray(t *testing.T) {
+	evidence := func(vpToken any) map[string]any {
+		return map[string]any{
+			"dcql_query": map[string]any{
+				"credentials": []any{validSDJWTCredentialQuery("pid")},
+			},
+			"vp_token": vpToken,
+		}
+	}
+	validator := DCQLResponseConstraintsValidator{}
+	for _, test := range []struct {
+		name    string
+		vpToken any
+		status  Status
+	}{
+		{
+			name:    "accepts a non-empty presentation array",
+			vpToken: map[string]any{"pid": []any{signedSDJWTPresentation()}},
+			status:  StatusPass,
+		},
+		{
+			name:    "rejects a scalar presentation",
+			vpToken: map[string]any{"pid": signedSDJWTPresentation()},
+			status:  StatusFail,
+		},
+		{
+			name:    "rejects an empty presentation array",
+			vpToken: map[string]any{"pid": []any{}},
+			status:  StatusFail,
+		},
+	} {
+		t.Run(test.name, func(t *testing.T) {
+			result := validator.Validate(context.Background(), Input{
+				Value:  evidence(test.vpToken),
+				Params: map[string]any{"mode": "credentials_match"},
+			})
 			require.Equal(t, test.status, result.Status, result.Message)
 		})
 	}
@@ -2984,8 +3265,8 @@ func validSDJWTCredentialQuery(id string) map[string]any {
 	}
 }
 
-func credentialQueryWithMultiple(id string, multiple bool) map[string]any {
-	credential := validSDJWTCredentialQuery(id)
+func credentialQueryWithMultiple(multiple bool) map[string]any {
+	credential := validSDJWTCredentialQuery("pid")
 	credential["multiple"] = multiple
 	return credential
 }

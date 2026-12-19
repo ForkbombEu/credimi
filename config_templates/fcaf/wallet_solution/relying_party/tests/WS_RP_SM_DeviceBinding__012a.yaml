@@ -1,7 +1,8 @@
 id: WS_RP_SM_DeviceBinding__012a
-title: Present a key-binding JWT using Capture Wallet ES256.
+title: Present a key-binding JWT whose signature algorithm is not none.
 source:
-  path: SecurityMechanisms/DeviceBinding/WS_RP_SM_DeviceBinding__012a.md
+  path: SecurityMechanisms/DeviceBinding/WS_RP_SM_DeviceBinding_012a.md
+  previous_path: SecurityMechanisms/DeviceBinding/WS_RP_SM_DeviceBinding__012a.md
 suite:
   sut: wallet_solution
   role: relying_party
@@ -10,17 +11,18 @@ applicability:
   profile: EUDI_generic
   credential_format: ietf_sd_jwt_vc
 normative_references:
-  - title: ECCG Agreed Cryptographic Mechanisms
-    section: '5.2'
+  - title: Selective Disclosure for JSON Web Tokens (RFC 9901)
+    section: '4.3, 7.3'
+    url: https://www.rfc-editor.org/rfc/rfc9901.html
+  - title: JSON Web Signature (JWS) (RFC 7515)
+    section: '4.1.1'
+    url: https://www.rfc-editor.org/rfc/rfc7515.html
 evidence:
   pid_sdjwt_presentations:
     from: pipeline.pid.presentation.sdjwt.all-claims.outputs.pid_sdjwt_presentations
 assertions:
-  - id: key_binding_jwt_uses_an_acceptable_algorithm
-    validator: sdjwt.kb_jwt_algorithm_allowed
+  - id: key_binding_jwt_algorithm_is_not_none
+    validator: sdjwt.kb_jwt_algorithm_not_none
     input: evidence.pid_sdjwt_presentations
-    params:
-      allowed:
-        - ES256
 verdict:
   pass_when: all_assertions_pass

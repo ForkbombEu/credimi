@@ -52,7 +52,8 @@ func TestLoadFromDirIndexesRealFCAFTests(t *testing.T) {
 		require.Empty(t, ch.Version, ch.Path)
 		roles[ch.Role]++
 	}
-	require.Equal(t, 59, roles["attestation_provider"])
+	require.Equal(t, 186, roles["attestation_provider"])
+	require.Equal(t, 615, roles["relying_party"])
 
 	var fcafSuites []SuiteRecord
 	for _, s := range loaded.Suites {

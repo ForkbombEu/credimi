@@ -81,6 +81,10 @@ func TestOID4VPRequestEncryptionJWKValidator(t *testing.T) {
 		},
 		{"no keys published", noKeys, map[string]any{"field": "alg", "present": absent}, StatusFail},
 		{"no jwks published", noJWKS, map[string]any{"field": "alg", "present": absent}, StatusFail},
+		{"jwks absent as required", noJWKS, map[string]any{"jwks_absent": true}, StatusPass},
+		{"jwks present when absence required", withAlg, map[string]any{"jwks_absent": true}, StatusFail},
+		{"jwks_absent combined with field", noJWKS, map[string]any{"jwks_absent": true, "field": "alg", "present": absent}, StatusError},
+		{"jwks_absent request object missing", nil, map[string]any{"jwks_absent": true}, StatusFail},
 		{
 			"request object missing",
 			nil,

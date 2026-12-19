@@ -2,6 +2,7 @@ id: WS_AP_SM_DeviceBinding_003b
 title: Sign the Client Attestation PoP with the key in the Client Attestation cnf.
 source:
   path: SecurityMechanisms/DeviceBinding/WS_AP_SM_DeviceBinding_003b.md
+  previous_path: SecurityMechanisms/DeviceBinding/WS_AP_SM_DeviceBinding_003b.md
 suite:
   sut: wallet_solution
   role: attestation_provider

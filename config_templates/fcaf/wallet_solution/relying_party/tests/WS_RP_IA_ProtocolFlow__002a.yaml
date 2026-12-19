@@ -1,6 +1,6 @@
 id: WS_RP_IA_ProtocolFlow__002a
 title: Retrieve a signed Request Object by request_uri using GET.
-source: { path: Interaction/ProtocolFlow/WS_RP_IA_ProtocolFlow__002a.md }
+source: { path: Interaction/ProtocolFlow/WS_RP_IA_ProtocolFlow_002a.md, previous_path: Interaction/ProtocolFlow/WS_RP_IA_ProtocolFlow__002a.md }
 suite: { sut: wallet_solution, role: relying_party, section: interaction.protocol_flow }
 applicability: { profile: EUDI_generic, presentation_flow: redirects }
 normative_references:

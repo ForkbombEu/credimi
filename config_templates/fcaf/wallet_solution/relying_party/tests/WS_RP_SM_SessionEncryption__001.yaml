@@ -1,7 +1,8 @@
 id: WS_RP_SM_SessionEncryption__001
 title: Encrypt the Authorization Response as an unsigned JWE.
 source:
-  path: SecurityMechanisms/SessionEncryption/WS_RP_SM_SessionEncryption__001.md
+  path: SecurityMechanisms/SessionEncryption/WS_RP_SM_SessionEncryption_001.md
+  previous_path: SecurityMechanisms/SessionEncryption/WS_RP_SM_SessionEncryption__001.md
 suite:
   sut: wallet_solution
   role: relying_party
@@ -22,6 +23,8 @@ evidence:
     from: pipeline.dcql.session-encryption.outputs.dcql_exchange
   encrypted_response:
     from: pipeline.dcql.session-encryption.outputs.encrypted_response
+  decrypted_response_raw:
+    from: pipeline.dcql.session-encryption.outputs.decrypted_response_raw
   visual_evidence:
     from: pipeline.dcql.session-encryption.outputs.visual_evidence
 assertions:
@@ -43,6 +46,10 @@ assertions:
   validator: jose.jwe_protected_header
   input: evidence.encrypted_response
   params: {field: cty, present: false}
+- id: decrypted_response_is_a_json_object_with_vp_token
+  validator: oid4vp.response_parameters_top_level
+  input: evidence.decrypted_response_raw
+  params: {required: [vp_token]}
 - id: wallet_processing_has_visual_evidence
   validator: evidence.screenshot_named
   input: evidence.visual_evidence

@@ -1,7 +1,8 @@
 id: WS_RP_SM_SessionEncryption__002
 title: Reject a verifier JWK without an alg parameter.
 source:
-  path: SecurityMechanisms/SessionEncryption/WS_RP_SM_SessionEncryption__002.md
+  path: SecurityMechanisms/SessionEncryption/WS_RP_SM_SessionEncryption_002.md
+  previous_path: SecurityMechanisms/SessionEncryption/WS_RP_SM_SessionEncryption__002.md
 suite:
   sut: wallet_solution
   role: relying_party
@@ -26,14 +27,10 @@ assertions:
   validator: oid4vp.request_encryption_jwk
   input: evidence.request_object
   params: {field: alg, present: false}
-- id: wallet_sent_exactly_one_error_response
-  validator: oid4vp.session_event_count
+- id: wallet_rejected_without_an_encrypted_response
+  validator: oid4vp.request_rejected
   input: evidence.capture_session
-  params: {type: vp_presentation_response_received, count: 1}
-- id: wallet_returned_an_error_without_presentation
-  validator: oid4vp.error_response_required
-  input: evidence.capture_session
-  params: {code: invalid_request}
+  params: {no_encrypted_response: true, allowed_errors: [invalid_request]}
 - id: wallet_processing_has_visual_evidence
   validator: evidence.screenshot_named
   input: evidence.visual_evidence

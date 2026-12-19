@@ -1,7 +1,8 @@
 id: WS_RP_IA_MainInteraction__046
-title: FCAF WS_RP_IA_MainInteraction__046
+title: Submit a large Authorization Response by direct_post.jwt
 source:
-  path: Interaction/MainInteraction/WS_RP_IA_MainInteraction__046.md
+  path: Interaction/MainInteraction/WS_RP_IA_MainInteraction_046.md
+  previous_path: Interaction/MainInteraction/WS_RP_IA_MainInteraction__046.md
 suite:
   sut: wallet_solution
   role: relying_party
@@ -22,10 +23,11 @@ assertions:
   input: evidence.dcql_exchange
   params:
     reason: >-
-      needs a credential whose presentation exceeds the URL length limit of a
-      user agent; Capture issues no such fixture, and the baseline PID
-      presentation posted by direct_post.jwt is about 5.4 KB (12/11/2026),
-      below the 8000 octets RFC 9110 asks user agents to support, so an
-      ordinary presentation does not establish the precondition
+      needs a large credential (default_credential_C) whose presentation
+      exceeds the URL length limit of a user agent; Capture issues no such
+      fixture, and the baseline PID presentation posted by direct_post.jwt is
+      about 5.4 KB (12/11/2026), below the 8000 octets RFC 9110 asks user
+      agents to support, so an ordinary presentation does not establish the
+      precondition
 verdict:
   pass_when: all_assertions_pass

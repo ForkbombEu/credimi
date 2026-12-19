@@ -1,0 +1,219 @@
+# SPDX-FileCopyrightText: 2026 Forkbomb BV
+#
+# SPDX-License-Identifier: AGPL-3.0-or-later
+
+name: FCAF attestation provider rejects a claim path absent at the root
+runtime:
+  fixture:
+    issuer_url: https://test-issuer-verifier.credimi.io
+    verifier_url: https://test-issuer-verifier.credimi.io
+    log_checker: capture-wallet
+  temporal:
+    activity_options:
+      schedule_to_close_timeout: 50m
+      start_to_close_timeout: 50m
+      retry_policy:
+        maximum_attempts: 1
+steps:
+  # The control and test use the same EAA and claim edits. Only the Type
+  # Metadata document changes; its session-specific URL and digest necessarily
+  # change too. Both sessions use Capture's FCAF-only fixture and status list.
+  - id: create-control
+    use: http-request
+    with:
+      method: POST
+      url: ${fixture.issuer_url}/sessions
+      expected_status: 201
+      headers:
+        Content-Type: application/json
+      body:
+        issuer_configuration_id: eu-pid-device-bound
+        credential_configuration_id: urn:credimi:degree:1.sd-jwt.key-attestation-required
+        fixture_id: fcaf_metadata_e
+        status_list_enabled: true
+        evidence_mode: full
+        flow: authorization_code
+        claim_edits:
+          omit: [address]
+          set:
+            - name: nested
+              value:
+                address: { city: Rome }
+              sd: true
+            - { name: document_number, value: CREDIMI-FCAF-METADATA-011, sd: true }
+        type_metadata:
+          vct: base
+          vct_integrity: valid
+          documents:
+            base:
+              body:
+                vct: '{{url:base}}'
+                display:
+                  - { locale: en-US, name: FCAF test credential }
+                claims:
+                  - path: [attribute_A]
+                    display: [{ locale: en-US, label: attribute_A }]
+                  - path: [attribute_B]
+                    display: [{ locale: en-US, label: attribute_B }]
+                  - path: [attribute_C]
+                    display: [{ locale: en-US, label: attribute_C }]
+                  - path: [attribute_E]
+                    display: [{ locale: en-US, label: attribute_E }]
+                  - path: [attribute_F]
+                    display: [{ locale: en-US, label: attribute_F }]
+
+  - id: obtain-control
+    use: mobile-automation
+    with:
+      action_id: fcaf-1/eudiw-beta-wallet/getcredential-generic-credential-without-authentication
+      version_id: installed_from_external_source
+      parameters:
+        deeplink: ${{ create-control.outputs.body.deeplink }}
+    continue_on_error: true
+
+  - id: fetch-control
+    use: http-request
+    with:
+      method: GET
+      url: ${fixture.issuer_url}/sessions/${{ create-control.outputs.body.session_id }}
+      expected_status: 200
+
+  - id: fetch-control-requests
+    use: http-request
+    with:
+      method: GET
+      url: ${fixture.issuer_url}/sessions/${{ create-control.outputs.body.session_id }}/requests
+      expected_status: 200
+
+  - id: create-root-path
+    use: http-request
+    with:
+      method: POST
+      url: ${fixture.issuer_url}/sessions
+      expected_status: 201
+      headers:
+        Content-Type: application/json
+      body:
+        issuer_configuration_id: eu-pid-device-bound
+        credential_configuration_id: urn:credimi:degree:1.sd-jwt.key-attestation-required
+        fixture_id: fcaf_metadata_e
+        status_list_enabled: true
+        evidence_mode: full
+        flow: authorization_code
+        claim_edits:
+          omit: [address]
+          set:
+            - name: nested
+              value:
+                address: { city: Rome }
+              sd: true
+            - { name: document_number, value: CREDIMI-FCAF-METADATA-011, sd: true }
+        type_metadata:
+          vct: base
+          vct_integrity: valid
+          documents:
+            base:
+              body:
+                vct: '{{url:base}}'
+                display:
+                  - { locale: en-US, name: FCAF test credential }
+                claims:
+                  - path: [attribute_A]
+                    display: [{ locale: en-US, label: attribute_A }]
+                  - path: [attribute_B]
+                    display: [{ locale: en-US, label: attribute_B }]
+                  - path: [attribute_C]
+                    display: [{ locale: en-US, label: attribute_C }]
+                  - path: [attribute_E]
+                    display: [{ locale: en-US, label: attribute_E }]
+                  - path: [attribute_F]
+                    display: [{ locale: en-US, label: attribute_F }]
+                  - path: [address, city]
+                    mandatory: true
+
+  - id: offer-root-path
+    use: mobile-automation
+    with:
+      action_id: fcaf-1/eudiw-beta-wallet/fcaf-expect-credential-rejected
+      version_id: installed_from_external_source
+      parameters:
+        deeplink: ${{ create-root-path.outputs.body.deeplink }}
+    continue_on_error: true
+
+  - id: fetch-root-path
+    use: http-request
+    with:
+      method: GET
+      url: ${fixture.issuer_url}/sessions/${{ create-root-path.outputs.body.session_id }}
+      expected_status: 200
+
+  - id: fetch-root-path-requests
+    use: http-request
+    with:
+      method: GET
+      url: ${fixture.issuer_url}/sessions/${{ create-root-path.outputs.body.session_id }}/requests
+      expected_status: 200
+
+  # A separate verifier requests the invalid issuance's resolved vct, not the
+  # issuer configuration's URN or the control's different session URL.
+  - id: create-absence-probe
+    use: http-request
+    with:
+      method: POST
+      url: ${fixture.verifier_url}/openid4vp/sessions
+      expected_status: 201
+      headers:
+        Content-Type: application/json
+      body:
+        scheme: haip-vp://
+        request_delivery: by_reference
+        request_uri_method: post
+        response_type: vp_token
+        response_mode: direct_post.jwt
+        presentation_request:
+          nonce: fcaf-ws-ap-metadata-root-path
+          dcql_query:
+            credentials:
+              - id: credential
+                format: dc+sd-jwt
+                meta:
+                  vct_values:
+                    - ${{ fetch-root-path.outputs.body.type_metadata.vct }}
+                claims:
+                  - path: [document_number]
+                    values: [CREDIMI-FCAF-METADATA-011]
+
+  - id: probe-absence
+    use: mobile-automation
+    with:
+      action_id: fcaf-1/eudiw-beta-wallet/fcaf-expect-credential-absent
+      version_id: installed_from_external_source
+      parameters:
+        deeplink: ${{ create-absence-probe.outputs.body.deeplink }}
+    continue_on_error: true
+
+  - id: fetch-absence-probe
+    use: http-request
+    with:
+      method: GET
+      url: ${fixture.verifier_url}/openid4vp/sessions/${{ create-absence-probe.outputs.body.session_id }}
+      expected_status: 200
+
+  - id: run-fcaf-validators
+    use: fcaf-validation
+    with:
+      suite: wallet_solution/attestation_provider
+      test_ids:
+        - WS_AP_MS_CredentialFormats_011
+      pipeline_outputs:
+        pipeline.ap.type-metadata-root-path:
+          output:
+            issuance:
+              issuer_session: ${{ fetch-root-path.outputs.body | optional }}
+              session_requests: ${{ fetch-root-path-requests.outputs.body | optional }}
+              control:
+                issuer_session: ${{ fetch-control.outputs.body | optional }}
+                session_requests: ${{ fetch-control-requests.outputs.body | optional }}
+                wallet_screenshots: ${{ obtain-control.outputs.flow_output.maestro_screenshot_urls | optional }}
+            probe: ${{ fetch-absence-probe.outputs.body | optional }}
+            probe_visual_evidence: ${{ probe-absence.outputs.flow_output.maestro_screenshot_urls | optional }}

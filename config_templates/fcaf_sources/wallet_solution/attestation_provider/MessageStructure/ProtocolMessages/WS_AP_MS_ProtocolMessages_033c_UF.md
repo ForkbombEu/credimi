@@ -6,7 +6,9 @@ Verify that the Wallet does not engage issuance based on a Credential Offer with
 
 ## References
 
-- [ETSI TS 119 472-3] section 4.1
+- [CIR 2024/2982 amended] Article 4(1)
+- [CIR 2024/2982 amended] Annex I GEN-REQ-4.1-01
+- [ETSI TS 119 472-3] section 4.1 GEN-REQ-4.1-01
 - [HAIP] section 4.2
 - [OpenID4VCI] section 4.1.1
 

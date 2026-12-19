@@ -2,6 +2,7 @@ id: WS_AP_MS_ProtocolMessages_040b
 title: Request only scopes of advertised credential configurations in the Pushed Authorization Request.
 source:
   path: MessageStructure/ProtocolMessages/WS_AP_MS_ProtocolMessages_040b.md
+  previous_path: MessageStructure/ProtocolMessages/WS_AP_MS_ProtocolMessages_040b.md
 suite:
   sut: wallet_solution
   role: attestation_provider

@@ -572,7 +572,7 @@ func TestCheckActionAuthorFCAFEvidence(t *testing.T) {
 	}
 }
 
-// A test reading a field of the response that created the request (test 064
+// A test reading a field of the response that created the request (test 067
 // reads the configured redirect_uri) belongs to the role: Describe captures
 // the field, and the evidence check needs and resolves it.
 func TestCheckActionAuthorFCAFEvidenceReadsTheCreateStepFields(t *testing.T) {
@@ -580,12 +580,15 @@ func TestCheckActionAuthorFCAFEvidenceReadsTheCreateStepFields(t *testing.T) {
 	serveTestCaptureTwins(t)
 	app, session, _ := authorSaveFixture(t)
 	scope := testFCAFScope(t)
-	const role = "fcaf-exercise-http-error-redirect-response"
+	const role = "fcaf-exercise-wallet-redirect"
 	described, err := describeFCAFRole(t.Context(), scope, role, "")
 	require.NoError(t, err)
-	require.NotEmpty(t, described.Fixtures)
-	fixture := described.Fixtures[0]
-	require.Contains(t, fixture.TestIDs, "WS_RP_IA_MainInteraction__064")
+	index := slices.IndexFunc(described.Fixtures, func(f FCAFFixtureOption) bool {
+		return f.ID == "fcaf-wallet-solution-relying-party-callback-redirect#exercise-wallet"
+	})
+	require.GreaterOrEqual(t, index, 0)
+	fixture := described.Fixtures[index]
+	require.Contains(t, fixture.TestIDs, "WS_RP_IA_MainInteraction__067")
 	require.Equal(t, map[string]string{
 		"session_id":   "session_id",
 		"redirect_uri": "redirect_uri",
@@ -617,9 +620,9 @@ func TestCheckActionAuthorFCAFEvidenceReadsTheCreateStepFields(t *testing.T) {
 	for _, test := range output.Tests {
 		ids = append(ids, test.ID)
 	}
-	require.Contains(t, ids, "WS_RP_IA_MainInteraction__064")
+	require.Contains(t, ids, "WS_RP_IA_MainInteraction__067")
 
-	// The engine gets the captured redirect_uri as test 064's callback evidence.
+	// The engine gets the captured redirect_uri as test 067's callback evidence.
 	contractFixture, err := fcafEvidenceFixture(scope, role, fixture.ID)
 	require.NoError(t, err)
 	a := NewCheckActionAuthorFCAFEvidenceActivity(app)
@@ -635,9 +638,9 @@ func TestCheckActionAuthorFCAFEvidenceReadsTheCreateStepFields(t *testing.T) {
 	resolved, err := pipelineinternal.ResolveExpressions(contractFixture.PipelineOutputs, dataCtx)
 	require.NoError(t, err)
 	outputs, _ := resolved.(map[string]any)
-	source, _ := outputs["pipeline.protocol.verifier-response-controls"].(map[string]any)
+	source, _ := outputs["pipeline.callback.redirect"].(map[string]any)
 	values, _ := source["output"].(map[string]any)
-	callback, _ := values["http_error_redirect_callback"].(map[string]any)
+	callback, _ := values["callback_evidence"].(map[string]any)
 	require.Equal(t, redirect, callback["configured_redirect_uri"])
 
 	_, err = check(map[string]string{"session_id": "s1"})

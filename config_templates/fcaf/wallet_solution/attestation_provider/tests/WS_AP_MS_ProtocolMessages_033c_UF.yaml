@@ -2,6 +2,7 @@ id: WS_AP_MS_ProtocolMessages_033c_UF
 title: Do not engage issuance for a Credential Offer without credential_configuration_ids.
 source:
   path: MessageStructure/ProtocolMessages/WS_AP_MS_ProtocolMessages_033c_UF.md
+  previous_path: MessageStructure/ProtocolMessages/WS_AP_MS_ProtocolMessages_033c_UF.md
 suite:
   sut: wallet_solution
   role: attestation_provider

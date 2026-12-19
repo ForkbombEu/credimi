@@ -1,7 +1,8 @@
 id: WS_RP_MS_ProtocolMessages__156
 title: Return invalid_transaction_data for an out-of-range value in a known transaction data type.
 source:
-  path: MessageStructure/ProtocolMessages/WS_RP_MS_ProtocolMessages__156.md
+  path: MessageStructure/ProtocolMessages/WS_RP_MS_ProtocolMessages_156.md
+  previous_path: MessageStructure/ProtocolMessages/WS_RP_MS_ProtocolMessages__156.md
 suite:
   sut: wallet_solution
   role: relying_party

@@ -21,6 +21,10 @@ type TestDefinition struct {
 
 type Source struct {
 	Path string `json:"path,omitempty" yaml:"path,omitempty"`
+	// PreviousPath identifies the archived source for reports predating the refresh.
+	PreviousPath string `json:"previous_path,omitempty" yaml:"previous_path,omitempty"`
+	// Archived means the case no longer has a current upstream source.
+	Archived bool `json:"archived,omitempty" yaml:"archived,omitempty"`
 }
 
 type Suite struct {
