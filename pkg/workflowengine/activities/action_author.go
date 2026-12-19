@@ -180,10 +180,11 @@ func (a *SaveAuthoredWalletActionActivity) Execute(
 }
 
 // save accepts only the ActionAuthor child of a running session in the
-// caller's namespace and a Credimi-signed approval of the candidate and plan
-// by the session's actor, and saves on behalf of the session's actor, build
-// and platform rather than those of the payload, with the sent plan checked
-// again for the session's build.
+// caller's namespace and, in a chat session, a Credimi-signed approval of the
+// candidate and plan by the session's actor; an FCAF session saves its roles'
+// actions without one. It saves on behalf of the session's actor, build and
+// platform rather than those of the payload, with the sent plan checked again
+// for the session's build.
 func (a *SaveAuthoredWalletActionActivity) save(
 	ctx context.Context,
 	caller authorCaller,
@@ -225,48 +226,17 @@ func (a *SaveAuthoredWalletActionActivity) save(
 	payload.BuildRequest = session
 	payload.Spec = plan
 	payload.FCAF = scope
-	if payload.Approval == "" && ref.FCAFAutoSave && ref.Mode == actionauthor.SessionModeFCAF {
-		return a.autoSave(ref, caller, payload)
-	}
-	approval, err := actionauthor.VerifyApproval(
-		a.app,
-		payload.Approval,
-		caller.WorkflowID,
-		payload.CandidateSHA256,
-		time.Now(),
-	)
-	if err != nil {
-		return actionauthor.Receipt{}, actionAuthorError(&a.BaseActivity, err)
-	}
-	if approval.ApproverID != session.ActorID {
-		return actionauthor.Receipt{}, actionAuthorError(&a.BaseActivity, fmt.Errorf(
-			"%w: the approval is not from the session's user", actionauthor.ErrForbidden,
-		))
-	}
-	if approval.PlanSHA256 != actionauthor.PlanSHA256(payload.Spec) {
-		return actionauthor.Receipt{}, actionAuthorError(&a.BaseActivity, fmt.Errorf(
-			"%w: approval is for another plan", actionauthor.ErrForbidden,
-		))
-	}
-	if approval.ProfileSHA256 != actionauthor.ProfileSHA256(payload.FCAFProfile) {
-		return actionauthor.Receipt{}, actionAuthorError(&a.BaseActivity, fmt.Errorf(
-			"%w: approval is for another profile", actionauthor.ErrForbidden,
-		))
-	}
-	if approval.ResultSHA256 != actionauthor.FCAFResultSHA256(payload.FCAFResult) {
-		return actionauthor.Receipt{}, actionAuthorError(&a.BaseActivity, fmt.Errorf(
-			"%w: approval is for another result", actionauthor.ErrForbidden,
-		))
-	}
-	if approval.ReplaysSHA256 != actionauthor.FCAFReplaysSHA256(payload.FCAFReplays) {
-		return actionauthor.Receipt{}, actionAuthorError(&a.BaseActivity, fmt.Errorf(
-			"%w: approval is for another replay set", actionauthor.ErrForbidden,
-		))
-	}
-	if payload.BatchKey != approval.Key {
-		return actionauthor.Receipt{}, actionAuthorError(&a.BaseActivity, fmt.Errorf(
-			"%w: approval is for another action", actionauthor.ErrForbidden,
-		))
+	var approval *actionauthor.Approval
+	if ref.Mode == actionauthor.SessionModeFCAF {
+		// An FCAF session saves without a review, and only the actions of its roles.
+		if plan.FCAFRole == "" {
+			return actionauthor.Receipt{}, actionAuthorError(&a.BaseActivity, fmt.Errorf(
+				"%w: an FCAF session saves only the actions of its roles",
+				actionauthor.ErrForbidden,
+			))
+		}
+	} else if approval, err = a.chatApproval(caller, session.ActorID, payload); err != nil {
+		return actionauthor.Receipt{}, err
 	}
 	receipt, err := actionauthor.Save(
 		a.app,
@@ -282,45 +252,40 @@ func (a *SaveAuthoredWalletActionActivity) save(
 	return receipt, nil
 }
 
-// autoSave saves, without a human approval, an action of an FCAF role in an
-// FCAF session started with fcaf_auto_save; Save checks its profile, result
-// and replays as for a reviewed action (validateAcceptedAction). The
-// action is marked not reviewed, approved by the session's actor, for the
-// organization's owners to keep or discard; Save refuses to replace a
-// published action this way.
-func (a *SaveAuthoredWalletActionActivity) autoSave(
-	ref ActionAuthorSessionRef,
+// chatApproval verifies a chat session's approval of the payload: signed by
+// Credimi for the caller's workflow and candidate, by the session's actor
+// (actorID), for the payload's plan and key.
+func (a *SaveAuthoredWalletActionActivity) chatApproval(
 	caller authorCaller,
+	actorID string,
 	payload actionauthor.SaveRequest,
-) (actionauthor.Receipt, error) {
-	// Only role actions show in the FCAF coverage, where owners keep or
-	// discard them.
-	if payload.Spec.FCAFRole == "" {
-		return actionauthor.Receipt{}, actionAuthorError(&a.BaseActivity, fmt.Errorf(
-			"%w: an automatic save is only for FCAF actions", actionauthor.ErrForbidden,
-		))
-	}
-	approval := actionauthor.Approval{
-		AuthorWorkflowID: caller.WorkflowID,
-		CandidateSHA256:  payload.CandidateSHA256,
-		ApproverID:       ref.Session.ActorID,
-		ApprovedAt:       time.Now().Unix(),
-		PlanSHA256:       actionauthor.PlanSHA256(payload.Spec),
-		Key:              payload.BatchKey,
-	}
-	payload.AutoSaved = true
-	receipt, err := actionauthor.Save(
+) (*actionauthor.Approval, error) {
+	approval, err := actionauthor.VerifyApproval(
 		a.app,
-		ref.Organization,
+		payload.Approval,
 		caller.WorkflowID,
-		caller.RunID,
-		payload,
-		approval,
+		payload.CandidateSHA256,
+		time.Now(),
 	)
 	if err != nil {
-		return actionauthor.Receipt{}, actionAuthorError(&a.BaseActivity, err)
+		return nil, actionAuthorError(&a.BaseActivity, err)
 	}
-	return receipt, nil
+	if approval.ApproverID != actorID {
+		return nil, actionAuthorError(&a.BaseActivity, fmt.Errorf(
+			"%w: the approval is not from the session's user", actionauthor.ErrForbidden,
+		))
+	}
+	if approval.PlanSHA256 != actionauthor.PlanSHA256(payload.Spec) {
+		return nil, actionAuthorError(&a.BaseActivity, fmt.Errorf(
+			"%w: approval is for another plan", actionauthor.ErrForbidden,
+		))
+	}
+	if payload.BatchKey != approval.Key {
+		return nil, actionAuthorError(&a.BaseActivity, fmt.Errorf(
+			"%w: approval is for another action", actionauthor.ErrForbidden,
+		))
+	}
+	return &approval, nil
 }
 
 // matchesSession accepts an omitted payload value or the session's own.
@@ -427,13 +392,11 @@ type ActionAuthorSessionRef struct {
 	DeviceID     string
 	// Mode is actionauthor.SessionModeFCAF for an FCAF authoring session,
 	// empty for chat; FCAFSuite is the suite an FCAF session authors;
-	// FCAFFix is set for an FCAF session that fixes the roles failing in the
-	// wallet's last FCAF pipeline run; FCAFAutoSave is set for an FCAF
-	// session that saves its actions without a review.
+	// FCAFFixRoles are the roles an FCAF fix session fixes, which the user
+	// chose among those that failed in the wallet's last FCAF pipeline run.
 	Mode         string
 	FCAFSuite    string
-	FCAFFix      bool
-	FCAFAutoSave bool
+	FCAFFixRoles []string
 	// Started is when the session's run started.
 	Started time.Time
 }
@@ -479,18 +442,17 @@ func sessionForbidden(reason string) error {
 // sessionStart is the part of an authorsession.SessionInput that Credimi's
 // grants cover, and the grants (activities cannot import authorsession).
 type sessionStart struct {
-	DeviceID                string `json:"device_id"`
-	Platform                string `json:"platform"`
-	WalletVersionIdentifier string `json:"wallet_version_identifier"`
-	ActorID                 string `json:"actor_id"`
-	Namespace               string `json:"namespace"`
-	Organization            string `json:"organization"`
-	TicketGrant             string `json:"ticket_grant"`
-	Grant                   string `json:"grant"`
-	Mode                    string `json:"mode"`
-	FCAFSuite               string `json:"fcaf_suite"`
-	FCAFFix                 bool   `json:"fcaf_fix"`
-	FCAFAutoSave            bool   `json:"fcaf_auto_save"`
+	DeviceID                string   `json:"device_id"`
+	Platform                string   `json:"platform"`
+	WalletVersionIdentifier string   `json:"wallet_version_identifier"`
+	ActorID                 string   `json:"actor_id"`
+	Namespace               string   `json:"namespace"`
+	Organization            string   `json:"organization"`
+	TicketGrant             string   `json:"ticket_grant"`
+	Grant                   string   `json:"grant"`
+	Mode                    string   `json:"mode"`
+	FCAFSuite               string   `json:"fcaf_suite"`
+	FCAFFixRoles            []string `json:"fcaf_fix_roles"`
 }
 
 // grant is what Credimi signs for the session workflowID in namespace that
@@ -506,8 +468,7 @@ func (s sessionStart) grant(namespace, workflowID string) actionauthor.SessionGr
 		ActorID:                 s.ActorID,
 		Mode:                    s.Mode,
 		FCAFSuite:               s.FCAFSuite,
-		FCAFFix:                 s.FCAFFix,
-		FCAFAutoSave:            s.FCAFAutoSave,
+		FCAFFixRoles:            s.FCAFFixRoles,
 	}
 }
 
@@ -815,8 +776,7 @@ func readSessionStart(
 		DeviceID:          start.DeviceID,
 		Mode:              start.Mode,
 		FCAFSuite:         start.FCAFSuite,
-		FCAFFix:           start.FCAFFix,
-		FCAFAutoSave:      start.FCAFAutoSave,
+		FCAFFixRoles:      start.FCAFFixRoles,
 	}, nil
 }
 

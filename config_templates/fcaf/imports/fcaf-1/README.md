@@ -151,7 +151,10 @@ Every flow the scenarios or `cmd/fcaf-pipeline-gen` run is also a role of the
 wallet role contract `config_templates/fcaf/fcaf-roles.yaml`, which describes
 it for any wallet. Changing a flow's verdict screenshots, Share taps,
 parameters, launched apps or wait also requires updating its role there; the
-`pkg/fcaf/walletroles` tests fail until the two agree.
+`pkg/fcaf/walletroles` tests fail until the two agree. Editing a flow's
+comments or wording never makes the wallets' saved actions stale; a change to
+what every wallet's action must do that the role's fields do not record needs
+the role's `revision` bumped.
 
 The remaining wallet files are local reusable Maestro helpers. The files are
 not database records and contain no instance-specific PocketBase IDs. Importers

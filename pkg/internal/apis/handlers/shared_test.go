@@ -441,6 +441,7 @@ func TestRunStepFailures(t *testing.T) {
 			`Input text 123456... FAILED`,
 			`abc stays`,
 		}, "\n")
+		entry.Details["flow_report"] = map[string]any{"failed_command": "Input text 123456"}
 		failure := workflowengine.WorkflowError{
 			Details: map[string]any{"errors": []workflowengine.WorkflowError{entry}},
 		}
@@ -529,6 +530,9 @@ func TestRunStepFailures(t *testing.T) {
 		entry := step("long")
 		entry.Message = strings.Repeat("x", 5000)
 		entry.Details["stdout"] = "Tap on \"" + strings.Repeat("y", 5000) + "\"... FAILED"
+		entry.Details["flow_report"] = map[string]any{
+			"failed_command": "Tap on \"" + strings.Repeat("y", 5000) + "\"",
+		}
 		failure := workflowengine.WorkflowError{
 			Details: map[string]any{"errors": []workflowengine.WorkflowError{entry}},
 		}

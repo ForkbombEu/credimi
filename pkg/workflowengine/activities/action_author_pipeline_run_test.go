@@ -239,6 +239,9 @@ func TestReadActionAuthorPipelineRunReadsTheFailedSteps(t *testing.T) {
 			Details: map[string]any{
 				"step_id": "verify",
 				"stdout":  "Launch app... COMPLETED\nAssert that \"MY WALLET\" is visible... FAILED\n",
+				"flow_report": map[string]any{
+					"failed_command": `Assert that "MY WALLET" is visible`,
+				},
 			},
 		},
 		workflowengine.WorkflowError{
@@ -251,7 +254,11 @@ func TestReadActionAuthorPipelineRunReadsTheFailedSteps(t *testing.T) {
 			Code:    "CRE301",
 			Summary: "Command execution failed",
 			Message: "Maestro flow failed.",
-			Details: map[string]any{"step_id": "get", "stdout": "Tap on \"Add\"... FAILED"},
+			Details: map[string]any{
+				"step_id":     "get",
+				"stdout":      "Tap on \"Add\"... FAILED",
+				"flow_report": map[string]any{"failed_command": `Tap on "Add"`},
+			},
 		},
 	))
 

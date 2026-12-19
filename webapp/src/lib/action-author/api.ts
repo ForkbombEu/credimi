@@ -49,12 +49,6 @@ export type ReviewAction = {
 	replaces: string;
 	/** Why the previous Accept of this action did not save, empty when none. */
 	error: string;
-	/** The agent's note on the action (wallet findings, why the wallet cannot do the role). */
-	note?: string;
-	/** The agent's verdict on an FCAF action: passed, unsupported or finding; absent otherwise. */
-	fcaf_status?: 'passed' | 'unsupported' | 'finding';
-	/** An FCAF action's replays on the fixtures of its role's authoring set; absent otherwise. */
-	fcaf_replays?: FcafReplay[];
 	/** Candidate keys among the prerequisites of the action's plan. */
 	starts_from: string[];
 	/** Name of each key of starts_from: the review's action, else the one the session saved, else the key. */
@@ -66,24 +60,13 @@ export type ReviewAction = {
 /** The review waiting for the user's decisions, one action per tab. */
 export type PendingReview = {
 	tool_id: string;
-	/** FCAF wallet profile saved with every FCAF action of the review; an accept binds it. */
-	profile?: Record<string, unknown>;
-	/** The agent's FCAF findings about the wallet itself, in English; empty when none. */
-	warnings: string[];
 	actions: ReviewAction[];
 };
 
 export type AuthoringMode = 'chat' | 'fcaf';
 
-/** Where a role of an FCAF campaign stands. */
-export type FcafRoleStatus =
-	| 'pending'
-	| 'working'
-	| 'passed'
-	| 'unsupported'
-	| 'finding'
-	| 'blocked'
-	| 'skipped';
+/** Where a role of an FCAF campaign stands: saved (the agent saved its action), blocked (the agent could not write one) or skipped. */
+export type FcafRoleStatus = 'pending' | 'working' | 'saved' | 'blocked' | 'skipped';
 
 /** A role of an FCAF campaign, with the agent's note. */
 export type FcafRoleProgress = { role: string; status: FcafRoleStatus; key: string; note: string };
@@ -92,127 +75,71 @@ export type FcafRoleProgress = { role: string; status: FcafRoleStatus; key: stri
 export type FcafProgress = { current_role: string; roles: FcafRoleProgress[] };
 
 /** The state of the caller organization's action for an FCAF role on a wallet. */
-export type FcafCoverageStatus = 'missing' | 'current' | 'incomplete' | 'stale' | 'unmanaged';
+export type FcafCoverageStatus = 'missing' | 'current' | 'stale' | 'unmanaged';
 
 export type FcafRoleCoverage = {
 	role: string;
 	summary: string;
 	status: FcafCoverageStatus;
 	action: string;
-	/** The agent's verdict on the saved FCAF action, empty when not recorded or no action. */
-	result: '' | 'passed' | 'unsupported' | 'finding';
-	/** The agent's note on the saved action, without a leading verdict. */
+	/** The agent's latest note on the role, as it wrote it; empty without one. */
 	note: string;
-	/** The fixtures of the role's authoring set an incomplete action was not replayed on. */
-	missing_fixtures: string[];
-	/** The saved action's replays on fixtures of its role's authoring set. */
-	fcaf_replays: FcafReplay[];
-	/** How the role's action did in the wallet's last FCAF run; null when that run did not include it, or no run. */
+	/** Where the role stands, from facts only. */
+	state: FcafState;
+	/** The action's outcome in the wallet's last FCAF pipeline, null when no run has it; never null for a completed or failed role. */
 	run: FcafRoleRun | null;
-	/** Where the verdict comes from; empty without one. */
-	verdict_source: '' | 'pipeline' | 'authoring';
-	/** Whether an FCAF session saved the role's action without a review; an owner keeps or discards it. */
-	unreviewed: boolean;
-	/** Whether discarding the unreviewed action restores the version it replaced, instead of deleting it. */
-	discard_restores: boolean;
-	/** Whether the replaced version was too large to keep: Discard answers 409. */
-	discard_blocked: boolean;
-	/** Whether the wallet's action can run the role in the FCAF pipeline. Test results live in the pipeline's report. */
-	readiness: FcafReadiness;
-	readiness_detail: FcafReadinessDetail;
 };
 
 /**
- * Whether a role's action can run in the FCAF pipeline: broken (in a run since its last save it
- * stopped, or reported success, without evidence the wallet was at fault), cannot_judge (that run
- * couldn't show whether the wallet received the requests it stopped on),
- * to_write (no action for the role), out_of_date (the role changed since), partly_checked
- * (the agent replayed it on some kinds of request only), not_possible (the agent found the wallet
- * cannot do it), not_run (written, no pipeline ran it since) or ready (it went through a run).
+ * Where a role stands: to_write (no action for the role), out_of_date (the role changed since the
+ * action was written), not_run (no pipeline ran it since it was saved), completed (it completed in
+ * the last pipeline) or failed (it failed in the last pipeline).
  */
-export type FcafReadiness =
-	| 'broken'
-	| 'cannot_judge'
-	| 'to_write'
-	| 'out_of_date'
-	| 'partly_checked'
-	| 'not_possible'
-	| 'not_run'
-	| 'ready';
+export type FcafState = 'to_write' | 'out_of_date' | 'not_run' | 'completed' | 'failed';
 
-/** What the coverage sheet says of a role's readiness; fields of other states are empty. */
-export type FcafReadinessDetail = {
-	/** broken: the Maestro command the action stopped at. */
-	failed_command: string;
-	/** broken: how many requests the action stopped on, or reported as passed without the wallet. */
-	broken_steps: number;
-	/** broken: how many requests the action reported as passed that the wallet never received. */
-	false_pass_steps: number;
-	/** ready: how many requests the wallet failed (wallet findings). */
-	finding_steps: number;
-	/** broken, cannot_judge, ready: how many requests the action ran. */
-	steps_run: number;
-	/** broken, cannot_judge: the readable names of the scenarios it stopped in. */
-	scenarios: string[];
-	/** broken, cannot_judge, ready: the run's page. */
-	run_url: string;
-	/** broken, cannot_judge, ready: when the run started (RFC 3339). */
-	run_date: string;
-	/** partly_checked: the kinds of request the agent replayed the action on, of total_kinds. */
-	checked_kinds: number;
-	total_kinds: number;
-	/** not_possible: the first sentence of the agent's note, empty without one. */
-	note: string;
-	/**
-	 * The agent's notes on an action no pipeline ran since its last save (never for not_possible),
-	 * with fixture IDs written out as scenario names; empty otherwise.
-	 */
-	notes: string;
-};
+/** What a step of the last pipeline did: completed (ok), failed at a Maestro command, or did not run. */
+export type FcafRunStepStatus = 'ok' | 'failing' | 'not_run';
 
-/** The verdict the pipeline gives a role it covered. */
-export type FcafPipelineVerdict = 'passed' | 'finding' | 'failing' | 'unjudged' | 'blocked';
+/** Why a step did not run. */
+export type FcafNotRunReason =
+	| 'not_reached'
+	| 'device_disconnected'
+	| 'no_maestro_command'
+	| 'earlier_action_failed'
+	| 'key_attestation_required';
 
-/** How a role's action did in the wallet's last FCAF run. */
-export type FcafRoleRun = {
-	/**
-	 * finding: the action failed only where the wallet did not do what the role requires (its wallet
-	 * checks, or Capture shows the wallet received the request and gave no valid answer); unjudged:
-	 * it failed only on requests the wallet may never have received.
-	 */
-	status: 'ok' | 'failing' | 'finding' | 'unjudged' | 'not_run';
-	/** The role's verdict from the run: the action's failure, else its tests' results. */
-	verdict: FcafPipelineVerdict | 'not_run';
-	/** How many requests the action reported as passed that the wallet never received. */
-	false_pass_steps: number;
-	/** How many requests the action stopped on for its own reasons. */
-	failed_steps: number;
-	/** The Maestro command the action stopped at, empty when it did not stop. */
-	failed_command: string;
-	/** The fixture (scenario#request) of the first request where the action failed. */
+/** What Capture recorded the wallet doing on a step. */
+export type FcafWalletFact = 'completed' | 'declined' | 'silent' | 'not_received' | 'issued';
+
+/** A failing or not-run step of a role's action in the last pipeline. */
+export type FcafRunStep = {
 	fixture_id: string;
-	/**
-	 * The fixtures (scenario#request) where the action stopped for its own reasons (at most 32),
-	 * empty when it did not.
-	 */
-	failed_fixtures: string[];
-	/** How many requests the wallet failed on. */
-	finding_steps: number;
-	/** The fixtures (scenario#request) where the wallet failed (at most 32). */
-	finding_fixtures: string[];
-	/** How many requests the action stopped on that the wallet may never have received. */
-	unjudged_steps: number;
-	/** The fixtures (scenario#request) the wallet may never have received (at most 32). */
-	unjudged_fixtures: string[];
-	/** The requests the action ran. */
-	steps_run: number;
-	/** The role's failed tests (at most 20). */
-	failed_tests: string[];
-	/** How many of the role's tests failed. */
-	tests_failed: number;
-	/** How many of the role's tests passed, failed or were blocked. */
-	tests_run: number;
+	/** The scenario's readable name. */
+	scenario: string;
+	/** Tests mapped directly to this fixture, not necessarily failed. */
+	test_ids: string[];
+	/** Absent when Capture cannot tell or the step has no Capture read-back. */
+	wallet?: FcafWalletFact;
+} & (
+	| {
+			status: 'failing';
+			/** The Maestro command it failed at; absent when it failed without one. */
+			failed_command?: string;
+	  }
+	| { status: 'not_run'; not_run_reason: FcafNotRunReason }
+);
+
+/** A role's action in the wallet's last FCAF pipeline. */
+export type FcafRoleRun = {
+	status: FcafRunStepStatus;
+	steps_ok: number;
+	steps_failing: number;
+	steps_not_run: number;
+	/** The failing and not-run steps in step order, at most 32; never null. */
+	steps: FcafRunStep[];
 	run_url: string;
+	/** When the run was created (RFC 3339). */
+	run_date: string;
 };
 
 /** The test counts of the wallet's last FCAF run; total is the sum of every counter. */
@@ -229,6 +156,8 @@ export type FcafRunSummary = {
 	created: string;
 	/** How a run that ended without a report ended (empty otherwise): the lowercase Temporal status. */
 	status: '' | FcafRunStatus;
+	/** The summary is of a re-run (subset run): no complete run was found. */
+	subset: boolean;
 };
 
 /** The lowercase Temporal status of a finished FCAF run. */
@@ -242,15 +171,23 @@ export type FcafRunStatus =
 
 /** FCAF relying-party coverage of a wallet (GET /api/action-author/fcaf-coverage). */
 export type FcafCoverage = {
+	/** Directly related tests, independent of the wallet's run history. */
+	role_test_ids: Partial<Record<string, string[]>>;
 	roles: FcafRoleCoverage[];
 	warnings: string[];
 	/** The counts of the wallet's last finished FCAF run, null when none. */
 	run_summary: FcafRunSummary | null;
 	/** The link of the wallet's last finished FCAF run, empty when none. */
 	run_url: string;
-	/** How many roles are in each readiness state; every state is present. */
-	readiness_counts: Record<FcafReadiness, number>;
+	/** How many roles are in each state; every state is present. */
+	state_counts: Record<FcafState, number>;
+	/** The scenarios to run again after a fix, from the server; never null. */
+	rerun_scenarios: FcafRerunScenario[];
+	rerun_actions: string[];
 };
+
+/** A scenario "Validate updated actions" runs: file (base name, as POST /fcaf-pipeline takes it) and readable name. */
+export type FcafRerunScenario = { file: string; name: string };
 
 /** A scenario an FCAF run left out, with the roles the wallet has no action for. */
 export type FcafSkippedScenario = { scenario: string; missing_roles: string[] };
@@ -293,8 +230,6 @@ export type Session = {
 	closes_at: string;
 	pending_review: PendingReview | null;
 	mode: AuthoringMode;
-	/** Whether the FCAF session saves its actions without a review. */
-	fcaf_auto_save: boolean;
 	/** The campaign of an FCAF session while its chat runs, null otherwise. */
 	fcaf_progress: FcafProgress | null;
 };
@@ -332,16 +267,6 @@ export type StartedSession = { session_id: string; ticket_id: string; device_id:
 
 export type ApiFailure = { status: number; reason: string; message: string };
 
-/** The agent's verdict on an FCAF action, as the review showed it. */
-export type FcafResult = { status: 'passed' | 'unsupported' | 'finding'; note: string };
-
-/** How an FCAF action did on one fixture of its role's authoring set. */
-export type FcafReplay = {
-	fixture: string;
-	class: string;
-	status: 'passed' | 'finding' | 'action_failed';
-};
-
 export type Decision = 'accept' | 'refuse' | 'change';
 
 /** The user's decision on one action of a review. */
@@ -353,12 +278,6 @@ export type ReviewDecisionItem = {
 	/** What to change, only for a change decision. */
 	comment: string;
 	plan: Record<string, unknown> | null;
-	/** The FCAF profile the review showed, only for an accepted FCAF action. */
-	profile?: Record<string, unknown>;
-	/** The agent's verdict the review showed, only for an accepted FCAF action. */
-	fcaf_result?: FcafResult;
-	/** The replays the review showed, only for an accepted FCAF action. */
-	fcaf_replays?: FcafReplay[];
 };
 
 /** POST /api/action-author/reviews: the decisions on every action of a review. */
@@ -419,16 +338,14 @@ export async function listBuilds(): Promise<Result<BuildOption[], ApiFailure>> {
 }
 
 /**
- * Starts an authoring session. fcafFix (FCAF mode only) makes the session work only on the roles
- * whose actions failed in the wallet's last FCAF run; fcafAutoSave (FCAF mode only) saves its
- * actions without a review, marked not reviewed.
+ * Starts an authoring session. fcafFixRoles (FCAF mode only) makes the session work only on those
+ * roles, chosen among the ones whose actions failed in the wallet's last FCAF pipeline.
  */
 export function startSession(
 	deviceId: string,
 	walletVersionIdentifier: string,
 	mode: AuthoringMode,
-	fcafFix = false,
-	fcafAutoSave = false
+	fcafFixRoles: string[] = []
 ): Promise<Result<StartedSession, ApiFailure>> {
 	return call<StartedSession>('/sessions', {
 		method: 'POST',
@@ -436,8 +353,7 @@ export function startSession(
 			device_id: deviceId,
 			wallet_version_identifier: walletVersionIdentifier,
 			mode,
-			...(mode === 'fcaf' && fcafFix ? { fcaf_fix: true } : {}),
-			...(mode === 'fcaf' && fcafAutoSave ? { fcaf_auto_save: true } : {})
+			...(mode === 'fcaf' && fcafFixRoles.length > 0 ? { fcaf_fix_roles: fcafFixRoles } : {})
 		}
 	});
 }
@@ -459,29 +375,6 @@ export async function listSessions(
 export function getFcafCoverage(walletPath: string): Promise<Result<FcafCoverage, ApiFailure>> {
 	const params = new URLSearchParams({ wallet: walletPath });
 	return call<FcafCoverage>(`/fcaf-coverage?${params.toString()}`);
-}
-
-/** What keeping or discarding an unreviewed FCAF action did. */
-export type FcafActionReviewResult = { action: string; result: 'kept' | 'deleted' | 'restored' };
-
-/** Keeps an FCAF action saved without a review: it is no longer marked not reviewed. */
-export function keepFcafAction(
-	action: string
-): Promise<Result<FcafActionReviewResult, ApiFailure>> {
-	return call<FcafActionReviewResult>('/fcaf-actions/keep', { method: 'POST', body: { action } });
-}
-
-/**
- * Discards an FCAF action saved without a review: deletes it, or restores the version it
- * replaced.
- */
-export function discardFcafAction(
-	action: string
-): Promise<Result<FcafActionReviewResult, ApiFailure>> {
-	return call<FcafActionReviewResult>('/fcaf-actions/discard', {
-		method: 'POST',
-		body: { action }
-	});
 }
 
 /** Queues the wallet version's FCAF validation pipeline on an Android device; no scenarios runs every scenario. */

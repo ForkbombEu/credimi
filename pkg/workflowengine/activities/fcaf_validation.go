@@ -30,6 +30,7 @@ import (
 	"github.com/forkbombeu/credimi/pkg/internal/pipelineexpr"
 	"github.com/forkbombeu/credimi/pkg/internal/temporalclient"
 	"github.com/forkbombeu/credimi/pkg/workflowengine"
+	"github.com/forkbombeu/credimi/pkg/workflowengine/maestroflow"
 	"github.com/forkbombeu/credimi/pkg/workflowengine/pipelinehistory"
 	"github.com/pocketbase/pocketbase/core"
 	"go.temporal.io/sdk/activity"
@@ -263,9 +264,8 @@ type storedFCAFReport struct {
 
 // fcafRoleOutcomes reads how each wallet action of the run did from its
 // definition and its steps' ends, naming each action's role from its saved
-// fcaf_role and judging each step with the role contract (LoadFCAFContract)
-// and the wallet checks of the action's code; nil without a run. It fails
-// when the suite's scenarios or the role contract do not load.
+// fcaf_role; nil without a run. It fails when the suite's scenarios do not
+// load.
 func fcafRoleOutcomes(
 	app core.App,
 	run *pipelinehistory.Run,
@@ -282,55 +282,41 @@ func fcafRoleOutcomes(
 	for _, path := range paths {
 		scenarioFiles[aggregate.ScenarioPrefix(suite, path)] = filepath.Base(path)
 	}
-	contract, err := LoadFCAFContract()
-	if err != nil {
-		return nil, fmt.Errorf("load FCAF role contract: %w", err)
-	}
-	return fcafRoleOutcomesWith(app, run, scenarioFiles, contract), nil
+	return fcafRoleOutcomesWith(app, run, scenarioFiles), nil
 }
 
 // fcafRoleOutcomesWith is fcafRoleOutcomes with the scenario files of the
-// suite and the role contract.
+// suite.
 func fcafRoleOutcomesWith(
 	app core.App,
 	run *pipelinehistory.Run,
 	scenarioFiles map[string]string,
-	contract *walletroles.Contract,
 ) *actionauthor.FCAFRoleOutcomes {
-	walletChecks := actionauthor.WalletCheckFailures(app, contract)
 	return actionauthor.FCAFRoleOutcomesOf(
 		run.Definition,
 		fcafStepResults(run),
 		scenarioFiles,
 		actionauthor.FCAFActionRoles(app),
-		contract,
-		walletChecks,
 	)
 }
 
 // fcafStepResults is how each main step of a run ended: completed with its
-// output (and the Maestro output and opened links of a mobile step), or
-// failed with its code, Maestro output and opened links.
+// output (and the Maestro flow report of a mobile step), or failed with its
+// code and flow report.
 func fcafStepResults(run *pipelinehistory.Run) map[string]actionauthor.FCAFStepResult {
 	results := make(map[string]actionauthor.FCAFStepResult, len(run.Outputs))
 	for id, output := range run.Outputs {
-		stdout, _ := mobileStepField(output, "output").(string)
 		results[id] = actionauthor.FCAFStepResult{
 			Completed: true,
 			Output:    output,
-			Stdout:    stdout,
-			OpenedLinks: actionauthor.DecodeFCAFOpenedLinks(
-				mobileStepField(output, mobileOpenedLinksKey),
-			),
+			Flow:      maestroflow.Decode(mobileStepField(output, maestroflow.ReportKey)),
 		}
 	}
 	for id, failure := range run.Failures {
-		stdout, _ := failure.Details["stdout"].(string)
 		results[id] = actionauthor.FCAFStepResult{
-			Failed:      true,
-			Code:        failure.Code,
-			Stdout:      stdout,
-			OpenedLinks: actionauthor.DecodeFCAFOpenedLinks(failure.Details[mobileOpenedLinksKey]),
+			Failed: true,
+			Code:   failure.Code,
+			Flow:   maestroflow.Decode(failure.Details[maestroflow.ReportKey]),
 		}
 	}
 	return results

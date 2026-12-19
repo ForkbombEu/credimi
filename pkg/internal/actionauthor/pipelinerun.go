@@ -15,6 +15,7 @@ import (
 
 	"github.com/forkbombeu/credimi/pkg/internal/canonify"
 	"github.com/forkbombeu/credimi/pkg/internal/pipeline"
+	"github.com/forkbombeu/credimi/pkg/workflowengine/maestroflow"
 	"github.com/pocketbase/pocketbase/core"
 )
 
@@ -44,8 +45,6 @@ const ExternalSourceVersion = "installed_from_external_source"
 const (
 	pipelineWorkflowIDPrefix = "Pipeline-"
 	runsPathMarker           = "/my/tests/runs/"
-	maestroTailLines         = 40
-	maestroTailChars         = 4000
 	httpBodyOutputMarker     = ".outputs.body."
 	notOwnedNote             = "this action belongs to another organization: save a fixed copy under a new name, then change the pipeline to use it"
 	otherWalletNote          = "this action is not of the session's wallet: start a session on %s"
@@ -58,10 +57,6 @@ const (
 var (
 	// pipelinePathMarkers are the webapp paths of a pipeline.
 	pipelinePathMarkers = []string{"/my/pipelines/", "/hub/pipelines/"}
-	// maestroFailedLine is the agent's maestro.py _RESULT_LINE with status FAILED.
-	maestroFailedLine = regexp.MustCompile(`^\s*(.+?)\.\.\. FAILED\s*$`)
-	// maestroNoise matches the JVM warnings Maestro prints on every start.
-	maestroNoise = regexp.MustCompile(`^(WARNING:|kotlin-logging:|SLF4J)`)
 	// stepOutputReference is a parameter value that is exactly one step's outputs.
 	stepOutputReference = regexp.MustCompile(
 		`^\$\{\{\s*([A-Za-z0-9_-]+)\.outputs(?:\.[^}]*)?\s*\}\}$`,
@@ -141,34 +136,6 @@ func pipelinePath(text string) (string, bool) {
 	return text, true
 }
 
-// MaestroFailure returns the first command Maestro reports as FAILED in
-// stdout (empty without one) and the last 40 non-empty lines that are not
-// JVM noise, at most 4000 characters, keeping the end.
-func MaestroFailure(stdout string) (string, string) {
-	failedCommand := ""
-	kept := []string{}
-	for _, line := range strings.Split(stdout, "\n") {
-		line = strings.TrimRight(line, "\r")
-		if failedCommand == "" {
-			if match := maestroFailedLine.FindStringSubmatch(line); match != nil {
-				failedCommand = strings.TrimSpace(match[1])
-			}
-		}
-		if strings.TrimSpace(line) == "" || maestroNoise.MatchString(line) {
-			continue
-		}
-		kept = append(kept, line)
-	}
-	if len(kept) > maestroTailLines {
-		kept = kept[len(kept)-maestroTailLines:]
-	}
-	tail := []rune(strings.Join(kept, "\n"))
-	if len(tail) > maestroTailChars {
-		tail = tail[len(tail)-maestroTailChars:]
-	}
-	return failedCommand, string(tail)
-}
-
 // SlotForCategory returns the slot whose actions are saved with category.
 func SlotForCategory(category string) (string, bool) {
 	for slot, rule := range Slots {
@@ -197,11 +164,14 @@ type PipelineRunFailure struct {
 	Notes           []string `json:"notes"`
 }
 
-// StepFailure is the failure a pipeline recorded for one step.
+// StepFailure is the failure a pipeline recorded for one step: Stdout is
+// Maestro's console output and Flow its flow report (nil: unknown) of a
+// mobile step.
 type StepFailure struct {
 	Code    string
 	Message string
 	Stdout  string
+	Flow    *maestroflow.Report
 }
 
 // DescribeFailedStep describes the failed mobile-automation step
@@ -224,7 +194,10 @@ func DescribeFailedStep(
 		Message:    failure.Message,
 		Notes:      []string{},
 	}
-	described.FailedCommand, described.OutputTail = MaestroFailure(failure.Stdout)
+	described.OutputTail = maestroflow.OutputTail(failure.Stdout)
+	if failure.Flow != nil {
+		described.FailedCommand = failure.Flow.FailedCommand
+	}
 	if entries, ok := step.With.Payload[mobileActionsKey].([]any); ok {
 		for _, entry := range entries {
 			fields, _ := entry.(map[string]any)

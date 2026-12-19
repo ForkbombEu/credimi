@@ -14,18 +14,18 @@ import { m } from '@/i18n';
 import { createSessionStorageHandlers } from '@/utils/storage';
 
 import type {
-	AuthorDevice,
 	AuthoringMode,
+	FcafNotRunReason,
 	FcafPipelineRun,
-	FcafReadiness,
-	FcafReplay,
 	FcafRoleCoverage,
 	FcafRoleProgress,
 	FcafRunStatus,
-	FcafRunSummary
+	FcafRunStep,
+	FcafRunStepStatus,
+	FcafRunSummary,
+	FcafState,
+	FcafWalletFact
 } from './api';
-
-import { toDeviceRecords } from './builds';
 
 //
 
@@ -40,27 +40,34 @@ export function progressDone(roles: FcafRoleProgress[]): number {
 	return roles.filter((r) => r.status !== 'pending' && r.status !== 'working').length;
 }
 
-const STATUS_VARIANTS: Record<string, BadgeVariant> = {
-	passed: 'default',
-	pending: 'secondary',
-	working: 'secondary',
-	unsupported: 'outline',
-	finding: 'destructive',
-	skipped: 'outline',
-	blocked: 'destructive'
+type Badge = { variant: BadgeVariant; class: string };
+
+const SUCCESS_BADGE: Badge = { variant: 'outline', class: 'border-green-700/50 text-green-700' };
+const WARNING_BADGE: Badge = {
+	variant: 'outline',
+	class: 'border-yellow-600/50 text-yellow-600 dark:border-yellow-600'
+};
+const MUTED_BADGE: Badge = { variant: 'secondary', class: 'text-muted-foreground' };
+const DESTRUCTIVE_BADGE: Badge = { variant: 'destructive', class: '' };
+const PLAIN_BADGE: Badge = { variant: 'outline', class: '' };
+
+const STATUS_BADGES: Record<string, Badge> = {
+	pending: MUTED_BADGE,
+	working: MUTED_BADGE,
+	saved: SUCCESS_BADGE,
+	blocked: DESTRUCTIVE_BADGE,
+	skipped: PLAIN_BADGE
 };
 
-/** The badge variant of a role's campaign status; outline for an unknown one. */
-export function roleStatusVariant(status: string): BadgeVariant {
-	return Object.hasOwn(STATUS_VARIANTS, status) ? STATUS_VARIANTS[status] : 'outline';
+/** The badge variant and colour of a role's campaign status; plain outline for an unknown one. */
+export function roleStatusBadge(status: string): Badge {
+	return Object.hasOwn(STATUS_BADGES, status) ? STATUS_BADGES[status] : PLAIN_BADGE;
 }
 
 const STATUS_LABELS: Record<string, () => string> = {
 	pending: m.Fcaf_role_pending,
 	working: m.Fcaf_role_working,
-	passed: m.Fcaf_role_passed,
-	unsupported: m.Fcaf_role_unsupported,
-	finding: m.Fcaf_role_finding,
+	saved: m.Fcaf_role_saved,
 	blocked: m.Fcaf_role_blocked,
 	skipped: m.Fcaf_role_skipped
 };
@@ -70,85 +77,39 @@ export function roleStatusLabel(status: string): string {
 	return Object.hasOwn(STATUS_LABELS, status) ? STATUS_LABELS[status]() : status;
 }
 
-const REPLAY_LABELS: Record<FcafReplay['status'], () => string> = {
-	passed: m.Fcaf_role_passed,
-	finding: m.Fcaf_role_finding,
-	action_failed: m.Fcaf_replay_action_failed
-};
-
-const REPLAY_VARIANTS: Record<FcafReplay['status'], BadgeVariant> = {
-	passed: 'default',
-	finding: 'destructive',
-	action_failed: 'outline'
-};
-
-/** The label of a replay's status; the status itself for an unknown one. */
-export function replayStatusLabel(status: string): string {
-	return Object.hasOwn(REPLAY_LABELS, status)
-		? REPLAY_LABELS[status as FcafReplay['status']]()
-		: status;
-}
-
-/** The badge variant of a replay's status; outline for an unknown one. */
-export function replayStatusVariant(status: string): BadgeVariant {
-	return Object.hasOwn(REPLAY_VARIANTS, status)
-		? REPLAY_VARIANTS[status as FcafReplay['status']]
-		: 'outline';
-}
-
-/** The readiness states in the coverage sheet's order: what needs work first. */
-export const READINESS_ORDER: readonly FcafReadiness[] = [
-	'broken',
-	'cannot_judge',
+/** The role states in the coverage sheet's order. */
+const FCAF_STATES: readonly FcafState[] = [
+	'failed',
 	'to_write',
 	'out_of_date',
-	'partly_checked',
-	'not_possible',
 	'not_run',
-	'ready'
+	'completed'
 ];
 
-/** The roles sorted by readiness (READINESS_ORDER), then by name. */
-export function sortByReadiness(roles: FcafRoleCoverage[]): FcafRoleCoverage[] {
-	const rank = (r: FcafRoleCoverage) => READINESS_ORDER.indexOf(r.readiness);
-	return [...roles].sort(
-		(a, b) => rank(a) - rank(b) || (a.role < b.role ? -1 : a.role > b.role ? 1 : 0)
-	);
-}
-
-const READINESS_LABELS: Record<FcafReadiness, () => string> = {
-	broken: m.Fcaf_readiness_broken,
-	cannot_judge: m.Fcaf_readiness_cannot_judge,
-	to_write: m.Fcaf_readiness_to_write,
-	out_of_date: m.Fcaf_readiness_out_of_date,
-	partly_checked: m.Fcaf_readiness_partly_checked,
-	not_possible: m.Fcaf_readiness_not_possible,
-	not_run: m.Fcaf_readiness_not_run,
-	ready: m.Fcaf_readiness_ready
+const STATE_LABELS: Record<FcafState, () => string> = {
+	to_write: m.Fcaf_state_to_write,
+	out_of_date: m.Fcaf_state_out_of_date,
+	not_run: m.Fcaf_state_not_run,
+	completed: m.Fcaf_state_completed,
+	failed: m.Fcaf_state_failed
 };
 
-/** The badge label of a readiness state. */
-export function readinessLabel(readiness: FcafReadiness): string {
-	return READINESS_LABELS[readiness]();
+/** The badge label of a role state. */
+export function stateLabel(state: FcafState): string {
+	return STATE_LABELS[state]();
 }
 
-const WARNING_BADGE = 'border-yellow-600/50 text-yellow-600 dark:border-yellow-600';
-const MUTED_BADGE = 'text-muted-foreground';
-
-const READINESS_BADGES: Record<FcafReadiness, { variant: BadgeVariant; class: string }> = {
-	broken: { variant: 'destructive', class: '' },
-	cannot_judge: { variant: 'outline', class: MUTED_BADGE },
-	to_write: { variant: 'outline', class: WARNING_BADGE },
-	out_of_date: { variant: 'outline', class: WARNING_BADGE },
-	partly_checked: { variant: 'outline', class: WARNING_BADGE },
-	not_possible: { variant: 'secondary', class: MUTED_BADGE },
-	not_run: { variant: 'secondary', class: MUTED_BADGE },
-	ready: { variant: 'outline', class: 'border-green-700/50 text-green-700' }
+const STATE_BADGES: Record<FcafState, Badge> = {
+	to_write: MUTED_BADGE,
+	out_of_date: WARNING_BADGE,
+	not_run: MUTED_BADGE,
+	completed: SUCCESS_BADGE,
+	failed: DESTRUCTIVE_BADGE
 };
 
-/** The badge variant and colour of a readiness state. */
-export function readinessBadge(readiness: FcafReadiness): { variant: BadgeVariant; class: string } {
-	return READINESS_BADGES[readiness];
+/** The badge variant and colour of a role state. */
+export function stateBadge(state: FcafState): Badge {
+	return STATE_BADGES[state];
 }
 
 /**
@@ -160,82 +121,83 @@ export function runDateTime(value: string): string {
 	return date.isValid() ? date.format('DD MMM YYYY, HH:mm') : '';
 }
 
-/**
- * The reason line of a role's readiness. A broken role's line names the Maestro command it stopped
- * at (readiness_detail.failed_command, shown in monospace), or the requests it reported as passed
- * that the wallet never received; brokenScenarios lists where. A role that can't be judged names
- * the scenarios where the run couldn't show whether the wallet received the request; a ready role
- * counts the requests the wallet failed.
- */
-export function readinessReason(role: FcafRoleCoverage): string {
-	const detail = role.readiness_detail;
-	switch (role.readiness) {
+/** The reason line of a role's state; a failed role's line counts its failed steps in the last pipeline. */
+export function stateReason(role: FcafRoleCoverage): string {
+	switch (role.state) {
 		case 'to_write':
 			return role.status === 'unmanaged'
 				? m.Fcaf_reason_unmanaged()
 				: m.Fcaf_reason_to_write();
 		case 'out_of_date':
 			return m.Fcaf_reason_out_of_date();
-		case 'not_possible':
-			return detail.note || m.Fcaf_reason_not_possible();
-		case 'broken': {
-			const counts = { count: detail.broken_steps, total: detail.steps_run };
-			if (detail.failed_command) {
-				return m.Fcaf_reason_broken({ command: detail.failed_command, ...counts });
-			}
-			return detail.false_pass_steps > 0
-				? m.Fcaf_reason_broken_false_pass({
-						count: detail.false_pass_steps,
-						total: detail.steps_run
-					})
-				: m.Fcaf_reason_broken_no_command(counts);
-		}
-		case 'cannot_judge':
-			return detail.scenarios.length > 0
-				? m.Fcaf_reason_cannot_judge_in({ scenarios: detail.scenarios.join(' · ') })
-				: m.Fcaf_reason_cannot_judge();
-		case 'partly_checked':
-			return m.Fcaf_reason_partly_checked({
-				done: detail.checked_kinds,
-				total: detail.total_kinds
-			});
-		case 'ready': {
-			const date = formatExecutionDate(detail.run_date) ?? '';
-			return detail.finding_steps > 0
-				? m.Fcaf_reason_ready_findings({
-						date,
-						count: detail.finding_steps,
-						total: detail.steps_run
-					})
-				: m.Fcaf_reason_ready({ date });
-		}
 		case 'not_run':
-			return role.fcaf_replays.length > 0 || role.result !== ''
-				? m.Fcaf_reason_not_run_checked()
-				: m.Fcaf_reason_not_run_written();
+			return m.Fcaf_reason_not_run();
+		case 'completed':
+			return m.Fcaf_reason_completed({
+				date: formatExecutionDate(role.run!.run_date) ?? ''
+			});
+		case 'failed': {
+			const run = role.run!;
+			return m.Fcaf_reason_failed({
+				failed: run.steps_failing,
+				total: run.steps_ok + run.steps_failing + run.steps_not_run
+			});
+		}
 	}
 }
 
-/** "in: …" with the scenarios a broken role stopped in; undefined for any other row or none. */
-export function brokenScenarios(role: FcafRoleCoverage): string | undefined {
-	if (role.readiness !== 'broken' || role.readiness_detail.scenarios.length === 0) {
-		return undefined;
-	}
-	return m.Fcaf_reason_broken_in({ scenarios: role.readiness_detail.scenarios.join(' · ') });
+/** The coverage sheet's header: the count of each state that has roles, in FCAF_STATES order. */
+export function stateHeadline(counts: Record<FcafState, number>): string {
+	return FCAF_STATES.filter((s) => counts[s] > 0)
+		.map((s) => `${counts[s]} ${stateLabel(s).toLowerCase()}`)
+		.join(' · ');
+}
+
+const NOT_RUN_REASON_LABELS: Record<FcafNotRunReason, () => string> = {
+	not_reached: m.Fcaf_not_run_reason_not_reached,
+	device_disconnected: m.Fcaf_not_run_reason_device_disconnected,
+	no_maestro_command: m.Fcaf_not_run_reason_no_maestro_command,
+	earlier_action_failed: m.Fcaf_not_run_reason_earlier_action_failed,
+	key_attestation_required: m.Fcaf_not_run_reason_key_attestation_required
+};
+
+const WALLET_LABELS: Record<FcafWalletFact, () => string> = {
+	completed: m.Fcaf_wallet_completed,
+	declined: m.Fcaf_wallet_declined,
+	silent: m.Fcaf_wallet_silent,
+	not_received: m.Fcaf_wallet_not_received,
+	issued: m.Fcaf_wallet_issued
+};
+
+/** Keep the command or skip reason separate from Capture's observation. */
+export function runStepFacts(step: FcafRunStep) {
+	return {
+		action:
+			step.status === 'failing'
+				? step.failed_command || m.Fcaf_step_no_command()
+				: NOT_RUN_REASON_LABELS[step.not_run_reason](),
+		wallet: step.wallet ? WALLET_LABELS[step.wallet]() : ''
+	};
 }
 
 /**
- * The coverage sheet's header: how many roles are ready of all, then how many to write, to fix
- * (broken) and to check (partly checked, out of date, or can't be judged), leaving out those that
- * are none.
+ * What the fix picker says of a failed role: "failed at <command>" of its first failing step;
+ * empty when its listed steps, capped, show no failing one.
  */
-export function readinessHeadline(counts: Record<FcafReadiness, number>, total: number): string {
-	const parts = [m.Fcaf_readiness_header_ready({ ready: counts.ready, total })];
-	if (counts.to_write) parts.push(m.Fcaf_readiness_header_to_write({ count: counts.to_write }));
-	if (counts.broken) parts.push(m.Fcaf_readiness_header_to_fix({ count: counts.broken }));
-	const check = counts.partly_checked + counts.out_of_date + counts.cannot_judge;
-	if (check) parts.push(m.Fcaf_readiness_header_to_check({ count: check }));
-	return parts.join(' · ');
+export function fixRoleFailedAt(role: FcafRoleCoverage): string {
+	const step = role.run?.steps.find((s) => s.status === 'failing');
+	return step ? m.Fcaf_step_failed_at({ command: runStepFacts(step).action }) : '';
+}
+
+const ROLE_RUN_STATUS_LABELS: Record<FcafRunStepStatus, () => string> = {
+	ok: m.Fcaf_state_completed,
+	failing: m.Fcaf_state_failed,
+	not_run: m.Fcaf_not_run
+};
+
+/** How a role's action did in a run: completed, failed or not run. */
+export function roleRunStatusLabel(status: FcafRunStepStatus): string {
+	return ROLE_RUN_STATUS_LABELS[status]();
 }
 
 const RUN_STATUS_LABELS: Record<FcafRunStatus, () => string> = {
@@ -264,41 +226,6 @@ export function runSummaryCounts(summary: FcafRunSummary): string {
 		: counts;
 }
 
-/** The suite prefixes of fixture IDs, which every fixture of the suite repeats. */
-const FIXTURE_PREFIXES = [
-	'fcaf-wallet-solution-relying-party-',
-	'fcaf-wallet-solution-attestation-provider-'
-];
-
-/**
- * A fixture ID without its suite prefix and without the `.yaml` of its scenario file:
- * `fcaf-wallet-solution-relying-party-status-reference-rejection#offer` becomes
- * `status-reference-rejection#offer`.
- */
-export function shortFixture(id: string): string {
-	const prefix = FIXTURE_PREFIXES.find((p) => id.startsWith(p));
-	const short = prefix ? id.slice(prefix.length) : id;
-	return short.replace(/\.yaml#/, '#');
-}
-
-/**
- * The scenarios to run again after a fix: those of the fixtures where the last FCAF run failed
- * roles whose current or incomplete action was saved after that run (run failing, verdict not
- * from the pipeline). Unique and sorted.
- */
-export function affectedScenarios(roles: FcafRoleCoverage[]): string[] {
-	const scenarios = new Set<string>();
-	for (const role of roles) {
-		if (role.status !== 'current' && role.status !== 'incomplete') continue;
-		if (role.run?.verdict !== 'failing' || role.verdict_source === 'pipeline') continue;
-		for (const fixture of role.run.failed_fixtures ?? []) {
-			const scenario = fixture.split('#')[0];
-			if (scenario) scenarios.add(scenario);
-		}
-	}
-	return [...scenarios].sort();
-}
-
 const QUEUE_STATUS_LABELS: Record<QueueStatus, () => string> = {
 	queued: m.Fcaf_queue_status_queued,
 	starting: m.Fcaf_queue_status_starting,
@@ -320,22 +247,15 @@ export function pipelineRunLink(run: FcafPipelineRun): string {
 	return run.run_url || run.pipeline_url;
 }
 
-/** The devices an FCAF validation can run on: Android ones; a pipeline needs no agent, only an online device. */
-export function fcafDeviceRecords(devices: AuthorDevice[]): DeviceRecord[] {
-	return toDeviceRecords(devices, new Set(['android'])).map((record) => ({
-		...record,
-		unavailableReason: undefined
-	}));
-}
-
-/** The device an FCAF validation should use: an online Android one, fewest runs ahead first; ties keep list order. */
-export function fcafPreferredDevice(devices: AuthorDevice[]): AuthorDevice | undefined {
-	let preferred: AuthorDevice | undefined;
-	for (const d of devices) {
-		if (d.platform !== 'android' || !d.is_online) continue;
-		if (!preferred || (d.runs_ahead ?? 0) < (preferred.runs_ahead ?? 0)) preferred = d;
-	}
-	return preferred;
+/**
+ * The devices an FCAF validation can run on: the Android ones of GET /api/mobile-devices; a
+ * pipeline needs no agent, only an online device, and the list carries its own heartbeat online
+ * status.
+ */
+export function fcafDeviceRecords(devices: DeviceRecord[]): DeviceRecord[] {
+	return devices
+		.filter((d) => d.platform === 'android')
+		.map((d) => ({ ...d, statusKnown: true }));
 }
 
 /** The guidance typed in the start dialog, kept until the session page sends it as the first message. */

@@ -369,13 +369,16 @@ var runnerNamespaceActivityNames = []string{
 	activities.CheckActionAuthorProtocolOutcomeActivityName,
 	activities.ListActionAuthorWalletActionsActivityName,
 	activities.CheckActionAuthorPlanActivityName,
+	activities.CheckActionAuthorCodeActivityName,
 	activities.ReadActionAuthorPipelineRunActivityName,
 	activities.ResolveActionAuthorReferenceActivityName,
 	activities.ListActionAuthorFCAFRolesActivityName,
 	activities.DescribeActionAuthorFCAFRoleActivityName,
 	activities.CheckActionAuthorFCAFEvidenceActivityName,
+	activities.CheckActionAuthorFCAFProfileActivityName,
 	activities.ReadActionAuthorCaptureSessionActivityName,
 	activities.NotifyActionAuthorCampaignActivityName,
+	activities.RecordActionAuthorFCAFNoteActivityName,
 }
 
 // runnerNamespaceActivities returns the activities named in
@@ -391,13 +394,16 @@ func runnerNamespaceActivities(app core.App) []workflowengine.ExecutableActivity
 		activities.NewCheckActionAuthorProtocolOutcomeActivity(app),
 		activities.NewListActionAuthorWalletActionsActivity(app),
 		activities.NewCheckActionAuthorPlanActivity(app),
+		activities.NewCheckActionAuthorCodeActivity(app),
 		activities.NewReadActionAuthorPipelineRunActivity(app),
 		activities.NewResolveActionAuthorReferenceActivity(app),
 		activities.NewListActionAuthorFCAFRolesActivity(app),
 		activities.NewDescribeActionAuthorFCAFRoleActivity(app),
 		activities.NewCheckActionAuthorFCAFEvidenceActivity(app),
+		activities.NewCheckActionAuthorFCAFProfileActivity(app),
 		activities.NewReadActionAuthorCaptureSessionActivity(app),
 		activities.NewNotifyActionAuthorCampaignActivity(app),
+		activities.NewRecordActionAuthorFCAFNoteActivity(app),
 	}
 }
 

@@ -55,127 +55,41 @@ paths:
                 $ref: '#/components/schemas/ApierrorResponse'
           description: An unexpected error occurred.
       summary: List devices available for authoring
-  /api/action-author/fcaf-actions/discard:
-    post:
-      description: 'Undo the automatic save of an FCAF action of the caller''s organization
-        (unreviewed in the FCAF coverage): an action the save created is deleted (result
-        deleted); an action that replaced an earlier version gets that version''s
-        name, code, category, tags and provenance back, keeping its id and published
-        flag (result restored; discard_restores in the coverage). action is the action''s
-        path, organization/wallet/action, as the coverage reports it. Only an owner
-        of the caller''s organization may (403 forbidden otherwise); an action of
-        another organization or no action answers 404 action_not_found, an action
-        not waiting for review 409 action_reviewed, and 409 conflict when another
-        action has the earlier version''s name or the earlier version was too large
-        to keep.'
-      operationId: actionAuthor.discardFCAFAction
-      parameters:
-      - description: Bearer token for authentication.
-        in: header
-        name: Authorization
-        schema:
-          description: Bearer token for authentication.
-          type: string
-      - description: User API key or internal admin API key, depending on the endpoint.
-        in: header
-        name: Credimi-Api-Key
-        schema:
-          description: User API key or internal admin API key, depending on the endpoint.
-          type: string
-      requestBody:
-        content:
-          application/json:
-            schema:
-              $ref: '#/components/schemas/HandlersActionAuthorFCAFActionRequest'
-        required: true
-      responses:
-        "200":
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/HandlersActionAuthorFCAFActionResponse'
-          description: Successful response
-        default:
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/ApierrorResponse'
-          description: An unexpected error occurred.
-      summary: Discard an FCAF action saved automatically
-  /api/action-author/fcaf-actions/keep:
-    post:
-      description: Mark an FCAF action of the caller's organization that an FCAF session
-        saved automatically (unreviewed in the FCAF coverage) as reviewed, keeping
-        its code; the keeping owner becomes its approver (approver_id, approved_at).
-        action is the action's path, organization/wallet/action, as the coverage reports
-        it. Only an owner of the caller's organization may (403 forbidden otherwise);
-        an action of another organization or no action answers 404 action_not_found,
-        an action not waiting for review 409 action_reviewed. result is kept.
-      operationId: actionAuthor.keepFCAFAction
-      parameters:
-      - description: Bearer token for authentication.
-        in: header
-        name: Authorization
-        schema:
-          description: Bearer token for authentication.
-          type: string
-      - description: User API key or internal admin API key, depending on the endpoint.
-        in: header
-        name: Credimi-Api-Key
-        schema:
-          description: User API key or internal admin API key, depending on the endpoint.
-          type: string
-      requestBody:
-        content:
-          application/json:
-            schema:
-              $ref: '#/components/schemas/HandlersActionAuthorFCAFActionRequest'
-        required: true
-      responses:
-        "200":
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/HandlersActionAuthorFCAFActionResponse'
-          description: Successful response
-        default:
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/ApierrorResponse'
-          description: An unexpected error occurred.
-      summary: Keep an FCAF action saved automatically
   /api/action-author/fcaf-coverage:
     get:
-      description: 'Lists the FCAF relying-party roles and, for each, the caller organization''s
-        action on the wallet: missing, current, incomplete, stale or unmanaged, the
-        role''s fails_when (what the wallet does when the action''s wallet check trips),
-        and for a saved FCAF action the agent''s verdict (passed, unsupported or finding)
-        and note (without a leading verdict prefix), with the warnings about the wallet.
-        unreviewed marks an action an FCAF session saved automatically that no owner
-        kept yet, discard_restores one whose discard restores the version it replaced,
-        and discard_blocked one whose replaced version was too large to keep, so Discard
-        answers 409. run_summary (null without one) and run_url are the test summary
-        and link of the latest finished complete run of the wallet''s FCAF pipelines
-        (POST /api/action-author/fcaf-pipeline), else of its latest finished subset
-        run, and each role''s run how its action did in the latest finished run that
-        ran it (the complete run, or a newer subset run): status ok, failing (the
-        action stopped somewhere other than one of its wallet checks, the assertTrue:
-        false it runs only when the wallet does what the role forbids and the labelled
-        assertions of the same command list, with the Maestro command and the fixture
-        of its first such step; failed_fixtures lists the fixtures <scenario>#<step>
-        of every such step, at most 32), finding (the action failed only at its wallet
-        checks: the wallet did what the role forbids; finding_fixtures lists the fixtures
-        of those steps, at most 32) or not_run, with steps_run the requests the action
-        ran, and the role''s verdict from the run: failing, finding (a finding run,
-        or the action ran and one of the role''s tests failed, failed_tests lists
-        at most 20), blocked, passed or not_run, with tests_run; null when no such
-        run ran it. Test statuses merge across runs like the outcomes. A current or
-        incomplete action the run covered has verdict_source pipeline and the run''s
-        verdict as verdict; otherwise a recorded agent verdict is the verdict with
-        verdict_source authoring (not verified yet). Only the 20 newest runs of the
-        caller''s organization on the wallet''s FCAF records are read. A failing run
-        changes neither status nor result.'
+      description: 'Lists the FCAF relying-party roles with, for each, the caller
+        organization''s action on the wallet (status missing, current, stale or unmanaged),
+        its state and the warnings about the wallet. state is to_write (no action,
+        or one not saved for the role), out_of_date (saved under another version of
+        the role), not_run (no pipeline ran it since it was saved), completed or failed
+        (how it did in the last pipeline that ran it since it was saved). Roles are
+        sorted by state in the order failed, to_write, out_of_date, not_run, completed,
+        then by role name; state_counts counts every state. note is the agent''s note
+        on the role, empty without one, as the agent wrote it, whether or not the
+        role has an action. run is how the role''s action did in the latest finished
+        run that ran it (the complete run, or a newer subset run), null when none
+        did: status ok, failing (one of its steps failed in a Maestro command) or
+        not_run, the counts steps_ok, steps_failing and steps_not_run, run_url, run_date,
+        and steps (at most 32, never null): each failing or not-run step with its
+        fixture_id <scenario>#<step>, scenario (readable name), status, failed_command,
+        not_run_reason (not_reached, device_disconnected, no_maestro_command, earlier_action_failed
+        or key_attestation_required) and wallet (what Capture recorded the wallet
+        doing: completed, declined, silent, not_received or issued; empty when Capture
+        recorded nothing it can tell). run_summary (null without a run: test counts,
+        pipeline, created, status of a run that ended without a report, subset when
+        it is a subset run) and run_url are those of the newest finished complete
+        run of the wallet''s FCAF pipelines (POST /api/action-author/fcaf-pipeline),
+        else of the newest finished subset run. role_test_ids maps each role with
+        directly associated tests to their sorted IDs, regardless of run status. Each
+        listed step has test_ids, the related FCAF tests mapped directly to its fixture,
+        not test results (empty array without a mapping). rerun_actions lists the
+        updated action names contributing to rerun_scenarios, sorted, never null.
+        rerun_scenarios (never null, {file, name} sorted by file) are the scenarios
+        to run again after a fix: every scenario of a failing step, uncapped, of each
+        current action whose run is failing and that was saved since that run; POST
+        /api/action-author/fcaf-pipeline takes their files as scenarios. Only the
+        20 newest runs of the caller''s organization on the wallet''s FCAF records
+        are read.'
       operationId: actionAuthor.fcafCoverage
       parameters:
       - description: 'Wallet: organization/wallet (canonified names).'
@@ -218,25 +132,25 @@ paths:
         from the caller organization''s FCAF actions of the wallet, and queue it on
         device_id as POST /api/pipeline/queue does. Only an owner of the caller''s
         organization may (403 forbidden otherwise). Roles whose action is current
-        or incomplete are the wallet''s; a scenario needing another role is left out
-        and listed in skipped with its missing roles, and only its tests are dropped:
-        every build keeps only the tests whose evidence it produces. The pipeline
-        record "FCAF relying-party validation - <wallet owner>/<wallet>" (the canonified
-        wallet path) of the caller''s organization is created unpublished or its yaml
-        replaced (a published one answers 409 conflict); scenarios (scenario file
-        names of the suite, with or without .yaml) limits the build to those scenarios
-        and stores it on the record of that set of scenarios, suffixed " - scenarios
-        <hash>" (the first 8 hex digits of the sha256 of the sorted file names joined
-        by newlines). The pipeline runs the scenarios'' reference credentials and
-        use cases, which must be the caller organization''s own or published: 422
-        fcaf_credential_unavailable lists the others. When the wallet''s FCAF profile
-        says credential_issuer jwt-proof, the pipeline issues Capture''s jwt-proof
-        twin of every credential (from Capture''s /fcaf list) and needs the published
-        `<record>-jwt-proof` reference credentials; 503 capture_unavailable when that
-        list cannot be read. An unknown or repeated scenario answers 422 fcaf_unknown_scenario,
-        no scenario that can run 422 fcaf_nothing_to_run, a device that is not Android
-        422 fcaf_not_supported; device access and availability are checked as for
-        pipelines.'
+        or stale are the wallet''s (a stale one runs until it is written again); a
+        scenario needing another role is left out and listed in skipped with its missing
+        roles, and only its tests are dropped: every build keeps only the tests whose
+        evidence it produces. The pipeline record "FCAF relying-party validation -
+        <wallet owner>/<wallet>" (the canonified wallet path) of the caller''s organization
+        is created unpublished or its yaml replaced (a published one answers 409 conflict);
+        scenarios (scenario file names of the suite, with or without .yaml) limits
+        the build to those scenarios and stores it on the record of that set of scenarios,
+        suffixed " - scenarios <hash>" (the first 8 hex digits of the sha256 of the
+        sorted file names joined by newlines). The pipeline runs the scenarios'' reference
+        credentials and use cases, which must be the caller organization''s own or
+        published: 422 fcaf_credential_unavailable lists the others. When the wallet''s
+        FCAF profile says credential_issuer jwt-proof, the pipeline issues Capture''s
+        jwt-proof twin of every credential (from Capture''s /fcaf list) and needs
+        the published `<record>-jwt-proof` reference credentials; 503 capture_unavailable
+        when that list cannot be read. An unknown or repeated scenario answers 422
+        fcaf_unknown_scenario, no scenario that can run 422 fcaf_nothing_to_run, a
+        device that is not Android 422 fcaf_not_supported; device access and availability
+        are checked as for pipelines.'
       operationId: actionAuthor.runFCAFPipeline
       parameters:
       - description: Bearer token for authentication.
@@ -393,23 +307,20 @@ paths:
         The agent sets each action''s plan in the chat and Credimi checks it on every
         call that uses it; the session can save several actions. mode fcaf (Android
         devices only, else 422 fcaf_not_supported) authors the wallet''s FCAF actions
-        of the relying-party suite; with fcaf_fix true (only with mode fcaf, else
-        400 invalid_request) the session fixes only the roles whose action failed
-        in the wallet''s last FCAF pipeline run (their coverage verdict is failing),
-        starting from their saved actions and replaying them on the requests they
-        failed on, and answers 422 fcaf_nothing_to_fix when no role failed. With fcaf_auto_save
-        true (only with mode fcaf, else 400 invalid_request) the session saves its
-        actions at the end without a review, marked unreviewed in the FCAF coverage
-        for an owner to keep or discard (POST /api/action-author/fcaf-actions/keep
-        and /discard), and closes after saving. The runner owner sets two daily limits
-        of model tokens (UTC day) in the runner''s configuration: one for sessions
-        of the runner''s own organization (0: no limit) and one shared by every other
-        organization (0: the agent is not offered to them). A start after the day''s
-        tokens of the caller''s pool reach its limit answers 429 quota_exceeded. Poll
-        GET /api/pipeline/queue/{ticket_id}?device_ids=<device_id>: once running,
-        its workflow_id is the session and <workflow_id>-author is the chat workflow.
-        Unless fcaf_auto_save, this endpoint does not save an action: the session''s
-        user accepts or refuses each candidate through POST /api/action-author/reviews.'
+        of the relying-party suite; fcaf_fix_roles (only with mode fcaf, else 400
+        invalid_request) lists the roles the session fixes, each a role of the suite
+        given once (else 400 invalid_request) whose state is failed in the wallet''s
+        coverage (else 422 fcaf_nothing_to_fix); the session starts from their saved
+        actions and replays them on the requests they failed on. An FCAF session saves
+        the actions of its campaign without a review, notifies the session''s starter
+        and closes. The runner owner sets two daily limits of model tokens (UTC day)
+        in the runner''s configuration: one for sessions of the runner''s own organization
+        (0: no limit) and one shared by every other organization (0: the agent is
+        not offered to them). A start after the day''s tokens of the caller''s pool
+        reach its limit answers 429 quota_exceeded. Poll GET /api/pipeline/queue/{ticket_id}?device_ids=<device_id>:
+        once running, its workflow_id is the session and <workflow_id>-author is the
+        chat workflow. This endpoint does not save an action: in a chat session the
+        session''s user accepts or refuses each candidate through POST /api/action-author/reviews.'
       operationId: actionAuthor.startSession
       parameters:
       - description: Bearer token for authentication.
@@ -449,25 +360,24 @@ paths:
       description: 'Read the authoring session session_id (ActionAuthorSession-<runner
         record id>-<ticket uuid>, the session_id of the start response) that the caller
         started for their organization, running or closed: its run, agent chat workflow
-        (chat_workflow_id), Temporal status, times, build, device, runner and model,
-        and fcaf_auto_save, true for an FCAF session that saves its actions without
-        a review. live_view is true while a session runs on an Android device that
-        streams its screen (POST /api/pipeline/live-view opens it with the session
-        ID and run). For a running session, chat_ready reports whether the agent chat
-        has started its first turn, closes_at (RFC 3339, empty while a turn runs or
-        when unknown) when the idle session closes to free the device, fcaf_progress
-        the campaign of an FCAF session (the role being written and each role''s status:
-        pending, working, passed, unsupported, finding, blocked or skipped, with the
-        agent''s note), null otherwise or when the agent does not answer it, and pending_review
-        the review waiting for the caller''s decisions (POST /api/action-author/reviews),
-        null otherwise: its tool_id and its actions, one per candidate key, each with
-        its name, build, code, candidate_sha256, plan, the candidate keys among its
-        plan''s prerequisites (starts_from) and their names (starts_from_names: the
-        review''s action of that key, else the action the session saved for it, else
-        the key), the action it replaces with the pipelines using it (used_by), and
-        why its previous accept did not save (error). A session that has not started
-        yet, an unknown session and one another user started all answer 404 session_not_found
-        (follow a queued session''s ticket in the device queue).'
+        (chat_workflow_id), Temporal status, times, build, device, runner and model.
+        live_view is true while a session runs on an Android device that streams its
+        screen (POST /api/pipeline/live-view opens it with the session ID and run).
+        For a running session, chat_ready reports whether the agent chat has started
+        its first turn, closes_at (RFC 3339, empty while a turn runs or when unknown)
+        when the idle session closes to free the device, fcaf_progress the campaign
+        of an FCAF session (the role being written and each role''s status: pending,
+        working, saved, blocked or skipped, with the agent''s note), null otherwise
+        or when the agent does not answer it, and pending_review the review waiting
+        for the caller''s decisions (POST /api/action-author/reviews), null otherwise:
+        its tool_id and its actions, one per candidate key, each with its name, build,
+        code, candidate_sha256, plan, the candidate keys among its plan''s prerequisites
+        (starts_from) and their names (starts_from_names: the review''s action of
+        that key, else the action the session saved for it, else the key), the action
+        it replaces with the pipelines using it (used_by), and why its previous accept
+        did not save (error). A session that has not started yet, an unknown session
+        and one another user started all answer 404 session_not_found (follow a queued
+        session''s ticket in the device queue).'
       operationId: actionAuthor.getSession
       parameters:
       - description: The ID for the session_id.
@@ -793,7 +703,8 @@ paths:
         caller, grouped by their hosting runner through runner context fields. Online
         devices report runs_ahead: the runs on the device''s semaphore, running or
         waiting, that a new run waits for. serial is given only for the caller''s
-        own devices (every device for superusers).'
+        own devices (every device for superusers). platform (android or ios) is given
+        for the device types Credimi authors actions and runs FCAF pipelines on.'
       operationId: listMobileDevices
       parameters:
       - description: Bearer token for authentication.
@@ -1157,52 +1068,11 @@ components:
         wallet_name:
           type: string
       type: object
-    ActionauthorFCAFReadinessDetail:
+    ActionauthorFCAFRerunScenario:
       properties:
-        broken_steps:
-          type: integer
-        checked_kinds:
-          type: integer
-        failed_command:
+        file:
           type: string
-        false_pass_steps:
-          type: integer
-        finding_steps:
-          type: integer
-        note:
-          type: string
-        notes:
-          type: string
-        run_date:
-          type: string
-        run_url:
-          type: string
-        scenarios:
-          items:
-            type: string
-          nullable: true
-          type: array
-        steps_run:
-          type: integer
-        total_kinds:
-          type: integer
-        unjudged_steps:
-          type: integer
-      type: object
-    ActionauthorFCAFReplay:
-      properties:
-        class:
-          type: string
-        fixture:
-          type: string
-        status:
-          type: string
-      type: object
-    ActionauthorFCAFResult:
-      properties:
-        note:
-          type: string
-        status:
+        name:
           type: string
       type: object
     ActionauthorFCAFRoleCoverage:
@@ -1211,39 +1081,11 @@ components:
           type: string
         category:
           type: string
-        discard_blocked:
-          type: boolean
-        discard_restores:
-          type: boolean
-        failed_command:
-          type: string
         fails_when:
           type: string
-        fcaf_replays:
-          items:
-            $ref: '#/components/schemas/ActionauthorFCAFReplay'
-          nullable: true
-          type: array
-        fix:
-          type: boolean
-        fix_fixtures:
-          items:
-            type: string
-          type: array
-        missing_fixtures:
-          items:
-            type: string
-          nullable: true
-          type: array
         note:
           type: string
         outcome:
-          type: string
-        readiness:
-          type: string
-        readiness_detail:
-          $ref: '#/components/schemas/ActionauthorFCAFReadinessDetail'
-        result:
           type: string
         role:
           type: string
@@ -1256,62 +1098,51 @@ components:
             type: string
           nullable: true
           type: array
+        state:
+          type: string
         status:
           type: string
         summary:
           type: string
-        unreviewed:
-          type: boolean
-        verdict:
-          type: string
-        verdict_source:
-          type: string
       type: object
     ActionauthorFCAFRoleRun:
       properties:
-        failed_command:
-          type: string
-        failed_fixtures:
-          items:
-            type: string
-          nullable: true
-          type: array
-        failed_steps:
-          type: integer
-        failed_tests:
-          items:
-            type: string
-          nullable: true
-          type: array
-        false_pass_steps:
-          type: integer
-        finding_fixtures:
-          items:
-            type: string
-          nullable: true
-          type: array
-        finding_steps:
-          type: integer
-        fixture_id:
+        run_date:
           type: string
         run_url:
           type: string
         status:
           type: string
-        steps_run:
+        steps:
+          items:
+            $ref: '#/components/schemas/ActionauthorFCAFRunStep'
+          nullable: true
+          type: array
+        steps_failing:
           type: integer
-        tests_failed:
+        steps_not_run:
           type: integer
-        tests_run:
+        steps_ok:
           type: integer
-        unjudged_fixtures:
+      type: object
+    ActionauthorFCAFRunStep:
+      properties:
+        failed_command:
+          type: string
+        fixture_id:
+          type: string
+        not_run_reason:
+          type: string
+        scenario:
+          type: string
+        status:
+          type: string
+        test_ids:
           items:
             type: string
           nullable: true
           type: array
-        unjudged_steps:
-          type: integer
-        verdict:
+        wallet:
           type: string
       type: object
     ActionauthorFCAFRunSummary:
@@ -1336,6 +1167,8 @@ components:
           type: integer
         status:
           type: string
+        subset:
+          type: boolean
         total:
           type: integer
       type: object
@@ -1516,23 +1349,23 @@ components:
           nullable: true
           type: array
       type: object
-    HandlersActionAuthorFCAFActionRequest:
-      properties:
-        action:
-          type: string
-      type: object
-    HandlersActionAuthorFCAFActionResponse:
-      properties:
-        action:
-          type: string
-        result:
-          type: string
-      type: object
     HandlersActionAuthorFCAFCoverageResponse:
       properties:
-        readiness_counts:
+        rerun_actions:
+          items:
+            type: string
+          nullable: true
+          type: array
+        rerun_scenarios:
+          items:
+            $ref: '#/components/schemas/ActionauthorFCAFRerunScenario'
+          nullable: true
+          type: array
+        role_test_ids:
           additionalProperties:
-            type: integer
+            items:
+              type: string
+            type: array
           nullable: true
           type: object
         roles:
@@ -1544,6 +1377,11 @@ components:
           $ref: '#/components/schemas/ActionauthorFCAFRunSummary'
         run_url:
           type: string
+        state_counts:
+          additionalProperties:
+            type: integer
+          nullable: true
+          type: object
         suite:
           type: string
         warnings:
@@ -1618,16 +1456,8 @@ components:
             $ref: '#/components/schemas/HandlersActionAuthorReviewAction'
           nullable: true
           type: array
-        profile:
-          additionalProperties: {}
-          type: object
         tool_id:
           type: string
-        warnings:
-          items:
-            type: string
-          nullable: true
-          type: array
       type: object
     HandlersActionAuthorReplayResponse:
       properties:
@@ -1644,17 +1474,9 @@ components:
           type: string
         error:
           type: string
-        fcaf_replays:
-          items:
-            $ref: '#/components/schemas/ActionauthorFCAFReplay'
-          type: array
-        fcaf_status:
-          type: string
         key:
           type: string
         name:
-          type: string
-        note:
           type: string
         plan:
           additionalProperties: {}
@@ -1683,21 +1505,12 @@ components:
           type: string
         decision:
           type: string
-        fcaf_replays:
-          items:
-            $ref: '#/components/schemas/ActionauthorFCAFReplay'
-          type: array
-        fcaf_result:
-          $ref: '#/components/schemas/ActionauthorFCAFResult'
         key:
           type: string
         name:
           type: string
         plan:
           $ref: '#/components/schemas/ActionauthorSpec'
-        profile:
-          additionalProperties: {}
-          type: object
       type: object
     HandlersActionAuthorReviewRequest:
       properties:
@@ -1766,8 +1579,6 @@ components:
           type: string
         device_name:
           type: string
-        fcaf_auto_save:
-          type: boolean
         fcaf_progress:
           $ref: '#/components/schemas/HandlersActionAuthorFCAFProgress'
         live_view:
@@ -1807,10 +1618,11 @@ components:
       properties:
         device_id:
           type: string
-        fcaf_auto_save:
-          type: boolean
-        fcaf_fix:
-          type: boolean
+        fcaf_fix_roles:
+          items:
+            type: string
+          nullable: true
+          type: array
         mode:
           type: string
         wallet_version_identifier:
@@ -2034,6 +1846,8 @@ components:
         name:
           type: string
         path:
+          type: string
+        platform:
           type: string
         runner_id:
           type: string

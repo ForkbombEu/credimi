@@ -17,8 +17,9 @@ import (
 // TestEngagementEUEAAPVerdict runs WS_RP_IA_Engagement__001b from the relying
 // party catalog on the evidence a Wallet without an `eu-eaap://` handler
 // leaves: Capture's session shows no request retrieval and the mobile step
-// stored no screenshot. Android's unresolved intent in Maestro's output makes
-// the test fail; without it, the missing screenshot keeps the test blocked.
+// stored no screenshot. The flow report's unhandled_link of an eu-eaap link
+// makes the test fail; without it, the missing screenshot keeps the test
+// blocked.
 func TestEngagementEUEAAPVerdict(t *testing.T) {
 	const testID = "WS_RP_IA_Engagement__001b"
 	cat, err := catalog.Load("../../../config_templates/fcaf/wallet_solution/relying_party")
@@ -34,9 +35,11 @@ func TestEngagementEUEAAPVerdict(t *testing.T) {
 		"request_uri": "https://test-issuer-verifier.credimi.io/openid4vp/sessions/s1/request",
 		"raw":         map[string]any{},
 	}
-	unresolved := "Open eu-eaap://?client_id=x509_hash%3Aabc... FAILED\n" +
-		"Activity not started, unable to resolve Intent { act=android.intent.action.VIEW " +
-		"dat=eu-eaap://?client_id=x509_hash:abc flg=0x10000000 }\n"
+	unresolved := map[string]any{
+		"command":    "Open ${deeplink}",
+		"parameters": []any{"deeplink"},
+		"scheme":     "eu-eaap",
+	}
 	invokedURL := "https://credimi.io/api/files/pipeline_results/e34qcz24hpcfode/" +
 		"engagement_eu_eaap_6cbe4a87_invoke_wallet_fcaf_engagement_eu_eaap_invoked_a1b2c3d4e5.png"
 
@@ -51,19 +54,17 @@ func TestEngagementEUEAAPVerdict(t *testing.T) {
 			name: "no screenshot and an unresolvable eu-eaap intent fails",
 			invocation: map[string]any{
 				"wallet_screenshots": nil,
-				"maestro_output":     unresolved,
-				"maestro_stderr":     nil,
+				"unhandled_link":     unresolved,
 			},
 			wantStatus:    validators.StatusFail,
 			wantAssertion: validators.StatusFail,
 			wantMessage:   "the wallet registers no handler for eu-eaap://: Android could not resolve the intent",
 		},
 		{
-			name: "no screenshot and no console output stays blocked",
+			name: "no screenshot and no unhandled link stays blocked",
 			invocation: map[string]any{
 				"wallet_screenshots": nil,
-				"maestro_output":     nil,
-				"maestro_stderr":     nil,
+				"unhandled_link":     nil,
 			},
 			wantStatus:    validators.StatusBlocked,
 			wantAssertion: validators.StatusBlocked,
@@ -73,8 +74,6 @@ func TestEngagementEUEAAPVerdict(t *testing.T) {
 			name: "no screenshot and another failure stays blocked",
 			invocation: map[string]any{
 				"wallet_screenshots": []any{},
-				"maestro_output":     "Assertion is false: \"Home\" is visible\n",
-				"maestro_stderr":     "device disconnected",
 			},
 			wantStatus:    validators.StatusBlocked,
 			wantAssertion: validators.StatusBlocked,
@@ -84,8 +83,6 @@ func TestEngagementEUEAAPVerdict(t *testing.T) {
 			name: "the engagement screenshot passes the screenshot assertion",
 			invocation: map[string]any{
 				"wallet_screenshots": []any{invokedURL},
-				"maestro_output":     "Take screenshot fcaf-engagement-eu-eaap-invoked COMPLETED\n",
-				"maestro_stderr":     nil,
 			},
 			// The session above records no retrieval, so the retrieval
 			// assertion still fails the test.

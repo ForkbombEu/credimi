@@ -10,6 +10,7 @@ import (
 	"net/http/httptest"
 	"net/url"
 	"path"
+	"strings"
 	"testing"
 	"time"
 
@@ -546,7 +547,10 @@ func TestCheckActionAuthorPlan(t *testing.T) {
 	check := func(plan actionauthor.Spec) (CheckActionAuthorPlanOutput, error) {
 		a := NewCheckActionAuthorPlanActivity(app)
 		a.authorSessionLookup = buildSessionLookup(t, app, session).lookup()
-		return a.check(t.Context(), caller, CheckActionAuthorPlanInput{Plan: plan})
+		return a.check(t.Context(), caller, CheckActionAuthorPlanInput{
+			Plan:      plan,
+			PackageID: "eu.wallet",
+		})
 	}
 	problems := func(problems ...string) CheckActionAuthorPlanOutput {
 		return CheckActionAuthorPlanOutput{
@@ -554,6 +558,8 @@ func TestCheckActionAuthorPlan(t *testing.T) {
 			Summary:       []string{},
 			Prerequisites: []actionauthor.ResolvedPrerequisite{},
 			Parameters:    []actionauthor.ParameterInfo{},
+			AppIDs:        []string{},
+			StoreLinks:    []string{},
 		}
 	}
 	resolved := []actionauthor.ResolvedPrerequisite{{
@@ -587,6 +593,8 @@ func TestCheckActionAuthorPlan(t *testing.T) {
 		},
 		Prerequisites: resolved,
 		Parameters:    actionauthor.ParameterInfos(normalized),
+		AppIDs:        []string{"eu.wallet"},
+		StoreLinks:    []string{},
 	}
 	require.Equal(t, accepted, output)
 	require.Len(t, output.Parameters, 1)
@@ -600,7 +608,7 @@ func TestCheckActionAuthorPlan(t *testing.T) {
 	require.NoError(t, err)
 	require.JSONEq(t, `{"problems": ["prerequisites: the get-credential slot needs at least `+
 		`one prerequisite"], "plan": null, "summary": [], "prerequisites": [], "parameters": [], `+
-		`"replaces": null}`,
+		`"replaces": null, "app_ids": [], "store_links": [], "header_app_id": ""}`,
 		string(encoded))
 
 	missing := plan
@@ -615,9 +623,14 @@ func TestCheckActionAuthorPlan(t *testing.T) {
 	unchained.Prerequisites = []actionauthor.PrerequisiteSpec{{Action: getPID}}
 	output, err = check(unchained)
 	require.NoError(t, err)
-	require.Equal(t, problems(
-		"prerequisite "+getPID+" starts from "+onboarding+": list it before "+getPID,
-	), output)
+	missingStart := problems(
+		"prerequisite " + getPID + " starts from " + onboarding + ": list it before " + getPID,
+	)
+	missingStart.MissingStart = &CheckActionAuthorPlanMissingStart{
+		Action: getPID,
+		Start:  onboarding,
+	}
+	require.Equal(t, missingStart, output)
 
 	wait := actionauthor.Spec{
 		Slot:          "other",
@@ -637,6 +650,8 @@ func TestCheckActionAuthorPlan(t *testing.T) {
 		},
 		Prerequisites: resolved,
 		Parameters:    []actionauthor.ParameterInfo{},
+		AppIDs:        []string{"eu.wallet"},
+		StoreLinks:    []string{},
 	}, output)
 
 	wait.WaitSeconds = 0
@@ -677,6 +692,8 @@ func TestCheckActionAuthorPlan(t *testing.T) {
 			Category: "onboarding",
 			Code:     onboardingCode,
 		},
+		AppIDs:     []string{"eu.wallet"},
+		StoreLinks: []string{},
 	}, output)
 
 	replace.Slot = "other"
@@ -684,6 +701,64 @@ func TestCheckActionAuthorPlan(t *testing.T) {
 	require.NoError(t, err)
 	require.Equal(t, problems("replaces: "+onboarding+
 		" is a onboarding action; describe it with the slot of that category"), output)
+
+	// Without the session's app the plan has no apps or store pages.
+	a := NewCheckActionAuthorPlanActivity(app)
+	a.authorSessionLookup = buildSessionLookup(t, app, session).lookup()
+	output, err = a.check(t.Context(), caller, CheckActionAuthorPlanInput{
+		Plan: actionauthor.Spec{Slot: "onboarding"},
+	})
+	require.NoError(t, err)
+	require.Empty(t, output.Problems)
+	encoded, err = json.Marshal(output)
+	require.NoError(t, err)
+	require.Contains(t, string(encoded), `"app_ids":[],"store_links":[],"header_app_id":""`)
+
+	// Candidate prerequisites are checked against the session's candidates.
+	candidates := map[string][]string{"a1": {}, "a2": {"a1"}}
+	unordered := plan
+	unordered.Prerequisites = []actionauthor.PrerequisiteSpec{{Candidate: "a2"}}
+	for key, want := range map[string]string{
+		"a3": "prerequisite a2 starts from a1: list it before a2",
+		"a1": "prerequisite a2 starts from this action",
+	} {
+		a := NewCheckActionAuthorPlanActivity(app)
+		a.authorSessionLookup = buildSessionLookup(t, app, session).lookup()
+		output, err = a.check(t.Context(), caller, CheckActionAuthorPlanInput{
+			Plan:       unordered,
+			PackageID:  "eu.wallet",
+			Key:        key,
+			Candidates: candidates,
+		})
+		require.NoError(t, err)
+		require.Equal(t, problems(want), output, key)
+	}
+
+	// An FCAF plan names the package its header appId must name.
+	serveTestCaptureTwins(t)
+	scope := testFCAFScope(t)
+	fcafCheck := func(role string) CheckActionAuthorPlanOutput {
+		t.Helper()
+		described, err := describeFCAFRole(t.Context(), scope, role, "")
+		require.NoError(t, err)
+		rolePlan := described.Plan
+		if rolePlan == nil {
+			rolePlan = &described.Fixtures[0].Plan
+		}
+		a := NewCheckActionAuthorPlanActivity(app)
+		a.authorSessionLookup = fcafSessionLookup(t, app, session).lookup()
+		output, err := a.check(t.Context(), caller, CheckActionAuthorPlanInput{
+			Plan:       withStarts(*rolePlan, described.StartsFrom),
+			PackageID:  "eu.wallet",
+			Key:        "a3",
+			Candidates: candidates,
+		})
+		require.NoError(t, err)
+		require.Empty(t, output.Problems)
+		return output
+	}
+	require.Equal(t, "com.android.chrome", fcafCheck("fcaf-dc-api-present").HeaderAppID)
+	require.Equal(t, "eu.wallet", fcafCheck("fcaf-reset-and-onboard").HeaderAppID)
 }
 
 func TestResolveActionAuthorReference(t *testing.T) {
@@ -729,6 +804,7 @@ func TestActionAuthorPlanActivitiesRejectCallersOutsideASession(t *testing.T) {
 	for name, a := range map[string]workflowengine.ExecutableActivity{
 		"list":      NewListActionAuthorWalletActionsActivity(nil),
 		"check":     NewCheckActionAuthorPlanActivity(nil),
+		"code":      NewCheckActionAuthorCodeActivity(nil),
 		"reference": NewResolveActionAuthorReferenceActivity(nil),
 	} {
 		// The test environment's caller is a workflow of another type.
@@ -739,4 +815,65 @@ func TestActionAuthorPlanActivitiesRejectCallersOutsideASession(t *testing.T) {
 		_, err = executeActivity(t, a, "not a request")
 		requireActivityError(t, err, errorcodes.MissingOrInvalidPayload, false)
 	}
+}
+
+func TestCheckActionAuthorCode(t *testing.T) {
+	setFCAFTestEnv(t)
+	app, session, _ := authorSaveFixture(t)
+	check := func(payload CheckActionAuthorCodeInput) CheckActionAuthorCodeOutput {
+		t.Helper()
+		a := NewCheckActionAuthorCodeActivity(app)
+		a.authorSessionLookup = buildSessionLookup(t, app, session).lookup()
+		output, err := a.check(t.Context(), authorTestCaller(), payload)
+		require.NoError(t, err)
+		return output
+	}
+	other := actionauthor.Spec{Slot: "other"}
+	const valid = "appId: eu.wallet\n---\n- launchApp\n- assertVisible: \"Welcome\"\n"
+
+	output := check(CheckActionAuthorCodeInput{Plan: other, PackageID: "eu.wallet", Code: valid})
+	require.Equal(t, CheckActionAuthorCodeOutput{Problems: []string{}}, output)
+	encoded, err := json.Marshal(output)
+	require.NoError(t, err)
+	require.JSONEq(t, `{"problems": []}`, string(encoded))
+
+	require.Equal(t, []string{"commands[1]: command `runScript` is not allowed"}, check(
+		CheckActionAuthorCodeInput{
+			Plan:      other,
+			PackageID: "eu.wallet",
+			Code: "appId: eu.wallet\n---\n- launchApp\n- runScript: x.js\n" +
+				"- assertVisible: \"Welcome\"\n",
+		},
+	).Problems)
+
+	// An invalid plan is the single problem.
+	problems := check(CheckActionAuthorCodeInput{
+		Plan:      actionauthor.Spec{Slot: "bogus"},
+		PackageID: "eu.wallet",
+		Code:      valid,
+	}).Problems
+	require.Len(t, problems, 1)
+	require.True(t, strings.HasPrefix(problems[0], "slot: must be one of"), problems[0])
+	require.Equal(t, []string{"fcaf_role needs an FCAF session"}, check(CheckActionAuthorCodeInput{
+		Plan: actionauthor.Spec{
+			Slot:     "other",
+			FCAFRole: "fcaf-expect-no-matching-document",
+		},
+		PackageID: "eu.wallet",
+		Code:      valid,
+	}).Problems)
+
+	// Exploring without an action, a flow may target only the session's app,
+	// and needs no final assertion.
+	require.Equal(t, []string{}, check(CheckActionAuthorCodeInput{
+		PackageID:   "eu.wallet",
+		Code:        "appId: eu.wallet\n---\n- tapOn: Next\n",
+		Exploration: true,
+	}).Problems)
+	require.Equal(t, []string{"header appId must be 'eu.wallet', found 'com.example.other'"},
+		check(CheckActionAuthorCodeInput{
+			PackageID:   "eu.wallet",
+			Code:        "appId: com.example.other\n---\n- tapOn: Next\n",
+			Exploration: true,
+		}).Problems)
 }

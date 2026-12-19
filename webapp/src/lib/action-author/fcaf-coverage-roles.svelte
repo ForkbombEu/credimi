@@ -8,23 +8,20 @@ SPDX-License-Identifier: AGPL-3.0-or-later
 	import type { OrganizationsResponse, WalletsResponse } from '@/pocketbase/types';
 
 	import Alert from '@/components/ui-custom/alert.svelte';
-	import Button from '@/components/ui-custom/button.svelte';
 	import { Badge } from '@/components/ui/badge';
 	import { m } from '@/i18n';
 
-	import type { FcafCoverage, FcafRoleCoverage } from './api';
+	import type { FcafCoverage, FcafRunStep } from './api';
 
 	import {
-		affectedScenarios,
-		brokenScenarios,
-		readinessBadge,
-		readinessHeadline,
-		readinessLabel,
-		readinessReason,
+		roleRunStatusLabel,
 		runDateTime,
+		runStepFacts,
 		runSummaryCounts,
-		shortFixture,
-		sortByReadiness
+		stateBadge,
+		stateHeadline,
+		stateLabel,
+		stateReason
 	} from './fcaf';
 	import FcafRoleNote from './fcaf-role-note.svelte';
 	import FcafRunForm from './fcaf-run-form.svelte';
@@ -38,29 +35,46 @@ SPDX-License-Identifier: AGPL-3.0-or-later
 		walletOwner: Pick<OrganizationsResponse, 'canonified_name'>;
 		/** Whether the caller owns their organization; undefined until known. */
 		isOwner: boolean | undefined;
-		/** The role whose unreviewed action is being kept or discarded, empty when none. */
-		reviewing: string;
-		/** Why keeping or discarding a role's action failed, per role. */
-		reviewErrors: Record<string, string>;
-		onKeep: (role: FcafRoleCoverage) => void;
-		onDiscard: (role: FcafRoleCoverage) => void;
 	};
 
-	let {
-		coverage,
-		wallet,
-		walletOwner,
-		isOwner,
-		reviewing,
-		reviewErrors,
-		onKeep,
-		onDiscard
-	}: Props = $props();
+	let { coverage, wallet, walletOwner, isOwner }: Props = $props();
 
-	const scenarios = $derived(affectedScenarios(coverage.roles));
-	const unreviewed = $derived(coverage.roles.filter((r) => r.unreviewed).length);
-	const roles = $derived(sortByReadiness(coverage.roles));
+	// Keep the first occurrence in run order. Steps merge only when their fixture, status, facts
+	// (command or reason, wallet) and tests all match.
+	function groupSteps(steps: FcafRunStep[]) {
+		const groups: {
+			step: FcafRunStep;
+			facts: ReturnType<typeof runStepFacts>;
+			count: number;
+		}[] = [];
+		for (const step of steps) {
+			const facts = runStepFacts(step);
+			const group = groups.find(
+				(other) =>
+					other.step.fixture_id === step.fixture_id &&
+					other.step.status === step.status &&
+					other.facts.action === facts.action &&
+					other.facts.wallet === facts.wallet &&
+					other.step.test_ids.length === step.test_ids.length &&
+					other.step.test_ids.every((id, i) => id === step.test_ids[i])
+			);
+			if (group) group.count++;
+			else groups.push({ step, facts, count: 1 });
+		}
+		return groups;
+	}
 </script>
+
+{#snippet tests(label: string, ids: string[])}
+	<details class="mt-1 text-muted-foreground">
+		<summary class="cursor-pointer">{label}</summary>
+		<ul
+			class="mt-1 max-h-40 space-y-1 overflow-y-auto pl-4 text-xs wrap-anywhere text-foreground"
+		>
+			{#each ids as id (id)}<li><code class="font-mono">{id}</code></li>{/each}
+		</ul>
+	</details>
+{/snippet}
 
 <div class="space-y-3 text-sm">
 	{#each coverage.warnings as warning (warning)}
@@ -70,12 +84,16 @@ SPDX-License-Identifier: AGPL-3.0-or-later
 	{/each}
 
 	<div class="space-y-1">
-		<p class="font-medium" data-testid="fcaf-readiness-headline">
-			{readinessHeadline(coverage.readiness_counts, coverage.roles.length)}
+		<p class="font-medium" data-testid="fcaf-state-headline">
+			{stateHeadline(coverage.state_counts)}
 		</p>
 		{#if coverage.run_summary}
 			<p class="text-xs text-muted-foreground" data-testid="fcaf-last-run">
-				{m.Fcaf_last_pipeline_run({ date: runDateTime(coverage.run_summary.created) })}
+				{#if coverage.run_summary.subset}
+					{m.Fcaf_last_rerun({ date: runDateTime(coverage.run_summary.created) })}
+				{:else}
+					{m.Fcaf_last_full_run({ date: runDateTime(coverage.run_summary.created) })}
+				{/if}
 				· {runSummaryCounts(coverage.run_summary)}
 				{#if coverage.run_url}
 					·
@@ -90,128 +108,130 @@ SPDX-License-Identifier: AGPL-3.0-or-later
 				{/if}
 			</p>
 		{/if}
-		{#if unreviewed > 0}
-			<p class="text-xs text-muted-foreground">
-				{m.Fcaf_coverage_unreviewed({ count: unreviewed })}
-			</p>
-		{/if}
 	</div>
 
 	{#if isOwner}
-		<FcafRunForm {wallet} {walletOwner} />
+		<FcafRunForm
+			{wallet}
+			{walletOwner}
+			rerunActions={coverage.rerun_actions}
+			rerunScenarios={coverage.rerun_scenarios}
+		/>
 	{:else if isOwner === false}
 		<p class="text-xs text-muted-foreground">{m.Fcaf_run_owners_only()}</p>
 	{/if}
 
-	{#if scenarios.length && isOwner}
-		<div class="space-y-2 rounded-md border p-3">
-			<p class="font-medium">{m.Fcaf_rerun_affected()}</p>
-			<p class="text-xs text-muted-foreground">
-				{m.Fcaf_rerun_affected_description()}
-			</p>
-			<p class="text-xs break-words">
-				{scenarios.map(shortFixture).join(' · ')}
-			</p>
-			<FcafRunForm {wallet} {walletOwner} {scenarios} label={m.Fcaf_rerun_scenarios()} />
-		</div>
-	{/if}
-
 	<ul class="space-y-2">
-		{#each roles as role (role.role)}
-			{@const badge = readinessBadge(role.readiness)}
-			{@const reason = readinessReason(role)}
-			{@const command = role.readiness_detail.failed_command}
-			{@const where = brokenScenarios(role)}
+		{#each coverage.roles as role (role.role)}
+			{@const badge = stateBadge(role.state)}
+			{@const related = coverage.role_test_ids[role.role]}
 			<li
 				class="space-y-1 rounded-md border p-3"
 				data-testid="fcaf-role"
-				data-readiness={role.readiness}
+				data-state={role.state}
 			>
 				<div class="flex items-center justify-between gap-2">
-					<span class="truncate font-mono text-xs">{role.role}</span>
+					<span class="font-mono text-xs wrap-anywhere">{role.role}</span>
 					<div class="flex shrink-0 flex-wrap justify-end gap-1">
 						<Badge variant={badge.variant} class={badge.class}>
-							{readinessLabel(role.readiness)}
+							{stateLabel(role.state)}
 						</Badge>
-						{#if role.unreviewed}
-							<Badge
-								variant="outline"
-								class="border-yellow-600/50 text-yellow-600 dark:border-yellow-600"
-								>{m.Fcaf_not_reviewed()}</Badge
-							>
-						{/if}
 					</div>
 				</div>
-				<p class="text-sm break-words">
-					{#if role.readiness === 'broken' && command && reason.includes(command)}
-						{@const at = reason.indexOf(command)}
-						{reason.slice(0, at)}<span class="font-mono text-xs">{command}</span
-						>{reason.slice(at + command.length)}
+				<p class="text-sm break-words">{stateReason(role)}</p>
+				{#if role.run}
+					{@const run = role.run}
+					{#snippet runDetails()}
+						<p
+							class="flex flex-wrap items-center justify-between gap-2 text-xs text-muted-foreground"
+							data-testid="fcaf-role-run"
+						>
+							<time class="font-mono" datetime={run.run_date}
+								>{runDateTime(run.run_date)}</time
+							>
+							{#if run.run_url}
+								<a
+									href={run.run_url}
+									target="_blank"
+									rel="noreferrer"
+									class="text-primary hover:underline"
+								>
+									{m.Fcaf_see_the_run()}
+								</a>
+							{/if}
+						</p>
+						{#if run.steps.length}
+							<ul
+								class="my-2 divide-y border-y text-xs"
+								data-testid="fcaf-role-steps"
+							>
+								{#each groupSteps(run.steps) as { step, facts, count }, i (i)}
+									<li class="space-y-2 py-3 wrap-anywhere">
+										<p data-testid="fcaf-step-scenario">
+											{step.scenario} · {step.fixture_id.split('#')[1]}
+										</p>
+										<dl
+											class="grid grid-cols-[minmax(0,5rem)_1fr] gap-x-2 gap-y-1.5"
+										>
+											<dt class="text-muted-foreground">
+												{step.status === 'failing'
+													? m.Fcaf_failed_at()
+													: m.Fcaf_not_run()}
+											</dt>
+											<dd
+												class:font-mono={step.status === 'failing' &&
+													!!step.failed_command}
+											>
+												{facts.action}{#if count > 1}
+													<span
+														class="ms-2 font-sans font-medium whitespace-nowrap text-muted-foreground"
+														>×{count}</span
+													>{/if}
+											</dd>
+											{#if facts.wallet}
+												<dt class="text-muted-foreground">{m.Wallet()}</dt>
+												<dd>{facts.wallet}</dd>
+											{/if}
+										</dl>
+										{#if step.test_ids.length}{@render tests(
+												m.Fcaf_step_tests({ count: step.test_ids.length }),
+												step.test_ids
+											)}{/if}
+									</li>
+								{/each}
+							</ul>
+						{/if}
+					{/snippet}
+					{#if role.state === 'not_run'}
+						<details class="text-xs">
+							<summary class="cursor-pointer text-muted-foreground"
+								>{m.Fcaf_previous_run()} · {roleRunStatusLabel(run.status)}</summary
+							>
+							<div class="mt-2">{@render runDetails()}</div>
+						</details>
 					{:else}
-						{reason}
+						{@render runDetails()}
 					{/if}
-				</p>
-				{#if where}
-					<p class="text-xs break-words text-muted-foreground">{where}</p>
 				{/if}
-				{#if (role.readiness === 'broken' || role.readiness === 'cannot_judge') && role.readiness_detail.run_url}
-					<a
-						href={role.readiness_detail.run_url}
-						target="_blank"
-						rel="noreferrer"
-						class="text-xs text-primary hover:underline"
-					>
-						{role.readiness === 'broken'
-							? m.Fcaf_see_where_stopped()
-							: m.Fcaf_see_the_run()}
-					</a>
-				{/if}
-				{#if role.readiness_detail.notes}
+				{#if role.note}
 					<details class="text-xs text-muted-foreground">
 						<summary class="cursor-pointer">{m.Fcaf_agent_notes()}</summary>
 						<div class="mt-1">
-							<FcafRoleNote note={role.readiness_detail.notes} />
+							<FcafRoleNote note={role.note} />
 						</div>
 					</details>
 				{/if}
-				{#if role.summary}
+				{#if role.summary || related?.length}
 					<details class="text-xs text-muted-foreground">
 						<summary class="cursor-pointer">{m.Fcaf_row_what_it_checks()}</summary>
-						<p class="mt-1">{role.summary}</p>
-					</details>
-				{/if}
-				{#if role.unreviewed && isOwner}
-					<div class="flex flex-wrap justify-end gap-2 pt-1">
-						<Button
-							variant="outline"
-							size="sm"
-							disabled={reviewing !== ''}
-							onclick={() => onKeep(role)}
-						>
-							{m.Fcaf_keep_action()}
-						</Button>
-						{#if role.discard_blocked}
-							<p class="text-xs text-muted-foreground">
-								{m.Fcaf_discard_blocked()}
-							</p>
-						{:else}
-							<Button
-								variant="destructive"
-								size="sm"
-								disabled={reviewing !== ''}
-								onclick={() => onDiscard(role)}
-							>
-								{role.discard_restores
-									? m.Fcaf_discard_restore_action()
-									: m.Fcaf_discard_action()}
-							</Button>
+						{#if role.summary}<p class="mt-1">{role.summary}</p>{/if}
+						{#if related?.length}
+							{@render tests(
+								`${m.Fcaf_related_tests()} (${related.length})`,
+								related
+							)}
 						{/if}
-					</div>
-					{#if reviewErrors[role.role]}
-						<p class="text-sm text-destructive" role="alert">
-							{reviewErrors[role.role]}
-						</p>
-					{/if}
+					</details>
 				{/if}
 			</li>
 		{/each}

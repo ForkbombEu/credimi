@@ -5,10 +5,7 @@ SPDX-License-Identifier: AGPL-3.0-or-later
 -->
 
 <script lang="ts">
-	import type { Result } from 'true-myth/result';
-
 	import { ListChecksIcon } from '@lucide/svelte';
-	import { confirm } from '$lib/utils';
 
 	import type { OrganizationsResponse, WalletsResponse } from '@/pocketbase/types';
 
@@ -19,15 +16,7 @@ SPDX-License-Identifier: AGPL-3.0-or-later
 	import { m } from '@/i18n';
 	import { verifyUserRole } from '@/organizations';
 
-	import {
-		discardFcafAction,
-		getFcafCoverage,
-		keepFcafAction,
-		type ApiFailure,
-		type FcafActionReviewResult,
-		type FcafCoverage,
-		type FcafRoleCoverage
-	} from './api';
+	import { getFcafCoverage, type FcafCoverage } from './api';
 	import { walletPath } from './builds';
 	import FcafCoverageRoles from './fcaf-coverage-roles.svelte';
 
@@ -47,10 +36,6 @@ SPDX-License-Identifier: AGPL-3.0-or-later
 	let coverage = $state<Promise<FcafCoverage>>();
 	/** Whether the caller owns their organization; undefined until known. */
 	let isOwner = $state<boolean>();
-	/** The role whose unreviewed action is being kept or discarded, empty when none. */
-	let reviewing = $state('');
-	/** Why keeping or discarding a role's action failed, per role. */
-	let reviewErrors = $state<Record<string, string>>({});
 
 	function loadCoverage(): Promise<FcafCoverage> {
 		return getFcafCoverage(walletPath(walletOwner, wallet)).then((res) => {
@@ -62,41 +47,11 @@ SPDX-License-Identifier: AGPL-3.0-or-later
 	$effect(() => {
 		if (!open) return;
 		coverage = loadCoverage();
-		reviewErrors = {};
 		isOwner = undefined;
 		verifyUserRole(organization.id, ['owner'])
 			.then((res) => (isOwner = res.hasRole))
 			.catch(() => (isOwner = false));
 	});
-
-	async function review(
-		role: FcafRoleCoverage,
-		send: (action: string) => Promise<Result<FcafActionReviewResult, ApiFailure>>
-	) {
-		if (reviewing) return;
-		reviewing = role.role;
-		reviewErrors[role.role] = '';
-		const res = await send(role.action);
-		reviewing = '';
-		if (res.isErr) {
-			reviewErrors[role.role] = res.error.message;
-			return;
-		}
-		coverage = loadCoverage();
-	}
-
-	async function discard(role: FcafRoleCoverage) {
-		const ok = await confirm({
-			title: m.Fcaf_discard_title(),
-			message: role.discard_restores
-				? m.Fcaf_discard_restore_warning()
-				: m.Fcaf_discard_warning(),
-			confirmLabel: m.Fcaf_discard_action(),
-			cancelLabel: m.Cancel(),
-			destructive: true
-		});
-		if (ok) await review(role, discardFcafAction);
-	}
 </script>
 
 <Sheet bind:open title={m.Fcaf_coverage()} class="!w-[min(100vw,32rem)]">
@@ -115,16 +70,7 @@ SPDX-License-Identifier: AGPL-3.0-or-later
 			</div>
 		{:then result}
 			{#if result}
-				<FcafCoverageRoles
-					coverage={result}
-					{wallet}
-					{walletOwner}
-					{isOwner}
-					{reviewing}
-					{reviewErrors}
-					onKeep={(role) => review(role, keepFcafAction)}
-					onDiscard={discard}
-				/>
+				<FcafCoverageRoles coverage={result} {wallet} {walletOwner} {isOwner} />
 			{/if}
 		{:catch error}
 			<p class="text-sm text-destructive" role="alert">{error.message}</p>

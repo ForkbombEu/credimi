@@ -17,5 +17,7 @@ export type DeviceRecord = {
 	type?: string;
 	/** Runs on the device's semaphore, running or waiting: the runs a new run waits for. */
 	runsAhead?: number;
+	/** android or ios: the platform the server says the device's type runs authoring and FCAF on; absent for others. */
+	platform?: string;
 	unavailableReason?: string;
 };

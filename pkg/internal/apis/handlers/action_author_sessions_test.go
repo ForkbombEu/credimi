@@ -11,12 +11,12 @@ import (
 	"fmt"
 	"io"
 	"net/http"
+	"slices"
 	"strings"
 	"sync/atomic"
 	"testing"
 	"time"
 
-	"github.com/forkbombeu/credimi/pkg/fcaf/walletroles"
 	"github.com/forkbombeu/credimi/pkg/internal/actionauthor"
 	"github.com/forkbombeu/credimi/pkg/internal/mobilerunner"
 	"github.com/forkbombeu/credimi/pkg/internal/temporalclient"
@@ -325,11 +325,6 @@ func TestActionAuthorSessionReadsTheRunningChat(t *testing.T) {
 				"tool_name": "review_wallet_actions",
 				"tool_input": map[string]any{
 					"author_workflow_id": authoringSessionChat,
-					// A jwt-proof credential issuer misses FCAF's key attestation.
-					"profile": map[string]any{
-						"pin":               "123456",
-						"credential_issuer": walletroles.CredentialIssuerJWTProof,
-					},
 					"actions": []any{
 						map[string]any{
 							"key":              "a1",
@@ -340,15 +335,6 @@ func TestActionAuthorSessionReadsTheRunningChat(t *testing.T) {
 							"plan":             map[string]any{"slot": "install-app"},
 							"replaces":         "usera-s-organization/authoring-handler-wallet/install",
 							"error":            "save failed: try again",
-							"note":             "Wallet findings: dcql-1 failed: no match",
-							"fcaf_status":      "finding",
-							// Replays whose fields are not all strings are dropped.
-							"fcaf_replays": []any{
-								map[string]any{"fixture": "s#a", "class": "c", "status": "passed"},
-								map[string]any{"fixture": "s#b", "class": 1, "status": "passed"},
-							},
-							// A per-action profile is ignored: the review carries one.
-							"profile": map[string]any{"pin": "000000"},
 							// The agent's starts_from is ignored: the plan says it.
 							"starts_from": []any{"a7"},
 						},
@@ -370,8 +356,6 @@ func TestActionAuthorSessionReadsTheRunningChat(t *testing.T) {
 							},
 							"replaces":    "",
 							"error":       "",
-							"note":        strings.Repeat("é", 2001),
-							"fcaf_status": "bogus",
 							"starts_from": []any{},
 						},
 					},
@@ -465,11 +449,6 @@ func TestActionAuthorSessionReadsTheRunningChat(t *testing.T) {
 		ClosesAt:                "2026-01-02T04:00:00Z",
 		PendingReview: &ActionAuthorPendingReview{
 			ToolID: "tool-1",
-			Profile: map[string]any{
-				"pin":               "123456",
-				"credential_issuer": walletroles.CredentialIssuerJWTProof,
-			},
-			Warnings: []string{actionauthor.FCAFKeyAttestationFinding},
 			Actions: []ActionAuthorReviewAction{
 				{
 					Key:             "a1",
@@ -480,11 +459,6 @@ func TestActionAuthorSessionReadsTheRunningChat(t *testing.T) {
 					Plan:            map[string]any{"slot": "install-app"},
 					Replaces:        "usera-s-organization/authoring-handler-wallet/install",
 					Error:           "save failed: try again",
-					Note:            "Wallet findings: dcql-1 failed: no match",
-					FCAFStatus:      actionauthor.FCAFResultFinding,
-					FCAFReplays: []actionauthor.FCAFReplay{
-						{Fixture: "s#a", Class: "c", Status: actionauthor.FCAFReplayPassed},
-					},
 					StartsFrom:      []string{},
 					StartsFromNames: map[string]string{},
 					UsedBy:          2,
@@ -504,7 +478,6 @@ func TestActionAuthorSessionReadsTheRunningChat(t *testing.T) {
 							map[string]any{"candidate": "a5"},
 						},
 					},
-					Note:       strings.Repeat("é", 2000),
 					StartsFrom: []string{"a1", "a3", "a4", "a5"},
 					StartsFromNames: map[string]string{
 						"a1": "install",
@@ -523,11 +496,11 @@ func TestActionAuthorSessionReadsTheFCAFProgress(t *testing.T) {
 	progress := map[string]any{
 		"current_role": "fcaf-issue-pid",
 		"roles": []map[string]any{
-			{"role": "fcaf-reset-and-onboard", "status": "passed", "key": "a1", "note": ""},
+			{"role": "fcaf-reset-and-onboard", "status": "saved", "key": "a1", "note": ""},
 			{"role": "fcaf-issue-pid", "status": "working", "key": "", "note": ""},
 			{
 				"role":   "fcaf-expect-credential-rejected",
-				"status": "finding",
+				"status": "blocked",
 				"key":    "a2",
 				"note":   "RI-WALLET-009",
 			},
@@ -537,14 +510,14 @@ func TestActionAuthorSessionReadsTheFCAFProgress(t *testing.T) {
 	hostile := map[string]any{
 		"current_role": "evil",
 		"roles": []map[string]any{
-			{"role": "evil", "status": "passed", "key": "a1", "note": ""},
+			{"role": "evil", "status": "saved", "key": "a1", "note": ""},
 			{
 				"role":   "fcaf-reset-and-onboard",
-				"status": "unsupported",
+				"status": "blocked",
 				"key":    "../x",
 				"note":   strings.Repeat("é", 600),
 			},
-			{"role": "fcaf-reset-and-onboard", "status": "passed", "key": "a2", "note": ""},
+			{"role": "fcaf-reset-and-onboard", "status": "saved", "key": "a2", "note": ""},
 			{"role": "fcaf-issue-pid", "status": "done", "key": "a3", "note": ""},
 		},
 	}
@@ -552,7 +525,7 @@ func TestActionAuthorSessionReadsTheFCAFProgress(t *testing.T) {
 	for i := range 100 {
 		hostile["roles"] = append(
 			hostile["roles"].([]map[string]any),
-			map[string]any{"role": fmt.Sprintf("evil-%d", i), "status": "passed"},
+			map[string]any{"role": fmt.Sprintf("evil-%d", i), "status": "saved"},
 		)
 	}
 	hostile["roles"] = append(
@@ -571,9 +544,9 @@ func TestActionAuthorSessionReadsTheFCAFProgress(t *testing.T) {
 			want: &ActionAuthorFCAFProgress{
 				CurrentRole: "fcaf-issue-pid",
 				Roles: []ActionAuthorFCAFRole{
-					{Role: "fcaf-reset-and-onboard", Status: "passed", Key: "a1"},
+					{Role: "fcaf-reset-and-onboard", Status: "saved", Key: "a1"},
 					{Role: "fcaf-issue-pid", Status: "working"},
-					{Role: "fcaf-expect-credential-rejected", Status: "finding", Key: "a2", Note: "RI-WALLET-009"},
+					{Role: "fcaf-expect-credential-rejected", Status: "blocked", Key: "a2", Note: "RI-WALLET-009"},
 				},
 			},
 		},
@@ -584,7 +557,7 @@ func TestActionAuthorSessionReadsTheFCAFProgress(t *testing.T) {
 				Roles: []ActionAuthorFCAFRole{
 					{
 						Role:   "fcaf-reset-and-onboard",
-						Status: "unsupported",
+						Status: "blocked",
 						Note:   strings.Repeat("é", 500),
 					},
 				},
@@ -1469,6 +1442,8 @@ func TestActionAuthorFCAFCoverage(t *testing.T) {
 		ExpectedStatus: http.StatusOK,
 		ExpectedContent: []string{
 			`"warnings":[]`,
+			`"rerun_scenarios":[]`,
+			`"rerun_actions":[]`,
 		},
 		NotExpectedContent: []string{`"profile"`},
 		TestAppFactory:     setupActionAuthorApp,
@@ -1478,10 +1453,25 @@ func TestActionAuthorFCAFCoverage(t *testing.T) {
 	}).Test(t)
 	require.Equal(t, actionauthor.FCAFRelyingPartySuite, response.Suite)
 	require.NotEmpty(t, response.Roles)
-	require.Equal(t, "fcaf-reset-and-onboard", response.Roles[0].Role)
+	require.Contains(
+		t,
+		response.RoleTestIDs["fcaf-present-claims-union"],
+		"WS_RP_IA_MainInteraction__014",
+	)
+	require.NotContains(t, response.RoleTestIDs, "fcaf-reset-and-onboard")
+	require.True(
+		t,
+		slices.IsSortedFunc(response.Roles, func(a, b actionauthor.FCAFRoleCoverage) int {
+			return strings.Compare(a.Role, b.Role)
+		}),
+		"every role is to_write: sorted by name",
+	)
 	for _, role := range response.Roles {
 		require.Equal(t, actionauthor.FCAFMissing, role.Status, role.Role)
+		require.Equal(t, actionauthor.FCAFStateToWrite, role.State, role.Role)
 	}
+	require.Equal(t, len(actionauthor.FCAFStates), len(response.StateCounts))
+	require.Equal(t, len(response.Roles), response.StateCounts[actionauthor.FCAFStateToWrite])
 	require.Equal(t, []string{}, response.Warnings)
 
 	for _, tc := range []struct{ wallet, user, reason string }{
@@ -1532,8 +1522,7 @@ func TestActionAuthorFCAFCoverage(t *testing.T) {
 			action.Set("code", "appId: eu.wallet\n---\n- launchApp\n")
 			action.Set("category", "onboarding")
 			action.Set("authoring_provenance", actionauthor.Provenance{
-				FCAFRole:   "fcaf-reset-and-onboard",
-				FCAFResult: &actionauthor.FCAFResult{Status: actionauthor.FCAFResultPassed},
+				FCAFRole: "fcaf-reset-and-onboard",
 			})
 			require.NoError(t, app.Save(action))
 			return app
@@ -1545,7 +1534,8 @@ func TestActionAuthorFCAFCoverage(t *testing.T) {
 	require.Len(t, foreign.Roles, len(response.Roles))
 	for _, role := range foreign.Roles {
 		require.Equal(t, actionauthor.FCAFMissing, role.Status, role.Role)
-		require.Empty(t, role.Result, role.Role)
+		require.Equal(t, actionauthor.FCAFStateToWrite, role.State, role.Role)
+		require.Nil(t, role.Run, role.Role)
 	}
 }
 

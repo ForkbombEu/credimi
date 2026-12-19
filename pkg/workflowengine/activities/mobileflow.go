@@ -11,6 +11,7 @@ import (
 	"github.com/forkbombeu/credimi-extra/mobile"
 	"github.com/forkbombeu/credimi/pkg/internal/errorcodes"
 	"github.com/forkbombeu/credimi/pkg/workflowengine"
+	"github.com/forkbombeu/credimi/pkg/workflowengine/maestroflow"
 )
 
 type SetupMobileDeviceActivity struct {
@@ -629,13 +630,11 @@ func (a *RunMobileFlowActivity) Execute(
 	input workflowengine.ActivityInput,
 ) (workflowengine.ActivityResult, error) {
 	ctx = mobile.WithTelemetryContext(ctx, input.Config)
-	// An undecodable payload is reported by RunMobileFlow itself.
-	payload, _ := mobile.DecodePayload[mobile.RunMobileFlowPayload](input.Payload)
 	runInput := buildMobileInput(
 		ctx,
 		input.Payload,
 		func(failure workflowengine.ActivityError) error {
-			withOpenedLinks(failure.Details, payload.Parameters)
+			withMaestroFacts(failure.Details, "stdout")
 			return a.NewActivityError(failure)
 		},
 		map[string]mobile.ErrorCode{
@@ -655,11 +654,50 @@ func (a *RunMobileFlowActivity) Execute(
 	if err != nil {
 		return workflowengine.ActivityResult{}, err
 	}
-	withOpenedLinks(res, payload.Parameters)
+	withMaestroFacts(res, "output")
 
 	return workflowengine.ActivityResult{
 		Output: res,
 	}, nil
+}
+
+// withMaestroFacts replaces credimi-extra's flow report in a run's output or failure details
+// with Credimi's maestroflow.Report, and adds maestroflow.OutputTailKey, the tail of Maestro's
+// stdout (under stdoutKey: "output" in an output, "stdout" in failure details) when Maestro ran.
+func withMaestroFacts(m map[string]any, stdoutKey string) {
+	if report, ok := m[mobile.FlowReportKey].(*mobile.FlowReport); ok {
+		m[maestroflow.ReportKey] = flowReport(report)
+	}
+	if stdout, ok := m[stdoutKey].(string); ok {
+		m[maestroflow.OutputTailKey] = maestroflow.OutputTail(stdout)
+	}
+}
+
+// flowReport converts credimi-extra's flow report field by field, so a
+// change on either side fails the build instead of dropping a fact.
+func flowReport(report *mobile.FlowReport) *maestroflow.Report {
+	if report == nil {
+		return nil
+	}
+	converted := &maestroflow.Report{
+		Commands:      make([]maestroflow.Command, len(report.Commands)),
+		FailedCommand: report.FailedCommand,
+	}
+	for i, command := range report.Commands {
+		converted.Commands[i] = maestroflow.Command{
+			Description: command.Description,
+			Status:      string(command.Status),
+			Depth:       command.Depth,
+		}
+	}
+	if link := report.UnhandledLink; link != nil {
+		converted.UnhandledLink = &maestroflow.UnhandledLink{
+			Command:    link.Command,
+			Parameters: link.Parameters,
+			Scheme:     link.Scheme,
+		}
+	}
+	return converted
 }
 
 func buildMobileInput(

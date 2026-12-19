@@ -203,18 +203,15 @@ SPDX-License-Identifier: AGPL-3.0-or-later
 				return true;
 			},
 			showSuccessToast: !quiet,
-			// The first End of a running FCAF campaign with roles left stops it and shows its
-			// actions for review, or, for an auto-save campaign, saves them and closes.
+			// The first End of a running FCAF campaign with roles left stops it, saves the actions
+			// written so far and closes.
 			successText:
 				session?.mode === 'fcaf' &&
 				session.chat_running &&
-				!pendingReview &&
 				!!session.fcaf_progress?.roles.some(
 					(r) => r.status === 'working' || r.status === 'pending'
 				)
-					? session.fcaf_auto_save
-						? m.Fcaf_stopping_auto_save()
-						: m.Fcaf_stopping()
+					? m.Fcaf_stopping()
 					: undefined
 		});
 		pollNow();
