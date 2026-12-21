@@ -1003,7 +1003,7 @@ Do not treat an entry here as approved policy until a human maintainer resolves 
 
 ### 2026-11-30 - FCAF sessions that save actions without a human review
 
-- status: resolved
+- status: superseded by the 2026-12-17 entry
 - owner: human maintainer (decided by the user)
 - context: FCAF authoring sessions run unattended for hours, then wait up to 6 hours for a review in which nothing is discussed with the agent. The approved plan "FCAF authoring: keep correct actions when the wallet or browser fails them, and save FCAF sessions automatically" adds `fcaf_auto_save` at session start, signed by Credimi in the session grant: the `Save authored wallet action` activity then saves without an approval, the action's provenance is marked `unreviewed` (approved by the session's actor) and keeps the version it replaced (`previous`), and owners keep or discard it from the FCAF coverage (`POST /api/action-author/fcaf-actions/keep` and `/discard`).
 - question: may FCAF sessions save actions without human review, and on which runners?
@@ -1088,3 +1088,47 @@ Do not treat an entry here as approved policy until a human maintainer resolves 
 - decision: Credimi installs the checksum-pinned medusa release through mise on Linux x64 and ARM64. Each run gets a private directory under `<pb_data>/headless-wallets/`, named by the wallet ID (SHA-256 of `run_identifier`). The CLI stores SQLite data in clear. Cleanup deletes the directory and sweeps wallets untouched for 7 days. Strict mode covers all four areas (status, trust, issuance, presentation) unless `strict_areas` (pipeline-wide in `runtime.credimi_headless_wallet`, or per step) narrows it; an empty list turns it off. The full CLI output goes into Temporal history.
 - default risk: a run that leaves more than 7 days between two credimi-headless-wallet steps loses its wallet to the stale sweep. medusa reaches any URL from the Credimi host, as StepCI custom checks already do, and its exchange log (in the step output) carries the answer: a pipeline can read internal HTTP services (e.g. `temporal_ui_embedded`) until medusa gains a default-on block of private-network destinations. Wallets live on the worker's local disk, which works only while workers run in a single host process.
 - follow-up: ask the medusa maintainer for the private-network block, and never pass its opt-out flag in pipelines.
+
+### 2026-12-17 - FCAF sessions always save without a human review
+
+- status: resolved
+- owner: human maintainer (decided by the user)
+- context: the 2026-11-30 entry made the save without review an opt-out flag (`fcaf_auto_save`), with a "not reviewed" mark, Keep/Discard in the FCAF coverage and the replaced version kept for Discard. The user wants that machinery gone: every FCAF session saves its roles' actions at the end of its campaign, without a review; chat sessions keep their review and approval.
+- question: should FCAF sessions keep an optional review and Keep/Discard, or always save without one?
+- options considered: keep the `fcaf_auto_save` flag with Keep/Discard; always save without a review and drop the flag, the review of FCAF actions and Keep/Discard.
+- decision: FCAF sessions always save without a review, on any runner the user can use. The save records no approver; an FCAF session saves only actions of its roles and refuses to replace a published action (an owner unpublishes it first).
+- default risk: a shared runner's owner controls the agent and can write or replace any unpublished FCAF role action of the wallet, with no mark and no undo; its profile notes reach later sessions' prompts. Published actions are protected only by the save's refusal to replace them.
+- follow-up: none.
+
+### 2026-12-18 - FCAF coverage reports facts, not fault verdicts
+
+- status: accepted
+- owner: human maintainer (decided by the user)
+- context: FCAF authoring guessed whose fault every failed wallet step was, the action's or the wallet's, from the role outcome, the Maestro stop kind, wallet checks parsed from the action YAML, Capture's record, opened links and a scenario cascade. It produced a verdict per step (works, the wallet's fault, the action's fault, can't tell), 8 coverage labels, fix targets computed by Credimi, an authoring evidence verdict and the agent's verdict word; every local test exposed a new case and added a rule.
+- question: should Credimi keep judging whose fault a failed step is, or report only what happened?
+- options considered: keep refining the fault rules; report facts only (per step: completed, failed at a Maestro command, or not run with a reason, plus what Capture recorded the wallet doing; per role one of five states: to write, out of date, not run, completed, failed), store every agent note, and let the user pick the failed roles a fix session works on.
+- decision: facts only. Coverage shows the five states and each run's failing and not-run steps as facts; the agent decides while authoring whether its action does the role's job and saves it or ends the role blocked, and its notes live in `fcaf_role_notes`; fix sessions work on the roles the user picks among those that failed in the last pipeline. FCAF tests are unchanged; only the engine's unreached-evidence input is derived from the facts.
+- default risk: a failed role may be the wallet's fault and still show "failed"; only the steps' facts (the failed command, what Capture recorded the wallet doing) and the agent's note tell the user it is not the action's.
+- follow-up: none.
+
+### 2026-12-18 - FCAF coverage names actions and related tests
+
+- status: accepted
+- owner: human maintainer
+- question: how should coverage identify selective reruns and step evidence?
+- context: scenario files are execution units, not wallet actions or test identifiers.
+- options considered: infer from capped steps in the UI, or extend coverage with rerun_actions and per-step test_ids.
+- decision: user approved the additive API fields. Keep scenario execution unchanged and collapse long action lists.
+- default risk: treating related IDs as failed tests would misrepresent the report. Show only direct mappings and label them as related.
+- follow-up: the user approved adding role_test_ids to coverage so users can see related tests before a run, independently of any one step.
+
+### 2026-12-18 - An unhandled openLink counts as the wallet's answer in FCAF unreached evidence
+
+- status: accepted
+- owner: human maintainer (decided by the user)
+- context: the engine's unreached evidence blocks the tests that read a wallet step the wallet never received (not run, or failed with Capture recording no request). A step that stopped at an openLink no app handles is counted as reached: the wallet's own answer to the request (it registers no handler for the link), so the tests reading it fail instead of being blocked.
+- question: should a step that stopped at an unhandled openLink count as reached in the unreached evidence?
+- options considered: keep it reached (its tests fail); drop the exception, so it is unreached like any failed step without a Capture request (the eu-eaap engagement test turns blocked).
+- decision: keep the exception: an unhandled openLink is reached.
+- default risk: a link that no app handles because of a harness or device problem, not the wallet, fails the tests reading that step instead of blocking them.
+- follow-up: none.

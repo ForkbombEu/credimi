@@ -6,8 +6,8 @@ package validators
 
 import "strings"
 
-// CaptureOutcome is what one Capture session record proves about the Wallet's
-// part in it: whether the Wallet received the request or offer, and whether it
+// CaptureOutcome is what one Capture verifier session record proves about the
+// Wallet's part in it: whether the Wallet received the request, and whether it
 // took the exchange to its successful end.
 type CaptureOutcome string
 
@@ -17,19 +17,16 @@ const (
 	CaptureNoRecord CaptureOutcome = ""
 	// CaptureNotReached: the record shows no Wallet request at all: a
 	// verifier session still created (request never retrieved, nothing
-	// posted), a Digital Credentials API session never invoked, or an issuance
-	// session the Wallet never called. The Wallet may never have received it.
+	// posted), or a Digital Credentials API session never invoked. The Wallet
+	// may never have received it.
 	CaptureNotReached CaptureOutcome = "not_reached"
-	// CaptureWalletStopped: the Wallet received the request or offer and did
-	// not complete it: a verifier session it retrieved or answered without a
-	// validated presentation, or an issuance session whose issuer refused a
-	// Wallet request or that the Wallet left before the credential was issued.
+	// CaptureWalletStopped: the Wallet received the request and did not
+	// complete it: a session it retrieved or answered, or a Digital
+	// Credentials API invocation it reported, without a validated presentation.
 	CaptureWalletStopped CaptureOutcome = "wallet_stopped"
 	// CapturePresentationValidated: the verifier validated the Wallet's
 	// presentation.
 	CapturePresentationValidated CaptureOutcome = "presentation_validated"
-	// CaptureCredentialIssued: the issuer issued the credential to the Wallet.
-	CaptureCredentialIssued CaptureOutcome = "credential_issued"
 )
 
 // Capture session statuses the classification reads (Capture's state.ts).
@@ -38,22 +35,6 @@ const (
 	captureStatusPresentationValidated = "presentation_validated"
 	captureStatusPresentationInvalid   = "presentation_invalid"
 )
-
-// ClassifyCaptureSession classifies a Capture session record, the body of
-// GET /openid4vp/sessions/{id} (verifier) or GET /sessions/{id} (issuer).
-func ClassifyCaptureSession(record any) CaptureOutcome {
-	session, ok := normalizeJSONObject(record)
-	if !ok {
-		return CaptureNoRecord
-	}
-	if isCaptureVerifierSession(session) {
-		return classifyVerifierSession(session)
-	}
-	if isCaptureIssuerSession(session) {
-		return classifyIssuerSession(session)
-	}
-	return CaptureNoRecord
-}
 
 func classifyVerifierSession(session map[string]any) CaptureOutcome {
 	status := normalizeString(session["status"])
@@ -104,28 +85,6 @@ func isCaptureIssuerSession(object map[string]any) bool {
 	raw, _ := normalizeJSONObject(object["raw"])
 	_, requests := raw["oid4vci_requests"]
 	return requests
-}
-
-func classifyIssuerSession(session map[string]any) CaptureOutcome {
-	status := normalizeString(session["status"])
-	if status == issuanceCompletedStatus {
-		return CaptureCredentialIssued
-	}
-	exchange := oid4vciExchange{session: session}
-	raw, _ := normalizeJSONObject(session["raw"])
-	exchange.requests = decodeCapturedRequests(raw["oid4vci_requests"])
-	if _, rejected := exchange.issuerRejection(); rejected {
-		return CaptureWalletStopped
-	}
-	for _, request := range exchange.requests {
-		if !strings.HasPrefix(request.path, chainedAuthorizationServerPrefix) {
-			return CaptureWalletStopped
-		}
-	}
-	if status == captureSessionStatusCreated {
-		return CaptureNotReached
-	}
-	return CaptureNoRecord
 }
 
 // WalletAnswerDetail is the assertion Details key that says what the Wallet
@@ -201,11 +160,8 @@ const (
 	CaptureWalletIssued CaptureWallet = "issued"
 )
 
-// Request deliveries of a verifier session (CaptureFacts.Delivery).
-const (
-	CaptureDeliveryByReference = "by_reference"
-	CaptureDeliveryDCAPI       = "dc_api"
-)
+// Request delivery of a verifier session served by reference.
+const CaptureDeliveryByReference = "by_reference"
 
 // Notification events an issuer session records (Capture's
 // notification_received event, OpenID4VCI notification endpoint).
@@ -216,12 +172,9 @@ const (
 	notificationCredentialDeleted    = "credential_deleted"
 )
 
-// CaptureFacts is what a Capture session record proves the Wallet did, and
-// the request delivery of a verifier session ("by_reference", "by_value",
-// "plain", "multisigned", "dc_api"; "" for an issuer session).
+// CaptureFacts is what a Capture session record proves the Wallet did.
 type CaptureFacts struct {
-	Wallet   CaptureWallet
-	Delivery string
+	Wallet CaptureWallet
 }
 
 // DescribeCaptureSession reads what a Capture session record, the body of
@@ -242,11 +195,8 @@ func DescribeCaptureSession(record any) CaptureFacts {
 }
 
 func describeVerifierSession(session map[string]any) CaptureFacts {
-	facts := CaptureFacts{Delivery: normalizeString(session["request_delivery"])}
+	var facts CaptureFacts
 	dcAPI, isDCAPI := normalizeJSONObject(session["dc_api"])
-	if isDCAPI {
-		facts.Delivery = CaptureDeliveryDCAPI
-	}
 	status := normalizeString(session["status"])
 	switch {
 	case status == captureStatusPresentationValidated:

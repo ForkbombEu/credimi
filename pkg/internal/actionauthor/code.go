@@ -23,7 +23,7 @@ import (
 // codeHeaderKeys are the keys the header document may carry.
 var codeHeaderKeys = []string{"appId", "env", "name", "tags"}
 
-// codeAllowedCommands is the Maestro command allowlist shared with the runner's validator.
+// codeAllowedCommands is the Maestro command allowlist.
 var codeAllowedCommands = map[string]bool{
 	"launchApp":             true,
 	"tapOn":                 true,
@@ -54,8 +54,8 @@ var codeAllowedCommands = map[string]bool{
 // codeNestedCommands are the commands whose inline `commands` are walked.
 var codeNestedCommands = map[string]bool{"runFlow": true, "retry": true, "repeat": true}
 
-// codeInteractions are the commands that act on the app; the runner's
-// validator uses the same list for the final assertion rule.
+// codeInteractions are the commands that act on the app, as the final
+// assertion rule reads them.
 var codeInteractions = map[string]bool{
 	"tapOn":              true,
 	"doubleTapOn":        true,
@@ -140,6 +140,10 @@ type CodeScope struct {
 	StoreLinks  []string
 	WaitSeconds int
 	FCAF        *FCAFCodeScope
+	// Trusted is set for code a person wrote: the rules that protect against model-written code
+	// (substitutions, header keys and appId allowlist, command allowlist, app targets, openLink
+	// targets) are skipped.
+	Trusted bool
 }
 
 // FCAFCodeScope is the FCAF role an action implements and the package of
@@ -148,6 +152,9 @@ type FCAFCodeScope struct {
 	Role     walletroles.Role
 	Packages map[walletroles.App]string
 }
+
+// HeaderAppID is the package an FCAF action's header appId must name.
+func (s *FCAFCodeScope) HeaderAppID() string { return s.Packages[s.Role.HeaderApp] }
 
 // FCAFAppIDs returns the apps an FCAF role's action may target: the wallet
 // package, plus the browser package when the role's header or launches name
@@ -167,9 +174,68 @@ func FCAFAppIDs(role walletroles.Role, packages map[walletroles.App]string) []st
 	return ids
 }
 
+// ActionCodeScope returns the scope ValidateCode checks an action of the plan
+// spec in, for the selection whose app is packageID: the apps it may target,
+// the plan's parameters, the store pages it may open and its wait; for a plan
+// bound to an FCAF role, the role (CheckFCAFPlan against fcaf, the session's
+// FCAF scope, nil for chat) and its apps instead of store pages. An empty
+// plan (no slot) may target only packageID.
+func ActionCodeScope(
+	spec *Spec,
+	selection Selection,
+	packageID string,
+	fcaf *FCAFScope,
+) (CodeScope, *walletroles.Role, error) {
+	scope := CodeScope{
+		AppIDs:      AllowedAppIDs(packageID, spec.Slot, selection.Platform),
+		Parameters:  ParameterNames(spec.Parameters),
+		StoreLinks:  StoreLinks(spec.Slot, selection.Platform, packageID, selection.StoreURL),
+		WaitSeconds: spec.WaitSeconds,
+	}
+	if spec.FCAFRole == "" {
+		return scope, nil, nil
+	}
+	if fcaf == nil {
+		return CodeScope{}, nil, fmt.Errorf("%w: fcaf_role needs an FCAF session", ErrInvalid)
+	}
+	role, err := CheckFCAFPlan(fcaf, spec)
+	if err != nil {
+		return CodeScope{}, nil, err
+	}
+	roleScope := FCAFRoleCodeScope(role, map[walletroles.App]string{
+		walletroles.AppWallet:  packageID,
+		walletroles.AppBrowser: fcaf.Contract.Reference.AppIDs[walletroles.AppBrowser],
+	})
+	scope.AppIDs, scope.FCAF = roleScope.AppIDs, roleScope.FCAF
+	scope.StoreLinks = nil
+	return scope, &role, nil
+}
+
+// FCAFRoleCodeScope is the code scope of an action of role whose apps are packages.
+func FCAFRoleCodeScope(role walletroles.Role, packages map[walletroles.App]string) CodeScope {
+	return CodeScope{
+		AppIDs:      FCAFAppIDs(role, packages),
+		Parameters:  role.Parameters,
+		WaitSeconds: role.WaitSeconds,
+		FCAF:        &FCAFCodeScope{Role: role, Packages: packages},
+	}
+}
+
 // ValidateCode returns every reason a Maestro action cannot be accepted, once
 // each and in discovery order; an empty result means the action is valid.
 func ValidateCode(code string, scope CodeScope) []string {
+	return validateCode(code, scope, false)
+}
+
+// ValidateExploration returns every reason the agent may not run flow (a
+// header and a command list) while exploring: ValidateCode's rules except
+// those of a whole action (FCAF header app, state condition, tap anchors,
+// screenshots and the final command).
+func ValidateExploration(flow string, scope CodeScope) []string {
+	return validateCode(flow, scope, true)
+}
+
+func validateCode(code string, scope CodeScope, exploration bool) []string {
 	parameters := scope.Parameters
 	docs, err := codeDocuments(code)
 	if err != nil {
@@ -178,15 +244,18 @@ func ValidateCode(code string, scope CodeScope) []string {
 	if problems := codeKeyProblems(docs); len(problems) > 0 {
 		return problems
 	}
+	// Technical need: the pipeline runs a header and a non-empty command list.
 	if len(docs) != 2 {
 		return []string{fmt.Sprintf(
 			"expected two YAML documents (header, `---`, command list), found %d", len(docs))}
 	}
 	v := codeValidator{
-		appIDs:     scope.AppIDs,
-		parameters: parameters,
-		storeLinks: scope.StoreLinks,
-		fcaf:       scope.FCAF,
+		appIDs:      scope.AppIDs,
+		parameters:  parameters,
+		storeLinks:  scope.StoreLinks,
+		fcaf:        scope.FCAF,
+		exploration: exploration,
+		trusted:     scope.Trusted,
 	}
 	header, commands := docs[0], docs[1]
 	if header == nil || header.Kind != yaml.MappingNode {
@@ -198,46 +267,49 @@ func ValidateCode(code string, scope CodeScope) []string {
 		commands = nil
 	}
 
-	var foreign []string
-	foreignSeen := map[string]bool{}
-	guard := v.guard(yamlwalk.NewOnce())
-	for _, doc := range docs {
-		codeStrings(guard, doc, func(text string) {
-			for _, m := range codeSubstitution.FindAllStringSubmatch(text, -1) {
-				ok := strings.HasSuffix(m[0], "}") && codeIdentifier.MatchString(m[1]) &&
-					(slices.Contains(parameters, m[1]) || m[1] == DevicePINVariable)
-				if !ok && !foreignSeen[m[0]] {
-					foreignSeen[m[0]] = true
-					foreign = append(foreign, m[0])
+	if !v.trusted {
+		// Harm from model-written code: Maestro must not evaluate expressions or read the
+		// host environment.
+		var foreign []string
+		foreignSeen := map[string]bool{}
+		guard := v.guard(yamlwalk.NewOnce())
+		for _, doc := range docs {
+			codeStrings(guard, doc, func(text string) {
+				for _, m := range codeSubstitution.FindAllStringSubmatch(text, -1) {
+					ok := strings.HasSuffix(m[0], "}") && codeIdentifier.MatchString(m[1]) &&
+						(slices.Contains(parameters, m[1]) || m[1] == DevicePINVariable)
+					if !ok && !foreignSeen[m[0]] {
+						foreignSeen[m[0]] = true
+						foreign = append(foreign, m[0])
+					}
 				}
-			}
-		})
-	}
-	if len(foreign) > 0 {
-		v.add(fmt.Sprintf("substitutions are not allowed: %s; write literal values or session "+
-			"parameters (Maestro must not evaluate expressions or read the host environment)",
-			codeList(foreign)))
+			})
+		}
+		if len(foreign) > 0 {
+			v.add(fmt.Sprintf("substitutions are not allowed: %s; write literal values or session "+
+				"parameters (Maestro must not evaluate expressions or read the host environment)",
+				codeList(foreign)))
+		}
 	}
 
 	v.header(header)
-	if scope.FCAF != nil {
+	if scope.FCAF != nil && !exploration {
 		v.fcafHeader(header, scope.FCAF)
-		v.fcafLaunch(header, commands, scope.FCAF)
 	}
 
 	v.walk(v.guard(yamlwalk.NewOnce()), commands, "commands", v.command)
-	for _, problem := range codeForeignIDs(v.guard(yamlwalk.NewOnce()), commands, scope.AppIDs) {
-		v.add(problem)
-	}
-	if scope.FCAF != nil {
-		if codeStateCondition(v.guard(yamlwalk.NewOnce()), commands) {
+	if scope.FCAF != nil && !exploration {
+		role := scope.FCAF.Role
+		if fcafRefusesRequest(role) &&
+			codeStateCondition(v.guard(yamlwalk.NewOnce()), commands) {
 			v.add(fcafStateConditionProblem)
 		}
-		v.fcafStart(commands, scope.FCAF.Role)
-		v.fcafTapAnchors(commands, scope.FCAF.Role)
+		v.fcafTapAnchors(commands, role)
 	}
 
-	v.final(code, commands, scope)
+	if !exploration {
+		v.final(code, commands, scope)
+	}
 	if slices.ContainsFunc(v.guards, (*yamlwalk.Guard).Stopped) {
 		v.problems.last(CodeTooLargeProblem)
 	}
@@ -246,12 +318,15 @@ func ValidateCode(code string, scope CodeScope) []string {
 
 // CodeTooLargeProblem refuses an action that a validation walk could not
 // check whole: it spent its yamlwalk budget, so commands it did not reach
-// could hold a problem.
+// could hold a problem. False result: an unchecked command would pass.
 const CodeTooLargeProblem = "the action's commands are too many, or repeat themselves " +
 	"through YAML aliases too often, to be checked; write them out without aliases"
 
 // final checks how the action ends: the outcome assertion of a chat action,
 // the wait of a wait action, and the contract screenshots of an FCAF role.
+// False result: an action that asserts no outcome, or one it reached before
+// acting, passes whatever the wallet did; a wait action that does not wait
+// ends before the wallet answers.
 func (v *codeValidator) final(code string, commands *yaml.Node, scope CodeScope) {
 	waitSeconds := scope.WaitSeconds
 	var lastName string
@@ -302,14 +377,17 @@ func codeWaitProblem(waitSeconds int) string {
 }
 
 // codeValidator collects deduplicated problems for one action, and the
-// guards of its walks.
+// guards of its walks. exploration checks a flow the agent runs while
+// exploring rather than a whole action.
 type codeValidator struct {
-	appIDs     []string
-	parameters []string
-	storeLinks []string
-	fcaf       *FCAFCodeScope
-	problems   codeProblems
-	guards     []*yamlwalk.Guard
+	appIDs      []string
+	parameters  []string
+	storeLinks  []string
+	fcaf        *FCAFCodeScope
+	exploration bool
+	trusted     bool
+	problems    codeProblems
+	guards      []*yamlwalk.Guard
 }
 
 func (v *codeValidator) add(problem string) {
@@ -359,6 +437,9 @@ func (p *codeProblems) full() bool {
 	return len(p.list) >= maxCodeProblems
 }
 
+// header checks the header. Harm: model-written code may name only the apps
+// under test, with no other key. False result: an env that sets a session
+// parameter runs other values than the session's.
 func (v *codeValidator) header(header *yaml.Node) {
 	var extra []string
 	var appID, env *yaml.Node
@@ -380,22 +461,24 @@ func (v *codeValidator) header(header *yaml.Node) {
 			}
 		}
 	}
-	if len(extra) > 0 {
-		sort.Strings(extra)
-		v.add(fmt.Sprintf("header keys not allowed: %s; allowed: %s",
-			codeList(extra), codeList(codeHeaderKeys)))
-	}
-	switch {
-	case !codeIsNull(appID) && !codeIsString(appID):
-		v.add("appId must be a string")
-	case !codeIsString(appID) || !slices.Contains(v.appIDs, appID.Value):
-		v.add(
-			fmt.Sprintf(
-				"header appId must be %s, found %s",
-				codeExpected(v.appIDs),
-				codeRepr(appID),
-			),
-		)
+	if !v.trusted {
+		if len(extra) > 0 {
+			sort.Strings(extra)
+			v.add(fmt.Sprintf("header keys not allowed: %s; allowed: %s",
+				codeList(extra), codeList(codeHeaderKeys)))
+		}
+		switch {
+		case !codeIsNull(appID) && !codeIsString(appID):
+			v.add("appId must be a string")
+		case !codeIsString(appID) || !slices.Contains(v.appIDs, appID.Value):
+			v.add(
+				fmt.Sprintf(
+					"header appId must be %s, found %s",
+					codeExpected(v.appIDs),
+					codeRepr(appID),
+				),
+			)
+		}
 	}
 	if env != nil && env.Kind == yaml.MappingNode {
 		var shadowed []string
@@ -415,6 +498,8 @@ func (v *codeValidator) header(header *yaml.Node) {
 
 // walk visits every command, nested ones included, as (name, argument, location);
 // guard bounds it (yamlwalk), and it stops once the problem list is full.
+// Technical need: only inline nested commands are checked, and the pipeline
+// ships no flow files.
 func (v *codeValidator) walk(
 	guard *yamlwalk.Guard,
 	commands *yaml.Node,
@@ -455,6 +540,11 @@ func (v *codeValidator) walk(
 	}
 }
 
+// command checks one command. Harm: model-written code runs only allowed
+// commands on the apps under test. False result: an assertTrue that is not a
+// deliberate failure passes on a condition Credimi cannot read. Technical
+// need: later FCAF steps run on the state a clearState would wipe, and the
+// pipeline stores screenshots under their names.
 func (v *codeValidator) command(name string, arg *yaml.Node, where string) {
 	if v.fcaf != nil && name == "assertTrue" {
 		if !codeIsDeliberateFailure(arg) {
@@ -463,7 +553,7 @@ func (v *codeValidator) command(name string, arg *yaml.Node, where string) {
 		}
 		return
 	}
-	if !codeAllowedCommands[name] && (v.fcaf == nil || name != "stopApp") {
+	if !v.trusted && !codeAllowedCommands[name] && (v.fcaf == nil || name != "stopApp") {
 		v.add(fmt.Sprintf("%s: command `%s` is not allowed", where, name))
 		return
 	}
@@ -473,6 +563,9 @@ func (v *codeValidator) command(name string, arg *yaml.Node, where string) {
 			v.fcaf.Role.Injected != walletroles.InjectedReset &&
 			!codeKeepsState(codeLookup(arg, "clearState")) {
 			v.add(where + ": only the FCAF reset role clears the app state")
+		}
+		if v.trusted {
+			return
 		}
 		target := arg
 		if arg != nil && arg.Kind == yaml.MappingNode {
@@ -495,7 +588,9 @@ func (v *codeValidator) command(name string, arg *yaml.Node, where string) {
 			)
 		}
 	case "openLink":
-		v.openLink(arg, where)
+		if !v.trusted {
+			v.openLink(arg, where)
+		}
 	case "takeScreenshot":
 		path := arg
 		if arg != nil && arg.Kind == yaml.MappingNode {
@@ -508,6 +603,8 @@ func (v *codeValidator) command(name string, arg *yaml.Node, where string) {
 	}
 }
 
+// openLink checks a link. Harm: model-written code opens only the session's
+// parameters or the wallet's store page.
 func (v *codeValidator) openLink(arg *yaml.Node, where string) {
 	link := arg
 	if arg != nil && arg.Kind == yaml.MappingNode {
@@ -578,8 +675,9 @@ func codeDocuments(code string) ([]*yaml.Node, error) {
 }
 
 // codeKeyProblems refuses duplicate mapping keys and merge keys in every
-// document, in document order: either makes the mapping Credimi checks differ
-// from the one Maestro runs. Aliased nodes are checked where they are defined.
+// document, in document order. False result: either makes the mapping Credimi
+// checks differ from the one Maestro runs. Aliased nodes are checked where
+// they are defined.
 func codeKeyProblems(docs []*yaml.Node) []string {
 	var problems codeProblems
 	add := problems.add
@@ -826,56 +924,6 @@ func codeStrings(guard *yamlwalk.Guard, node *yaml.Node, visit func(string)) {
 	}
 }
 
-// codeIDPackage captures the package of an Android resource id such as
-// `com.example:id/name`; `android:id/...` has no dot, so it never matches.
-var codeIDPackage = regexp.MustCompile(`^([A-Za-z][A-Za-z0-9_]*(?:\.[A-Za-z0-9_]+)+):id/`)
-
-// codeForeignIDs refuses every string `id` of a mapping, at any depth of the
-// commands (`when:` conditions, nested bodies and relative selectors
-// included), whose package is not one of appIDs: such ids, like a keyboard's
-// keys, break on another device. One problem per package, in discovery order,
-// naming its first id. guard bounds the walk; a yamlwalk.NewOnce guard walks
-// each node once.
-func codeForeignIDs(guard *yamlwalk.Guard, commands *yaml.Node, appIDs []string) []string {
-	var problems []string
-	packages := map[string]bool{}
-	var visit func(*yaml.Node)
-	visit = func(node *yaml.Node) {
-		node = codeResolve(node)
-		if !guard.Enter(node) {
-			return
-		}
-		defer guard.Leave(node)
-		if node.Kind == yaml.MappingNode {
-			if !guard.Pay(node) {
-				return
-			}
-			for i := 0; i+1 < len(node.Content); i += 2 {
-				key, value := codeResolve(node.Content[i]), codeResolve(node.Content[i+1])
-				if !codeIsString(key) || key.Value != "id" || !codeIsString(value) {
-					continue
-				}
-				m := codeIDPackage.FindStringSubmatch(value.Value)
-				if m == nil || slices.Contains(appIDs, m[1]) || packages[m[1]] {
-					continue
-				}
-				packages[m[1]] = true
-				problems = append(
-					problems,
-					"selector id \""+value.Value+"\" belongs to another app ("+
-						m[1]+"); target the wallet's own elements, or tap the on-screen keyboard's "+
-						"keys by their text (e.g. tapOn: \"4\")",
-				)
-			}
-		}
-		for _, child := range node.Content {
-			visit(child)
-		}
-	}
-	visit(commands)
-	return problems
-}
-
 // codeLookup returns the value of key in a mapping node, or nil.
 func codeLookup(mapping *yaml.Node, key string) *yaml.Node {
 	for i := 0; i+1 < len(mapping.Content); i += 2 {
@@ -901,7 +949,7 @@ func codeIsNull(node *yaml.Node) bool {
 	return node == nil || (node.Kind == yaml.ScalarNode && node.Tag == "!!null")
 }
 
-// codeRepr renders a YAML value like the runner's Python messages: 'text' or None.
+// codeRepr renders a YAML value like Python: 'text' or None.
 func codeRepr(node *yaml.Node) string {
 	switch {
 	case node == nil || (node.Kind == yaml.ScalarNode && node.Tag == "!!null"):
@@ -937,73 +985,25 @@ func codeExpected(ids []string) string {
 }
 
 // fcafHeader requires the header appId of an FCAF action to be the package
-// of the role's header app.
+// of the role's header app. Technical need: the pipeline launches that app.
 func (v *codeValidator) fcafHeader(header *yaml.Node, scope *FCAFCodeScope) {
-	if header == nil {
+	if header == nil || scope.HeaderAppID() == "" {
 		return
 	}
 	appID := codeLookup(header, "appId")
-	want := scope.Packages[scope.Role.HeaderApp]
+	want := scope.HeaderAppID()
 	if codeIsString(appID) && appID.Value != want {
 		v.add(fmt.Sprintf("header appId must be '%s' for the FCAF role %s, found '%s'",
 			want, scope.Role.Name, appID.Value))
 	}
 }
 
-// fcafLaunch requires a role that launches the wallet to run, at top level, a
-// launchApp whose target is the wallet package: its scalar argument, else its
-// appId, else the header appId. A role that launches nothing must not run one:
-// it starts like its reference flow.
-func (v *codeValidator) fcafLaunch(header, commands *yaml.Node, scope *FCAFCodeScope) {
-	wallet := scope.Packages[walletroles.AppWallet]
-	if commands == nil || wallet == "" {
-		return
-	}
-	launchesWallet := slices.Contains(scope.Role.LaunchApps, walletroles.AppWallet)
-	if !launchesWallet && len(scope.Role.LaunchApps) > 0 {
-		return
-	}
-	headerApp := ""
-	if header != nil {
-		if appID := codeLookup(header, "appId"); codeIsString(appID) {
-			headerApp = appID.Value
-		}
-	}
-	launched := false
-	guard := v.guard(yamlwalk.New())
-	for _, item := range commands.Content {
-		if !guard.Pay(item) {
-			return
-		}
-		name, arg, ok := codeCommand(item)
-		if !ok || name != "launchApp" {
-			continue
-		}
-		target := headerApp
-		switch {
-		case codeIsString(arg):
-			target = arg.Value
-		case arg != nil && arg.Kind == yaml.MappingNode:
-			if appID := codeLookup(arg, "appId"); codeIsString(appID) {
-				target = appID.Value
-			}
-		}
-		if target == wallet {
-			launched = true
-			break
-		}
-	}
-	switch {
-	case launchesWallet && !launched:
-		v.add("the role launches the wallet: start the action with launchApp of " + wallet)
-	case !launchesWallet && launched:
-		v.add("the role does not launch the wallet: start like the reference, without launchApp")
-	}
-}
-
-// fcafStateConditionProblem refuses a screen detected by a control's state:
-// the wallet's no-match notice shares the consent screen's title and offers
-// an enabled Share button, so only the listed data tells them apart.
+// fcafStateConditionProblem refuses, in a role that must refuse a request
+// (strict-rejection), a screen detected by a control's state: the wallet's
+// no-match notice shares the consent screen's title and offers an enabled
+// Share button, so only the listed data tells them apart. Taking the notice for
+// the consent screen fails a compliant wallet, and only the step's facts would
+// show it: a false result.
 const fcafStateConditionProblem = "a when condition checks the state of a control " +
 	"(enabled, checked, focused or selected); identify the screen by what it lists, " +
 	"e.g. the requested data on a consent screen"
@@ -1046,47 +1046,6 @@ func codeStateCondition(guard *yamlwalk.Guard, commands *yaml.Node) bool {
 	return found(commands)
 }
 
-// fcafStartProblem refuses an action that does not stop the app first when
-// the role's reference flow does.
-func fcafStartProblem(role string) string {
-	return "the reference flow of " + role + " starts by stopping the app; start the action " +
-		"with stopApp, or launchApp without stopApp: false"
-}
-
-// fcafStart requires the first command to stop the app when the first command
-// of the role's reference flow does.
-func (v *codeValidator) fcafStart(commands *yaml.Node, role walletroles.Role) {
-	if commands == nil {
-		return
-	}
-	docs, err := codeDocuments(role.ReferenceCode)
-	if err != nil || len(docs) != 2 || docs[1] == nil || docs[1].Kind != yaml.SequenceNode ||
-		len(docs[1].Content) == 0 {
-		return
-	}
-	if codeStopsApp(docs[1].Content[0]) && !codeStopsApp(commands.Content[0]) {
-		v.add(fcafStartProblem(role.Name))
-	}
-}
-
-// codeStopsApp reports whether a command stops the app: stopApp, or launchApp,
-// which stops the app first unless its `stopApp` is the plain scalar `false`.
-func codeStopsApp(item *yaml.Node) bool {
-	name, arg, ok := codeCommand(item)
-	switch {
-	case !ok:
-		return false
-	case name == "stopApp":
-		return true
-	case name != "launchApp":
-		return false
-	case arg == nil || arg.Kind != yaml.MappingNode:
-		return true
-	}
-	value, ok := codePlainScalar(codeLookup(arg, "stopApp"), "!!bool")
-	return !ok || value != "false"
-}
-
 // fcafTapAnchorProblem refuses a tap whose screen is identified only by the
 // control it taps: the wallet's no-match notice offers the same Share control
 // as its consent screen, so only what the screen lists tells them apart.
@@ -1096,16 +1055,24 @@ func fcafTapAnchorProblem(text string) string {
 		"data), as the reference flow does"
 }
 
-// fcafTapAnchors refuses, in a role that shares or must refuse a request
-// (presents > 0 or strict-rejection, never a role that accepts an offer), a
+// fcafRefusesRequest reports whether role's action must refuse the request
+// (outcome strict-rejection, issuing no credential): only there can the
+// wallet's no-match notice pass for the consent screen.
+func fcafRefusesRequest(role walletroles.Role) bool {
+	return !role.IssuesCredential && role.Outcome == walletroles.OutcomeRejection
+}
+
+// fcafTapAnchors refuses, in a role that must refuse a request
+// (outcome strict-rejection, issuing no credential), a
 // text tapOn whose screen is identified only by the tapped text (whenTaps), or
 // whose strict anchors since the previous interaction (assertVisible,
-// extendedWaitUntil visible, scrollUntilVisible) all list the text. Commands
-// are read in run order with every runFlow, retry and repeat body inlined; an
-// anchor not on a text is another anchor.
+// extendedWaitUntil visible, scrollUntilVisible) all list the text. Mistaking
+// the no-match notice for the consent screen fails a compliant wallet, and only
+// the step's facts would show it: a false result. Commands are read in run order with every
+// runFlow, retry and repeat body inlined; an anchor not on a text is another
+// anchor.
 func (v *codeValidator) fcafTapAnchors(commands *yaml.Node, role walletroles.Role) {
-	if role.IssuesCredential ||
-		(role.Presents == 0 && role.Outcome != walletroles.OutcomeRejection) {
+	if !fcafRefusesRequest(role) {
 		return
 	}
 	v.whenTaps(newCodeTapScan(v.guard(yamlwalk.New())), commands)
@@ -1407,10 +1374,12 @@ var fcafScreenshotPhrases = map[walletroles.ScreenshotCondition]string{
 }
 
 // fcafScreenshots checks the screenshots of an FCAF action against its role:
-// a silent role takes none, another role stores at least one unless it
-// waits, every contract screenshot is stored under its condition, and the
-// other names fit the role's diagnostic name budget. A walk that stops checks
-// nothing: a screenshot it did not reach would read as missing.
+// a silent role takes none, every contract screenshot is stored under its
+// condition (a while-screen one under a runFlow when that names a screen), and
+// the other names fit the role's diagnostic name budget. Technical need: the
+// FCAF tests read these screenshots, and the names must fit the pipeline's
+// step ids. A walk that stops checks nothing: a screenshot it did not reach
+// would read as missing.
 func (v *codeValidator) fcafScreenshots(code string, role walletroles.Role) {
 	guard := v.guard(yamlwalk.New())
 	conditions, err := walletroles.ScreenshotConditions(guard, code)
@@ -1423,12 +1392,6 @@ func (v *codeValidator) fcafScreenshots(code string, role walletroles.Role) {
 		}
 		return
 	}
-	if role.Outcome != walletroles.OutcomeWait && len(conditions) == 0 {
-		v.add(fmt.Sprintf(
-			"the FCAF role %s must store at least one screenshot of the screen it reached",
-			role.Name,
-		))
-	}
 	contract := make(map[string]bool, len(role.Screenshots))
 	for _, shot := range role.Screenshots {
 		contract[shot.Name] = true
@@ -1438,14 +1401,20 @@ func (v *codeValidator) fcafScreenshots(code string, role walletroles.Role) {
 				role.Name, shot.Name, shot.When, shot.Screen))
 			continue
 		}
-		if slices.ContainsFunc(recorded, func(c walletroles.ScreenshotCondition) bool {
-			return c != shot.When
-		}) {
+		switch {
+		case slices.ContainsFunc(recorded, func(t walletroles.ScreenshotTake) bool {
+			return t.Condition != shot.When
+		}):
 			phrase := fcafScreenshotPhrases[shot.When]
 			if strings.Contains(phrase, "%s") {
 				phrase = fmt.Sprintf(phrase, shot.Screen)
 			}
 			v.add(fmt.Sprintf("screenshot %s must be taken %s", shot.Name, phrase))
+		case shot.When == walletroles.ScreenshotWhileScreen &&
+			slices.ContainsFunc(recorded, func(t walletroles.ScreenshotTake) bool {
+				return !t.NamesScreen
+			}):
+			v.add(fcafLooseWhileScreenProblem(shot.Name))
 		}
 	}
 	names := make([]string, 0, len(conditions))
@@ -1464,6 +1433,17 @@ func (v *codeValidator) fcafScreenshots(code string, role walletroles.Role) {
 			))
 		}
 	}
+}
+
+// fcafLooseWhileScreenProblem refuses a while-screen contract screenshot not
+// taken under a runFlow when that names a screen: its condition decides the
+// verdict, so text on any screen must not satisfy it (a false result).
+func fcafLooseWhileScreenProblem(name string) string {
+	return "screenshot " + name + " decides the verdict while its screen is shown: take it inside " +
+		"runFlow when: visible with that screen's own words or a literal id, not a pattern: each `|` " +
+		"alternative a literal of at least 3 characters (5 between a leading and a trailing `.*`) " +
+		"with ( ) [ ] { } . * + ? ^ $ | \\ escaped, at most a leading or trailing `.*`, matching no " +
+		"unrelated text"
 }
 
 // codeIsDeliberateFailure reports whether an assertTrue argument always
@@ -1497,221 +1477,6 @@ func codeIsDeliberateFailure(arg *yaml.Node) bool {
 		}
 	}
 	return codeLookup(arg, "condition") != nil
-}
-
-// WalletCheckFailureMaestroText is what Maestro prints when an unlabelled wallet check
-// (assertTrue: false) fails the flow.
-const WalletCheckFailureMaestroText = "Assert that false is true"
-
-// WalletCheckFailureCommands returns, in command order, what Maestro prints (a command's label
-// when it has one, else its description) when one of the wallet checks of an action for a role
-// whose outcome is outcome fails the flow. A wallet check fails only when the wallet does what
-// the role forbids, never because the action is wrong:
-//   - an assertTrue: false (or assertTrue: {condition: "false", label}) inside the commands of a
-//     runFlow with `when:`, at any depth: that branch runs only on the forbidden screen;
-//     unlabelled, it prints WalletCheckFailureMaestroText;
-//   - a labelled assertion in such a branch, after the last interaction of its list, when its
-//     list or an ancestor list within the branch holds such an assertTrue: false (such as an
-//     assertNotVisible that the wallet did not complete the presentation);
-//   - for a strict-rejection role, every non-optional assertNotVisible: it fails only when the
-//     forbidden text is on screen; unlabelled, it prints codeNotVisibleText.
-//
-// A label used by more than one command is ignored: another command would print it too. Code
-// that does not parse, or has no command list (the second document), has none, and so has code
-// whose label count or check walk spends its yamlwalk budget: an unseen command could share a
-// label, so no failure is read as a wallet check.
-func WalletCheckFailureCommands(code string, outcome walletroles.Outcome) []string {
-	docs, err := codeDocuments(code)
-	if err != nil || len(docs) < 2 {
-		return nil
-	}
-	counter := yamlwalk.NewOnce()
-	labels := map[string]int{}
-	codeCountLabels(counter, docs[1], labels)
-	w := codeWalletChecks{outcome: outcome, guard: yamlwalk.New()}
-	w.walk(docs[1], false, false)
-	if counter.Stopped() || w.guard.Stopped() {
-		return nil
-	}
-	var texts []string
-	seen := map[string]bool{}
-	for _, c := range w.checks {
-		if (!c.labeled || labels[c.text] == 1) && !seen[c.text] {
-			seen[c.text] = true
-			texts = append(texts, c.text)
-		}
-	}
-	return texts
-}
-
-// codeCountLabels counts, into labels, the label of every command of a
-// command list and its nested bodies, each list once (yamlwalk.NewOnce).
-func codeCountLabels(guard *yamlwalk.Guard, list *yaml.Node, labels map[string]int) {
-	if list == nil || list.Kind != yaml.SequenceNode || !guard.Enter(list) {
-		return
-	}
-	defer guard.Leave(list)
-	for _, item := range list.Content {
-		if !guard.Pay(item) {
-			return
-		}
-		name, arg, ok := codeCommand(item)
-		if !ok {
-			continue
-		}
-		if label := codeCommandLabel(arg); label != "" {
-			labels[label]++
-		}
-		if codeNestedCommands[name] && arg != nil && arg.Kind == yaml.MappingNode {
-			codeCountLabels(guard, codeLookup(arg, "commands"), labels)
-		}
-	}
-}
-
-// codeWalletCheck is one wallet check's text, labeled when it is a label.
-type codeWalletCheck struct {
-	text    string
-	labeled bool
-}
-
-// codeWalletChecks collects the wallet checks of one action
-// (WalletCheckFailureCommands).
-type codeWalletChecks struct {
-	outcome walletroles.Outcome
-	guard   *yamlwalk.Guard
-	checks  []codeWalletCheck
-}
-
-// walk collects the wallet checks of a command list and its nested bodies.
-// conditional: the list is inside the commands of a runFlow with `when:`;
-// checked: an ancestor list within that runFlow holds a deliberate failure.
-func (w *codeWalletChecks) walk(list *yaml.Node, conditional, checked bool) {
-	if list == nil || list.Kind != yaml.SequenceNode || !w.guard.Enter(list) {
-		return
-	}
-	defer w.guard.Leave(list)
-	last := -1
-	for i, item := range list.Content {
-		if !w.guard.Pay(item) {
-			return
-		}
-		name, arg, ok := codeCommand(item)
-		if !ok {
-			continue
-		}
-		if conditional && name == "assertTrue" && codeIsDeliberateFailure(arg) {
-			checked = true
-		}
-		if codeInteractions[name] || name == "launchApp" ||
-			codeNestedCommands[name] && codeInteracts(w.guard, []*yaml.Node{item}) {
-			last = i
-		}
-	}
-	if w.guard.Stopped() {
-		return
-	}
-	for i, item := range list.Content {
-		name, arg, ok := codeCommand(item)
-		if !ok {
-			continue
-		}
-		w.command(name, arg, conditional, checked && i > last)
-		if codeNestedCommands[name] && arg != nil && arg.Kind == yaml.MappingNode {
-			w.walk(codeLookup(arg, "commands"),
-				conditional || name == "runFlow" && codeLookup(arg, "when") != nil, checked)
-			if w.guard.Stopped() {
-				return
-			}
-		}
-	}
-}
-
-// command collects the command when it is a wallet check; settled: it sits
-// after the last interaction of a list that holds, or has an ancestor within
-// the conditional runFlow that holds, a deliberate failure.
-func (w *codeWalletChecks) command(name string, arg *yaml.Node, conditional, settled bool) {
-	label := codeCommandLabel(arg)
-	switch {
-	case name == "assertTrue" && codeIsDeliberateFailure(arg):
-		if !conditional {
-			return
-		}
-		if label == "" {
-			w.checks = append(w.checks, codeWalletCheck{WalletCheckFailureMaestroText, false})
-			return
-		}
-		w.checks = append(w.checks, codeWalletCheck{label, true})
-	case name == "assertNotVisible" && w.outcome == walletroles.OutcomeRejection &&
-		codeHolds(arg):
-		if label != "" {
-			w.checks = append(w.checks, codeWalletCheck{label, true})
-		} else if text, ok := codeNotVisibleText(arg); ok {
-			w.checks = append(w.checks, codeWalletCheck{text, false})
-		}
-	case label != "" && strings.HasPrefix(name, "assert") && settled:
-		w.checks = append(w.checks, codeWalletCheck{label, true})
-	}
-}
-
-// codeCommandLabel returns the trimmed string label of a command's mapping
-// argument, "" when it has none.
-func codeCommandLabel(arg *yaml.Node) string {
-	if arg == nil || arg.Kind != yaml.MappingNode {
-		return ""
-	}
-	if label := codeLookup(arg, "label"); codeIsString(label) {
-		return strings.TrimSpace(label.Value)
-	}
-	return ""
-}
-
-// codeNotVisibleText returns what Maestro prints for an unlabelled
-// assertNotVisible whose selector is a text, an id, or both: `Assert that
-// "<text>", id: <id> is not visible`, text and id as written (a regex too).
-// Maestro cli-2.13.0 builds it in AssertConditionCommand.originalDescription
-// ("Assert that ${condition.description()}"), Condition.description()
-// ("${it.description()} is not visible") and ElementSelector.description()
-// ("\"$textRegex\"", "id: $idRegex", joined by ", "). Any other selector key
-// has no text here.
-func codeNotVisibleText(arg *yaml.Node) (string, bool) {
-	var text, id *yaml.Node
-	switch {
-	case codeIsString(arg):
-		text = arg
-	case arg != nil && arg.Kind == yaml.MappingNode:
-		for i := 0; i+1 < len(arg.Content); i += 2 {
-			key, value := codeResolve(arg.Content[i]), codeResolve(arg.Content[i+1])
-			switch {
-			case !codeIsString(key):
-				return "", false
-			case key.Value == "text":
-				text = value
-			case key.Value == "id":
-				id = value
-			case key.Value != "label" && key.Value != "optional":
-				return "", false
-			}
-		}
-	default:
-		return "", false
-	}
-	var parts []string
-	if text != nil {
-		if !codeIsString(text) {
-			return "", false
-		}
-		parts = append(parts, "\""+text.Value+"\"")
-	}
-	if id != nil {
-		if !codeIsString(id) {
-			return "", false
-		}
-		parts = append(parts, "id: "+id.Value)
-	}
-	if len(parts) == 0 {
-		return "", false
-	}
-	return "Assert that " + strings.Join(parts, ", ") + " is not visible", true
 }
 
 // codeKeepsState reports whether a launchApp clearState value keeps the app

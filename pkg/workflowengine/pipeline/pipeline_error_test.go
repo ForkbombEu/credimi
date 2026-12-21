@@ -11,16 +11,15 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/forkbombeu/credimi/pkg/internal/actionauthor"
 	"github.com/forkbombeu/credimi/pkg/internal/errorcodes"
 	internalpipeline "github.com/forkbombeu/credimi/pkg/internal/pipeline"
 	"github.com/forkbombeu/credimi/pkg/workflowengine"
+	"github.com/forkbombeu/credimi/pkg/workflowengine/maestroflow"
 	"github.com/stretchr/testify/require"
 )
 
 func TestPipelineFailureBudgetPreservesMobileDiagnostics(t *testing.T) {
-	const command = "Tap on secret-value"
-	stdout := command + "... FAILED\n" + strings.Repeat("ignored\n", 50)
+	stdout := strings.Repeat("ignored secret-value\n", 50)
 	for i := range 40 {
 		stdout += fmt.Sprintf("line %d secret-value\n", i)
 	}
@@ -34,6 +33,17 @@ func TestPipelineFailureBudgetPreservesMobileDiagnostics(t *testing.T) {
 				"args":   []string{"-e", "LABEL=secret-value"},
 				"stdout": stdout,
 				"raw":    strings.Repeat("x", 1<<20),
+				maestroflow.ReportKey: maestroflow.Report{
+					Commands: []maestroflow.Command{
+						{Description: "Tap on secret-value", Status: maestroflow.StatusFailed},
+					},
+					FailedCommand: "Tap on secret-value",
+					UnhandledLink: &maestroflow.UnhandledLink{
+						Command:    "Open secret-value",
+						Parameters: []string{"LABEL"},
+						Scheme:     "openid4vp",
+					},
+				},
 			},
 		}),
 	)
@@ -46,9 +56,15 @@ func TestPipelineFailureBudgetPreservesMobileDiagnostics(t *testing.T) {
 	require.NoError(t, marshalErr)
 	require.NotContains(t, string(data), "secret-value")
 	require.NotContains(t, got[0].Details, "raw")
-	text := got[0].Details["stdout"].(string)
-	require.Equal(t, "Tap on ${LABEL}", actionauthor.FailedMaestroCommand(text))
-	_, tail := actionauthor.MaestroFailure(text)
+	report := maestroflow.Decode(got[0].Details[maestroflow.ReportKey])
+	require.NotNil(t, report)
+	require.Equal(t, "Tap on ${LABEL}", report.FailedCommand)
+	require.Equal(t, &maestroflow.UnhandledLink{
+		Command:    "Open ${LABEL}",
+		Parameters: []string{"LABEL"},
+		Scheme:     "openid4vp",
+	}, report.UnhandledLink)
+	tail := got[0].Details["stdout"].(string)
 	require.Len(t, strings.Split(tail, "\n"), 40)
 	require.True(t, strings.HasPrefix(tail, "line 0 ${LABEL}\n"))
 	require.True(t, strings.HasSuffix(tail, "line 39 ${LABEL}"))

@@ -17,10 +17,12 @@ import (
 	"time"
 
 	"github.com/forkbombeu/credimi/pkg/fcaf/aggregate"
+	"github.com/forkbombeu/credimi/pkg/fcaf/validators"
 	"github.com/forkbombeu/credimi/pkg/fcaf/walletroles"
 	"github.com/forkbombeu/credimi/pkg/internal/canonify"
 	"github.com/forkbombeu/credimi/pkg/internal/errorcodes"
 	"github.com/forkbombeu/credimi/pkg/internal/pipeline"
+	"github.com/forkbombeu/credimi/pkg/workflowengine/maestroflow"
 	"github.com/pocketbase/dbx"
 	"github.com/pocketbase/pocketbase/core"
 	"github.com/pocketbase/pocketbase/tools/types"
@@ -31,19 +33,32 @@ const (
 	// FCAFRunOK: the step running the action completed, or failed in a later
 	// action of its flow.
 	FCAFRunOK = "ok"
-	// FCAFRunFailing: the step failed in a Maestro flow (maestroFlowFailed)
-	// inside this action.
+	// FCAFRunFailing: the step failed in a Maestro command of this action
+	// (its flow report's failed command, or an openLink no app handles).
 	FCAFRunFailing = "failing"
-	// FCAFRunNotRun: the step did not run, failed before or after this
-	// action, or failed for another reason than its Maestro flow.
+	// FCAFRunNotRun: the action did not run, or its step failed without a
+	// Maestro command of its own (FCAFStepOutcome.NotRunReason says which).
 	FCAFRunNotRun = "not_run"
-	// FCAFRunFinding: no step of the action is broken and one is a wallet
-	// finding (FCAFStepWalletFinding). Only coverage sets it, when reading a
-	// run; reports never store it.
-	FCAFRunFinding = "finding"
-	// FCAFRunUnjudged: no step of the action is broken or a wallet finding,
-	// and one can't be judged (FCAFStepUnjudged). Only coverage sets it.
-	FCAFRunUnjudged = "unjudged"
+)
+
+// Why a wallet action is not_run (FCAFStepOutcome.NotRunReason).
+const (
+	// FCAFNotRunNotReached: the step never ran: skipped, or after a failed
+	// step of its linked block.
+	FCAFNotRunNotReached = "not_reached"
+	// FCAFNotRunDeviceDisconnected: the device was lost during the flow
+	// (CRE316).
+	FCAFNotRunDeviceDisconnected = "device_disconnected"
+	// FCAFNotRunNoMaestroCommand: the step failed without a Maestro command
+	// to name: an activity timeout, a lost result, an unhandled link of no
+	// parameter.
+	FCAFNotRunNoMaestroCommand = "no_maestro_command"
+	// FCAFNotRunEarlierAction: an earlier action of the step's composed flow
+	// failed.
+	FCAFNotRunEarlierAction = "earlier_action_failed"
+	// FCAFNotRunKeyAttestation: the action failed in a scenario that keeps
+	// key attestation, in a run that issued jwt-proof credentials.
+	FCAFNotRunKeyAttestation = "key_attestation_required"
 )
 
 // fcafPipelineNamePrefix names a wallet's FCAF relying-party pipeline.
@@ -79,28 +94,27 @@ func FCAFWalletPath(selection Selection) string {
 }
 
 // FCAFStepResult is how a main step of a pipeline run ended: Completed, or
-// failed with the failure's Code and the Maestro output (Stdout) of a mobile
-// step. A step that did not run has neither. Output is a completed step's
-// output (the session record a Capture fetch read, for one). OpenedLinks are
-// the step parameters whose link a mobile step's flow opened (nil: unknown).
+// failed with the failure's Code. A step that did not run has neither.
+// Output is a completed step's output (the session record a Capture fetch
+// read, for one). Flow is the Maestro flow report of a mobile step (nil:
+// unknown).
 type FCAFStepResult struct {
-	Completed   bool
-	Failed      bool
-	Code        string
-	Stdout      string
-	Output      any
-	OpenedLinks map[string]FCAFOpenedLink
+	Completed bool
+	Failed    bool
+	Code      string
+	Output    any
+	Flow      *maestroflow.Report
 }
 
 // FCAFStepOutcome is how one wallet action of a pipeline step did: the
 // role it runs, the step, the scenario fixture the step belongs to
-// (<scenario file>#<scenario step id>) and its status. For an ok or failing
-// action, Wallet is what Capture proves the wallet did with the session its
-// link opened (validators.CaptureWallet, after the run's adjustments), Stop
-// where a failing action stopped (FCAFStop*), and Verdict the step's
-// verdict (JudgeFCAFStep; empty for a role the contract does not know). A
-// failing step is unjudged, whatever its facts, when an earlier wallet step
-// of its scenario failed or did not run: the wallet's state is then unknown.
+// (<scenario file>#<scenario step id>), its status, the Maestro command a
+// failing action stopped at, why a not_run action did not run, whether a
+// failing action stopped at an openLink no app on the device handles
+// (UnhandledLink: the wallet does not register the link's scheme), and Wallet,
+// what Capture recorded the wallet doing with the session the action's
+// parameters open (validators.DescribeCaptureSession of its first completed
+// read-back; empty without one, or when Capture cannot tell).
 type FCAFStepOutcome struct {
 	StepID        string `json:"step_id"`
 	Action        string `json:"action"`
@@ -108,9 +122,9 @@ type FCAFStepOutcome struct {
 	FixtureID     string `json:"fixture_id"`
 	Status        string `json:"status"`
 	FailedCommand string `json:"failed_command,omitempty"`
+	NotRunReason  string `json:"not_run_reason,omitempty"`
+	UnhandledLink bool   `json:"unhandled_link,omitempty"`
 	Wallet        string `json:"wallet,omitempty"`
-	Stop          string `json:"stop,omitempty"`
-	Verdict       string `json:"verdict,omitempty"`
 }
 
 // FCAFRoleOutcomes is the role_outcomes of a stored FCAF report: how each
@@ -119,55 +133,6 @@ type FCAFRoleOutcomes struct {
 	// WalletPrefix is "<org>/<wallet>/" of the wallet the pipeline runs.
 	WalletPrefix string            `json:"wallet_prefix"`
 	Steps        []FCAFStepOutcome `json:"steps"`
-}
-
-// maestroLabelFailed is the line Maestro prints when the `runFlow` block of
-// an action of a composed flow failed (pipeline.ActionFlowLabelPrefix).
-var maestroLabelFailed = regexp.MustCompile(
-	`^\s*` + regexp.QuoteMeta(pipeline.ActionFlowLabelPrefix) + `(.+?)\.\.\. FAILED\s*$`,
-)
-
-// maestroLabelCompleted is the line Maestro prints when the `runFlow` block
-// of an action of a composed flow completed.
-var maestroLabelCompleted = regexp.MustCompile(
-	`^\s*` + regexp.QuoteMeta(pipeline.ActionFlowLabelPrefix) + `(.+?)\.\.\. COMPLETED\s*$`,
-)
-
-// maestroCommandCrash is the line Maestro prints when a command ends in an
-// exception instead of a result (cli-2.13.0: the command, "...", then the
-// exception), such as AndroidDriver.openLink's
-// maestro.android.AndroidOperationFailedException: the command, possibly
-// empty (a label that ends in a line break).
-var maestroCommandCrash = regexp.MustCompile(
-	`^\s*(.*?)\.\.\.(?:[a-z][a-z0-9_]*\.)+[A-Z][A-Za-z0-9_]*(?:Exception|Error)\b`,
-)
-
-// maestroOpenParameter is how Maestro describes a direct openLink of a
-// parameter: "Open ${<name>}", with its optional " with auto verification".
-// An open in the browser is not the wallet's: the browser failing to start
-// says nothing about the wallet's schemes.
-var maestroOpenParameter = regexp.MustCompile(
-	`^Open \$\{([A-Za-z0-9_]+)\}(?: with auto verification)?$`,
-)
-
-// androidNoHandler is the error of Android's `am start` when no installed
-// app handles a VIEW intent, with the scheme of the link it could not open.
-var androidNoHandler = regexp.MustCompile(
-	`^Error: Activity not started, unable to resolve Intent \{ act=android\.intent\.action\.VIEW` +
-		` dat=([A-Za-z][A-Za-z0-9+.-]*):`,
-)
-
-// maestroResultLine is any command result Maestro prints; none follows the
-// crash that ends a flow.
-var maestroResultLine = regexp.MustCompile(`\.\.\. (?:COMPLETED|FAILED|SKIPPED|WARNED)\s*$`)
-
-// fcafUnhandledOpen is an openLink of a parameter that ended a flow because
-// no app on the device handles the link (unhandledOpenLink): the command,
-// the parameter's name and the scheme Android could not resolve.
-type fcafUnhandledOpen struct {
-	Command   string
-	Parameter string
-	Scheme    string
 }
 
 // injectedIssuance is the step ID, after its scenario prefix, of a PID
@@ -188,21 +153,15 @@ const injectedReset = "reset-wallet"
 // reset); its actions are those under the same "<org>/<wallet>/" prefix.
 // roleOf names an action's FCAF role ("" or a nil roleOf: the path's base
 // name). scenarioFiles maps a scenario's step ID prefix
-// (aggregate.ScenarioPrefix) to its file name. Each ok or failing action
-// gets its facts and verdict (fcafStepJudge): walletChecks gives the failed
-// commands of an action's wallet checks (nil: none), contract the outcome of
-// its role (nil, or an unknown role: no verdict); whether its link opened
-// comes from its step's OpenedLinks. A failing step with a verdict becomes
-// unjudged when an earlier wallet step of its scenario (the fixture's
-// scenario file; the prelude has none) is failing or not run. It returns nil
-// when no step runs a wallet action.
+// (aggregate.ScenarioPrefix) to its file name. Each action gets its status
+// and not-run reason (actionStatuses), the failed command of a failing one
+// (FCAFFlowStop) and the wallet fact Capture recorded for the session its
+// parameters open. It returns nil when no step runs a wallet action.
 func FCAFRoleOutcomesOf(
 	definition *pipeline.WorkflowDefinition,
 	results map[string]FCAFStepResult,
 	scenarioFiles map[string]string,
 	roleOf func(action string) string,
-	contract *walletroles.Contract,
-	walletChecks func(action string) []string,
 ) *FCAFRoleOutcomes {
 	if definition == nil {
 		return nil
@@ -236,64 +195,34 @@ func FCAFRoleOutcomesOf(
 		return name
 	}
 	fixtures := stepFixtures(definition.Steps, scenarioFiles)
-	judge := newFCAFStepJudge(
-		definition.Steps,
-		results,
-		prefix,
-		contract,
-		walletChecks,
-	)
-	// Scenario steps (fixture IDs) with an earlier wallet step that did not
-	// succeed: a step's injected reset and PID issuances carry its fixture ID.
-	unsettled := map[string]bool{}
+	fetches := fcafSessionFetchIndex(definition.Steps)
 	for index, step := range definition.Steps {
 		ids := stepActionIDs(step)
+		if len(ids) == 0 {
+			continue
+		}
 		result := results[step.ID]
-		statuses, failedCommand, unhandled := actionStatuses(ids, result)
-		_, composed := step.With.Payload[mobileActionsKey]
-		composed = composed &&
-			strings.TrimSpace(stringValue(step.With.Payload[mobileActionIDKey])) == ""
-		fixture := fixtures[index]
-		var parameters []map[string]any
+		statuses, reasons := actionStatuses(ids, result)
+		parameters := stepActionParameters(step)
 		for i, id := range ids {
 			if path.Dir(id)+"/" != prefix {
 				continue
 			}
 			outcome := FCAFStepOutcome{
-				StepID:    step.ID,
-				Action:    id,
-				Role:      role(id),
-				FixtureID: fixture,
-				Status:    statuses[i],
-			}
-			if parameters == nil {
-				parameters = stepActionParameters(step)
-			}
-			unhandledLink := false
-			if outcome.Status == FCAFRunFailing && unhandled != nil {
-				// Only the action's own link, whose scheme Android could not
-				// resolve, proves the wallet lacks a handler; any other
-				// unhandled open stays unexplained.
-				unhandledLink = unhandled.Parameter ==
-					fcafLinkName(contract, outcome.Role, parameters[i]) &&
-					strings.EqualFold(unhandled.Scheme, judge.linkScheme(parameters[i]))
-				if !unhandledLink {
-					outcome.Status = FCAFRunNotRun
-				}
+				StepID:       step.ID,
+				Action:       id,
+				Role:         role(id),
+				FixtureID:    fixtures[index],
+				Status:       statuses[i],
+				NotRunReason: reasons[i],
 			}
 			if outcome.Status == FCAFRunFailing {
-				outcome.FailedCommand = failedCommand
+				outcome.FailedCommand, _ = FCAFFlowStop(result.Flow)
+				outcome.UnhandledLink = result.Flow.FailedCommand == "" &&
+					result.Flow.UnhandledLink != nil
 			}
-			key := fcafOpenedLinkKey(contract, outcome.Role, parameters[i], composed, i)
-			judge.judge(&outcome, parameters[i], key, result.OpenedLinks, unhandledLink)
-			if fixture != "" {
-				if unsettled[fixture] && outcome.Status == FCAFRunFailing &&
-					outcome.Verdict != "" {
-					outcome.Verdict = FCAFStepUnjudged
-				}
-				if outcome.Status != FCAFRunOK {
-					unsettled[fixture] = true
-				}
+			if record := fcafStepRecord(fetches, results, parameters[i]); record != nil {
+				outcome.Wallet = string(validators.DescribeCaptureSession(record).Wallet)
 			}
 			outcomes.Steps = append(outcomes.Steps, outcome)
 		}
@@ -319,122 +248,94 @@ func stepActionIDs(step pipeline.StepDefinition) []string {
 	return ids
 }
 
-// actionStatuses returns the status of each of a step's actions, the
-// Maestro command the failing one stopped at and, when that command is an
-// openLink no installed app handles (unhandledOpenLink), that open. A
-// completed step ran every action; a Maestro flow failure
-// (maestroFlowFailed) of a single action is that action's, and in a composed
-// flow it is the one whose label Maestro reports as FAILED, at the index of
-// the labels reported COMPLETED before it (so an action the flow runs twice
-// is told apart; the first entry of the failed action when that index names
-// another): the actions before it ran, those after it did not. An unhandled
-// openLink is the action's at the index of the labels completed before it,
-// when those labels name the actions before it in order. Any other end
-// leaves every action not run.
-func actionStatuses(ids []string, result FCAFStepResult) ([]string, string, *fcafUnhandledOpen) {
+// actionStatuses returns the status of each of a step's actions and, for a
+// not_run one, why. A completed step ran every action. A step that neither
+// completed nor failed did not run (not_reached). A failed step lost its
+// device (CRE316: device_disconnected), or, when its code can carry a
+// Maestro failure (maestroStepError) and its flow report names a stop
+// (FCAFFlowStop), failed in one action: a single action's, and in a composed
+// flow the one failedAction finds; the actions before it ran, those after it
+// did not (earlier_action_failed). Any other failure leaves every action
+// not run (no_maestro_command).
+func actionStatuses(ids []string, result FCAFStepResult) ([]string, []string) {
 	statuses := make([]string, len(ids))
-	fill := func(status string) {
+	reasons := make([]string, len(ids))
+	fill := func(status, reason string) ([]string, []string) {
 		for i := range statuses {
-			statuses[i] = status
+			statuses[i], reasons[i] = status, reason
 		}
+		return statuses, reasons
 	}
 	switch {
 	case result.Completed:
-		fill(FCAFRunOK)
-		return statuses, "", nil
-	case !result.Failed || !maestroStepError(result.Code):
-		fill(FCAFRunNotRun)
-		return statuses, "", nil
+		return fill(FCAFRunOK, "")
+	case !result.Failed:
+		return fill(FCAFRunNotRun, FCAFNotRunNotReached)
+	case result.Code == errorcodes.MobileDeviceDisconnected:
+		return fill(FCAFRunNotRun, FCAFNotRunDeviceDisconnected)
 	}
-	fill(FCAFRunNotRun)
-	if !maestroFlowFailed(result.Code, result.Stdout) {
-		open, completed := unhandledOpenLink(result.Stdout)
-		if open == nil || len(completed) >= len(ids) {
-			return statuses, "", nil
-		}
-		for i, label := range completed {
-			if ids[i] != "" && label != ids[i] {
-				return statuses, "", nil
-			}
-		}
-		for i := range completed {
-			statuses[i] = FCAFRunOK
-		}
-		statuses[len(completed)] = FCAFRunFailing
-		return statuses, open.Command, open
+	fill(FCAFRunNotRun, FCAFNotRunNoMaestroCommand)
+	if _, stopped := FCAFFlowStop(result.Flow); !maestroStepError(result.Code) || !stopped {
+		return statuses, reasons
 	}
-	command := FailedMaestroCommand(result.Stdout)
-	if len(ids) == 1 {
-		statuses[0] = FCAFRunFailing
-		return statuses, command, nil
+	index := 0
+	if len(ids) > 1 {
+		index = failedAction(ids, result.Flow.Commands)
 	}
-	failed, completed := "", 0
-	for _, line := range strings.Split(result.Stdout, "\n") {
-		line = strings.TrimRight(line, "\r")
-		if maestroLabelCompleted.MatchString(line) {
+	if index < 0 {
+		return statuses, reasons
+	}
+	for i := range ids {
+		switch {
+		case i < index:
+			statuses[i], reasons[i] = FCAFRunOK, ""
+		case i == index:
+			statuses[i], reasons[i] = FCAFRunFailing, ""
+		default:
+			reasons[i] = FCAFNotRunEarlierAction
+		}
+	}
+	return statuses, reasons
+}
+
+// FCAFFlowStop is the Maestro command a failed flow stopped at, from its
+// flow report: the report's failed command, else the command of the openLink
+// no app handles. ok is false when the report names neither (or is nil).
+func FCAFFlowStop(flow *maestroflow.Report) (command string, ok bool) {
+	switch {
+	case flow == nil:
+		return "", false
+	case flow.FailedCommand != "":
+		return flow.FailedCommand, true
+	case flow.UnhandledLink != nil:
+		return flow.UnhandledLink.Command, true
+	}
+	return "", false
+}
+
+// failedAction is the index, in ids, of the action of a composed flow that
+// did not complete: its top-level runFlow block, labelled
+// pipeline.ActionFlowLabelPrefix + id, is the first such label row that is
+// not COMPLETED, at the index of the labels completed before it (so an action
+// the flow runs twice is told apart), else the first entry of that action;
+// -1 when there is no such row or it names no action.
+func failedAction(ids []string, commands []maestroflow.Command) int {
+	completed := 0
+	for _, command := range commands {
+		label, ok := strings.CutPrefix(command.Description, pipeline.ActionFlowLabelPrefix)
+		if command.Depth != 0 || !ok {
+			continue
+		}
+		if command.Status == maestroflow.StatusCompleted {
 			completed++
 			continue
 		}
-		if match := maestroLabelFailed.FindStringSubmatch(line); match != nil {
-			failed = strings.TrimSpace(match[1])
-			break
+		if completed < len(ids) && ids[completed] == label {
+			return completed
 		}
+		return slices.Index(ids, label)
 	}
-	index := completed
-	if index >= len(ids) || ids[index] != failed {
-		index = slices.Index(ids, failed)
-	}
-	if index < 0 {
-		return statuses, "", nil
-	}
-	for i := range index {
-		statuses[i] = FCAFRunOK
-	}
-	statuses[index] = FCAFRunFailing
-	return statuses, command, nil
-}
-
-// unhandledOpenLink finds, in the output of a Maestro flow that printed no
-// FAILED command, the direct openLink of a parameter that ended the flow
-// because no app on the device handles the link: the last command that
-// crashed (maestroCommandCrash) is that open, Android's "unable to resolve
-// Intent" (androidNoHandler) is on the very next line, and no command result
-// follows, since Maestro stops at the crash (so text a flow printed earlier,
-// an input or a label, cannot stand in for it). It returns the open and the
-// action labels Maestro reported COMPLETED before it, in order; nil when
-// there is none.
-func unhandledOpenLink(stdout string) (*fcafUnhandledOpen, []string) {
-	lines := strings.Split(stdout, "\n")
-	for i := range lines {
-		lines[i] = strings.TrimRight(lines[i], "\r")
-	}
-	crash := -1
-	for i, line := range lines {
-		if maestroCommandCrash.MatchString(line) {
-			crash = i
-		}
-	}
-	if crash < 0 || crash+1 >= len(lines) {
-		return nil, nil
-	}
-	command := strings.TrimSpace(maestroCommandCrash.FindStringSubmatch(lines[crash])[1])
-	name := maestroOpenParameter.FindStringSubmatch(command)
-	scheme := androidNoHandler.FindStringSubmatch(lines[crash+1])
-	if name == nil || scheme == nil {
-		return nil, nil
-	}
-	for _, line := range lines[crash+1:] {
-		if maestroResultLine.MatchString(line) {
-			return nil, nil
-		}
-	}
-	var completed []string
-	for _, line := range lines[:crash] {
-		if match := maestroLabelCompleted.FindStringSubmatch(line); match != nil {
-			completed = append(completed, strings.TrimSpace(match[1]))
-		}
-	}
-	return &fcafUnhandledOpen{Command: command, Parameter: name[1], Scheme: scheme[1]}, completed
+	return -1
 }
 
 // maestroStepError reports whether a failed mobile step's code can carry a
@@ -442,38 +343,6 @@ func unhandledOpenLink(stdout string) (*fcafUnhandledOpen, []string) {
 // the mobile workflow's code for a failure without its own code.
 func maestroStepError(code string) bool {
 	return code == errorcodes.MobileAutomationStepError || code == errorcodes.CommandExecutionFailed
-}
-
-// maestroFlowFailed reports whether a failed mobile step stopped in a Maestro
-// command: the step's code can carry a Maestro failure (maestroStepError),
-// which counts only when Maestro's output names a FAILED command.
-func maestroFlowFailed(code, stdout string) bool {
-	if !maestroStepError(code) {
-		return false
-	}
-	for _, line := range strings.Split(stdout, "\n") {
-		if maestroFailedLine.MatchString(strings.TrimRight(line, "\r")) {
-			return true
-		}
-	}
-	return false
-}
-
-// FailedMaestroCommand is the first command Maestro reports as FAILED that
-// is not the label of an action's block (MaestroFailure).
-func FailedMaestroCommand(stdout string) string {
-	for _, line := range strings.Split(stdout, "\n") {
-		match := maestroFailedLine.FindStringSubmatch(strings.TrimRight(line, "\r"))
-		if match == nil {
-			continue
-		}
-		command := strings.TrimSpace(match[1])
-		if !strings.HasPrefix(command, pipeline.ActionFlowLabelPrefix) {
-			return command
-		}
-	}
-	command, _ := MaestroFailure(stdout)
-	return command
 }
 
 // stepFixtures maps each step of a definition to its scenario fixture,
@@ -510,60 +379,51 @@ func stepFixtures(steps []pipeline.StepDefinition, scenarioFiles map[string]stri
 	return fixtures
 }
 
-// The verdict on a role from the wallet's FCAF runs (FCAFRoleRun.Verdict):
-// FCAFRunFailing when its action failed in some step, FCAFRunNotRun when its
-// steps did not run, else from the role's tests (walletroles RoleTests) that
-// ran: FCAFVerdictFinding when one failed, FCAFVerdictBlocked when one is
-// blocked or inconclusive, FCAFVerdictPassed otherwise (skipped and not
-// applicable tests do not count).
-const (
-	FCAFVerdictPassed  = "passed"
-	FCAFVerdictFinding = "finding"
-	FCAFVerdictBlocked = "blocked"
-)
+// MaxFCAFRunSteps bounds FCAFRoleRun.Steps.
+const MaxFCAFRunSteps = 32
 
-// MaxFCAFFailedTests bounds FCAFRoleRun.FailedTests, MaxFCAFFailedFixtures
-// FCAFRoleRun.FailedFixtures.
-const (
-	MaxFCAFFailedTests    = 20
-	MaxFCAFFailedFixtures = 32
-)
-
-// FCAFRoleRun is how a role's action did in the wallet's last FCAF run:
-// Status is the action's outcome (ok, failing, finding, unjudged or
-// not_run), Verdict the role's verdict from it and from the role's tests,
-// FailedTests the IDs of the role's failed tests (sorted, at most
-// MaxFCAFFailedTests, never nil), TestsFailed how many failed (uncapped) and
-// TestsRun how many of the role's tests passed, failed, were blocked or
-// inconclusive. Each step of the action that ran is a broken, finding,
-// unjudged or working step by its verdict (roleRunOf): FailedSteps,
-// FindingSteps and UnjudgedSteps count them (uncapped), FalsePassSteps the
-// broken steps that passed (the wallet never received the request), and
-// FailedCommand is the first broken step's that has one. FixtureID is the
-// contract fixture of the first broken step, else of the first finding step,
-// else of the first unjudged step, else empty.
-// FailedFixtures, FindingFixtures and UnjudgedFixtures are the contract
-// fixture IDs (walletroles.Fixture.ID, FCAFContractFixture) of the broken,
-// finding and unjudged steps, in step order, once each, at most
-// MaxFCAFFailedFixtures, never nil. StepsRun is how many of the action's
-// steps ran (ok or failing) and carry a verdict.
+// FCAFRoleRun is how a role's action did in the wallet's last FCAF run, as
+// facts: Status is failing when one of its steps failed, else ok when one
+// completed, else not_run; StepsOK, StepsFailing and StepsNotRun count its
+// steps; Steps are its failing and not-run steps in step order (at most
+// MaxFCAFRunSteps, never nil); RunURL and RunDate (the pipeline result's
+// created, RFC 3339) name the run that gave the outcome.
 type FCAFRoleRun struct {
-	Status           string   `json:"status"`
-	Verdict          string   `json:"verdict"`
-	FailedSteps      int      `json:"failed_steps"`
-	FalsePassSteps   int      `json:"false_pass_steps"`
-	FindingSteps     int      `json:"finding_steps"`
-	UnjudgedSteps    int      `json:"unjudged_steps"`
-	FailedCommand    string   `json:"failed_command"`
-	FixtureID        string   `json:"fixture_id"`
-	FailedFixtures   []string `json:"failed_fixtures"`
-	FindingFixtures  []string `json:"finding_fixtures"`
-	UnjudgedFixtures []string `json:"unjudged_fixtures"`
-	StepsRun         int      `json:"steps_run"`
-	FailedTests      []string `json:"failed_tests"`
-	TestsFailed      int      `json:"tests_failed"`
-	TestsRun         int      `json:"tests_run"`
-	RunURL           string   `json:"run_url"`
+	Status       string        `json:"status"`
+	StepsOK      int           `json:"steps_ok"`
+	StepsFailing int           `json:"steps_failing"`
+	StepsNotRun  int           `json:"steps_not_run"`
+	Steps        []FCAFRunStep `json:"steps"`
+	RunURL       string        `json:"run_url"`
+	RunDate      string        `json:"run_date"`
+}
+
+// FCAFRunStep is one failing or not-run step of a role's action: its
+// contract fixture (FCAFContractFixture), the readable name of its scenario
+// (walletroles Contract.ScenarioNames), its status and the facts of its
+// FCAFStepOutcome.
+type FCAFRunStep struct {
+	FixtureID string `json:"fixture_id"`
+	Scenario  string `json:"scenario"`
+	// TestIDs are the FCAF tests that read the step's fixture.
+	TestIDs       []string `json:"test_ids"`
+	Status        string   `json:"status"`
+	FailedCommand string   `json:"failed_command,omitempty"`
+	NotRunReason  string   `json:"not_run_reason,omitempty"`
+	Wallet        string   `json:"wallet,omitempty"`
+}
+
+// FailedFixtures are the contract fixtures of the run's failing steps, once
+// each, in step order; never nil.
+func (r *FCAFRoleRun) FailedFixtures() []string {
+	fixtures := []string{}
+	for _, step := range r.Steps {
+		if step.Status == FCAFRunFailing && step.FixtureID != "" &&
+			!slices.Contains(fixtures, step.FixtureID) {
+			fixtures = append(fixtures, step.FixtureID)
+		}
+	}
+	return fixtures
 }
 
 // FCAFContractFixture is the contract fixture ID (walletroles.Fixture.ID,
@@ -575,76 +435,6 @@ func FCAFContractFixture(fixtureID string) string {
 		return ""
 	}
 	return strings.TrimSuffix(scenario, ".yaml") + "#" + step
-}
-
-// failedFixtures returns the contract fixtures of the steps of action that
-// ran (ok or failing) and that keep accepts, once each, in step order, at
-// most MaxFCAFFailedFixtures.
-func failedFixtures(
-	steps []FCAFStepOutcome,
-	action string,
-	keep func(FCAFStepOutcome) bool,
-) []string {
-	fixtures := []string{}
-	for _, step := range steps {
-		fixture := FCAFContractFixture(step.FixtureID)
-		if step.Action != action || step.Status == FCAFRunNotRun || fixture == "" ||
-			!keep(step) || slices.Contains(fixtures, fixture) {
-			continue
-		}
-		if len(fixtures) == MaxFCAFFailedFixtures {
-			break
-		}
-		fixtures = append(fixtures, fixture)
-	}
-	return fixtures
-}
-
-// judge sets the run's Verdict, FailedTests, TestsFailed and TestsRun from
-// its Status and the status (executed_tests, merged over the runs) of each
-// of tests, the role's tests; a nil FailedFixtures, FindingFixtures or
-// UnjudgedFixtures becomes empty.
-func (r *FCAFRoleRun) judge(tests []string, statuses map[string]string) {
-	if r.FailedFixtures == nil {
-		r.FailedFixtures = []string{}
-	}
-	if r.FindingFixtures == nil {
-		r.FindingFixtures = []string{}
-	}
-	if r.UnjudgedFixtures == nil {
-		r.UnjudgedFixtures = []string{}
-	}
-	r.FailedTests = []string{}
-	r.TestsFailed = 0
-	r.TestsRun = 0
-	blocked := false
-	for _, id := range tests {
-		switch statuses[id] {
-		case "passed":
-		case "failed":
-			r.TestsFailed++
-			if len(r.FailedTests) < MaxFCAFFailedTests {
-				r.FailedTests = append(r.FailedTests, id)
-			}
-		case "blocked", "inconclusive":
-			blocked = true
-		default:
-			continue
-		}
-		r.TestsRun++
-	}
-	switch {
-	case r.Status == FCAFRunFinding:
-		r.Verdict = FCAFVerdictFinding
-	case r.Status != FCAFRunOK:
-		r.Verdict = r.Status
-	case len(r.FailedTests) > 0:
-		r.Verdict = FCAFVerdictFinding
-	case blocked:
-		r.Verdict = FCAFVerdictBlocked
-	default:
-		r.Verdict = FCAFVerdictPassed
-	}
 }
 
 // FCAFRunSummary is the test summary of the wallet's last finished FCAF run.
@@ -663,6 +453,9 @@ type FCAFRunSummary struct {
 	Pipeline      string `json:"pipeline"`
 	Created       string `json:"created"`
 	Status        string `json:"status"`
+	// Subset: the summary is of a subset run, as the wallet has no finished
+	// complete run among those read.
+	Subset bool `json:"subset"`
 }
 
 // FCAFLastRun is the wallet's last finished FCAF run: its summary, link and
@@ -676,11 +469,19 @@ type FCAFLastRun struct {
 	NotRun  *FCAFRoleRun
 	// ranAt is when the run that gave each outcome of Actions was created.
 	ranAt map[string]types.DateTime
-	// brokenScenarios are, per action of Actions, the scenario base names
-	// (FCAFContractFixture before "#") of all its broken steps, or of all its
-	// unjudged steps when it has none broken, uncapped, once each in step
-	// order (roleRunOf).
-	brokenScenarios map[string][]string
+	// failedScenarios are, per action of Actions, the scenario base names
+	// (FCAFContractFixture before "#") of all its failing steps, uncapped,
+	// once each in step order (roleRunOf).
+	failedScenarios map[string][]string
+	// RerunScenarios are the scenarios to run again after a fix, set by
+	// fcafCoverageWithRun: every scenario of a failing step (failedScenarios)
+	// of each current action whose outcome is failing and that was saved
+	// since the run that gave it (RanAfter false), once each, sorted by File;
+	// never nil.
+	RerunScenarios []FCAFRerunScenario
+	// RerunActions are the names of the actions contributing to
+	// RerunScenarios, sorted; an FCAF action is named after its role.
+	RerunActions []string
 }
 
 // Run is how the wallet action at path did in the last run; nil when the
@@ -690,42 +491,27 @@ func (l *FCAFLastRun) Run(path string) *FCAFRoleRun {
 		return nil
 	}
 	if run, ran := l.Actions[path]; ran {
+		run.Steps = slices.Clone(run.Steps)
 		return &run
 	}
 	if l.NotRun != nil {
 		run := *l.NotRun
+		run.Steps = []FCAFRunStep{}
 		return &run
 	}
 	return nil
 }
 
 // RanAfter reports whether the run that gave the outcome of the action at
-// path was created at or after savedAt, the saved_at of the action's
-// provenance: false when no run gave it an outcome, or when the action was
-// saved since, so the run tested older code.
+// path was created at or after savedAt, when the action's code last changed
+// (fcafCoverage): false when no run gave it an outcome, or when the action
+// was saved or edited since, so the run tested older code.
 func (l *FCAFLastRun) RanAfter(path string, savedAt time.Time) bool {
 	if l == nil {
 		return false
 	}
 	ranAt, ran := l.ranAt[path]
 	return ran && !savedAt.After(ranAt.Time())
-}
-
-// evidence is the outcome of the action at path when the run that gave it
-// ran the action after savedAt, the saved_at of the action's provenance
-// (RanAfter): only then is the pipeline's word on the action current. Nil
-// otherwise, and for an action the run did not run (FCAFRunNotRun), which
-// proves nothing.
-func (l *FCAFLastRun) evidence(path string, savedAt time.Time) *fcafRunEvidence {
-	run := l.Run(path)
-	if run == nil || run.Status == FCAFRunNotRun || !l.RanAfter(path, savedAt) {
-		return nil
-	}
-	return &fcafRunEvidence{
-		run:             *run,
-		ranAt:           l.ranAt[path],
-		brokenScenarios: l.brokenScenarios[path],
-	}
 }
 
 // FCAFRunState is how a pipeline run stands in Temporal: Finished once it
@@ -749,10 +535,6 @@ type storedFCAFReport struct {
 	// KeyAttestationScenarios are the scenarios of a jwt-proof run that kept
 	// key attestation: their failures say nothing about the wallet's actions.
 	KeyAttestationScenarios []string `json:"key_attestation_scenarios"`
-	ExecutedTests           []struct {
-		TestID string `json:"test_id"`
-		Status string `json:"status"`
-	} `json:"executed_tests"`
 }
 
 // fcafFinishedRun is a finished run of one of the wallet's FCAF pipelines:
@@ -775,24 +557,19 @@ type fcafFinishedRun struct {
 // (role_outcomes.wallet_prefix) is ignored. The outcomes start from the
 // newest finished complete run, else from the oldest finished subset run,
 // and every newer finished subset run, oldest first, replaces the outcome of
-// each action it ran; the status of each test (executed_tests) merges the
-// same way. Each outcome is then judged (FCAFRoleRun.Verdict) on the tests
-// roleTests (walletroles Contract.RoleTests) gives the role the run named
-// for the action; its steps are judged by their stored verdict, and a step
-// without one counts as not run. A
-// jwt-proof report's key_attestation_scenarios exempt their failing steps
-// (roleRunOf), keeping only base names of scenarios (scenarios, the suite's
-// Contract.ScenarioNames); any other report's list is ignored. The
-// summary and link are those of the newest finished
-// complete run, else of the newest finished subset run. A run without a
-// report leaves every action not_run when it is the starting run, except
-// resetAction (the path of the wallet's reset action), failing when the
-// prelude step failed. It returns nil when there is no finished run.
+// each action it ran (roleRunOf). A jwt-proof report's
+// key_attestation_scenarios turn their failing steps into not_run
+// (exempted), keeping only base names of scenarios (scenarios, the suite's
+// Contract.ScenarioNames); any other report's list is ignored. The summary
+// and link are those of the newest finished complete run, else of the
+// newest finished subset run. A run without a report leaves every action
+// not_run when it is the starting run, except resetAction (the path of the
+// wallet's reset action), failing when the prelude step failed in a Maestro
+// command. It returns nil when there is no finished run.
 func ReadFCAFLastRun(
 	app core.App,
 	selection Selection,
 	resetAction string,
-	roleTests map[string][]string,
 	scenarios map[string]string,
 	state FCAFRunStateFunc,
 ) (*FCAFLastRun, error) {
@@ -860,7 +637,9 @@ func ReadFCAFLastRun(
 		RunURL:          shown.url,
 		Actions:         map[string]FCAFRoleRun{},
 		ranAt:           map[string]types.DateTime{},
-		brokenScenarios: map[string][]string{},
+		failedScenarios: map[string][]string{},
+		RerunScenarios:  []FCAFRerunScenario{},
+		RerunActions:    []string{},
 	}
 	if shown.report != nil {
 		last.Summary = shown.report.Summary
@@ -872,18 +651,10 @@ func ReadFCAFLastRun(
 		shown.pipeline.GetString("canonified_name")
 	summary.Created = shown.result.GetDateTime("created").String()
 	summary.Status = shown.state.Status
-	// Oldest first, so the newest run of each action and test wins.
-	statuses := map[string]string{}
-	roles := map[string]string{}
+	summary.Subset = shown.subset
+	// Oldest first, so the newest run of each action wins.
 	for i := len(runs) - 1; i >= 0; i-- {
-		runs[i].apply(last, statuses, roles, resetAction, i == len(runs)-1, scenarios)
-	}
-	for action, run := range last.Actions {
-		run.judge(roleTests[roles[action]], statuses)
-		last.Actions[action] = run
-	}
-	if last.NotRun != nil {
-		last.NotRun.judge(nil, statuses)
+		runs[i].apply(last, resetAction, i == len(runs)-1, scenarios)
 	}
 	return last, nil
 }
@@ -928,67 +699,69 @@ func readFCAFFinishedRun(
 	return run, true, nil
 }
 
-// apply sets the outcomes of the run's actions in last, the role it names
-// for each in roles (that of the action's first step) and the status of
-// each test it ran in statuses; with base, a run without a report also
-// leaves every other action not run. scenarios are the suite's scenarios by
-// base name (Contract.ScenarioNames).
+// apply sets the outcomes of the run's actions in last; with base, a run
+// without a report also leaves every other action not run. scenarios are
+// the suite's scenarios by base name (Contract.ScenarioNames).
 func (r fcafFinishedRun) apply(
 	last *FCAFLastRun,
-	statuses, roles map[string]string,
 	resetAction string,
 	base bool,
 	scenarios map[string]string,
 ) {
+	created := r.result.GetDateTime("created")
 	if r.report != nil {
-		for _, test := range r.report.ExecutedTests {
-			statuses[test.TestID] = test.Status
-		}
 		if r.report.RoleOutcomes == nil {
 			return
 		}
-		exempt := r.report.exemptScenarios(scenarios)
-		steps := r.report.RoleOutcomes.Steps
-		created := r.result.GetDateTime("created")
+		steps := r.report.exempted(scenarios)
 		seen := map[string]bool{}
 		for _, step := range steps {
 			if step.Action == "" || seen[step.Action] {
 				continue
 			}
 			seen[step.Action] = true
-			last.Actions[step.Action], last.brokenScenarios[step.Action] = roleRunOf(
-				step.Action,
-				steps,
-				r.url,
-				exempt,
-			)
-			roles[step.Action] = step.Role
+			last.Actions[step.Action], last.failedScenarios[step.Action] = roleRunOf(
+				step.Action, steps, r.url, created)
 			last.ranAt[step.Action] = created
 		}
 		return
 	}
 	if base {
-		last.NotRun = &FCAFRoleRun{Status: FCAFRunNotRun, RunURL: r.url}
+		last.NotRun = &FCAFRoleRun{
+			Status:  FCAFRunNotRun,
+			Steps:   []FCAFRunStep{},
+			RunURL:  r.url,
+			RunDate: fcafRunDate(created),
+		}
 	}
 	if failure, failed := r.state.Failures[aggregate.PreludeStepID]; failed && resetAction != "" &&
-		maestroFlowFailed(failure.Code, failure.Stdout) {
-		last.Actions[resetAction] = FCAFRoleRun{
-			Status:        FCAFRunFailing,
-			FailedSteps:   1,
-			FailedCommand: FailedMaestroCommand(failure.Stdout),
-			RunURL:        r.url,
+		maestroStepError(failure.Code) {
+		if command, stopped := FCAFFlowStop(failure.Flow); stopped {
+			last.Actions[resetAction] = FCAFRoleRun{
+				Status:       FCAFRunFailing,
+				StepsFailing: 1,
+				Steps: []FCAFRunStep{{
+					Status:        FCAFRunFailing,
+					FailedCommand: command,
+				}},
+				RunURL:  r.url,
+				RunDate: fcafRunDate(created),
+			}
+			last.ranAt[resetAction] = created
+			delete(last.failedScenarios, resetAction) // the prelude is no scenario
 		}
-		last.ranAt[resetAction] = r.result.GetDateTime("created")
-		delete(last.brokenScenarios, resetAction) // the prelude is no scenario
 	}
 }
 
-// exemptScenarios is the report's key_attestation_scenarios that are base
-// names of scenarios (the suite's Contract.ScenarioNames), when the run
-// issued jwt-proof credentials; nil for any other run.
-func (r *storedFCAFReport) exemptScenarios(scenarios map[string]string) []string {
+// exempted is the report's step outcomes, where a failing step of a
+// scenario in key_attestation_scenarios (only base names of scenarios, the
+// suite's Contract.ScenarioNames) of a run that issued jwt-proof credentials
+// is not_run (key_attestation_required): a wallet without key attestation
+// is expected to fail it.
+func (r *storedFCAFReport) exempted(scenarios map[string]string) []FCAFStepOutcome {
+	steps := slices.Clone(r.RoleOutcomes.Steps)
 	if r.CredentialIssuer != walletroles.CredentialIssuerJWTProof {
-		return nil
+		return steps
 	}
 	var exempt []string
 	for _, name := range r.KeyAttestationScenarios {
@@ -996,97 +769,64 @@ func (r *storedFCAFReport) exemptScenarios(scenarios map[string]string) []string
 			exempt = append(exempt, name)
 		}
 	}
-	return exempt
+	for i, step := range steps {
+		scenario, _, _ := strings.Cut(FCAFContractFixture(step.FixtureID), "#")
+		if step.Status == FCAFRunFailing && scenario != "" && slices.Contains(exempt, scenario) {
+			steps[i].Status, steps[i].FailedCommand = FCAFRunNotRun, ""
+			steps[i].NotRunReason = FCAFNotRunKeyAttestation
+		}
+	}
+	return steps
 }
 
-// roleRunOf is how action did in a run, from the run's steps: each step of
-// the action that ran (ok or failing) and carries a stored verdict
-// (FCAFStepOutcome.Verdict) counts; a step without a verdict counts as not
-// run. The action is failing when a step is broken (a step that passed with
-// verdict broken is a false pass, counted in FailedSteps and
-// FalsePassSteps), else finding when one is a wallet finding, else unjudged
-// when one is unjudged, else ok when one works, else not_run. The second
-// value lists the scenario base names of the broken steps, every one
-// (FailedFixtures stops at MaxFCAFFailedFixtures), once each in step order,
-// or of the unjudged steps of an unjudged action. A failing step of a
-// scenario in exempt (a jwt-proof run's scenarios that kept key attestation,
-// which a wallet without it is expected to fail) counts as not run.
+// roleRunOf is how action did in a run created at created, from the run's
+// steps (FCAFRoleRun): failing when one of its steps failed, else ok when
+// one completed, else not_run. The second value lists the scenario base
+// names of its failing steps, uncapped, once each in step order.
 func roleRunOf(
 	action string,
 	steps []FCAFStepOutcome,
 	url string,
-	exempt []string,
+	created types.DateTime,
 ) (FCAFRoleRun, []string) {
-	run := FCAFRoleRun{Status: FCAFRunNotRun, RunURL: url}
-	isExempt := func(step FCAFStepOutcome) bool {
-		if step.Status != FCAFRunFailing {
-			return false
-		}
-		scenario, _, _ := strings.Cut(FCAFContractFixture(step.FixtureID), "#")
-		return scenario != "" && slices.Contains(exempt, scenario)
+	run := FCAFRoleRun{
+		Status:  FCAFRunNotRun,
+		Steps:   []FCAFRunStep{},
+		RunURL:  url,
+		RunDate: fcafRunDate(created),
 	}
-	counted := func(step FCAFStepOutcome) bool {
-		return step.Action == action && step.Status != FCAFRunNotRun && step.Verdict != "" &&
-			!isExempt(step)
-	}
-	var broken, finding, unjudged []FCAFStepOutcome
-	works := 0
+	var failing []string
 	for _, step := range steps {
-		if !counted(step) {
+		if step.Action != action {
 			continue
 		}
-		run.StepsRun++
-		switch step.Verdict {
-		case FCAFStepBroken:
-			broken = append(broken, step)
-			if step.Status == FCAFRunOK {
-				run.FalsePassSteps++
-			}
-		case FCAFStepWalletFinding:
-			finding = append(finding, step)
-		case FCAFStepUnjudged:
-			unjudged = append(unjudged, step)
-		case FCAFStepWorks:
-			works++
+		switch step.Status {
+		case FCAFRunOK:
+			run.StepsOK++
+			continue
+		case FCAFRunFailing:
+			run.StepsFailing++
+			failing = append(failing, FCAFContractFixture(step.FixtureID))
+		default:
+			run.StepsNotRun++
+		}
+		if len(run.Steps) < MaxFCAFRunSteps {
+			run.Steps = append(run.Steps, FCAFRunStep{
+				FixtureID:     FCAFContractFixture(step.FixtureID),
+				Status:        step.Status,
+				FailedCommand: step.FailedCommand,
+				NotRunReason:  step.NotRunReason,
+				Wallet:        step.Wallet,
+			})
 		}
 	}
-	fixturesOf := func(verdict string) []string {
-		return failedFixtures(steps, action, func(step FCAFStepOutcome) bool {
-			return counted(step) && step.Verdict == verdict
-		})
-	}
-	run.FailedFixtures = fixturesOf(FCAFStepBroken)
-	run.FindingFixtures = fixturesOf(FCAFStepWalletFinding)
-	run.UnjudgedFixtures = fixturesOf(FCAFStepUnjudged)
-	run.FailedSteps = len(broken)
-	run.FindingSteps = len(finding)
-	run.UnjudgedSteps = len(unjudged)
-	named := broken
 	switch {
-	case len(broken) > 0:
+	case run.StepsFailing > 0:
 		run.Status = FCAFRunFailing
-		for _, step := range broken {
-			if step.FailedCommand != "" {
-				run.FailedCommand = step.FailedCommand
-				break
-			}
-		}
-		run.FixtureID = FCAFContractFixture(broken[0].FixtureID)
-	case len(finding) > 0:
-		run.Status = FCAFRunFinding
-		run.FixtureID = FCAFContractFixture(finding[0].FixtureID)
-	case len(unjudged) > 0:
-		run.Status = FCAFRunUnjudged
-		run.FixtureID = FCAFContractFixture(unjudged[0].FixtureID)
-		named = unjudged
-	case works > 0:
+	case run.StepsOK > 0:
 		run.Status = FCAFRunOK
 	}
-	fixtures := make([]string, len(named))
-	for i, step := range named {
-		fixtures[i] = FCAFContractFixture(step.FixtureID)
-	}
-	return run, fixtureScenarios(fixtures)
+	return run, fixtureScenarios(failing)
 }
 
 // fixtureScenarios returns the scenario base names of contract fixture IDs
@@ -1101,34 +841,6 @@ func fixtureScenarios(fixtures []string) []string {
 		}
 	}
 	return scenarios
-}
-
-// WalletCheckFailures gives the failed commands of the wallet checks
-// (WalletCheckFailureCommands) of a wallet action path, for the outcome of
-// the role the action was saved for (its fcaf_role in contract, as
-// FCAFActionRoles reads it); nil when the path resolves to no wallet action.
-// Each action is read once.
-func WalletCheckFailures(
-	app core.App,
-	contract *walletroles.Contract,
-) func(action string) []string {
-	cache := map[string][]string{}
-	return func(action string) []string {
-		if checks, ok := cache[action]; ok {
-			return checks
-		}
-		var checks []string
-		record, err := canonify.Resolve(app, action)
-		if err == nil && record != nil && record.Collection().Name == "wallet_actions" {
-			var outcome walletroles.Outcome
-			if role, ok := contract.Role(savedProvenance(record).FCAFRole); ok {
-				outcome = role.Outcome
-			}
-			checks = WalletCheckFailureCommands(record.GetString("code"), outcome)
-		}
-		cache[action] = checks
-		return checks
-	}
 }
 
 // FCAFActionRoles names the FCAF role of a wallet action path: the saved
@@ -1165,15 +877,171 @@ func readStoredFCAFReport(app core.App, record *core.Record) (storedFCAFReport, 
 	return report, nil
 }
 
-// FCAFWrittenActions maps each role whose action is written and up to date
-// (current or incomplete) to the action's path; a stale, missing or
-// unmanaged role has none.
+// FCAFWrittenActions maps each role whose action is written (current, stale or
+// edited by hand) to the action's path; a missing or unmanaged role has
+// none. A stale action runs until a campaign writes it again; coverage keeps
+// it out_of_date whatever the run shows. An edited action runs whatever problems
+// its code has.
 func FCAFWrittenActions(coverage []FCAFRoleCoverage) map[string]string {
 	written := make(map[string]string, len(coverage))
 	for _, role := range coverage {
-		if role.Action != "" && (role.Status == FCAFCurrent || role.Status == FCAFIncomplete) {
+		switch role.Status {
+		case FCAFCurrent, FCAFStale, FCAFEdited:
 			written[role.Role] = role.Action
 		}
 	}
 	return written
+}
+
+// The `use` of the steps that create and read back a Capture session.
+const httpRequestUse = "http-request"
+
+// stepActionParameters returns the parameters of each action a
+// mobile-automation step runs, in stepActionIDs order: the step's own
+// parameters for an action_id step, each entry's for an actions step.
+func stepActionParameters(step pipeline.StepDefinition) []map[string]any {
+	ids := stepActionIDs(step)
+	parameters := make([]map[string]any, len(ids))
+	if len(ids) == 0 {
+		return parameters
+	}
+	if _, many := step.With.Payload[mobileActionsKey]; !many {
+		parameters[0], _ = step.With.Payload["parameters"].(map[string]any)
+		return parameters
+	}
+	entries, _ := step.With.Payload[mobileActionsKey].([]any)
+	for i, entry := range entries {
+		fields, _ := entry.(map[string]any)
+		parameters[i], _ = fields["parameters"].(map[string]any)
+	}
+	return parameters
+}
+
+// fcafSessionFetchIndex maps each step that created a Capture session to the
+// IDs of the http-request steps that read it back
+// (walletroles.SessionFetchCreateStep), in step order.
+func fcafSessionFetchIndex(steps []pipeline.StepDefinition) map[string][]string {
+	index := map[string][]string{}
+	for _, step := range steps {
+		if step.Use != httpRequestUse || step.With.Payload == nil {
+			continue
+		}
+		createID := walletroles.SessionFetchCreateStep(
+			stringValue(step.With.Payload["method"]),
+			stringValue(step.With.Payload["url"]),
+		)
+		if createID != "" {
+			index[createID] = append(index[createID], step.ID)
+		}
+	}
+	return index
+}
+
+// fcafSessionRecord is the Capture session record of the first of fetches
+// that completed with a response body; nil when none did.
+func fcafSessionRecord(fetches []string, results map[string]FCAFStepResult) any {
+	for _, id := range fetches {
+		result := results[id]
+		if !result.Completed {
+			continue
+		}
+		output, _ := result.Output.(map[string]any)
+		if body, ok := output["body"]; ok && body != nil {
+			return body
+		}
+	}
+	return nil
+}
+
+// fcafStepRecord is the Capture record of the session an action's
+// parameters open (walletroles.SessionCreateStep), read back by the first of
+// its fetches (fcafSessionFetchIndex) that completed; nil when none did.
+func fcafStepRecord(
+	fetches map[string][]string,
+	results map[string]FCAFStepResult,
+	parameters map[string]any,
+) any {
+	createID := walletroles.SessionCreateStep(parameters)
+	if createID == "" {
+		return nil
+	}
+	return fcafSessionRecord(fetches[createID], results)
+}
+
+// FCAFUnreachedSteps names the steps whose evidence cannot judge the wallet
+// because the wallet step stopped before the wallet received its request:
+// for every wallet step with an action of outcomes that did not run, that
+// failed while Capture recorded no wallet request (fcafStepUnreached), the
+// step itself and the session fetches of those actions, each mapped to the
+// wallet step's ID.
+func FCAFUnreachedSteps(
+	definition *pipeline.WorkflowDefinition,
+	outcomes *FCAFRoleOutcomes,
+) map[string]string {
+	unreached := map[string]string{}
+	if definition == nil || outcomes == nil {
+		return unreached
+	}
+	byID := make(map[string]pipeline.StepDefinition, len(definition.Steps))
+	for _, step := range definition.Steps {
+		byID[step.ID] = step
+	}
+	var fetches map[string][]string
+	// The occurrence of each action in its step, as FCAFRoleOutcomesOf
+	// records a step's actions in order.
+	seen := map[[2]string]int{}
+	for _, outcome := range outcomes.Steps {
+		key := [2]string{outcome.StepID, outcome.Action}
+		occurrence := seen[key]
+		seen[key]++
+		step, ok := byID[outcome.StepID]
+		if !ok || !fcafStepUnreached(outcome) {
+			continue
+		}
+		unreached[step.ID] = step.ID
+		parameters := stepActionParameters(step)
+		for i, id := range stepActionIDs(step) {
+			if id != outcome.Action {
+				continue
+			}
+			if occurrence > 0 {
+				occurrence--
+				continue
+			}
+			if fetches == nil {
+				fetches = fcafSessionFetchIndex(definition.Steps)
+			}
+			for _, fetch := range fetches[walletroles.SessionCreateStep(parameters[i])] {
+				unreached[fetch] = step.ID
+			}
+			break
+		}
+	}
+	return unreached
+}
+
+// FCAFWalletReached reports whether a Capture wallet fact
+// (validators.CaptureWallet) shows the wallet received the request: every
+// fact but none (CaptureWalletUnknown, Capture cannot tell) and not_received.
+func FCAFWalletReached(wallet string) bool {
+	switch validators.CaptureWallet(wallet) {
+	case validators.CaptureWalletUnknown, validators.CaptureWalletNotReceived:
+		return false
+	}
+	return true
+}
+
+// fcafStepUnreached reports whether a wallet action's step stopped before
+// the wallet received its request, as far as the facts show: it did not run,
+// or it failed while Capture recorded no wallet request (FCAFWalletReached),
+// unless it stopped at an openLink no app handles, which is the wallet's own
+// answer to the request.
+func fcafStepUnreached(outcome FCAFStepOutcome) bool {
+	switch outcome.Status {
+	case FCAFRunNotRun:
+		return true
+	case FCAFRunFailing:
+		return !outcome.UnhandledLink && !FCAFWalletReached(outcome.Wallet)
+	}
+	return false
 }

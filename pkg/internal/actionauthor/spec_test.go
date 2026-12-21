@@ -603,6 +603,67 @@ func TestCheckReplaceTarget(t *testing.T) {
 	require.NoError(t, err)
 }
 
+func TestCheckCandidateStarts(t *testing.T) {
+	candidates := map[string][]string{"a1": {}, "a2": {"a1"}}
+	spec := func(refs ...string) *Spec {
+		s := &Spec{}
+		for _, ref := range refs {
+			if IsCandidateKey(ref) {
+				s.Prerequisites = append(s.Prerequisites, PrerequisiteSpec{Candidate: ref})
+			} else {
+				s.Prerequisites = append(s.Prerequisites, PrerequisiteSpec{Action: ref})
+			}
+		}
+		return s
+	}
+	for name, tc := range map[string]struct {
+		spec       *Spec
+		key        string
+		candidates map[string][]string
+		want       string
+	}{
+		"in order":           {spec: spec("a1", "a2")},
+		"stored action only": {spec: spec("org/wallet/reset")},
+		"unknown candidate":  {spec: spec("a9"), want: "prerequisite a9 is not an action of this session"},
+		"the action itself":  {spec: spec("a1"), key: "a1", want: "prerequisite a1 is not an action of this session"},
+		"starts from it":     {spec: spec("a2"), key: "a1", want: "prerequisite a2 starts from this action"},
+		"start missing":      {spec: spec("a2"), want: "prerequisite a2 starts from a1: list it before a2"},
+		"start listed after": {spec: spec("a2", "a1"), want: "prerequisite a2 starts from a1: list it before a2"},
+		"stored start missing": {
+			spec:       spec("a3"),
+			candidates: map[string][]string{"a3": {"org/wallet/reset"}},
+			want:       "prerequisite a3 starts from org/wallet/reset: list it before a3",
+		},
+		"transitive": {
+			spec:       spec("a2", "a3"),
+			key:        "a1",
+			candidates: map[string][]string{"a2": {}, "a3": {"a2", "a4"}, "a4": {"a1"}},
+			want:       "prerequisite a3 starts from this action",
+		},
+		"cyclic input": {
+			spec:       spec("a1"),
+			key:        "a3",
+			candidates: map[string][]string{"a1": {"a2"}, "a2": {"a1"}},
+			want:       "prerequisite a1 starts from a2: list it before a1",
+		},
+	} {
+		t.Run(name, func(t *testing.T) {
+			if tc.candidates == nil {
+				tc.candidates = candidates
+			}
+			err := CheckCandidateStarts(tc.spec, tc.key, tc.candidates)
+			if tc.want == "" {
+				require.NoError(t, err)
+				return
+			}
+			require.ErrorIs(t, err, ErrInvalid)
+			require.EqualError(t, err, ErrInvalid.Error()+": "+tc.want)
+			var missing *MissingStartError
+			require.NotErrorAs(t, err, &missing)
+		})
+	}
+}
+
 func TestSlotCategory(t *testing.T) {
 	assert.Equal(t, "get-credential-generic", SlotCategory("get-credential"))
 	assert.Equal(t, "onboarding", SlotCategory("onboarding"))
@@ -735,6 +796,9 @@ func TestResolvePrerequisitesRequiresStartingActions(t *testing.T) {
 	require.ErrorIs(t, err, ErrInvalid)
 	assert.Equal(t, "invalid authoring request: prerequisite "+pathOf(getPID)+" starts from "+
 		pathOf(onboarding)+": list it before "+pathOf(getPID), err.Error())
+	var missing *MissingStartError
+	require.ErrorAs(t, err, &missing)
+	assert.Equal(t, MissingStartError{Action: pathOf(getPID), Start: pathOf(onboarding)}, *missing)
 	require.NoError(t, resolve(onboarding, getPID))
 	require.NoError(t, resolve(onboarding, handWritten, getPID, present))
 	err = resolve(handWritten, onboarding, present)
@@ -831,7 +895,8 @@ func TestResolvePrerequisitesMatchesStartsByRecord(t *testing.T) {
 	err = resolve(onboarding, legacy)
 	require.ErrorIs(t, err, ErrInvalid)
 	assert.Equal(t, "invalid authoring request: prerequisite "+pathOf(legacy)+
-		" was saved without the IDs of its starting actions: write it again", err.Error())
+		" was saved without the IDs of its starting actions, so later actions can't start from it:"+
+		" write it again", err.Error())
 	refused(resolve(getPID), getPID, pathOf(onboarding))
 	refused(resolve(handWritten, onboarding, present), present, pathOf(handWritten))
 

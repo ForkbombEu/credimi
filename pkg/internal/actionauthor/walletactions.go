@@ -59,6 +59,10 @@ type savedStart struct {
 	Path string
 }
 
+// unknownStarts says what an action whose provenance has unknown starts (savedStarts) lacks.
+const unknownStarts = "was saved without the IDs of its starting actions, " +
+	"so later actions can't start from it"
+
 // savedStarts returns the actions a wallet action was saved to start from,
 // in order, with their stored paths normalized, and whether they are known:
 // the provenance has an ID for each path. Unknown starts carry their stored

@@ -21,7 +21,10 @@ export function getCategoryLabel(action: WalletActionsResponse): string | undefi
 	return categoryLabels[action.category];
 }
 
-/** Set by Credimi on actions the action author agent wrote; cleared when their code is edited. */
+/**
+ * Set by Credimi on actions the action author agent wrote; cleared when a person edits their code
+ * by hand.
+ */
 type EnrichedWalletAction = WalletActionsResponse & { __agent_authored__?: boolean };
 
 export function isAgentAuthored(action: WalletActionsResponse): boolean {

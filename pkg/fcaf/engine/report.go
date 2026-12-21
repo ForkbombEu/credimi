@@ -198,7 +198,7 @@ func (r *Report) PopulateExecutedTests() {
 			executed.Assertions = append(executed.Assertions, ExecutedCheck{
 				ID:           assertion.ID,
 				Kind:         "assertion",
-				Status:       normalizeExecutionStatus(assertion.Status),
+				Status:       ExecutionStatus(assertion.Status),
 				Message:      assertion.Message,
 				EvidenceKeys: append([]string(nil), assertion.EvidenceKeys...),
 			})
@@ -393,7 +393,7 @@ func buildTestOutcome(test TestResult) TestOutcome {
 	default:
 		// Blocked and inconclusive keep their own status, so the summary filters,
 		// the webapp and the PDF tell them apart from a Wallet failure.
-		return TestOutcome{Status: normalizeExecutionStatus(test.Status), Reason: reason}
+		return TestOutcome{Status: ExecutionStatus(test.Status), Reason: reason}
 	}
 }
 
@@ -406,7 +406,10 @@ func firstNonPassingAssertion(assertions []AssertionResult) *AssertionResult {
 	return nil
 }
 
-func normalizeExecutionStatus(status validators.Status) string {
+// ExecutionStatus is the executed_tests status of a test or assertion status:
+// passed, failed (fail or error), blocked, not_applicable, skipped or
+// inconclusive.
+func ExecutionStatus(status validators.Status) string {
 	switch status {
 	case validators.StatusPass:
 		return "passed"

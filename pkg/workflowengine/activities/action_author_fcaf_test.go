@@ -5,8 +5,10 @@
 package activities
 
 import (
+	"database/sql"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"maps"
 	"net/http"
 	"net/http/httptest"
@@ -15,7 +17,6 @@ import (
 	"strings"
 	"sync/atomic"
 	"testing"
-	"time"
 
 	"github.com/forkbombeu/credimi/pkg/fcaf/engine"
 	"github.com/forkbombeu/credimi/pkg/fcaf/validators"
@@ -108,6 +109,8 @@ func TestActionAuthorFCAFActivitiesRefuseChatSessions(t *testing.T) {
 	describe.authorSessionLookup = lookup()
 	check := NewCheckActionAuthorFCAFEvidenceActivity(app)
 	check.authorSessionLookup = lookup()
+	profile := NewCheckActionAuthorFCAFProfileActivity(app)
+	profile.authorSessionLookup = lookup()
 
 	for name, run := range map[string]func() error{
 		"list": func() error {
@@ -124,6 +127,10 @@ func TestActionAuthorFCAFActivitiesRefuseChatSessions(t *testing.T) {
 			_, err := check.check(t.Context(), caller, CheckActionAuthorFCAFEvidenceInput{})
 			return err
 		},
+		"profile": func() error {
+			_, err := profile.check(t.Context(), caller, CheckActionAuthorFCAFProfileInput{})
+			return err
+		},
 	} {
 		t.Run(name, func(t *testing.T) {
 			err := run()
@@ -138,6 +145,7 @@ func TestActionAuthorFCAFActivitiesRejectCallersOutsideASession(t *testing.T) {
 		"list":     NewListActionAuthorFCAFRolesActivity(nil),
 		"describe": NewDescribeActionAuthorFCAFRoleActivity(nil),
 		"evidence": NewCheckActionAuthorFCAFEvidenceActivity(nil),
+		"profile":  NewCheckActionAuthorFCAFProfileActivity(nil),
 	} {
 		// The test environment's caller is a workflow of another type.
 		_, err := executeActivity(t, a, map[string]any{})
@@ -161,7 +169,9 @@ func TestListActionAuthorFCAFRoles(t *testing.T) {
 	require.Equal(t, actionauthor.FCAFRelyingPartySuite, output.Suite)
 	require.Equal(t, scope.Contract.Rules, output.Rules)
 	require.Nil(t, output.Profile)
+	require.Equal(t, walletroles.CredentialIssuerKeyAttestation, output.CredentialIssuer)
 	require.Equal(t, []string{}, output.Warnings)
+	require.Equal(t, map[string]string{}, output.WrittenActions)
 	require.NotEmpty(t, output.Roles)
 	require.Equal(t, scope.Contract.Injected(walletroles.InjectedReset).Name, output.Roles[0].Role)
 	require.Equal(
@@ -171,6 +181,9 @@ func TestListActionAuthorFCAFRoles(t *testing.T) {
 	)
 	for _, role := range output.Roles {
 		require.Equal(t, actionauthor.FCAFMissing, role.Status, role.Role)
+		require.Equal(t, actionauthor.FCAFStateToWrite, role.State, role.Role)
+		// The listing carries no pipeline run.
+		require.Nil(t, role.Run, role.Role)
 	}
 
 	// A profile whose PID issuer is jwt-proof misses FCAF's key attestation.
@@ -190,6 +203,18 @@ func TestListActionAuthorFCAFRoles(t *testing.T) {
 		require.NoError(t, err, issuer)
 		require.Equal(t, profile, output.Profile, issuer)
 		require.Equal(t, warnings, output.Warnings, issuer)
+		require.Equal(t, issuer, output.CredentialIssuer, issuer)
+		require.Equal(
+			t,
+			actionauthor.FCAFWrittenActions(output.Roles),
+			output.WrittenActions,
+			issuer,
+		)
+		// The reset's action is written: the agent's plans start from it.
+		resetEntry := output.Roles[0]
+		require.NotEqual(t, actionauthor.FCAFMissing, resetEntry.Status, issuer)
+		require.NotEmpty(t, resetEntry.Action, issuer)
+		require.Equal(t, resetEntry.Action, output.WrittenActions[reset], issuer)
 	}
 
 	// A profile stored under the former pid_issuer key is not the wallet's profile.
@@ -202,6 +227,40 @@ func TestListActionAuthorFCAFRoles(t *testing.T) {
 	require.NoError(t, err)
 	require.Nil(t, output.Profile)
 	require.Equal(t, []string{}, output.Warnings)
+	require.Equal(t, walletroles.CredentialIssuerKeyAttestation, output.CredentialIssuer)
+}
+
+func TestCheckActionAuthorFCAFProfile(t *testing.T) {
+	setFCAFTestEnv(t)
+	app, session, _ := authorSaveFixture(t)
+	check := func(profile map[string]any) CheckActionAuthorFCAFProfileOutput {
+		a := NewCheckActionAuthorFCAFProfileActivity(app)
+		a.authorSessionLookup = fcafSessionLookup(t, app, session).lookup()
+		output, err := a.check(t.Context(), authorTestCaller(), CheckActionAuthorFCAFProfileInput{
+			Profile: profile,
+		})
+		require.NoError(t, err)
+		return output
+	}
+
+	// The oldest of 21 notes is dropped, as Save takes at most 20.
+	notes := make([]any, 21)
+	for i := range notes {
+		notes[i] = fmt.Sprintf("note %d", i)
+	}
+	fitted := check(map[string]any{"pin": "135792", "notes": notes})
+	require.Equal(t, []string{}, fitted.Problems)
+	require.Equal(t, map[string]any{"pin": "135792", "notes": notes[1:]}, fitted.Profile)
+	encoded, err := json.Marshal(fitted)
+	require.NoError(t, err)
+	require.Contains(t, string(encoded), `"problems":[]`)
+
+	refused := check(map[string]any{"pin": "12"})
+	require.Nil(t, refused.Profile)
+	require.Equal(t, []string{
+		"fcaf_profile: must be {pin: 4-8 digits, notes: at most 20 notes of up to 300 characters, " +
+			"credential_issuer: key-attestation or jwt-proof, request_scheme: openid4vp://}",
+	}, refused.Problems)
 }
 
 func TestDescribeActionAuthorFCAFRole(t *testing.T) {
@@ -233,6 +292,7 @@ func TestDescribeActionAuthorFCAFRole(t *testing.T) {
 	require.True(t, ok)
 	require.Equal(t, authoring.ID, rejected.Fixtures[0].ID)
 	require.Equal(t, authoring.Class, rejected.Fixtures[0].Class)
+	require.True(t, rejected.Fixtures[0].Required)
 	first := rejected.Fixtures[0]
 	require.NotEmpty(t, first.TestIDs)
 	require.Equal(t, "fcaf-expect-request-rejected", first.Plan.FCAFRole)
@@ -298,6 +358,10 @@ func TestDescribeActionAuthorFCAFRole(t *testing.T) {
 	}, issuers)
 	for _, fixture := range rejected.Fixtures {
 		require.Empty(t, fixture.PIDIssuer, fixture.ID)
+	}
+	// The PID issuance's fixtures are alternative PID issuers: none is required.
+	for _, fixture := range pid.Fixtures {
+		require.False(t, fixture.Required, fixture.ID)
 	}
 
 	for name, tc := range map[string]struct {
@@ -441,12 +505,6 @@ func TestDescribeFCAFRoleStoredCredentialOffers(t *testing.T) {
 				`"offer":{"credential_id":"`+tc.credential+`"}}]`, string(encoded))
 		})
 	}
-
-	require.NoError(t, actionauthor.CheckFCAFReplays(&scope, []actionauthor.FCAFReplay{{
-		Fixture: offerFixture,
-		Class:   "credential offer, dc+sd-jwt, openid-credential-offer://",
-		Status:  actionauthor.FCAFReplayPassed,
-	}}, getCredential))
 }
 
 func TestCheckActionAuthorFCAFEvidence(t *testing.T) {
@@ -478,18 +536,6 @@ func TestCheckActionAuthorFCAFEvidence(t *testing.T) {
 		a.transport = hostRewrite{host: serverURL.Host, next: server.Client().Transport}
 		return a.check(t.Context(), authorTestCaller(), payload)
 	}
-	screenshotProblems := func(output CheckActionAuthorFCAFEvidenceOutput) []FCAFEvidenceAssertion {
-		var problems []FCAFEvidenceAssertion
-		for _, test := range output.Tests {
-			require.NotNil(t, test.Problems)
-			for _, problem := range test.Problems {
-				if problem.Validator == "evidence.screenshot_named" {
-					problems = append(problems, problem)
-				}
-			}
-		}
-		return problems
-	}
 	valid := CheckActionAuthorFCAFEvidenceInput{
 		Plan:        plan,
 		Fixture:     fixture.ID,
@@ -503,18 +549,21 @@ func TestCheckActionAuthorFCAFEvidence(t *testing.T) {
 	require.Contains(t, fetched.Load(), "GET /openid4vp/sessions/s1")
 	require.NotEmpty(t, refused.Tests)
 	require.Contains(t, []string{"passed", "failed"}, refused.Status)
-	require.Empty(t, screenshotProblems(refused))
+	for _, test := range refused.Tests {
+		require.NotEmpty(t, test.ID)
+		require.NotNil(t, test.Messages, test.ID)
+	}
 
+	// Without the screenshot the role's tests look for, a test fails and
+	// says why.
 	other := valid
 	other.Screenshots = []string{"other"}
 	wrong, err := check(other)
 	require.NoError(t, err)
-	problems := screenshotProblems(wrong)
-	require.NotEmpty(t, problems)
-	for _, problem := range problems {
-		require.Equal(t, "fail", problem.Status)
-	}
 	require.Equal(t, "failed", wrong.Status)
+	require.True(t, slices.ContainsFunc(wrong.Tests, func(test FCAFEvidenceTestResult) bool {
+		return test.Status != "passed" && len(test.Messages) > 0
+	}), wrong.Tests)
 
 	chatPlan := actionauthor.Spec{Slot: "onboarding"}
 	for name, tc := range map[string]struct {
@@ -572,6 +621,40 @@ func TestCheckActionAuthorFCAFEvidence(t *testing.T) {
 	}
 }
 
+// TestEvidenceOutputReportsEachTest pins that the evidence check reports
+// every test with the messages of its assertions that did not pass.
+func TestEvidenceOutputReportsEachTest(t *testing.T) {
+	output := evidenceOutput(engine.Report{Tests: []engine.TestResult{
+		{
+			ID:     "T1",
+			Status: validators.StatusFail,
+			Assertions: []engine.AssertionResult{
+				{ID: "pass", Status: validators.StatusPass, Message: "seen"},
+				{
+					ID:        "shot",
+					Validator: "evidence.screenshot_named",
+					Status:    validators.StatusFail,
+					Message:   "no screenshot request-refused",
+				},
+			},
+		},
+		{
+			ID:      "T2",
+			Status:  validators.StatusBlocked,
+			Message: "missing evidence",
+		},
+		{ID: "T3", Status: validators.StatusPass},
+	}})
+	require.Equal(t, CheckActionAuthorFCAFEvidenceOutput{
+		Status: "failed",
+		Tests: []FCAFEvidenceTestResult{
+			{ID: "T1", Status: "failed", Messages: []string{"no screenshot request-refused"}},
+			{ID: "T2", Status: "blocked", Messages: []string{"missing evidence"}},
+			{ID: "T3", Status: "passed", Messages: []string{}},
+		},
+	}, output)
+}
+
 // A test reading a field of the response that created the request (test 064
 // reads the configured redirect_uri) belongs to the role: Describe captures
 // the field, and the evidence check needs and resolves it.
@@ -613,11 +696,7 @@ func TestCheckActionAuthorFCAFEvidenceReadsTheCreateStepFields(t *testing.T) {
 	const redirect = "https://verifier.example/openid4vp/redirect"
 	output, err := check(map[string]string{"session_id": "s1", "redirect_uri": redirect})
 	require.NoError(t, err)
-	ids := make([]string, 0, len(output.Tests))
-	for _, test := range output.Tests {
-		ids = append(ids, test.ID)
-	}
-	require.Contains(t, ids, "WS_RP_IA_MainInteraction__064")
+	require.Len(t, output.Tests, len(fixture.TestIDs))
 
 	// The engine gets the captured redirect_uri as test 064's callback evidence.
 	contractFixture, err := fcafEvidenceFixture(scope, role, fixture.ID)
@@ -645,15 +724,17 @@ func TestCheckActionAuthorFCAFEvidenceReadsTheCreateStepFields(t *testing.T) {
 	require.ErrorContains(t, err, "captures.redirect_uri is required")
 }
 
-// Save refuses an FCAF profile or result other than the one the user approved.
-func TestSaveAuthoredWalletActionBindsTheFCAFProfileAndResult(t *testing.T) {
-	setFCAFTestEnv(t)
-	app, session, namespace := authorSaveFixture(t)
+// fcafResetSave is an unapproved save request of the injected reset role's
+// reference action for the session's build.
+func fcafResetSave(
+	t *testing.T,
+	app core.App,
+	session actionauthor.BuildRequest,
+	namespace string,
+) actionauthor.SaveRequest {
+	t.Helper()
 	build, err := actionauthor.Resolve(app, namespace, session)
 	require.NoError(t, err)
-	selection, err := actionauthor.Select(app, namespace, session)
-	require.NoError(t, err)
-	caller := authorTestCaller()
 	scope := testFCAFScope(t)
 	role := scope.Contract.Injected(walletroles.InjectedReset)
 	code := strings.ReplaceAll(
@@ -661,85 +742,122 @@ func TestSaveAuthoredWalletActionBindsTheFCAFProfileAndResult(t *testing.T) {
 		scope.Contract.Reference.AppIDs[walletroles.AppWallet],
 		"eu.wallet",
 	)
-	plan := actionauthor.Spec{
-		Slot:     "onboarding",
-		Outcome:  actionauthor.OutcomeSuccess,
-		FCAFRole: role.Name,
-	}
-	normalized, err := SessionPlan(app, selection, plan, scope)
-	require.NoError(t, err)
-	profile := map[string]any{"pin": "123456"}
-	result := &actionauthor.FCAFResult{
-		Status: actionauthor.FCAFResultUnsupported,
-		Note:   "no Deny button",
-	}
-	approval := func(profile map[string]any, result *actionauthor.FCAFResult) string {
-		token, err := actionauthor.SignApproval(app, actionauthor.Approval{
-			AuthorWorkflowID: caller.WorkflowID,
-			CandidateSHA256:  actionauthor.CodeSHA256(code),
-			ApproverID:       session.ActorID,
-			ApprovedAt:       time.Now().Unix(),
-			PlanSHA256:       actionauthor.PlanSHA256(normalized),
-			Key:              "a1",
-			ProfileSHA256:    actionauthor.ProfileSHA256(profile),
-			ResultSHA256:     actionauthor.FCAFResultSHA256(result),
-		})
-		require.NoError(t, err)
-		return token
-	}
-	payload := actionauthor.SaveRequest{
+	return actionauthor.SaveRequest{
 		Name:            role.Name,
 		Code:            code,
 		CandidateSHA256: actionauthor.CodeSHA256(code),
 		InstallerSHA256: build.InstallerSHA256,
 		PackageID:       "eu.wallet",
-		Spec:            plan,
-		BatchKey:        "a1",
-		FCAFProfile:     profile,
-		FCAFResult:      result,
+		Spec: actionauthor.Spec{
+			Slot:     "onboarding",
+			Outcome:  actionauthor.OutcomeSuccess,
+			FCAFRole: role.Name,
+		},
+		BatchKey: "a1",
 	}
-	save := func(payload actionauthor.SaveRequest) (actionauthor.Receipt, error) {
+}
+
+// An FCAF session saves its roles' actions without a review's approval and
+// records no approver; it refuses other actions and a published replacement.
+func TestFCAFSessionSavesWithoutApproval(t *testing.T) {
+	setFCAFTestEnv(t)
+	caller := authorTestCaller()
+	save := func(
+		app core.App,
+		session actionauthor.BuildRequest,
+		payload actionauthor.SaveRequest,
+	) (actionauthor.Receipt, error) {
 		return fcafSessionLookup(t, app, session).activity(t, app).
 			save(t.Context(), caller, payload)
 	}
+	const oldCode = "appId: eu.wallet\n---\n- launchApp\n"
 
-	for name, token := range map[string]string{
-		"no profile approved": approval(nil, result),
-		"another profile":     approval(map[string]any{"pin": "000000"}, result),
-	} {
-		refused := payload
-		refused.Approval = token
-		_, err := save(refused)
-		requireActivityError(t, err, errorcodes.RecordNotAccessible, true)
-		require.ErrorContains(t, err, "approval is for another profile", name)
-	}
-	for name, token := range map[string]string{
-		"no result approved": approval(profile, nil),
-		"another result": approval(profile, &actionauthor.FCAFResult{
-			Status: actionauthor.FCAFResultPassed, Note: "no Deny button",
-		}),
-	} {
-		refused := payload
-		refused.Approval = token
-		_, err := save(refused)
-		requireActivityError(t, err, errorcodes.RecordNotAccessible, true)
-		require.ErrorContains(t, err, "approval is for another result", name)
-	}
-	// The approval binds the replays the review showed; none for an older runner.
-	withReplays := payload
-	withReplays.FCAFReplays = []actionauthor.FCAFReplay{
-		{Fixture: "s#a", Class: "dc+sd-jwt, haip-vp://", Status: actionauthor.FCAFReplayPassed},
-	}
-	withReplays.Approval = approval(profile, result)
-	_, err = save(withReplays)
-	requireActivityError(t, err, errorcodes.RecordNotAccessible, true)
-	require.ErrorContains(t, err, "approval is for another replay set")
+	t.Run("created without an approver", func(t *testing.T) {
+		app, session, namespace := authorSaveFixture(t)
+		payload := fcafResetSave(t, app, session, namespace)
+		payload.FCAFProfile = map[string]any{"pin": "123456"}
 
-	payload.Approval = approval(profile, result)
-	receipt, err := save(payload)
-	require.NoError(t, err)
-	require.Equal(t, profile, receipt.Provenance.FCAFProfile)
-	require.Equal(t, result, receipt.Provenance.FCAFResult)
+		receipt, err := save(app, session, payload)
+		require.NoError(t, err)
+		require.True(t, receipt.Created)
+		record, err := app.FindRecordById("wallet_actions", receipt.RecordID)
+		require.NoError(t, err)
+		var stored actionauthor.Provenance
+		require.NoError(
+			t,
+			json.Unmarshal([]byte(record.GetString("authoring_provenance")), &stored),
+		)
+		require.Equal(t, payload.FCAFProfile, stored.FCAFProfile)
+		require.Empty(t, stored.ApproverID)
+		require.Empty(t, stored.ApprovedAt)
+	})
+
+	t.Run("only the actions of its roles", func(t *testing.T) {
+		app, session, namespace := authorSaveFixture(t)
+		payload := fcafResetSave(t, app, session, namespace)
+		payload.Name = "Install helper"
+		payload.Spec.FCAFRole = ""
+		target := seedAuthorAction(t, app, session, "Onboard", oldCode)
+		replacing := payload
+		replacing.Spec.Replaces = &actionauthor.ReplaceSpec{Action: target}
+
+		for _, request := range []actionauthor.SaveRequest{payload, replacing} {
+			_, err := save(app, session, request)
+			requireActivityError(t, err, errorcodes.RecordNotAccessible, true)
+			require.ErrorContains(t, err, "an FCAF session saves only the actions of its roles")
+		}
+		_, err := app.FindFirstRecordByData("wallet_actions", "name", payload.Name)
+		require.ErrorIs(t, err, sql.ErrNoRows)
+		record, err := app.FindFirstRecordByData("wallet_actions", "name", "Onboard")
+		require.NoError(t, err)
+		require.Equal(t, oldCode, record.GetString("code"))
+	})
+
+	t.Run("replaces an unpublished action in place", func(t *testing.T) {
+		app, session, namespace := authorSaveFixture(t)
+		payload := fcafResetSave(t, app, session, namespace)
+		target := seedAuthorAction(t, app, session, payload.Name, oldCode)
+		recordProvenance(t, app, target, actionauthor.Provenance{Slot: "onboarding"})
+		seeded, err := app.FindFirstRecordByData("wallet_actions", "name", payload.Name)
+		require.NoError(t, err)
+		seeded.Set("tags", "mine, fcaf")
+		require.NoError(t, app.Save(seeded))
+		payload.Spec.Replaces = &actionauthor.ReplaceSpec{Action: target}
+
+		receipt, err := save(app, session, payload)
+		require.NoError(t, err)
+		require.True(t, receipt.Replaced)
+		require.Equal(t, seeded.Id, receipt.RecordID)
+		require.Equal(t, actionauthor.CodeSHA256(oldCode), receipt.Provenance.ReplacedCodeSHA256)
+		require.Empty(t, receipt.Provenance.ApproverID)
+		record, err := app.FindRecordById("wallet_actions", seeded.Id)
+		require.NoError(t, err)
+		require.Equal(t, payload.Code, record.GetString("code"))
+		require.Equal(t, "mine, fcaf, ws_rp, ws_ap", record.GetString("tags"))
+	})
+
+	t.Run("refuses to replace a published action", func(t *testing.T) {
+		app, session, namespace := authorSaveFixture(t)
+		payload := fcafResetSave(t, app, session, namespace)
+		target := seedAuthorAction(t, app, session, payload.Name, oldCode)
+		seeded, err := app.FindFirstRecordByData("wallet_actions", "name", payload.Name)
+		require.NoError(t, err)
+		seeded.Set("published", true)
+		require.NoError(t, app.Save(seeded))
+		payload.Spec.Replaces = &actionauthor.ReplaceSpec{Action: target}
+
+		_, err = save(app, session, payload)
+		requireActivityError(t, err, errorcodes.RecordNotAccessible, true)
+		require.ErrorContains(t, err, "unpublish it first")
+		record, err := app.FindRecordById("wallet_actions", seeded.Id)
+		require.NoError(t, err)
+		require.Equal(t, oldCode, record.GetString("code"))
+		require.Equal(
+			t,
+			seeded.GetDateTime("updated").String(),
+			record.GetDateTime("updated").String(),
+		)
+	})
 }
 
 func TestFCAFEvidenceStatusIgnoresNotApplicableAndSkippedTests(t *testing.T) {
@@ -868,4 +986,95 @@ func TestDescribeActionAuthorFCAFRoleTwinsCredentialsForJWTProof(t *testing.T) {
 	require.ErrorContains(t, err, "describe fcaf role")
 	var appErr *temporal.ApplicationError
 	require.False(t, errors.As(err, &appErr) && appErr.NonRetryable())
+}
+
+// Check action author code applies the FCAF role of the plan: a role's
+// reference flow passes, and a while-screen screenshot under a condition that
+// names no screen is loose.
+func TestCheckActionAuthorCodeAppliesTheFCAFRole(t *testing.T) {
+	setFCAFTestEnv(t)
+	app, session, _ := authorSaveFixture(t)
+	scope := testFCAFScope(t)
+	role, ok := scope.Contract.Role("fcaf-expect-no-matching-document")
+	require.True(t, ok)
+	slot, ok := actionauthor.SlotForCategory(role.Category)
+	require.True(t, ok)
+	plan := actionauthor.Spec{
+		Slot:     slot,
+		Outcome:  actionauthor.FCAFOutcome(role.Outcome),
+		FCAFRole: role.Name,
+	}
+	for _, name := range role.Parameters {
+		plan.Parameters = append(plan.Parameters, actionauthor.ParameterSpec{
+			Name: name,
+			Source: actionauthor.SourceSpec{
+				Kind:  actionauthor.SourceLiteral,
+				Value: "openid4vp://x",
+			},
+		})
+	}
+	plan = withStarts(plan, scope.Contract.StartsFrom(role))
+	check := func(code string) []string {
+		t.Helper()
+		a := NewCheckActionAuthorCodeActivity(app)
+		a.authorSessionLookup = fcafSessionLookup(t, app, session).lookup()
+		output, err := a.check(t.Context(), authorTestCaller(), CheckActionAuthorCodeInput{
+			Plan:      plan,
+			PackageID: "eu.europa.ec.euidi",
+			Code:      code,
+		})
+		require.NoError(t, err)
+		return output.Problems
+	}
+
+	require.Equal(t, []string{}, check(role.ReferenceCode))
+	const anchored = `visible: "The requested document is not available.*"`
+	require.Equal(t, 1, strings.Count(role.ReferenceCode, anchored))
+	require.Equal(t, []string{
+		"screenshot no-match-notice decides the verdict while its screen is shown: take it inside " +
+			"runFlow when: visible with that screen's own words or a literal id, not a pattern: each `|` " +
+			"alternative a literal of at least 3 characters (5 between a leading and a trailing `.*`) " +
+			"with ( ) [ ] { } . * + ? ^ $ | \\ escaped, at most a leading or trailing `.*`, matching no " +
+			"unrelated text",
+	}, check(strings.Replace(role.ReferenceCode, anchored, `visible: ".*"`, 1)))
+}
+
+// Check action author plan answers the apps an FCAF plan's code may target:
+// the wallet and, for a role that drives it, the contract's browser; no
+// store pages.
+func TestCheckActionAuthorPlanFCAFApps(t *testing.T) {
+	setFCAFTestEnv(t)
+	app, session, _ := authorSaveFixture(t)
+	scope := testFCAFScope(t)
+	role, ok := scope.Contract.Role("fcaf-dc-api-present")
+	require.True(t, ok)
+	slot, ok := actionauthor.SlotForCategory(role.Category)
+	require.True(t, ok)
+	plan := actionauthor.Spec{
+		Slot:     slot,
+		Outcome:  actionauthor.FCAFOutcome(role.Outcome),
+		FCAFRole: role.Name,
+	}
+	for _, name := range role.Parameters {
+		plan.Parameters = append(plan.Parameters, actionauthor.ParameterSpec{
+			Name: name,
+			Source: actionauthor.SourceSpec{
+				Kind:  actionauthor.SourceLiteral,
+				Value: "https://x.example",
+			},
+		})
+	}
+	plan = withStarts(plan, scope.Contract.StartsFrom(role))
+	a := NewCheckActionAuthorPlanActivity(app)
+	a.authorSessionLookup = fcafSessionLookup(t, app, session).lookup()
+	output, err := a.check(t.Context(), authorTestCaller(), CheckActionAuthorPlanInput{
+		Plan:       plan,
+		PackageID:  "eu.europa.ec.euidi",
+		Candidates: map[string][]string{"a1": {}, "a2": {"a1"}},
+	})
+	require.NoError(t, err)
+	require.Equal(t, []string{}, output.Problems)
+	require.Equal(t, []string{"eu.europa.ec.euidi", "com.android.chrome"}, output.AppIDs)
+	require.Equal(t, []string{}, output.StoreLinks)
+	require.Equal(t, "com.android.chrome", output.HeaderAppID)
 }

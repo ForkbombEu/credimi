@@ -660,6 +660,9 @@ func TestHandleGetMyWorkflowRunListsFailedSteps(t *testing.T) {
 					"step_id": "verify",
 					"args":    []string{"test", "-e", "BUTTON=Share", "flow.yaml"},
 					"stdout":  "Launch app \"wallet\"... COMPLETED\nTap on \"Share\"... FAILED\n",
+					"flow_report": map[string]any{
+						"failed_command": `Tap on "Share"`,
+					},
 				},
 			},
 			{

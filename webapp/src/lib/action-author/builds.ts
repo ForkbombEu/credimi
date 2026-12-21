@@ -53,15 +53,12 @@ export function toDeviceRecords(devices: AuthorDevice[], platforms: Set<string>)
 		}));
 }
 
-/** The device a new session should use: online, with its agent running, fewest runs ahead first; ties keep list order. */
-export function preferredDevice(
-	devices: AuthorDevice[],
-	platforms: Set<string>
-): AuthorDevice | undefined {
-	let preferred: AuthorDevice | undefined;
-	for (const d of devices) {
-		if (!platforms.has(d.platform) || !d.is_online || !d.agent_available) continue;
-		if (!preferred || (d.runs_ahead ?? 0) < (preferred.runs_ahead ?? 0)) preferred = d;
+/** The device to preselect: one the list lets you select (online, without an unavailable reason), fewest runs ahead first; ties keep list order. */
+export function preferredDevice(records: DeviceRecord[]): DeviceRecord | undefined {
+	let preferred: DeviceRecord | undefined;
+	for (const d of records) {
+		if (!d.isOnline || d.unavailableReason) continue;
+		if (!preferred || (d.runsAhead ?? 0) < (preferred.runsAhead ?? 0)) preferred = d;
 	}
 	return preferred;
 }

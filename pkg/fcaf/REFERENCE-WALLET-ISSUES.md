@@ -1205,9 +1205,9 @@ retrieve the Request Object.
 ### FCAF Impact
 
 - Test: `WS_RP_IA_Engagement__001b` fails on this Wallet. The failed mobile
-  step returns Maestro's console output in its `flow_output` (`output`,
-  `stderr`), and `evidence.custom_scheme_invoked` fails the engagement
-  assertion when that output reports the unresolvable `eu-eaap:` intent. Any
+  step returns Maestro's flow report in its `flow_output` (`flow_report`),
+  and `evidence.custom_scheme_invoked` fails the engagement assertion when its
+  `unhandled_link` is an `eu-eaap:` link no app on the device handles. Any
   other step that stored no screenshot still reports blocked.
 
 ## RI-WALLET-027: A Request-URI HTTP error whose body is a Request Object is processed

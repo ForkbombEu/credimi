@@ -606,6 +606,7 @@ func TestListMobileDevices(t *testing.T) {
 	require.Equal(t, "usera-s-organization/device-host", item.RunnerID)
 	require.Equal(t, "device-host", item.RunnerName)
 	require.Equal(t, "android_phone", item.Type)
+	require.Equal(t, "android", item.Platform)
 	require.Equal(t, "ABC123", item.Serial)
 	require.True(t, item.IsOwned)
 	require.True(t, item.IsOnline)

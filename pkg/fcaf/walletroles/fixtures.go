@@ -258,6 +258,8 @@ type suiteScenarios struct {
 	tests     *testLoader
 	// roleTests is RoleTests of the suite, set on first use under fixturesMu.
 	roleTests map[string][]string
+	// fixtureTests indexes direct evidence by role and fixture ID, under fixturesMu.
+	fixtureTests map[string]map[string][]string
 	// names is ScenarioNames of the suite, set on first use under fixturesMu.
 	names map[string]string
 }
@@ -316,6 +318,38 @@ func (c *Contract) Fixtures(fcafRoot, suite, roleName string) ([]Fixture, error)
 	return fixtures, nil
 }
 
+// FixtureTests maps a role's exact fixture IDs to the tests whose evidence
+// comes from that fixture alone. Callers must not modify the cached result.
+func (c *Contract) FixtureTests(root, suite, role string) (map[string][]string, error) {
+	loaded, err := c.suiteScenarios(root, suite)
+	if err != nil {
+		return nil, err
+	}
+	c.fixturesMu.Lock()
+	cached := loaded.fixtureTests[role]
+	c.fixturesMu.Unlock()
+	if cached != nil {
+		return cached, nil
+	}
+	fixtures, err := c.Fixtures(root, suite, role)
+	if err != nil {
+		return nil, err
+	}
+	index := make(map[string][]string, len(fixtures))
+	for _, fixture := range fixtures {
+		if len(fixture.TestIDs) > 0 {
+			index[fixture.ID] = fixture.TestIDs
+		}
+	}
+	c.fixturesMu.Lock()
+	defer c.fixturesMu.Unlock()
+	if loaded.fixtureTests == nil {
+		loaded.fixtureTests = make(map[string]map[string][]string)
+	}
+	loaded.fixtureTests[role] = index
+	return index, nil
+}
+
 // RoleTests maps each role of the suite to its tests: the sorted union of
 // the TestIDs of all its fixtures, that is the tests whose evidence resolves
 // only through that role's wallet step, its fetches and top-level fields of
@@ -340,13 +374,13 @@ func (c *Contract) RoleTests(fcafRoot, suite string) (map[string][]string, error
 		if !slices.Contains(role.Suites, suite) {
 			continue
 		}
-		fixtures, err := c.Fixtures(fcafRoot, suite, role.Name)
+		fixtures, err := c.FixtureTests(fcafRoot, suite, role.Name)
 		if err != nil {
 			return nil, err
 		}
 		var ids []string
-		for _, fixture := range fixtures {
-			ids = append(ids, fixture.TestIDs...)
+		for _, tests := range fixtures {
+			ids = append(ids, tests...)
 		}
 		if len(ids) > 0 {
 			slices.Sort(ids)

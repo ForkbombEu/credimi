@@ -13,14 +13,7 @@ vi.mock('@/pocketbase', () => ({
 	}
 }));
 
-import {
-	discardFcafAction,
-	keepFcafAction,
-	runFcafPipeline,
-	SESSION_ID_PATTERN,
-	startSession,
-	ticketOf
-} from './api';
+import { runFcafPipeline, SESSION_ID_PATTERN, startSession, ticketOf } from './api';
 
 const TICKET = '0a1b2c3d-4e5f-4a6b-8c7d-9e0f1a2b3c4d';
 const SESSION_ID = `ActionAuthorSession-abcdefghij12345-${TICKET}`;
@@ -67,52 +60,19 @@ describe('runFcafPipeline', () => {
 describe('startSession', () => {
 	const base = { device_id: 'org/runner/device', wallet_version_identifier: 'org/wallet/1-0' };
 
+	const roles = ['fcaf-present-claims-union', 'fcaf-submit-and-follow-redirect'];
+
 	it.each([
-		['chat', false, { ...base, mode: 'chat' }],
-		['chat', true, { ...base, mode: 'chat' }],
-		['fcaf', false, { ...base, mode: 'fcaf' }],
-		['fcaf', true, { ...base, mode: 'fcaf', fcaf_fix: true }]
-	] as const)('sends mode %s with fcafFix %s as %o', async (mode, fcafFix, body) => {
+		['chat', [], { ...base, mode: 'chat' }],
+		['chat', roles, { ...base, mode: 'chat' }],
+		['fcaf', [], { ...base, mode: 'fcaf' }],
+		['fcaf', roles, { ...base, mode: 'fcaf', fcaf_fix_roles: roles }]
+	] as const)('sends mode %s with fix roles %o as %o', async (mode, fixRoles, body) => {
 		send.mockResolvedValueOnce({ session_id: 's', ticket_id: 't', device_id: base.device_id });
-		await startSession(base.device_id, base.wallet_version_identifier, mode, fcafFix);
+		await startSession(base.device_id, base.wallet_version_identifier, mode, [...fixRoles]);
 		expect(send).toHaveBeenLastCalledWith(
 			'/api/action-author/sessions',
 			expect.objectContaining({ method: 'POST', body })
 		);
-	});
-
-	it.each([
-		['chat', true, { ...base, mode: 'chat' }],
-		['fcaf', false, { ...base, mode: 'fcaf' }],
-		['fcaf', true, { ...base, mode: 'fcaf', fcaf_auto_save: true }]
-	] as const)('sends mode %s with fcafAutoSave %s as %o', async (mode, fcafAutoSave, body) => {
-		send.mockResolvedValueOnce({ session_id: 's', ticket_id: 't', device_id: base.device_id });
-		await startSession(
-			base.device_id,
-			base.wallet_version_identifier,
-			mode,
-			false,
-			fcafAutoSave
-		);
-		expect(send).toHaveBeenLastCalledWith(
-			'/api/action-author/sessions',
-			expect.objectContaining({ method: 'POST', body })
-		);
-	});
-});
-
-describe('keepFcafAction and discardFcafAction', () => {
-	it.each([
-		[keepFcafAction, '/api/action-author/fcaf-actions/keep', 'kept'],
-		[discardFcafAction, '/api/action-author/fcaf-actions/discard', 'restored']
-	] as const)('POSTs the action to %#', async (fn, path, result) => {
-		const action = 'org/wallet/fcaf-dc-api-present';
-		send.mockResolvedValueOnce({ action, result });
-		const res = await fn(action);
-		expect(send).toHaveBeenLastCalledWith(
-			path,
-			expect.objectContaining({ method: 'POST', body: { action } })
-		);
-		expect(res.isOk && res.value).toEqual({ action, result });
 	});
 });

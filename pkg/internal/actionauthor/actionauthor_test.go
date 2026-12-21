@@ -314,7 +314,7 @@ func TestAuthoringSaveWithoutReplacesIsUnpublishedIdempotentAndCreates(t *testin
 	require.NoError(t, err)
 	in := acceptedRequest(request, build.InstallerSHA256)
 	before := time.Now().UTC()
-	receipt, err := Save(app, namespace, "workflow", "run", in, testApproval)
+	receipt, err := Save(app, namespace, "workflow", "run", in, &testApproval)
 	after := time.Now().UTC()
 	require.NoError(t, err)
 	assert.True(t, receipt.Created)
@@ -324,7 +324,7 @@ func TestAuthoringSaveWithoutReplacesIsUnpublishedIdempotentAndCreates(t *testin
 	assert.Equal(t, in.Code, record.GetString("code"))
 	assert.Equal(t, "onboarding", record.GetString("category"))
 	assert.Equal(t, build.VersionID, receipt.Provenance.WalletVersionID)
-	retried, err := Save(app, namespace, "workflow", "run", in, testApproval)
+	retried, err := Save(app, namespace, "workflow", "run", in, &testApproval)
 	require.NoError(t, err)
 	assert.Equal(t, receipt.RecordID, retried.RecordID)
 	savedAt, err := time.Parse(time.RFC3339Nano, receipt.Provenance.SavedAt)
@@ -333,14 +333,14 @@ func TestAuthoringSaveWithoutReplacesIsUnpublishedIdempotentAndCreates(t *testin
 	assert.Equal(t, receipt.Provenance.SavedAt, retried.Provenance.SavedAt, "a retry keeps it")
 	// Another run, or a changed candidate, never replaces the existing action
 	// and does not reveal its id or code.
-	_, err = Save(app, namespace, "another-workflow", "another-run", in, testApproval)
+	_, err = Save(app, namespace, "another-workflow", "another-run", in, &testApproval)
 	require.ErrorIs(t, err, ErrConflict)
 	assert.NotContains(t, err.Error(), receipt.RecordID)
 	assert.NotContains(t, err.Error(), in.CandidateSHA256)
 	changed := in
 	changed.Code += "# reviewed replacement\n"
 	changed.CandidateSHA256 = CodeSHA256(changed.Code)
-	_, err = Save(app, namespace, "workflow", "run", changed, testApproval)
+	_, err = Save(app, namespace, "workflow", "run", changed, &testApproval)
 	require.ErrorIs(t, err, ErrConflict)
 	assert.ErrorContains(t, err, "an action with this name already exists")
 	record, err = app.FindRecordById("wallet_actions", receipt.RecordID)
@@ -349,7 +349,7 @@ func TestAuthoringSaveWithoutReplacesIsUnpublishedIdempotentAndCreates(t *testin
 
 	in.Name = "Another onboarding"
 	in.InstallerSHA256 = strings.Repeat("0", 64)
-	_, err = Save(app, namespace, "new-workflow", "new-run", in, testApproval)
+	_, err = Save(app, namespace, "new-workflow", "new-run", in, &testApproval)
 	require.ErrorIs(t, err, ErrConflict)
 	assert.ErrorContains(t, err, "selected installer changed")
 }
@@ -362,7 +362,7 @@ func TestAuthoringSaveResolvesCandidatePrerequisites(t *testing.T) {
 	require.NoError(t, err)
 	first := acceptedRequest(request, build.InstallerSHA256)
 	first.Name = "Batch onboarding"
-	saved, err := Save(app, namespace, "workflow", "run", first, testApproval)
+	saved, err := Save(app, namespace, "workflow", "run", first, &testApproval)
 	require.NoError(t, err)
 	record, err := app.FindRecordById("wallet_actions", saved.RecordID)
 	require.NoError(t, err)
@@ -384,13 +384,13 @@ func TestAuthoringSaveResolvesCandidatePrerequisites(t *testing.T) {
 		return in
 	}
 	in := dependent("a1", map[string]string{"a1": saved.RecordID})
-	receipt, err := Save(app, namespace, "workflow", "run", in, testApproval)
+	receipt, err := Save(app, namespace, "workflow", "run", in, &testApproval)
 	require.NoError(t, err)
 	assert.True(t, receipt.Created)
 	assert.Equal(t, []string{path}, receipt.Provenance.Prerequisites)
 	assert.Equal(t, []string{saved.RecordID}, receipt.Provenance.PrerequisiteIDs)
 	assert.Equal(t, "a2", receipt.Provenance.BatchKey)
-	retried, err := Save(app, namespace, "workflow", "run", in, testApproval)
+	retried, err := Save(app, namespace, "workflow", "run", in, &testApproval)
 	require.NoError(t, err)
 	assert.False(t, retried.Created)
 	assert.Equal(t, receipt.RecordID, retried.RecordID)
@@ -398,7 +398,7 @@ func TestAuthoringSaveResolvesCandidatePrerequisites(t *testing.T) {
 	// The session saves each key as one record only.
 	duplicate := in
 	duplicate.Name = "Batch duplicate"
-	_, err = Save(app, namespace, "workflow", "run", duplicate, testApproval)
+	_, err = Save(app, namespace, "workflow", "run", duplicate, &testApproval)
 	require.ErrorIs(t, err, ErrConflict)
 	assert.ErrorContains(t, err, "action a2 of this session is already saved")
 
@@ -459,7 +459,7 @@ func TestAuthoringSaveResolvesCandidatePrerequisites(t *testing.T) {
 	} {
 		t.Run(name, func(t *testing.T) {
 			tc.in.Name = "Batch " + name
-			_, err := Save(app, namespace, tc.workflowID, "run", tc.in, testApproval)
+			_, err := Save(app, namespace, tc.workflowID, "run", tc.in, &testApproval)
 			require.ErrorIs(t, err, tc.err)
 			assert.ErrorContains(t, err, tc.message)
 		})
@@ -467,7 +467,7 @@ func TestAuthoringSaveResolvesCandidatePrerequisites(t *testing.T) {
 
 	missingKey := acceptedRequest(request, build.InstallerSHA256)
 	missingKey.BatchKey = ""
-	_, err = Save(app, namespace, "workflow", "run", missingKey, testApproval)
+	_, err = Save(app, namespace, "workflow", "run", missingKey, &testApproval)
 	require.ErrorIs(t, err, ErrInvalid)
 	assert.ErrorContains(t, err, "batch_key must match a<number>")
 }
@@ -492,24 +492,24 @@ func TestAuthoringSaveReplacesInPlace(t *testing.T) {
 		return request
 	}
 
-	_, err = Save(app, namespace, "workflow", "run", replacing(""), testApproval)
+	_, err = Save(app, namespace, "workflow", "run", replacing(""), &testApproval)
 	require.ErrorIs(t, err, ErrInvalid)
 	assert.ErrorContains(t, err, "replaces: the plan has no code_sha256; describe the action again")
 
 	_, err = Save(app, namespace, "workflow", "run", replacing(CodeSHA256("older code")),
-		testApproval)
+		&testApproval)
 	require.ErrorIs(t, err, ErrConflict)
 	assert.ErrorContains(t, err, "replaces: "+path+
 		" changed since the plan was checked; describe the action again")
 
 	renamed := replacing(CodeSHA256(oldCode))
 	renamed.Name = "Other onboarding"
-	_, err = Save(app, namespace, "workflow", "run", renamed, testApproval)
+	_, err = Save(app, namespace, "workflow", "run", renamed, &testApproval)
 	require.ErrorIs(t, err, ErrConflict)
 	assert.ErrorContains(t, err, "an action with this name already exists")
 
 	receipt, err := Save(app, namespace, "workflow", "run", replacing(CodeSHA256(oldCode)),
-		testApproval)
+		&testApproval)
 	require.NoError(t, err)
 	assert.False(t, receipt.Created)
 	assert.True(t, receipt.Replaced)
@@ -533,7 +533,7 @@ func TestAuthoringSaveReplacesInPlace(t *testing.T) {
 	// The activity retry finds its own write; the plan check still accepts
 	// the old hash for it.
 	retried, err := Save(app, namespace, "workflow", "run", replacing(CodeSHA256(oldCode)),
-		testApproval)
+		&testApproval)
 	require.NoError(t, err)
 	assert.Equal(t, receipt, retried)
 	spec := replacing(CodeSHA256(oldCode)).Spec
@@ -542,7 +542,7 @@ func TestAuthoringSaveReplacesInPlace(t *testing.T) {
 
 	// Another run with the old hash finds the code changed.
 	_, err = Save(app, namespace, "another-workflow", "another-run",
-		replacing(CodeSHA256(oldCode)), testApproval)
+		replacing(CodeSHA256(oldCode)), &testApproval)
 	require.ErrorIs(t, err, ErrConflict)
 	assert.ErrorContains(t, err, "changed since the plan was checked")
 
@@ -550,12 +550,12 @@ func TestAuthoringSaveReplacesInPlace(t *testing.T) {
 	// action.
 	created := in
 	created.Name = "Keyed onboarding"
-	_, err = Save(app, namespace, "keyed-workflow", "keyed-run", created, testApproval)
+	_, err = Save(app, namespace, "keyed-workflow", "keyed-run", created, &testApproval)
 	require.NoError(t, err)
 	keyed := in
 	keyed.Name = "Other onboarding"
 	keyed.Spec.Replaces = &ReplaceSpec{Action: otherPath, CodeSHA256: CodeSHA256(oldCode)}
-	_, err = Save(app, namespace, "keyed-workflow", "keyed-run", keyed, testApproval)
+	_, err = Save(app, namespace, "keyed-workflow", "keyed-run", keyed, &testApproval)
 	require.ErrorIs(t, err, ErrConflict)
 	assert.ErrorContains(t, err, "action a1 of this session is already saved")
 }
@@ -591,7 +591,7 @@ func TestAuthoringSaveRecordsSpecAndApproval(t *testing.T) {
 		}},
 	}
 
-	receipt, err := Save(app, namespace, "workflow", "run", in, testApproval)
+	receipt, err := Save(app, namespace, "workflow", "run", in, &testApproval)
 
 	require.NoError(t, err)
 	record, err := app.FindRecordById("wallet_actions", receipt.RecordID)
@@ -611,7 +611,7 @@ func TestAuthoringSaveRecordsSpecAndApproval(t *testing.T) {
 	in.Name = "Chrome verification"
 	in.Code = strings.Replace(in.Code, "eu.europa.ec.euidi", "com.android.chrome", 1)
 	in.CandidateSHA256 = CodeSHA256(in.Code)
-	_, err = Save(app, namespace, "workflow-2", "run", in, testApproval)
+	_, err = Save(app, namespace, "workflow-2", "run", in, &testApproval)
 	require.ErrorIs(t, err, ErrInvalid)
 	assert.ErrorContains(t, err, "header appId")
 }
@@ -653,7 +653,7 @@ func TestAuthoringSaveRecordsRecordSourcesOnly(t *testing.T) {
 		}},
 	}
 
-	receipt, err := Save(app, namespace, "workflow", "run", in, testApproval)
+	receipt, err := Save(app, namespace, "workflow", "run", in, &testApproval)
 
 	require.NoError(t, err)
 	assert.Equal(t, []ProvenanceParameter{
@@ -680,7 +680,7 @@ func TestAuthoringSaveWaitAction(t *testing.T) {
 	in.Spec = Spec{Slot: "other", Outcome: OutcomeWait, WaitSeconds: 240}
 
 	// The onboarding candidate asserts an outcome instead of waiting.
-	_, err = Save(app, namespace, "workflow", "run", in, testApproval)
+	_, err = Save(app, namespace, "workflow", "run", in, &testApproval)
 	require.ErrorIs(t, err, ErrInvalid)
 	assert.ErrorContains(t, err, "must wait 240 s: extendedWaitUntil with visible: <text>, "+
 		"optional: true and timeout: 240000")
@@ -689,7 +689,7 @@ func TestAuthoringSaveWaitAction(t *testing.T) {
 		"    visible: credimi-never-shown\n    optional: true\n    timeout: 240000\n" +
 		"- takeScreenshot: waited\n"
 	in.CandidateSHA256 = CodeSHA256(in.Code)
-	receipt, err := Save(app, namespace, "workflow", "run", in, testApproval)
+	receipt, err := Save(app, namespace, "workflow", "run", in, &testApproval)
 	require.NoError(t, err)
 	assert.Equal(t, OutcomeWait, receipt.Provenance.Outcome)
 	assert.Equal(t, 240, receipt.Provenance.WaitSeconds)
@@ -714,11 +714,11 @@ func TestAuthoringSaveRecordsIOSProvenance(t *testing.T) {
 
 	// The Android digest of the same version does not authorize the iOS save.
 	in := acceptedRequest(request, CodeSHA256("other APK bytes"))
-	_, err = Save(app, namespace, "workflow", "run", in, testApproval)
+	_, err = Save(app, namespace, "workflow", "run", in, &testApproval)
 	require.ErrorIs(t, err, ErrConflict)
 
 	in = acceptedRequest(request, build.InstallerSHA256)
-	receipt, err := Save(app, namespace, "workflow", "run", in, testApproval)
+	receipt, err := Save(app, namespace, "workflow", "run", in, &testApproval)
 	require.NoError(t, err)
 	assert.Equal(t, PlatformIOS, receipt.Provenance.Platform)
 	assert.Equal(t, CodeSHA256("selected iOS app zip"), receipt.Provenance.InstallerSHA256)
@@ -730,12 +730,12 @@ func TestAuthoringSaveRecordsIOSProvenance(t *testing.T) {
 	assert.Equal(t, build.InstallerSHA256, stored["installer_sha256"])
 
 	// A retry of the same run is idempotent only for the same platform.
-	retried, err := Save(app, namespace, "workflow", "run", in, testApproval)
+	retried, err := Save(app, namespace, "workflow", "run", in, &testApproval)
 	require.NoError(t, err)
 	assert.Equal(t, receipt.RecordID, retried.RecordID)
 	android := acceptedRequest(request, CodeSHA256("other APK bytes"))
 	android.Platform = PlatformAndroid
-	_, err = Save(app, namespace, "workflow", "run", android, testApproval)
+	_, err = Save(app, namespace, "workflow", "run", android, &testApproval)
 	require.ErrorIs(t, err, ErrConflict)
 }
 
@@ -756,7 +756,7 @@ func TestAuthoringSaveRejectsChangedCandidate(t *testing.T) {
 	} {
 		in := acceptedRequest(request, build.InstallerSHA256)
 		mutate(&in)
-		_, err := Save(app, namespace, "workflow", "run", in, testApproval)
+		_, err := Save(app, namespace, "workflow", "run", in, &testApproval)
 		require.ErrorIs(t, err, ErrInvalid)
 	}
 	_, err = Save(
@@ -765,7 +765,7 @@ func TestAuthoringSaveRejectsChangedCandidate(t *testing.T) {
 		"workflow",
 		"run",
 		acceptedRequest(request, build.InstallerSHA256),
-		testApproval,
+		&testApproval,
 	)
 	require.ErrorIs(t, err, ErrForbidden)
 }
@@ -993,15 +993,15 @@ func TestAuthoringSaveStoreBuild(t *testing.T) {
 	other.Code = strings.ReplaceAll(in.Code, "eu.europa.ec.euidi", "org.other.wallet")
 	other.CandidateSHA256 = CodeSHA256(other.Code)
 	other.PackageID = "org.other.wallet"
-	_, err = Save(app, namespace, "workflow", "run", other, testApproval)
+	_, err = Save(app, namespace, "workflow", "run", other, &testApproval)
 	require.ErrorIs(t, err, ErrConflict)
 	assert.ErrorContains(t, err, "wallet app changed")
 	digest := in
 	digest.InstallerSHA256 = strings.Repeat("0", 64)
-	_, err = Save(app, namespace, "workflow", "run", digest, testApproval)
+	_, err = Save(app, namespace, "workflow", "run", digest, &testApproval)
 	require.ErrorIs(t, err, ErrInvalid)
 
-	receipt, err := Save(app, namespace, "workflow", "run", in, testApproval)
+	receipt, err := Save(app, namespace, "workflow", "run", in, &testApproval)
 	require.NoError(t, err)
 	assert.Equal(t, SourceStore, receipt.Provenance.Source)
 	assert.Empty(t, receipt.Provenance.WalletVersionID)
@@ -1015,7 +1015,7 @@ func TestAuthoringSaveStoreBuild(t *testing.T) {
 	assert.Equal(t, "2026.10.1", stored["installed_version"])
 	assert.Equal(t, "", stored["installer_sha256"])
 	assert.Equal(t, request.WalletVersionIdentifier, stored["wallet_version_identifier"])
-	retried, err := Save(app, namespace, "workflow", "run", in, testApproval)
+	retried, err := Save(app, namespace, "workflow", "run", in, &testApproval)
 	require.NoError(t, err)
 	assert.Equal(t, receipt.RecordID, retried.RecordID)
 }
@@ -1042,7 +1042,7 @@ func TestInstallAppSlotNeedsStoreWallet(t *testing.T) {
 	in.Code = code
 	in.CandidateSHA256 = CodeSHA256(code)
 	in.Spec = install
-	_, err = Save(app, namespace, "workflow", "run", in, testApproval)
+	_, err = Save(app, namespace, "workflow", "run", in, &testApproval)
 	require.ErrorIs(t, err, ErrInvalid)
 	assert.ErrorContains(t, err, "the install-app slot needs a wallet selected from the store")
 
@@ -1065,14 +1065,14 @@ func TestInstallAppSlotNeedsStoreWallet(t *testing.T) {
 	in.Code = code
 	in.CandidateSHA256 = CodeSHA256(code)
 	in.Spec = install
-	receipt, err := Save(app, namespace, "workflow", "run", in, testApproval)
+	receipt, err := Save(app, namespace, "workflow", "run", in, &testApproval)
 	require.NoError(t, err)
 	record, err := app.FindRecordById("wallet_actions", receipt.RecordID)
 	require.NoError(t, err)
 	assert.Equal(t, "install-app", record.GetString("category"))
 	in.Name = "Onboarding with store page"
 	in.Spec = Spec{Slot: "onboarding", Outcome: OutcomeSuccess}
-	_, err = Save(app, namespace, "workflow", "run", in, testApproval)
+	_, err = Save(app, namespace, "workflow", "run", in, &testApproval)
 	require.ErrorIs(t, err, ErrInvalid)
 	assert.ErrorContains(t, err, "openLink is not allowed: this session has no parameters")
 }
@@ -1102,7 +1102,7 @@ func TestInstallAppSlotRefusedOnIOS(t *testing.T) {
 	in.Code = code
 	in.CandidateSHA256 = CodeSHA256(code)
 	in.Spec = install
-	_, err = Save(app, namespace, "workflow", "run", in, testApproval)
+	_, err = Save(app, namespace, "workflow", "run", in, &testApproval)
 	require.ErrorIs(t, err, ErrInvalid)
 	assert.ErrorContains(t, err, "the install-app slot needs a wallet selected from the store")
 }
@@ -1260,7 +1260,7 @@ func TestPublicWalletOfAnotherOrganization(t *testing.T) {
 				setRecordFields(t, app, wallet, map[string]any{"published": false})
 				_, err = Save(
 					app, namespace, "workflow", "run",
-					acceptedRequest(request, build.InstallerSHA256), testApproval,
+					acceptedRequest(request, build.InstallerSHA256), &testApproval,
 				)
 				require.ErrorIs(t, err, ErrForbidden)
 				saved, err := app.FindAllRecords("wallet_actions", dbx.HashExp{"wallet": wallet.Id})
@@ -1296,7 +1296,7 @@ func TestPublicWalletOfAnotherOrganization(t *testing.T) {
 				require.NoError(t, err)
 				receipt, err := Save(
 					app, namespace, "workflow", "run",
-					acceptedRequest(request, build.InstallerSHA256), testApproval,
+					acceptedRequest(request, build.InstallerSHA256), &testApproval,
 				)
 				require.NoError(t, err)
 				record, err := app.FindRecordById("wallet_actions", receipt.RecordID)
@@ -1395,36 +1395,6 @@ func TestAuthoringSaveFCAFAction(t *testing.T) {
 			message: "fcaf_profile is only for FCAF actions, at most 8 KiB",
 		},
 		{
-			name: "result of a chat plan",
-			edit: func(in *SaveRequest) {
-				*in = acceptedRequest(request, build.InstallerSHA256)
-				in.FCAFResult = &FCAFResult{Status: FCAFResultPassed}
-			},
-			message: "fcaf_result: only FCAF actions carry a result",
-		},
-		{
-			name: "result off the statuses",
-			edit: func(in *SaveRequest) {
-				in.FCAFResult = &FCAFResult{Status: "blocked"}
-			},
-			message: "fcaf_result: status must be passed, unsupported or finding",
-		},
-		{
-			name: "replays of a chat plan",
-			edit: func(in *SaveRequest) {
-				*in = acceptedRequest(request, build.InstallerSHA256)
-				in.FCAFReplays = []FCAFReplay{{Fixture: "x#y", Status: FCAFReplayPassed}}
-			},
-			message: "fcaf_replays: only FCAF actions carry replays",
-		},
-		{
-			name: "replay off the authoring set",
-			edit: func(in *SaveRequest) {
-				in.FCAFReplays = []FCAFReplay{{Fixture: "x#y", Status: FCAFReplayPassed}}
-			},
-			message: "fcaf_replays: x#y is not a fixture of the authoring set of fcaf-reset-and-onboard",
-		},
-		{
 			name: "code off the contract",
 			edit: func(in *SaveRequest) {
 				in.Code += "- takeScreenshot: home\n"
@@ -1437,15 +1407,14 @@ func TestAuthoringSaveFCAFAction(t *testing.T) {
 		t.Run(tc.name, func(t *testing.T) {
 			in := fcafResetRequest(t, request, build.InstallerSHA256, scope)
 			tc.edit(&in)
-			_, err := Save(app, namespace, "workflow", "run", in, testApproval)
+			_, err := Save(app, namespace, "workflow", "run", in, &testApproval)
 			require.ErrorIs(t, err, ErrInvalid)
 			assert.ErrorContains(t, err, tc.message)
 		})
 	}
 
 	in := fcafResetRequest(t, request, build.InstallerSHA256, scope)
-	in.FCAFResult = &FCAFResult{Status: FCAFResultUnsupported, Note: "no Deny button"}
-	receipt, err := Save(app, namespace, "workflow", "run", in, testApproval)
+	receipt, err := Save(app, namespace, "workflow", "run", in, &testApproval)
 	require.NoError(t, err)
 	record, err := app.FindRecordById("wallet_actions", receipt.RecordID)
 	require.NoError(t, err)
@@ -1454,8 +1423,6 @@ func TestAuthoringSaveFCAFAction(t *testing.T) {
 	assert.Equal(t, role.Name, provenance.FCAFRole)
 	assert.Equal(t, role.SHA256(), provenance.FCAFRoleSHA256)
 	assert.Equal(t, map[string]any{"pin": "123456"}, provenance.FCAFProfile)
-	assert.Equal(t, in.FCAFResult, provenance.FCAFResult)
-	assert.Empty(t, provenance.FCAFReplays)
 	assert.Equal(t, provenance, receipt.Provenance)
 
 	// A replacing save merges the FCAF tags into the record's own.
@@ -1466,7 +1433,7 @@ func TestAuthoringSaveFCAFAction(t *testing.T) {
 	replacing := fcafResetRequest(t, request, build.InstallerSHA256, scope)
 	replacing.BatchKey = "a2"
 	replacing.Spec.Replaces = &ReplaceSpec{Action: path, CodeSHA256: CodeSHA256(in.Code)}
-	replaced, err := Save(app, namespace, "workflow-2", "run-2", replacing, testApproval)
+	replaced, err := Save(app, namespace, "workflow-2", "run-2", replacing, &testApproval)
 	require.NoError(t, err)
 	assert.True(t, replaced.Replaced)
 	record, err = app.FindRecordById("wallet_actions", receipt.RecordID)
@@ -1475,7 +1442,7 @@ func TestAuthoringSaveFCAFAction(t *testing.T) {
 
 	// Chat plans write no tags.
 	chat, err := Save(app, namespace, "workflow-3", "run-3",
-		acceptedRequest(request, build.InstallerSHA256), testApproval)
+		acceptedRequest(request, build.InstallerSHA256), &testApproval)
 	require.NoError(t, err)
 	record, err = app.FindRecordById("wallet_actions", chat.RecordID)
 	require.NoError(t, err)
@@ -1537,7 +1504,7 @@ func TestFCAFSaveOnAnotherOrganizationsWallet(t *testing.T) {
 	prerequisites, err := ResolvePrerequisites(app, selection, &in.Spec)
 	require.NoError(t, err)
 	require.NoError(t, CheckFCAFRecords(scope, &in.Spec, prerequisites, nil))
-	receipt, err := Save(app, namespace, "workflow", "run", in, testApproval)
+	receipt, err := Save(app, namespace, "workflow", "run", in, &testApproval)
 	require.NoError(t, err)
 	assert.Equal(t, []string{resetPath, issuePath}, receipt.Provenance.Prerequisites)
 	assert.Equal(t, role.Name, receipt.Provenance.FCAFRole)
@@ -1552,68 +1519,10 @@ func TestFCAFSaveOnAnotherOrganizationsWallet(t *testing.T) {
 	require.ErrorIs(t, err, ErrInvalid)
 	assert.ErrorContains(t, err, "fcaf_role: fcaf-engagement-haip-vp starts from "+
 		"[fcaf-reset-and-onboard fcaf-issue-pid], in that order")
-	_, err = Save(app, namespace, "workflow-2", "run-2", refused, testApproval)
+	_, err = Save(app, namespace, "workflow-2", "run-2", refused, &testApproval)
 	require.ErrorIs(t, err, ErrInvalid)
 	assert.ErrorContains(t, err, "an FCAF fcaf-engagement-haip-vp action starts from "+
 		"[fcaf-reset-and-onboard fcaf-issue-pid]")
-}
-
-func TestCheckFCAFReplays(t *testing.T) {
-	scope := fcafTestScope(t)
-	const role = "fcaf-dc-api-present" // one authoring fixture and two pins
-	set, err := scope.Contract.AuthoringSet(scope.Root, scope.Suite, role)
-	require.NoError(t, err)
-	require.Greater(t, len(set), 1)
-	first, second := set[0], set[1]
-	valid := []FCAFReplay{
-		{Fixture: first.ID, Class: first.Class, Status: FCAFReplayPassed},
-		{Fixture: second.ID, Class: second.Class, Status: FCAFReplayFinding},
-	}
-	require.NoError(t, CheckFCAFReplays(scope, valid, role))
-	require.NoError(t, CheckFCAFReplays(scope, nil, ""))
-	many := make([]FCAFReplay, 65)
-	for name, tc := range map[string]struct {
-		replays []FCAFReplay
-		role    string
-		message string
-	}{
-		"no role":  {valid, "", "fcaf_replays: only FCAF actions carry replays"},
-		"too many": {many, role, "fcaf_replays: at most 64 replays"},
-		"twice":    {append(slices.Clone(valid), valid[0]), role, "is replayed twice"},
-		"off class": {
-			[]FCAFReplay{{Fixture: first.ID, Class: "x", Status: FCAFReplayPassed}},
-			role,
-			"the class of",
-		},
-		"status": {
-			[]FCAFReplay{{Fixture: first.ID, Class: first.Class, Status: "blocked"}},
-			role,
-			"status must be passed, finding or action_failed",
-		},
-		"unknown fixture": {
-			[]FCAFReplay{{Fixture: "x#y", Class: first.Class, Status: FCAFReplayActionFailed}},
-			role,
-			"x#y is not a fixture of the authoring set",
-		},
-	} {
-		err := CheckFCAFReplays(scope, tc.replays, tc.role)
-		require.ErrorIs(t, err, ErrInvalid, name)
-		assert.ErrorContains(t, err, tc.message, name)
-	}
-}
-
-func TestCheckFCAFResultStatuses(t *testing.T) {
-	const role = "fcaf-expect-credential-rejected"
-	for _, status := range []string{FCAFResultPassed, FCAFResultUnsupported, FCAFResultFinding} {
-		require.NoError(
-			t,
-			CheckFCAFResult(&FCAFResult{Status: status, Note: "RI-WALLET-009"}, role),
-			status,
-		)
-	}
-	err := CheckFCAFResult(&FCAFResult{Status: "blocked"}, role)
-	require.ErrorIs(t, err, ErrInvalid)
-	assert.ErrorContains(t, err, "fcaf_result: status must be passed, unsupported or finding")
 }
 
 func TestCheckFCAFProfile(t *testing.T) {
@@ -1674,6 +1583,49 @@ func TestCheckFCAFProfile(t *testing.T) {
 	}
 }
 
+func TestFitFCAFProfile(t *testing.T) {
+	const schema = "fcaf_profile: must be {pin: 4-8 digits, notes: at most 20 notes of up to 300 characters, " +
+		"credential_issuer: key-attestation or jwt-proof, request_scheme: openid4vp://}"
+	numbered := func(n int) []any {
+		notes := make([]any, n)
+		for i := range notes {
+			notes[i] = strings.Repeat(string(rune('a'+i)), 3)
+		}
+		return notes
+	}
+
+	// At most 20 notes: the newest are kept.
+	notes := numbered(25)
+	fitted, err := FitFCAFProfile(map[string]any{"pin": "135792", "notes": notes})
+	require.NoError(t, err)
+	require.Equal(t, map[string]any{"pin": "135792", "notes": notes[5:]}, fitted)
+
+	// Go escapes '>' to 6 bytes: 5 such notes exceed 8 KiB, 4 fit.
+	escaped := make([]any, 5)
+	for i := range escaped {
+		escaped[i] = strings.Repeat(">", 299) + string(rune('a'+i))
+	}
+	fitted, err = FitFCAFProfile(map[string]any{"pin": "135792", "notes": escaped})
+	require.NoError(t, err)
+	require.Equal(t, map[string]any{"pin": "135792", "notes": escaped[1:]}, fitted)
+
+	// A refused note is reported, not dropped.
+	long := append(numbered(20), strings.Repeat("x", 301))
+	_, err = FitFCAFProfile(map[string]any{"notes": long})
+	require.ErrorIs(t, err, ErrInvalid)
+	require.EqualError(t, err, ErrInvalid.Error()+": "+schema)
+
+	_, err = FitFCAFProfile(map[string]any{"pin": "12"})
+	require.ErrorIs(t, err, ErrInvalid)
+	require.EqualError(t, err, ErrInvalid.Error()+": "+schema)
+
+	// The profile passed in is never changed.
+	profile := map[string]any{"pin": "1234", "notes": numbered(21)}
+	_, err = FitFCAFProfile(profile)
+	require.NoError(t, err)
+	require.Equal(t, map[string]any{"pin": "1234", "notes": numbered(21)}, profile)
+}
+
 // Save checks the resolved starting actions of an FCAF action against the
 // contract: a candidate that resolves to another action is refused.
 func TestAuthoringSaveFCAFActionChecksItsResolvedStarts(t *testing.T) {
@@ -1688,7 +1640,7 @@ func TestAuthoringSaveFCAFActionChecksItsResolvedStarts(t *testing.T) {
 
 	// The session saved a1, a chat onboarding action, not the reset role.
 	saved, err := Save(app, namespace, "workflow", "run",
-		acceptedRequest(request, build.InstallerSHA256), testApproval)
+		acceptedRequest(request, build.InstallerSHA256), &testApproval)
 	require.NoError(t, err)
 
 	in := acceptedRequest(request, build.InstallerSHA256)
@@ -1705,7 +1657,7 @@ func TestAuthoringSaveFCAFActionChecksItsResolvedStarts(t *testing.T) {
 	}
 	in.FCAF = scope
 	in.Candidates = map[string]string{"a1": saved.RecordID}
-	_, err = Save(app, namespace, "workflow", "run", in, testApproval)
+	_, err = Save(app, namespace, "workflow", "run", in, &testApproval)
 	require.ErrorIs(t, err, ErrInvalid)
 	assert.ErrorContains(
 		t,
@@ -1741,20 +1693,17 @@ func TestFCAFCoverage(t *testing.T) {
 	reset, issue := coverage["fcaf-reset-and-onboard"], coverage["fcaf-issue-pid"]
 	role, _ := scope.Contract.Role("fcaf-reset-and-onboard")
 	assert.Equal(t, FCAFRoleCoverage{
-		Role:            role.Name,
-		Summary:         role.Summary,
-		FailsWhen:       role.FailsWhen,
-		Outcome:         OutcomeSuccess,
-		Category:        "onboarding",
-		StartsFrom:      []string{},
-		Status:          FCAFMissing,
-		Result:          "",
-		Note:            "",
-		RoleSHA256:      role.SHA256(),
-		MissingFixtures: []string{},
-		Replays:         []FCAFReplay{},
-		Readiness:       FCAFReadinessToWrite,
-		ReadinessDetail: FCAFReadinessDetail{Scenarios: []string{}},
+		Role:       role.Name,
+		Summary:    role.Summary,
+		FailsWhen:  role.FailsWhen,
+		Outcome:    OutcomeSuccess,
+		Category:   "onboarding",
+		StartsFrom: []string{},
+		Status:     FCAFMissing,
+		Note:       "",
+		RoleSHA256: role.SHA256(),
+		Problems:   []string{},
+		State:      FCAFStateToWrite,
 	}, reset)
 	assert.Equal(t, FCAFMissing, issue.Status)
 	assert.Equal(t, []string{"fcaf-reset-and-onboard"}, issue.StartsFrom)
@@ -1763,7 +1712,7 @@ func TestFCAFCoverage(t *testing.T) {
 	assert.NotContains(t, coverage, "fcaf-engage-credential-offer")
 
 	receipt, err := Save(app, namespace, "workflow", "run",
-		fcafResetRequest(t, request, build.InstallerSHA256, scope), testApproval)
+		fcafResetRequest(t, request, build.InstallerSHA256, scope), &testApproval)
 	require.NoError(t, err)
 	record, err := app.FindRecordById("wallet_actions", receipt.RecordID)
 	require.NoError(t, err)
@@ -1774,15 +1723,8 @@ func TestFCAFCoverage(t *testing.T) {
 	assert.Equal(t, path, coverage["fcaf-reset-and-onboard"].Action)
 	assert.Equal(t, map[string]any{"pin": "123456"}, profile)
 
-	// The agent's verdict, recorded with the save, shows with the action.
+	assert.Equal(t, FCAFStateNotRun, coverage["fcaf-reset-and-onboard"].State, "no pipeline ran it")
 	provenance := savedProvenance(record)
-	provenance.FCAFResult = &FCAFResult{Status: FCAFResultUnsupported, Note: "no Deny button"}
-	record.Set("authoring_provenance", provenance)
-	require.NoError(t, app.Save(record))
-	coverage, _ = statuses()
-	assert.Equal(t, FCAFCurrent, coverage["fcaf-reset-and-onboard"].Status)
-	assert.Equal(t, FCAFResultUnsupported, coverage["fcaf-reset-and-onboard"].Result)
-	assert.Equal(t, "no Deny button", coverage["fcaf-reset-and-onboard"].Note)
 
 	// Saved without the IDs of its starting actions, a current action is
 	// stale: its plan can't be checked, so a campaign writes it again.
@@ -1799,6 +1741,7 @@ func TestFCAFCoverage(t *testing.T) {
 	require.NoError(t, app.Save(record))
 	coverage, _ = statuses()
 	assert.Equal(t, FCAFStale, coverage["fcaf-reset-and-onboard"].Status)
+	assert.Equal(t, FCAFStateOutOfDate, coverage["fcaf-reset-and-onboard"].State)
 
 	_, issuePath := seedWalletAction(
 		t,
@@ -1811,90 +1754,51 @@ func TestFCAFCoverage(t *testing.T) {
 		false,
 	)
 	coverage, _ = statuses()
-	assert.Equal(t, FCAFUnmanaged, coverage["fcaf-issue-pid"].Status)
+	// Written by hand with the role's name and category: edited, never overwritten.
+	assert.Equal(t, FCAFEdited, coverage["fcaf-issue-pid"].Status)
+	assert.Equal(t, FCAFStateNotRun, coverage["fcaf-issue-pid"].State)
 	assert.Equal(t, issuePath, coverage["fcaf-issue-pid"].Action)
+	assert.NotNil(t, coverage["fcaf-issue-pid"].Problems)
 	assert.Equal(t, FCAFMissing, coverage["fcaf-engagement-haip-vp"].Status)
-	assert.Equal(t, []string{}, coverage["fcaf-issue-pid"].MissingFixtures)
 
-	// A current action is incomplete until it has replayed on its whole authoring set.
-	const haip = "fcaf-engagement-haip-vp"
-	haipRole, _ := scope.Contract.Role(haip)
-	set, err := scope.Contract.AuthoringSet(scope.Root, scope.Suite, haip)
-	require.NoError(t, err)
-	haipRecord, _ := seedWalletAction(
-		t,
-		app,
-		selection.Organization.Id,
-		selection.Wallet,
-		haip,
-		"verify-credential",
-		"appId: eu.europa.ec.euidi\n---\n- back\n",
-		false,
+	// A role-named action of another category is not an action of the role.
+	observe, ok := scope.Contract.Role("fcaf-observe-request")
+	require.True(t, ok)
+	require.NotEqual(t, "install-app", observe.Category)
+	seedWalletAction(
+		t, app, selection.Organization.Id, selection.Wallet,
+		observe.Name, "install-app", "appId: eu.europa.ec.euidi\n---\n- back\n", false,
 	)
-	replays := make([]FCAFReplay, 0, len(set))
-	for _, fixture := range set[1:] {
-		replays = append(replays, FCAFReplay{
-			Fixture: fixture.ID, Class: fixture.Class, Status: FCAFReplayPassed,
-		})
-	}
-	haipProvenance := Provenance{FCAFRole: haip, FCAFRoleSHA256: haipRole.SHA256()}
-	haipRecord.Set("authoring_provenance", haipProvenance)
-	require.NoError(t, app.Save(haipRecord))
 	coverage, _ = statuses()
-	assert.Equal(t, FCAFIncomplete, coverage[haip].Status, "saved before fcaf_replays")
-	assert.Len(t, coverage[haip].MissingFixtures, len(set))
-	haipProvenance.FCAFReplays = replays
-	haipRecord.Set("authoring_provenance", haipProvenance)
-	require.NoError(t, app.Save(haipRecord))
-	coverage, _ = statuses()
-	assert.Equal(t, FCAFIncomplete, coverage[haip].Status)
-	assert.Equal(t, []string{set[0].ID}, coverage[haip].MissingFixtures)
-	replays = append(replays, FCAFReplay{
-		Fixture: set[0].ID, Class: set[0].Class, Status: FCAFReplayActionFailed,
-	})
-	haipProvenance.FCAFReplays = replays
-	haipRecord.Set("authoring_provenance", haipProvenance)
-	require.NoError(t, app.Save(haipRecord))
-	coverage, _ = statuses()
-	assert.Equal(t, FCAFCurrent, coverage[haip].Status)
-	assert.Equal(t, []string{}, coverage[haip].MissingFixtures)
-	assert.Equal(t, replays, coverage[haip].Replays)
-	assert.False(t, coverage[haip].DiscardBlocked)
+	assert.Equal(t, FCAFUnmanaged, coverage[observe.Name].Status)
 
-	// A stored replay of an outdated class comes back with its fixture's current class;
-	// one of a fixture outside the authoring set keeps its stored class.
-	outdated := append(slices.Clone(replays), FCAFReplay{
-		Fixture: "elsewhere.yaml#gone", Class: "kept", Status: FCAFReplayPassed,
-	})
-	outdated[0].Class = "an old class"
-	haipProvenance.FCAFReplays = outdated
-	haipRecord.Set("authoring_provenance", haipProvenance)
-	require.NoError(t, app.Save(haipRecord))
+	// An action a session saved and a person then edited keeps its role, and the
+	// problems of its code are those of the role's contract.
+	haip, ok := scope.Contract.Role("fcaf-engagement-haip-vp")
+	require.True(t, ok)
+	code := "appId: eu.europa.ec.euidi\n---\n- openLink: ${deeplink}\n- runScript: x.js\n" +
+		"- assertVisible: \"Requested data\"\n"
+	edited, _ := seedWalletAction(
+		t, app, selection.Organization.Id, selection.Wallet,
+		haip.Name, haip.Category, code, false,
+	)
+	setRecordFields(t, app, edited, map[string]any{"authoring_provenance": Provenance{
+		FCAFRole:       haip.Name,
+		FCAFRoleSHA256: haip.SHA256(),
+		YAMLSHA256:     CodeSHA256(code),
+		HandEdited:     true,
+	}})
 	coverage, _ = statuses()
-	assert.Equal(t, append(slices.Clone(replays), FCAFReplay{
-		Fixture: "elsewhere.yaml#gone", Class: "kept", Status: FCAFReplayPassed,
-	}), coverage[haip].Replays)
-
-	// An unreviewed replacing save whose previous version was too large to keep
-	// can't be discarded.
-	haipProvenance.FCAFReplays = replays
-	haipProvenance.Unreviewed = true
-	haipProvenance.ReplacedCodeSHA256 = strings.Repeat("1", 64)
-	haipRecord.Set("authoring_provenance", haipProvenance)
-	require.NoError(t, app.Save(haipRecord))
-	coverage, _ = statuses()
-	assert.True(t, coverage[haip].DiscardBlocked)
-	assert.False(t, coverage[haip].DiscardRestores)
-	haipProvenance.Unreviewed, haipProvenance.ReplacedCodeSHA256 = false, ""
-
-	// A stale action's replays were made under another contract: coverage drops them.
-	haipProvenance.FCAFRoleSHA256 = strings.Repeat("0", 64)
-	haipRecord.Set("authoring_provenance", haipProvenance)
-	require.NoError(t, app.Save(haipRecord))
-	coverage, _ = statuses()
-	assert.Equal(t, FCAFStale, coverage[haip].Status)
-	assert.Equal(t, []FCAFReplay{}, coverage[haip].Replays)
-	assert.Equal(t, []string{}, coverage[haip].MissingFixtures)
+	assert.Equal(t, FCAFEdited, coverage[haip.Name].Status)
+	assert.Equal(t, FCAFStateNotRun, coverage[haip.Name].State)
+	problems := coverage[haip.Name].Problems
+	assert.True(t, slices.ContainsFunc(problems, func(p string) bool {
+		return strings.Contains(p, "must store the screenshot")
+	}), problems)
+	// A person may use commands the allowlist refuses for the agent.
+	assert.False(t, slices.ContainsFunc(problems, func(p string) bool {
+		return strings.Contains(p, "is not allowed")
+	}), problems)
 }
 
 func TestSelectWallet(t *testing.T) {

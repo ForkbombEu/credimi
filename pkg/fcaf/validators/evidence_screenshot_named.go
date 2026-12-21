@@ -47,6 +47,10 @@ func (EvidenceScreenshotNamedValidator) ID() string {
 	return "evidence.screenshot_named"
 }
 
+// DetailScreenshot is the detail of a failed or truncation-blocked
+// evidence.screenshot_named result that names the screenshot it looked for.
+const DetailScreenshot = "screenshot"
+
 type evidenceScreenshotNamedParams struct {
 	Name string `json:"name"`
 }
@@ -99,6 +103,7 @@ func (EvidenceScreenshotNamedValidator) Validate(_ context.Context, input Input)
 				strings.Join(names, ", "),
 				screenshotStemLimit,
 			),
+			Details: map[string]any{DetailScreenshot: params.Name},
 		}
 	}
 
@@ -112,6 +117,7 @@ func (EvidenceScreenshotNamedValidator) Validate(_ context.Context, input Input)
 			len(names),
 			strings.Join(names, ", "),
 		),
+		Details: map[string]any{DetailScreenshot: params.Name},
 	}
 }
 

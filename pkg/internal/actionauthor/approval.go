@@ -5,11 +5,9 @@
 package actionauthor
 
 import (
-	"crypto/sha256"
-	"encoding/hex"
-	"encoding/json"
 	"errors"
 	"fmt"
+	"reflect"
 	"time"
 
 	"github.com/forkbombeu/credimi/pkg/internal/canonify"
@@ -26,8 +24,8 @@ const (
 	ApprovalLifetime = 30 * time.Minute
 )
 
-// Approval is a human's acceptance of one candidate of one ActionAuthor
-// workflow, signed by Credimi.
+// Approval is a human's acceptance of one candidate of one chat session's
+// ActionAuthor workflow, signed by Credimi.
 type Approval struct {
 	AuthorWorkflowID string `json:"author_workflow_id"`
 	CandidateSHA256  string `json:"candidate_sha256"`
@@ -37,54 +35,6 @@ type Approval struct {
 	PlanSHA256 string `json:"plan_sha256"`
 	// Key binds the approval to the candidate key the session saves it as.
 	Key string `json:"key"`
-	// ProfileSHA256 binds the approval to the FCAF profile the user saw
-	// (ProfileSHA256), empty without one.
-	ProfileSHA256 string `json:"profile_sha256,omitempty"`
-	// ResultSHA256 binds the approval to the FCAF result the user saw
-	// (FCAFResultSHA256), empty without one.
-	ResultSHA256 string `json:"result_sha256,omitempty"`
-	// ReplaysSHA256 binds the approval to the FCAF replays the user saw
-	// (FCAFReplaysSHA256), empty without any.
-	ReplaysSHA256 string `json:"replays_sha256,omitempty"`
-}
-
-// FCAFResultSHA256 hashes an FCAF result: the lowercase hex sha256 of its JSON
-// encoding, "" for a nil result.
-func FCAFResultSHA256(result *FCAFResult) string {
-	if result == nil {
-		return ""
-	}
-	return jsonSHA256(result)
-}
-
-// FCAFReplaysSHA256 hashes FCAF replays: the lowercase hex sha256 of their
-// JSON encoding, "" for none.
-func FCAFReplaysSHA256(replays []FCAFReplay) string {
-	if len(replays) == 0 {
-		return ""
-	}
-	return jsonSHA256(replays)
-}
-
-// jsonSHA256 is the lowercase hex sha256 of value's JSON encoding, "" when
-// it does not encode.
-func jsonSHA256(value any) string {
-	encoded, err := json.Marshal(value)
-	if err != nil {
-		return ""
-	}
-	digest := sha256.Sum256(encoded)
-	return hex.EncodeToString(digest[:])
-}
-
-// ProfileSHA256 hashes an FCAF profile: the lowercase hex sha256 of its JSON
-// encoding (encoding/json sorts map keys), "" for a nil or empty profile or
-// one that does not encode, which Save refuses.
-func ProfileSHA256(profile map[string]any) string {
-	if len(profile) == 0 {
-		return ""
-	}
-	return jsonSHA256(profile)
 }
 
 // SignApproval returns the token base64url(json).base64url(hmac).
@@ -136,12 +86,9 @@ type SessionGrant struct {
 	Mode string `json:"mode,omitempty"`
 	// FCAFSuite is the suite an FCAF session authors, empty for chat.
 	FCAFSuite string `json:"fcaf_suite,omitempty"`
-	// FCAFFix is set for an FCAF session that fixes the roles failing in the
-	// wallet's last FCAF pipeline run.
-	FCAFFix bool `json:"fcaf_fix,omitempty"`
-	// FCAFAutoSave is set for an FCAF session that saves its actions without
-	// a review, marked not reviewed.
-	FCAFAutoSave bool `json:"fcaf_auto_save,omitempty"`
+	// FCAFFixRoles are the roles an FCAF fix session fixes, which the user
+	// chose among those that failed in the wallet's last FCAF pipeline run.
+	FCAFFixRoles []string `json:"fcaf_fix_roles,omitempty"`
 }
 
 // SignSession returns the token base64url(json).base64url(hmac) of g.
@@ -185,10 +132,14 @@ func VerifyTicket(app core.App, token string, want SessionGrant) error {
 }
 
 func verifyGrant(app core.App, label, token string, want SessionGrant, refusal string) error {
-	want.DeviceID = canonify.NormalizePath(want.DeviceID)
-	return verifyExact(app, label, token, want, refusal, func(got *SessionGrant) {
-		got.DeviceID = canonify.NormalizePath(got.DeviceID)
-	})
+	normalize := func(g *SessionGrant) {
+		g.DeviceID = canonify.NormalizePath(g.DeviceID)
+		if len(g.FCAFFixRoles) == 0 {
+			g.FCAFFixRoles = nil
+		}
+	}
+	normalize(&want)
+	return verifyExact(app, label, token, want, refusal, normalize)
 }
 
 // RunGrant is Credimi's signature of the run it started for a session: the
@@ -218,7 +169,7 @@ func VerifyRun(app core.App, token string, want RunGrant) error {
 // verifyExact accepts only a token signed with the key of label whose
 // payload, after normalize, is want; every other token is ErrForbidden with
 // refusal.
-func verifyExact[T comparable](
+func verifyExact[T any](
 	app core.App,
 	label, token string,
 	want T,
@@ -235,7 +186,7 @@ func verifyExact[T comparable](
 	for _, n := range normalize {
 		n(&got)
 	}
-	if got != want {
+	if !reflect.DeepEqual(got, want) {
 		return fmt.Errorf("%w: %s", ErrForbidden, refusal)
 	}
 	return nil

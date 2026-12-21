@@ -9,10 +9,10 @@ import (
 	"fmt"
 	"strings"
 
-	"github.com/forkbombeu/credimi/pkg/internal/actionauthor"
 	"github.com/forkbombeu/credimi/pkg/internal/errorcodes"
 	"github.com/forkbombeu/credimi/pkg/internal/pipeline"
 	"github.com/forkbombeu/credimi/pkg/workflowengine"
+	"github.com/forkbombeu/credimi/pkg/workflowengine/maestroflow"
 )
 
 // failedDependencyError reports a step whose inputs need the output of a step that already
@@ -193,24 +193,32 @@ func pipelineResultErrors(steps []pipelineStepFailure) []workflowengine.Workflow
 	return failures
 }
 
+// compactStepFailure keeps, redacted, what readers of the pipeline failure use: the
+// failed command and unhandled link of Maestro's flow report and the tail of the
+// console output (maestroflow.OutputTail). The step's own history keeps the rest.
 func compactStepFailure(step pipelineStepFailure) workflowengine.WorkflowError {
 	f := step.Failure
 	redact := workflowengine.RunStepRedactor(f.Details["args"])
 	f.Message = boundedFailureText(redact(f.Message))
 	f.Summary = boundedFailureText(redact(f.Summary))
 	details := map[string]any{"step_id": step.StepID, "details_omitted": true}
-	if stdout, _ := f.Details["stdout"].(string); stdout != "" {
-		text := redact(stdout)
-		command := actionauthor.FailedMaestroCommand(text)
-		_, tail := actionauthor.MaestroFailure(text)
-		// Keep the Maestro result line when the command precedes the tail,
-		// so both the run page and action author can still identify it.
-		if command != "" && actionauthor.FailedMaestroCommand(tail) != command {
-			tail = boundedFailureText(command) + "... FAILED\n" + tail
+	if report := maestroflow.Decode(f.Details[maestroflow.ReportKey]); report != nil {
+		compact := maestroflow.Report{
+			FailedCommand: boundedFailureText(redact(report.FailedCommand)),
 		}
-		details["stdout"] = tail
+		if link := report.UnhandledLink; link != nil {
+			compact.UnhandledLink = &maestroflow.UnhandledLink{
+				Command:    boundedFailureText(redact(link.Command)),
+				Parameters: link.Parameters,
+				Scheme:     link.Scheme,
+			}
+		}
+		details[maestroflow.ReportKey] = compact
+	}
+	if stdout, _ := f.Details["stdout"].(string); stdout != "" {
+		details["stdout"] = maestroflow.OutputTail(redact(stdout))
 	} else if stderr, _ := f.Details["stderr"].(string); stderr != "" {
-		_, details["stderr"] = actionauthor.MaestroFailure(redact(stderr))
+		details["stderr"] = maestroflow.OutputTail(redact(stderr))
 	}
 	f.Details = details
 	return f

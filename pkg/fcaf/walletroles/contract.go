@@ -58,7 +58,8 @@ type ScreenshotCondition string
 const (
 	// ScreenshotGated is top-level, after a non-optional check passed.
 	ScreenshotGated ScreenshotCondition = "gated"
-	// ScreenshotWhileScreen is inside a runFlow with when:.
+	// ScreenshotWhileScreen is inside a runFlow with when:; ScreenshotTake.NamesScreen says
+	// whether that when names a screen.
 	ScreenshotWhileScreen ScreenshotCondition = "while-screen"
 	// ScreenshotUnconditional is top-level, before any non-optional check.
 	ScreenshotUnconditional ScreenshotCondition = "unconditional"
@@ -83,7 +84,11 @@ type Screenshot struct {
 
 // Role is one wallet action the FCAF suites run.
 type Role struct {
-	Name                 string       `yaml:"name"                        json:"name"`
+	Name string `yaml:"name" json:"name"`
+	// Revision counts the changes to what the role's action must do that no
+	// other field records. It is part of SHA256: bumping it marks every
+	// wallet's action for the role stale. 0 when absent.
+	Revision             int          `yaml:"revision,omitempty"          json:"revision,omitempty"`
 	Summary              string       `yaml:"summary"                     json:"summary"`
 	Suites               []string     `yaml:"suites"                      json:"suites"`
 	Outcome              Outcome      `yaml:"outcome"                     json:"outcome"`
@@ -101,11 +106,10 @@ type Role struct {
 	Screenshots          []Screenshot `yaml:"screenshots"                 json:"screenshots"`
 	// Category is the wallet action category of the reference manifest.
 	Category string `yaml:"-" json:"category"`
-	// ReferenceCode is the reference flow source. It is part of SHA256, recorded
-	// in every saved action as fcaf_role_sha256, comments included: any edit to a
-	// reference flow, even a comment, marks every wallet's action for that role
-	// stale. Correct stale comments in the README instead, or edit flows together
-	// with a real contract change (TestReferenceFlowsKeepTheirRoleHashes).
+	// ReferenceCode is the reference flow source. It is not part of SHA256:
+	// editing a reference flow, comments included, leaves saved actions
+	// current; a change to what every wallet's action must do that no other
+	// field records bumps Revision.
 	ReferenceCode string `yaml:"-" json:"reference_code"`
 	// AuthoringPrimary names the role's authoring fixture, the first one the action
 	// author replays, instead of the one AuthoringFixture's rule picks. Not part of
@@ -143,10 +147,18 @@ type Contract struct {
 	fixtureSuites map[suiteKey]*suiteScenarios
 }
 
-// SHA256 is the lowercase hex sha256 of the role's JSON encoding: every
-// field counts, so an edited contract entry or reference flow changes it.
+// SHA256 is the lowercase hex sha256 of what the role's action must do: the
+// role's JSON encoding without its prose (summary, fails_when, the screen of
+// each screenshot), its suites and its reference flow (the authoring pins are
+// never encoded). Revision stands for the rest of the job.
 func (r Role) SHA256() string {
-	data, err := json.Marshal(r)
+	job := r
+	job.Summary, job.FailsWhen, job.Suites, job.ReferenceCode = "", "", nil, ""
+	job.Screenshots = make([]Screenshot, len(r.Screenshots))
+	for i, shot := range r.Screenshots {
+		job.Screenshots[i] = Screenshot{Name: shot.Name, When: shot.When}
+	}
+	data, err := json.Marshal(job)
 	if err != nil {
 		// A Role holds only strings, ints, bools and slices of them.
 		panic(fmt.Sprintf("walletroles: encode role %s: %v", r.Name, err))
@@ -430,22 +442,33 @@ var strictChecks = []string{
 	"extendedWaitUntil",
 }
 
+// ScreenshotTake is one takeScreenshot command of a flow: its condition and, for a
+// ScreenshotWhileScreen one, whether an enclosing runFlow when names a particular screen.
+type ScreenshotTake struct {
+	Condition   ScreenshotCondition
+	NamesScreen bool
+}
+
 // ScreenshotConditions returns, for every screenshot a Maestro flow stores,
-// the condition of each takeScreenshot command of that name. guard bounds the
-// walk (yamlwalk.New): an alias cycle is skipped, and a walk that spends the
+// each takeScreenshot command of that name. guard bounds the walk
+// (yamlwalk.New): an alias cycle is skipped, and a walk that spends the
 // budget returns what it found until then, with guard.Stopped() true.
 func ScreenshotConditions(
 	guard *yamlwalk.Guard,
 	code string,
-) (map[string][]ScreenshotCondition, error) {
+) (map[string][]ScreenshotTake, error) {
 	commands, err := flowCommandList(code)
 	if err != nil {
 		return nil, err
 	}
-	conditions := map[string][]ScreenshotCondition{}
+	walk := screenshotWalk{
+		guard:   guard,
+		takes:   map[string][]ScreenshotTake{},
+		screens: map[*yaml.Node]bool{},
+	}
 	strict := false
-	walkScreenshots(guard, commands, &strict, false, conditions)
-	return conditions, nil
+	walk.walk(commands, &strict, false, false)
+	return walk.takes, nil
 }
 
 // flowCommandList returns the YAML sequence node of a Maestro flow's
@@ -537,13 +560,25 @@ func strictCheckHolds(options *yaml.Node) bool {
 	return optional == nil || isPlainFalse(optional)
 }
 
-func walkScreenshots(
-	guard *yamlwalk.Guard,
-	commands *yaml.Node,
-	strict *bool,
-	inWhen bool,
-	conditions map[string][]ScreenshotCondition,
-) {
+// screenshotWalk collects a flow's screenshots for ScreenshotConditions.
+type screenshotWalk struct {
+	guard   *yamlwalk.Guard
+	takes   map[string][]ScreenshotTake
+	screens map[*yaml.Node]bool // whenNamesScreen per when node; aliases reach one node many times
+}
+
+// namesScreen is whenNamesScreen(when), judged once per node.
+func (w *screenshotWalk) namesScreen(when *yaml.Node) bool {
+	names, ok := w.screens[when]
+	if !ok {
+		names = whenNamesScreen(when)
+		w.screens[when] = names
+	}
+	return names
+}
+
+func (w *screenshotWalk) walk(commands *yaml.Node, strict *bool, inWhen, namesScreen bool) {
+	guard := w.guard
 	if commands == nil || !guard.Enter(commands) {
 		return
 	}
@@ -574,22 +609,25 @@ func walkScreenshots(
 				case *strict:
 					condition = ScreenshotGated
 				}
-				conditions[name] = append(conditions[name], condition)
+				w.takes[name] = append(w.takes[name], ScreenshotTake{
+					Condition:   condition,
+					NamesScreen: namesScreen,
+				})
 			case key == "runFlow":
 				nested := nestedCommands(value)
-				if mappingValue(value, "when") != nil {
+				if when := mappingValue(value, "when"); when != nil {
 					branch := *strict
-					walkScreenshots(guard, nested, &branch, true, conditions)
+					w.walk(nested, &branch, true, namesScreen || w.namesScreen(when))
 					continue
 				}
-				walkScreenshots(guard, nested, strict, inWhen, conditions)
+				w.walk(nested, strict, inWhen, namesScreen)
 			case key == "retry":
-				walkScreenshots(guard, nestedCommands(value), strict, inWhen, conditions)
+				w.walk(nestedCommands(value), strict, inWhen, namesScreen)
 			case key == "repeat":
 				// A repeat body may never run, so its checks prove nothing
 				// for later commands.
 				body := *strict
-				walkScreenshots(guard, nestedCommands(value), &body, inWhen, conditions)
+				w.walk(nestedCommands(value), &body, inWhen, namesScreen)
 			case slices.Contains(strictChecks, key):
 				if !inWhen && strictCheckHolds(value) {
 					*strict = true

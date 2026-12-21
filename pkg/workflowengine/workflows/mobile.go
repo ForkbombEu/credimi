@@ -16,6 +16,7 @@ import (
 	"github.com/forkbombeu/credimi/pkg/utils"
 	"github.com/forkbombeu/credimi/pkg/workflowengine"
 	"github.com/forkbombeu/credimi/pkg/workflowengine/activities"
+	"github.com/forkbombeu/credimi/pkg/workflowengine/maestroflow"
 	"github.com/forkbombeu/credimi/pkg/workflowengine/mobiledevice"
 	"go.temporal.io/sdk/temporal"
 	"go.temporal.io/sdk/workflow"
@@ -201,7 +202,8 @@ func (w *MobileAutomationWorkflow) ExecuteWorkflow(
 		// for a successful step. Storing them is best effort: the flow failure is
 		// what the step reports. Maestro's console output says which command
 		// stopped the flow and why, so it is returned as well: stdout under
-		// `output`, the key a successful flow uses, and stderr under `stderr`.
+		// `output`, the key a successful flow uses, and stderr under `stderr`,
+		// beside Maestro's flow report (maestroflow.ReportKey).
 		failure := workflowengine.ParseWorkflowError(executeErr)
 		failedOutput := map[string]any{}
 		if stdout, _ := failure.Details["stdout"].(string); stdout != "" {
@@ -209,6 +211,9 @@ func (w *MobileAutomationWorkflow) ExecuteWorkflow(
 		}
 		if stderr, _ := failure.Details["stderr"].(string); stderr != "" {
 			failedOutput["stderr"] = stderr
+		}
+		if report, ok := failure.Details[maestroflow.ReportKey]; ok {
+			failedOutput[maestroflow.ReportKey] = report
 		}
 		failedPaths := workflowengine.AsSliceOfStrings(failure.Details["maestro_screenshot_paths"])
 		if len(failedPaths) > 0 {

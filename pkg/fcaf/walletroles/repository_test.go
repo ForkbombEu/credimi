@@ -445,7 +445,11 @@ func requireReferenceMatches(t *testing.T, role Role, apps map[string]App) {
 			continue
 		}
 		for _, condition := range recorded {
-			assert.Equalf(t, shot.When, condition, "screenshot %q", shot.Name)
+			assert.Equalf(t, shot.When, condition.Condition, "screenshot %q", shot.Name)
+			if shot.When == ScreenshotWhileScreen {
+				assert.Truef(t, condition.NamesScreen,
+					"screenshot %q is taken under a when that names no screen", shot.Name)
+			}
 		}
 	}
 
@@ -521,37 +525,37 @@ func flowCommands(code string) ([]any, error) {
 
 // pinnedRoleHashes are the role hashes saved actions record as
 // fcaf_role_sha256. A changed hash marks every wallet's action for that role
-// stale, so it must come from a real contract change.
+// stale, so it must come from a change to what the action must do.
 var pinnedRoleHashes = map[string]string{
-	"getcredential-generic-credential-without-authentication": "65f7ef5ec356ea65bda78c49e829a7d90844c4f9ffa72722e73b6a2552a818ee",
-	"fcaf-issue-pid":                                "b93d4a791897ab844b01553a103740f8c7723af52866d5c011b7ef3b323b2cec",
-	"fcaf-expect-credential-rejected":               "a0d21a2666131fdcb5b7b6747621d02723fa1b843d0623e49fd7503409ce74d8",
-	"fcaf-reset-and-onboard":                        "d4748c0a51492b927097cdd87a1db368243db82cc2cb859ff3555dc7fa72c7d2",
-	"fcaf-engagement-haip-vp":                       "29cb7b20e25e3f7aa65fbf210b79f1c7014b98f0bd63fafb9c31b5af5283f8bb",
-	"fcaf-expect-request-rejected":                  "5dbc6f252e4c7e44e1f23a38ef4196e31365f3cbb2d75e00c970b5bec8f1aeac",
-	"fcaf-observe-request":                          "dc856478624321d114c82d822faaefcadc9b135fc2308be8eead3939c3bf0c82",
-	"fcaf-expect-no-matching-document":              "be3dc5450fef18d435c8c1408b2ee00c6e1b020ff91a404e8be42c37f3497bef",
-	"fcaf-expect-credential-absent":                 "ca621224ab31e1e741f154898052862b058b8edf2d6c42f3ae1aaa8749e023fe",
-	"fcaf-dc-api-present":                           "aa5214fabd3f75ebd5d3b909571464b7713442d453a32a0c53e5ce86ead74845",
-	"fcaf-dc-api-expect-rejected":                   "fa5d1a3c7f85d5e21518c611b54af92a075f018a28308e0b8abd9b761410de23",
-	"fcaf-submit-request-object-by-value":           "7492b6212f2d5cc3ac9d8ec51e46d8f8757140b2e62274990b4c430b11371971",
-	"fcaf-engagement-eu-eaap":                       "ef84d1d5c0625b512e502bdf1d7ad557b4db1be6275bcbbb90a227296110eaf0",
-	"fcaf-engage-credential-offer":                  "180fa0698a2902273c550f7e71abd9c76b1474b4e23e98aa7da89781ecac0862",
-	"fcaf-observe-wallet":                           "7789b2cbaf149f81a07b84fafbc482c1450c0b545604b559920be14b71b6174b",
-	"fcaf-present-all-credentials":                  "28f015f65946c1cfcd5f2611372266e3d3ad1502bb16595d5f144f14e545c052",
-	"fcaf-present-allowed-claim-path-components":    "4334d4e04180c36568218be96303872dc8fe8b94245da2b3b5b38bbb97ae0e12",
-	"fcaf-present-claims-union":                     "322202cb06c7b994b84a9be78d5a8959ff3ca0f8c97f378021b8717c9213d08a",
-	"fcaf-present-two-credentials":                  "39fb42da65625d0a32f3ef438f7e43dbe657ac2071a5600594713033f603c925",
-	"fcaf-present-same-credential-multiple-queries": "171e89f64a87eb1d29fded189767ff14e9630959be9bce298d958bfc1961c145",
-	"fcaf-present-unchecked-claim":                  "0bbb00bcac292d9ec29ca3bbcf006436de2edd6092931c2f0f10fe5f36d3ed2d",
-	"fcaf-user-authentication-failed":               "e95a95f0ca26d70e445d6c5e8b767423b113c97228d176638e024dc634af7ee7",
-	"fcaf-user-denied-consent":                      "38004f6555ec21d7fcedab9f52afcdf48727bdc49d2347e0c4daa212dfc73797",
-	"fcaf-select-and-share-candidate":               "cd2ea9491845614bbe4e64002afc4d74231c5a1136c662f0576469b2f081915f",
-	"fcaf-wait-past-status-list-expiry":             "c92b630ede014caa7168d148325b09c65aaa333bacd4bbe3bb3ecf42c5b72632",
-	"fcaf-submit-and-follow-redirect":               "1aef70bfa7abcbaf640ff244a838d6b7db2836d1656d465193c3c0ed4cb2363f",
-	"fcaf-exercise-wallet-redirect":                 "5480e8ecb6eaa242c13ae2d796320e35b344ff2588572891992a0f603029f5ca",
-	"fcaf-exercise-wallet-error":                    "bad55346a5dda4f4704efd105dd9a643bace16d3f7fc1dd38870c2fa4a28e211",
-	"fcaf-exercise-http-error-redirect-response":    "df4991cb4d63351322df487a4546f6ec5a7b3b6c4b437f3c06c9159b889f495e",
+	"getcredential-generic-credential-without-authentication": "6ff0c134e55a85d43a3733548c4042836e13c64aa3b39bc2650b7751a5ed6fd4",
+	"fcaf-issue-pid":                                "072af61cdf1420898ab4fad74700c51d3b6e3dfb15b23a736b7cbb5813cc047c",
+	"fcaf-expect-credential-rejected":               "9b2af95885407a8ea397415952ab0076ca1b17fe3d6c4531cbdf76b8085502c0",
+	"fcaf-reset-and-onboard":                        "53dda283961723181d113c1722dee444f213601ed37d1a1944cb98dd90a29857",
+	"fcaf-engagement-haip-vp":                       "bfe89d1c2c13c8fdbac04908e6cd25e91cafce078cbfd485b6afeb85c41f9a76",
+	"fcaf-expect-request-rejected":                  "049f6bd287c5d4ad9a8731ab67611ee44e16b79eb46a40b7ed2e4ababe3e1067",
+	"fcaf-observe-request":                          "c7346d93cb22e795ba0ffc405ac7f60edd88204e951762218264cc92591babea",
+	"fcaf-expect-no-matching-document":              "5812270faec630ea4bd143c495cd2f4b85f9fe0d1d13c4159fec31917fd9215b",
+	"fcaf-expect-credential-absent":                 "d6b3522f7c6dba0a3cc3538ab190edbea44962fe7e4d1df3917821c18b6a90e4",
+	"fcaf-dc-api-present":                           "e0f64adbdbd217d6fc290a5f960dbffd05282523ee84f6fd4ca4067a3b5316fc",
+	"fcaf-dc-api-expect-rejected":                   "8c7a201a5f81821dfaba4ed482dca422f4160682d81a9d18a16dc9c663d4f8a7",
+	"fcaf-submit-request-object-by-value":           "204028a47280899213be1ae71da1d9cd5fd4fa95302bf50cb10b702a98a12889",
+	"fcaf-engagement-eu-eaap":                       "42c7d966b533d84d4c091b5521ee027594f68b50e6df5ef201536580895b40ef",
+	"fcaf-engage-credential-offer":                  "c405baa93d3f8042a7bdd0bd65d863d3ecf57554fb651239bd0e455403662eed",
+	"fcaf-observe-wallet":                           "ece6d8383430d4c7fd91092891640c68fcd754e593e1c31ad8ee0596ecac9b51",
+	"fcaf-present-all-credentials":                  "1504a596fa69b07226724b1fba6ebc94ece08e30644ea2072b8b150992dc42ab",
+	"fcaf-present-allowed-claim-path-components":    "0abd6b65ae3ee866310e2460b90bc72ce2ee9e1b6167628dccfa2f3f81173c38",
+	"fcaf-present-claims-union":                     "1e4ac71b065d5d47f04bc650b513a032ffc7f25e953e18052e8b356c62402e18",
+	"fcaf-present-two-credentials":                  "87597589a6a5461017cc64902afc524e090979b777549f27afc2bee03117f658",
+	"fcaf-present-same-credential-multiple-queries": "ff901d3a6852c4e3874a8a8abb234617e6ae23d2f7c2453c93b9674f651cdf13",
+	"fcaf-present-unchecked-claim":                  "0a76370bed46186975eac26d6ccbd91f916c5461169b47efc7154748965712bc",
+	"fcaf-user-authentication-failed":               "0868868eb7c4bdf131e7382817fcf55627d3e7fa8eaad794fe9492780e64a443",
+	"fcaf-user-denied-consent":                      "51c55b03cf69b772073b254f0c13cba95a543a0cd5d67fa2a5a8c74ca8f41a35",
+	"fcaf-select-and-share-candidate":               "9c6baf3d905199ed20085f06c27ccc624117b28508181c83516d62f2632c9bb9",
+	"fcaf-wait-past-status-list-expiry":             "c568540ff5eefb64de1ccf2ef90613b48def02e024b83c9784741af4abef3819",
+	"fcaf-submit-and-follow-redirect":               "d8213f1c598578b86dec1912d5fdaad91b92410c96a87cfbbffd9a9395d86791",
+	"fcaf-exercise-wallet-redirect":                 "99660242b1a02725ca1fd03757dad5c0caad989baf11a7a3e01beee5c7ff17fe",
+	"fcaf-exercise-wallet-error":                    "8e90ff93e0ae83c499f780b363c8d40388102a763ef01ca696994ef4169a6421",
+	"fcaf-exercise-http-error-redirect-response":    "61240346e174f46dada51f148b494be76d1e8dfc3e7fe18aa9d924a8a637af6c",
 }
 
 func TestReferenceFlowsKeepTheirRoleHashes(t *testing.T) {
@@ -572,9 +576,9 @@ func TestReferenceFlowsKeepTheirRoleHashes(t *testing.T) {
 		}
 		assert.Equalf(t, pinned, role.SHA256(),
 			"role %s changed its hash, which marks every wallet's action for it stale. "+
-				"The hash includes the reference flow's full text, comments too: correct "+
-				"stale comments in the README instead, or edit the flow together with a real "+
-				"contract change and update pinnedRoleHashes", role.Name)
+				"Only a change to what the action must do may: a contract field or the "+
+				"role's revision, never prose, suites or the reference flow's text. "+
+				"Update pinnedRoleHashes", role.Name)
 	}
 	assert.ElementsMatch(t, names, slices.Collect(maps.Keys(pinnedRoleHashes)),
 		"pinnedRoleHashes must list exactly the contract's roles")

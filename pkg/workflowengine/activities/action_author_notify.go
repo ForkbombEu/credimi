@@ -18,8 +18,7 @@ import (
 )
 
 // NotifyActionAuthorCampaignActivityName is the action author activity the
-// Python agent calls when an FCAF campaign that saved its actions
-// automatically ends.
+// Python agent calls when an FCAF campaign ends.
 const NotifyActionAuthorCampaignActivityName = "Notify action author campaign"
 
 // NotifyActionAuthorCampaignInput counts the campaign's roles by how they
@@ -48,8 +47,8 @@ var (
 const maxNotifiedCampaigns = 4096
 
 // NotifyActionAuthorCampaignActivity tells the user who started the caller's
-// FCAF session with fcaf_auto_save, through Web Push, that its campaign
-// ended, once per session. Nothing is stored in the database.
+// FCAF session, through Web Push, that its campaign ended, once per session.
+// Nothing is stored in the database.
 type NotifyActionAuthorCampaignActivity struct {
 	workflowengine.BaseActivity
 	authorSessionLookup
@@ -97,12 +96,6 @@ func (a *NotifyActionAuthorCampaignActivity) notify(
 	ref, selection, _, err := a.fcafSession(ctx, &a.BaseActivity, a.app, caller)
 	if err != nil {
 		return NotifyActionAuthorCampaignOutput{}, err
-	}
-	if !ref.FCAFAutoSave {
-		return NotifyActionAuthorCampaignOutput{}, actionAuthorError(&a.BaseActivity, fmt.Errorf(
-			"%w: only a session started with fcaf_auto_save notifies its campaign",
-			actionauthor.ErrForbidden,
-		))
 	}
 	if _, notified := notifiedCampaigns.LoadOrStore(ref.SessionWorkflowID, struct{}{}); notified {
 		return NotifyActionAuthorCampaignOutput{}, actionAuthorError(&a.BaseActivity, fmt.Errorf(

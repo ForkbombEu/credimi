@@ -32,6 +32,7 @@ const (
 	ListActionAuthorFCAFRolesActivityName     = "List action author FCAF roles"
 	DescribeActionAuthorFCAFRoleActivityName  = "Describe action author FCAF role"
 	CheckActionAuthorFCAFEvidenceActivityName = "Check action author FCAF evidence"
+	CheckActionAuthorFCAFProfileActivityName  = "Check action author FCAF profile"
 )
 
 const (
@@ -71,18 +72,22 @@ func (l authorSessionLookup) fcafSession(
 
 // ListActionAuthorFCAFRolesOutput is the session suite, the contract's
 // authoring rules, the coverage of every role of the suite in the session
-// wallet (in a fix session with the roles it fixes marked fix, with the
-// fixtures their action failed on in the wallet's last FCAF run and the
-// command it failed at; actionauthor.FCAFFixCoverage), the newest saved
-// FCAF profile, null when none, and the FCAF findings about the wallet that
+// wallet without any run, each role whose action FCAF pipelines run
+// (actionauthor.FCAFWrittenActions: current, stale or edited) to its path,
+// which the agent's plans start from, the
+// newest saved FCAF profile, null when none, the wallet's credential issuer
+// that profile records (actionauthor.FCAFProfileCredentialIssuer:
+// key-attestation without one) and the FCAF findings about the wallet that
 // profile implies (actionauthor.FCAFWarnings), which the wallet's coverage
 // shows.
 type ListActionAuthorFCAFRolesOutput struct {
-	Suite    string                          `json:"suite"`
-	Rules    []string                        `json:"rules"`
-	Roles    []actionauthor.FCAFRoleCoverage `json:"roles"`
-	Profile  map[string]any                  `json:"profile"`
-	Warnings []string                        `json:"warnings"`
+	Suite            string                          `json:"suite"`
+	Rules            []string                        `json:"rules"`
+	Roles            []actionauthor.FCAFRoleCoverage `json:"roles"`
+	WrittenActions   map[string]string               `json:"written_actions"`
+	Profile          map[string]any                  `json:"profile"`
+	CredentialIssuer string                          `json:"credential_issuer"`
+	Warnings         []string                        `json:"warnings"`
 }
 
 // ListActionAuthorFCAFRolesActivity lists the FCAF roles of the caller
@@ -128,53 +133,24 @@ func (a *ListActionAuthorFCAFRolesActivity) list(
 	ctx context.Context,
 	caller authorCaller,
 ) (ListActionAuthorFCAFRolesOutput, error) {
-	ref, selection, scope, err := a.fcafSession(ctx, &a.BaseActivity, a.app, caller)
+	_, selection, scope, err := a.fcafSession(ctx, &a.BaseActivity, a.app, caller)
 	if err != nil {
 		return ListActionAuthorFCAFRolesOutput{}, err
 	}
-	// The agent's coverage reads no run. A fix session's marks the roles it
-	// fixes, which keep only their failed fixtures and command: no role
-	// carries the run or the pipeline's verdict.
-	var roles []actionauthor.FCAFRoleCoverage
-	var profile map[string]any
-	if ref.FCAFFix {
-		roles, profile, err = actionauthor.FCAFFixCoverage(
-			a.app,
-			selection,
-			scope,
-			a.fcafRunState(ctx, ref.Organization),
-			ref.Started,
-		)
-		withoutRuns(roles)
-	} else {
-		roles, profile, err = actionauthor.FCAFCoverage(a.app, selection, scope)
-	}
+	// The agent's coverage reads no run.
+	roles, profile, err := actionauthor.FCAFCoverage(a.app, selection, scope)
 	if err != nil {
 		return ListActionAuthorFCAFRolesOutput{}, actionAuthorError(&a.BaseActivity, err)
 	}
 	return ListActionAuthorFCAFRolesOutput{
-		Suite:    scope.Suite,
-		Rules:    nonNil(scope.Contract.Rules),
-		Roles:    nonNil(roles),
-		Profile:  profile,
-		Warnings: actionauthor.FCAFWarnings(profile),
+		Suite:            scope.Suite,
+		Rules:            nonNil(scope.Contract.Rules),
+		Roles:            nonNil(roles),
+		WrittenActions:   actionauthor.FCAFWrittenActions(roles),
+		Profile:          profile,
+		CredentialIssuer: actionauthor.FCAFProfileCredentialIssuer(profile),
+		Warnings:         actionauthor.FCAFWarnings(profile),
 	}, nil
-}
-
-// withoutRuns drops from coverage what the wallet's FCAF runs say: each
-// role's run, and a pipeline verdict and readiness, replaced by the agent's
-// as coverage without runs gives them.
-func withoutRuns(coverage []actionauthor.FCAFRoleCoverage) {
-	for i := range coverage {
-		entry := &coverage[i]
-		entry.Run = nil
-		entry.Verdict, entry.VerdictSource = "", ""
-		if entry.Result != "" &&
-			(entry.Status == actionauthor.FCAFCurrent || entry.Status == actionauthor.FCAFIncomplete) {
-			entry.Verdict, entry.VerdictSource = entry.Result, actionauthor.FCAFVerdictFromAuthoring
-		}
-		actionauthor.SetFCAFAgentReadiness(entry)
-	}
 }
 
 // DescribeActionAuthorFCAFRoleInput names a role of the session suite and
@@ -215,7 +191,8 @@ type DescribeActionAuthorFCAFRoleOutput struct {
 // source is then that credential_offer). Setup is what
 // the start state holds beyond StartsFrom, never nil; Complete is set when it
 // holds all of it. Fix is set, in a fix session, on the fixtures the role's
-// action failed on in the wallet's last FCAF run.
+// action failed on in the wallet's last FCAF run. Required: the role's action
+// must be replayed on it (actionauthor.FCAFFixturesRequired).
 type FCAFFixtureOption struct {
 	ID           string                     `json:"id"`
 	Scenario     string                     `json:"scenario"`
@@ -229,6 +206,7 @@ type FCAFFixtureOption struct {
 	Setup        []walletroles.FixtureSetup `json:"setup"`
 	Complete     bool                       `json:"complete"`
 	Fix          bool                       `json:"fix,omitempty"`
+	Required     bool                       `json:"required"`
 	Plan         actionauthor.Spec          `json:"plan"`
 }
 
@@ -475,6 +453,7 @@ func describeFCAFRole(
 			Setup:        setup,
 			Complete:     fixture.Complete,
 			Fix:          slices.Contains(scope.Fix[role.Name], fixture.ID),
+			Required:     actionauthor.FCAFFixturesRequired(role),
 			Plan:         fixturePlan(role, fixture),
 		})
 	}
@@ -539,6 +518,79 @@ func httpSourceRequest(request walletroles.FixtureRequest) *actionauthor.HTTPSou
 	}
 }
 
+// CheckActionAuthorFCAFProfileInput is a wallet profile the agent would
+// record.
+type CheckActionAuthorFCAFProfileInput struct {
+	Profile map[string]any `json:"profile"`
+}
+
+// CheckActionAuthorFCAFProfileOutput is the profile as
+// actionauthor.FitFCAFProfile fits it, null with problems, or the problems
+// Save would refuse it for; problems is never null.
+type CheckActionAuthorFCAFProfileOutput struct {
+	Profile  map[string]any `json:"profile"`
+	Problems []string       `json:"problems"`
+}
+
+// CheckActionAuthorFCAFProfileActivity fits and checks a wallet profile for
+// the caller's FCAF session by the rules Save applies.
+type CheckActionAuthorFCAFProfileActivity struct {
+	workflowengine.BaseActivity
+	authorSessionLookup
+	app core.App
+}
+
+// NewCheckActionAuthorFCAFProfileActivity binds the profile check to the application.
+func NewCheckActionAuthorFCAFProfileActivity(app core.App) *CheckActionAuthorFCAFProfileActivity {
+	return &CheckActionAuthorFCAFProfileActivity{
+		BaseActivity: workflowengine.BaseActivity{
+			Name: CheckActionAuthorFCAFProfileActivityName,
+		},
+		authorSessionLookup: newAuthorSessionLookup(app),
+		app:                 app,
+	}
+}
+
+// Name returns the registered Temporal activity name.
+func (a *CheckActionAuthorFCAFProfileActivity) Name() string { return a.BaseActivity.Name }
+
+// Execute checks the profile for the activity's actual caller.
+func (a *CheckActionAuthorFCAFProfileActivity) Execute(
+	ctx context.Context,
+	in workflowengine.ActivityInput,
+) (workflowengine.ActivityResult, error) {
+	var result workflowengine.ActivityResult
+	payload, err := workflowengine.DecodePayload[CheckActionAuthorFCAFProfileInput](in.Payload)
+	if err != nil {
+		return result, a.NewMissingOrInvalidPayloadError(err)
+	}
+	output, err := a.check(ctx, activityCaller(ctx), payload)
+	if err != nil {
+		return result, err
+	}
+	result.Output = output
+	return result, nil
+}
+
+// check fits the profile (actionauthor.FitFCAFProfile) in an FCAF session;
+// a profile Save would refuse is the single problem.
+func (a *CheckActionAuthorFCAFProfileActivity) check(
+	ctx context.Context,
+	caller authorCaller,
+	payload CheckActionAuthorFCAFProfileInput,
+) (CheckActionAuthorFCAFProfileOutput, error) {
+	if _, _, _, err := a.fcafSession(ctx, &a.BaseActivity, a.app, caller); err != nil {
+		return CheckActionAuthorFCAFProfileOutput{}, err
+	}
+	fitted, err := actionauthor.FitFCAFProfile(payload.Profile)
+	if err != nil {
+		return CheckActionAuthorFCAFProfileOutput{Problems: []string{
+			strings.TrimPrefix(err.Error(), actionauthor.ErrInvalid.Error()+": "),
+		}}, nil
+	}
+	return CheckActionAuthorFCAFProfileOutput{Profile: fitted, Problems: []string{}}, nil
+}
+
 // CheckActionAuthorFCAFEvidenceInput is a candidate's plan, the fixture its
 // replay ran, the values captured when the fixture's parameter was generated
 // and the names of the screenshots the replay stored.
@@ -549,37 +601,29 @@ type CheckActionAuthorFCAFEvidenceInput struct {
 	Screenshots []string          `json:"screenshots"`
 }
 
-// CheckActionAuthorFCAFEvidenceOutput is the verdict of the fixture's FCAF
-// tests on the replay: "no_tests" when the fixture runs none, else the
-// report's status ("passed" or "failed").
+// CheckActionAuthorFCAFEvidenceOutput is what the fixture's FCAF tests
+// report on the replay: Status "no_tests" when the fixture runs none, else
+// "failed" when a test failed, was blocked or inconclusive and "passed"
+// otherwise; Tests each test's ID, status (engine.ExecutionStatus) and the
+// messages of its assertions that did not pass, never nil.
 type CheckActionAuthorFCAFEvidenceOutput struct {
 	Status string                   `json:"status"`
 	Tests  []FCAFEvidenceTestResult `json:"tests"`
 }
 
-// FCAFEvidenceTestResult is one test's verdict and its assertions that did
-// not pass.
+// FCAFEvidenceTestResult is one FCAF test of an evidence check.
 type FCAFEvidenceTestResult struct {
-	ID       string                  `json:"id"`
-	Status   string                  `json:"status"`
-	Message  string                  `json:"message,omitempty"`
-	Problems []FCAFEvidenceAssertion `json:"problems"`
-}
-
-// FCAFEvidenceAssertion is an assertion of a test.
-type FCAFEvidenceAssertion struct {
-	ID        string `json:"id"`
-	Validator string `json:"validator"`
-	Status    string `json:"status"`
-	Message   string `json:"message"`
+	ID       string   `json:"id"`
+	Status   string   `json:"status"`
+	Messages []string `json:"messages"`
 }
 
 // CheckActionAuthorFCAFEvidenceActivity runs the FCAF validators of a
 // fixture on a candidate's replay: the protocol session the fixture's
 // fetches read, the create-step fields captured when the parameter was
 // generated and the screenshots the replay stored. The screenshot names and
-// captures come from the agent: this is an authoring aid that the reviewing
-// user confirms, not a security boundary.
+// captures come from the agent: the validators' facts are an authoring aid,
+// which the wallet's next FCAF pipeline reads again, not a security boundary.
 type CheckActionAuthorFCAFEvidenceActivity struct {
 	workflowengine.BaseActivity
 	authorSessionLookup
@@ -837,10 +881,8 @@ func (a *CheckActionAuthorFCAFEvidenceActivity) evidenceContext(
 	return dataCtx, nil
 }
 
-// evidenceOutput is the verdict of every test of report and its assertions
-// that did not pass. Its status is "failed" only when a test failed, errored,
-// was blocked or inconclusive: unlike the pipeline report, a test that is
-// skipped or not applicable is not a wallet finding.
+// evidenceOutput is what report says of a replay: its status is "failed"
+// when a test failed, was blocked or inconclusive.
 func evidenceOutput(report engine.Report) CheckActionAuthorFCAFEvidenceOutput {
 	output := CheckActionAuthorFCAFEvidenceOutput{
 		Status: "passed",
@@ -849,27 +891,22 @@ func evidenceOutput(report engine.Report) CheckActionAuthorFCAFEvidenceOutput {
 	for _, test := range report.Tests {
 		result := FCAFEvidenceTestResult{
 			ID:       test.ID,
-			Status:   string(test.Status),
-			Message:  test.Message,
-			Problems: []FCAFEvidenceAssertion{},
+			Status:   engine.ExecutionStatus(test.Status),
+			Messages: []string{},
 		}
 		for _, assertion := range test.Assertions {
-			if assertion.Status == validators.StatusPass {
-				continue
+			if assertion.Status != validators.StatusPass && assertion.Message != "" {
+				result.Messages = append(result.Messages, assertion.Message)
 			}
-			result.Problems = append(result.Problems, FCAFEvidenceAssertion{
-				ID:        assertion.ID,
-				Validator: assertion.Validator,
-				Status:    string(assertion.Status),
-				Message:   assertion.Message,
-			})
 		}
-		output.Tests = append(output.Tests, result)
-		switch test.Status {
-		case validators.StatusPass, validators.StatusSkipped, validators.StatusNotApplicable:
-		default:
+		if len(result.Messages) == 0 && test.Message != "" && test.Status != validators.StatusPass {
+			result.Messages = append(result.Messages, test.Message)
+		}
+		switch result.Status {
+		case "failed", "blocked", "inconclusive":
 			output.Status = "failed"
 		}
+		output.Tests = append(output.Tests, result)
 	}
 	return output
 }

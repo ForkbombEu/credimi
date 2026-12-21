@@ -15,12 +15,12 @@ import (
 	"testing"
 	"time"
 
-	"github.com/forkbombeu/credimi/pkg/internal/actionauthor"
 	"github.com/forkbombeu/credimi/pkg/internal/errorcodes"
 	"github.com/forkbombeu/credimi/pkg/internal/pipeline"
 	"github.com/forkbombeu/credimi/pkg/temporalid"
 	"github.com/forkbombeu/credimi/pkg/workflowengine"
 	"github.com/forkbombeu/credimi/pkg/workflowengine/activities"
+	"github.com/forkbombeu/credimi/pkg/workflowengine/maestroflow"
 	"github.com/forkbombeu/credimi/pkg/workflowengine/mobiledevice"
 	"github.com/forkbombeu/credimi/pkg/workflowengine/registry"
 	"github.com/nexus-rpc/sdk-go/nexus"
@@ -306,8 +306,15 @@ func TestLinkedStepsKeepFCAFEvidenceWhenParentCompactsFailures(t *testing.T) {
 	// Under -race, processing the oversized failure can exceed Temporal's
 	// one-second watchdog before the child returns its evidence.
 	env.SetWorkerOptions(worker.Options{DeadlockDetectionTimeout: 30 * time.Second})
-	stdout := "action wallet/issue... COMPLETED\n" + strings.Repeat("x", pipelineErrorBudget) +
-		"\nTap on Share... FAILED\naction wallet/present... FAILED\n"
+	stdout := strings.Repeat("x", pipelineErrorBudget) + "\nTap on Share... FAILED\n"
+	report := maestroflow.Report{
+		Commands: []maestroflow.Command{
+			{Description: "action wallet/issue", Status: maestroflow.StatusCompleted},
+			{Description: "action wallet/present", Status: maestroflow.StatusFailed},
+			{Description: "Tap on Share", Status: maestroflow.StatusFailed, Depth: 1},
+		},
+		FailedCommand: "Tap on Share",
+	}
 	registerScriptedActivity(
 		t,
 		env,
@@ -320,10 +327,8 @@ func TestLinkedStepsKeepFCAFEvidenceWhenParentCompactsFailures(t *testing.T) {
 				Code:    errorcodes.MobileAutomationStepError,
 				Summary: "presentation failed",
 				Details: map[string]any{
-					"stdout": stdout,
-					"opened_links": map[string]actionauthor.FCAFOpenedLink{
-						"request": {Browser: false},
-					},
+					"stdout":              stdout,
+					maestroflow.ReportKey: report,
 				},
 			})
 		},
@@ -346,8 +351,7 @@ func TestLinkedStepsKeepFCAFEvidenceWhenParentCompactsFailures(t *testing.T) {
 	require.Len(t, steps, 1, "linked block failed with: %v", blockErr)
 	require.Equal(t, "present", steps[0].Details["step_id"])
 	require.Equal(t, stdout, steps[0].Details["stdout"])
-	links := actionauthor.DecodeFCAFOpenedLinks(steps[0].Details["opened_links"])
-	require.Contains(t, links, "request")
+	require.Equal(t, &report, maestroflow.Decode(steps[0].Details[maestroflow.ReportKey]))
 	create := block.Details["output"].(map[string]any)["create"].(map[string]any)
 	require.Equal(t, map[string]any{"text": "request"}, create["outputs"])
 
@@ -355,6 +359,11 @@ func TestLinkedStepsKeepFCAFEvidenceWhenParentCompactsFailures(t *testing.T) {
 	require.Len(t, parent, 1)
 	details := parent[0]["details"].(map[string]any)
 	require.Equal(t, true, details["details_omitted"])
+	require.Equal(
+		t,
+		&maestroflow.Report{FailedCommand: "Tap on Share"},
+		maestroflow.Decode(details[maestroflow.ReportKey]),
+	)
 	require.Contains(t, details["stdout"], "Tap on Share... FAILED")
 	require.Less(t, len(details["stdout"].(string)), pipelineErrorBudget)
 }

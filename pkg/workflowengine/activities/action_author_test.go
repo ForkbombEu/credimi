@@ -125,6 +125,7 @@ func signedSessionHistory(
 		return value
 	}
 	organization, _, _ := strings.Cut(field("wallet_version_identifier"), "/")
+	fixRoles, _ := input["fcaf_fix_roles"].([]string)
 	grant, err := actionauthor.SignSession(app, actionauthor.SessionGrant{
 		SessionWorkflowID:       authorTestSessionID,
 		Namespace:               authorTestNamespace,
@@ -135,8 +136,7 @@ func signedSessionHistory(
 		ActorID:                 field("actor_id"),
 		Mode:                    field("mode"),
 		FCAFSuite:               field("fcaf_suite"),
-		FCAFFix:                 input["fcaf_fix"] == true,
-		FCAFAutoSave:            input["fcaf_auto_save"] == true,
+		FCAFFixRoles:            fixRoles,
 	})
 	require.NoError(t, err)
 	signed := maps.Clone(input)

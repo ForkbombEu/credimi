@@ -29,69 +29,6 @@ func issuanceRequest(path string, status float64) map[string]any {
 	}
 }
 
-func TestClassifyCaptureSession(t *testing.T) {
-	validated := retrievedSessionWithPresentation(nil, "pid", "ey.e30.sig~")
-	validated["status"] = "presentation_validated"
-	tests := []struct {
-		name   string
-		record any
-		want   CaptureOutcome
-	}{
-		{"never retrieved", neverRetrievedSession(nil), CaptureNotReached},
-		{"retrieved without response", retrievedSessionWithoutResponse(nil), CaptureWalletStopped},
-		{
-			"invalid presentation",
-			retrievedSessionWithPresentation(nil, "pid"),
-			CaptureWalletStopped,
-		},
-		{"validated presentation", validated, CapturePresentationValidated},
-		{"by value, nothing recorded", func() map[string]any {
-			session := capturePresentationRecord("created")
-			session["request_delivery"] = "by_value"
-			return session
-		}(), CaptureNotReached},
-		{"dc api never invoked", dcAPICaptureRecord(nil), CaptureNotReached},
-		{
-			"dc api unavailable",
-			dcAPICaptureRecord(map[string]any{"outcome": dcAPIOutcomeAPIUnavailable}),
-			CaptureNotReached,
-		},
-		{
-			"dc api invoked, no response",
-			dcAPICaptureRecord(map[string]any{"outcome": "error"}),
-			CaptureWalletStopped,
-		},
-		{"verifier record without status", capturePresentationRecord(""), CaptureNoRecord},
-		{"credential issued", issuanceRecord("credential_issued"), CaptureCredentialIssued},
-		{
-			"issuer refused a wallet request",
-			issuanceRecord("created", issuanceRequest("/token", 400)),
-			CaptureWalletStopped,
-		},
-		{
-			"wallet stopped after the token",
-			issuanceRecord("created", issuanceRequest("/token", 200)),
-			CaptureWalletStopped,
-		},
-		{
-			"only Capture's own authorization server",
-			issuanceRecord(
-				"created",
-				issuanceRequest(chainedAuthorizationServerPrefix+"x/token", 200),
-			),
-			CaptureNotReached,
-		},
-		{"offer never taken", issuanceRecord("created"), CaptureNotReached},
-		{"not a session", map[string]any{"status": "created"}, CaptureNoRecord},
-		{"no value", nil, CaptureNoRecord},
-	}
-	for _, tt := range tests {
-		t.Run(tt.name, func(t *testing.T) {
-			require.Equal(t, tt.want, ClassifyCaptureSession(tt.record))
-		})
-	}
-}
-
 func TestWalletAnswerOf(t *testing.T) {
 	validated := retrievedSessionWithPresentation(nil, "pid")
 	validated["status"] = "presentation_validated"
@@ -139,55 +76,54 @@ func TestDescribeCaptureSession(t *testing.T) {
 	validated["status"] = "presentation_validated"
 	byValue := capturePresentationRecord("created")
 	byValue["request_delivery"] = "by_value"
-	ref := CaptureDeliveryByReference
 	tests := []struct {
 		name   string
 		record any
 		want   CaptureFacts
 	}{
-		{"validated", validated, CaptureFacts{CaptureWalletCompleted, ref}},
+		{"validated", validated, CaptureFacts{Wallet: CaptureWalletCompleted}},
 		{
 			"invalid presentation",
 			retrievedSessionWithPresentation(nil, "pid"),
-			CaptureFacts{CaptureWalletDeclined, ref},
+			CaptureFacts{Wallet: CaptureWalletDeclined},
 		},
 		{
 			"dc api without vp_token",
 			dcAPICaptureRecord(map[string]any{"outcome": dcAPIOutcomeNoVPToken}),
-			CaptureFacts{CaptureWalletDeclined, CaptureDeliveryDCAPI},
+			CaptureFacts{Wallet: CaptureWalletDeclined},
 		},
 		{
 			"dc api rejected",
 			dcAPICaptureRecord(map[string]any{"outcome": dcAPIOutcomeRejected}),
-			CaptureFacts{CaptureWalletUnknown, CaptureDeliveryDCAPI},
+			CaptureFacts{Wallet: CaptureWalletUnknown},
 		},
 		{
 			"dc api failed",
 			dcAPICaptureRecord(map[string]any{"outcome": dcAPIOutcomeFailed}),
-			CaptureFacts{CaptureWalletUnknown, CaptureDeliveryDCAPI},
+			CaptureFacts{Wallet: CaptureWalletUnknown},
 		},
 		{
 			"dc api unavailable",
 			dcAPICaptureRecord(map[string]any{"outcome": dcAPIOutcomeAPIUnavailable}),
-			CaptureFacts{CaptureWalletNotReceived, CaptureDeliveryDCAPI},
+			CaptureFacts{Wallet: CaptureWalletNotReceived},
 		},
 		{
 			"dc api never invoked",
 			dcAPICaptureRecord(nil),
-			CaptureFacts{CaptureWalletNotReceived, CaptureDeliveryDCAPI},
+			CaptureFacts{Wallet: CaptureWalletNotReceived},
 		},
 		{
 			"retrieved without response",
 			retrievedSessionWithoutResponse(nil),
-			CaptureFacts{CaptureWalletSilent, ref},
+			CaptureFacts{Wallet: CaptureWalletSilent},
 		},
 		{
 			"never retrieved",
 			neverRetrievedSession(nil),
-			CaptureFacts{CaptureWalletNotReceived, ref},
+			CaptureFacts{Wallet: CaptureWalletNotReceived},
 		},
-		{"by value, created", byValue, CaptureFacts{CaptureWalletNotReceived, "by_value"}},
-		{"verifier without status", capturePresentationRecord(""), CaptureFacts{Delivery: ref}},
+		{"by value, created", byValue, CaptureFacts{Wallet: CaptureWalletNotReceived}},
+		{"verifier without status", capturePresentationRecord(""), CaptureFacts{}},
 		{
 			"issued, accepted",
 			issuedWithNotification(notificationCredentialAccepted),
