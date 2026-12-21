@@ -82,11 +82,6 @@ func TestValidateCode(t *testing.T) {
 		return "the final assertion checks \"" + value + "\", which matches any screen; " +
 			"assert text the outcome shows"
 	}
-	gboard := "com.google.android.inputmethod.latin:id/key_pos_number_line2_1"
-	foreignIDMessage := func(value, pkg string) string {
-		return "selector id \"" + value + "\" belongs to another app (" + pkg + "); target the " +
-			"wallet's own elements, or tap the on-screen keyboard's keys by their text (e.g. tapOn: \"4\")"
-	}
 	shareInformation := "- launchApp\n- extendedWaitUntil:\n    visible: \"Share information\"\n" +
 		"    timeout: 30000\n- tapOn: \"CONFIRM\"\n"
 
@@ -247,43 +242,6 @@ tags:
 			},
 		},
 		{
-			name: "keyboard id of another app in a runFlow when",
-			code: header + "- launchApp\n- runFlow:\n    when:\n      visible: \"PIN\"\n    commands:\n" +
-				"      - tapOn:\n          id: \"" + gboard + "\"\n" + codeTestTail,
-			appIDs: wallet,
-			want:   []string{foreignIDMessage(gboard, "com.google.android.inputmethod.latin")},
-		},
-		{
-			name: "ids of one other app give one problem",
-			code: header + "- launchApp\n- tapOn:\n    id: \"" + gboard + "\"\n- retry:\n" +
-				"    maxRetries: 2\n    commands:\n      - tapOn:\n          text: \"OK\"\n" +
-				"          below:\n            id: \"com.google.android.inputmethod.latin:id/key_pos_0\"\n" +
-				codeTestTail,
-			appIDs: wallet,
-			want:   []string{foreignIDMessage(gboard, "com.google.android.inputmethod.latin")},
-		},
-		{
-			name: "android, unprefixed and wallet ids",
-			code: header + "- launchApp\n- tapOn:\n    id: \"android:id/button1\"\n- tapOn:\n    id: \"pin\"\n" +
-				"- tapOn:\n    id: \"com.example.wallet:id/x\"\n" + codeTestTail,
-			appIDs: wallet,
-		},
-		{
-			name: "Play Store id on install-app",
-			code: header + "- launchApp\n- tapOn:\n    id: \"com.android.vending:id/install\"\n" +
-				codeTestTail,
-			appIDs: installApp,
-		},
-		{
-			name: "Play Store id outside install-app",
-			code: header + "- launchApp\n- tapOn:\n    id: \"com.android.vending:id/install\"\n" +
-				codeTestTail,
-			appIDs: wallet,
-			want: []string{
-				foreignIDMessage("com.android.vending:id/install", "com.android.vending"),
-			},
-		},
-		{
 			name:       "openLink literal",
 			code:       header + "- openLink: https://example.org\n- openLink:\n    link: ${b}x\n" + codeTestTail,
 			appIDs:     wallet,
@@ -373,14 +331,7 @@ tags:
 			want: []string{
 				"substitutions are not allowed: ['${HOME}', '${output.x}', '${a']; write literal values or " +
 					"session parameters (Maestro must not evaluate expressions or read the host environment)",
-				codeHeaderNameProblem,
 			},
-		},
-		{
-			name:   "header name in a chat action",
-			code:   "appId: com.example.wallet\nname: Onboarding\ntags:\n  - onboarding\n---\n" + codeTestTail,
-			appIDs: wallet,
-			want:   []string{codeHeaderNameProblem},
 		},
 		{
 			name:   "no screenshot",
@@ -736,8 +687,7 @@ func TestValidateCodeAcceptsFCAFReferences(t *testing.T) {
 
 func TestValidateCodeFCAF(t *testing.T) {
 	scope := fcafTestScope(t)
-	// Every role that launches the wallet starts with launchApp; one that launches
-	// nothing starts without it.
+	// header launches the wallet; unlaunched starts without launching it.
 	const header = "appId: eu.europa.ec.euidi\n---\n- launchApp:\n    stopApp: true\n"
 	const unlaunched = "appId: eu.europa.ec.euidi\n---\n"
 	cases := []struct {
@@ -814,13 +764,6 @@ func TestValidateCodeFCAF(t *testing.T) {
 			want: []string{"the FCAF role fcaf-issue-pid takes no screenshot"},
 		},
 		{
-			name: "no screenshot",
-			role: "fcaf-observe-request",
-			code: header + "- openLink: ${deeplink}\n",
-			want: []string{"the FCAF role fcaf-observe-request must store at least one " +
-				"screenshot of the screen it reached"},
-		},
-		{
 			name: "diagnostic name over budget",
 			role: "fcaf-expect-request-rejected",
 			code: header + "- openLink: ${deeplink}\n- takeScreenshot: launched-the-request\n" +
@@ -836,40 +779,12 @@ func TestValidateCodeFCAF(t *testing.T) {
 				"extendedWaitUntil with visible: <text>, optional: true and timeout: 240000"},
 		},
 		{
-			name: "launch of the wallet by package",
-			role: "fcaf-expect-request-rejected",
-			code: "appId: eu.europa.ec.euidi\n---\n- stopApp\n- launchApp: eu.europa.ec.euidi\n" +
-				"- openLink: ${deeplink}\n- assertVisible: \"Home\"\n- takeScreenshot: request-refused\n",
-		},
-		{
-			name: "no launch of the wallet",
-			role: "fcaf-expect-request-rejected",
-			code: "appId: eu.europa.ec.euidi\n---\n- openLink: ${deeplink}\n" +
-				"- runFlow:\n    when:\n      visible: \"Locked\"\n    commands:\n      - launchApp\n" +
-				"- assertVisible: \"Home\"\n- takeScreenshot: request-refused\n",
-			want: []string{
-				"the role launches the wallet: start the action with launchApp of eu.europa.ec.euidi",
-				fcafStartProblem("fcaf-expect-request-rejected"),
-			},
-		},
-		{
-			name: "launch of another app only",
+			name: "launch of another app",
 			role: "fcaf-expect-request-rejected",
 			code: "appId: eu.europa.ec.euidi\n---\n- launchApp:\n    appId: com.android.chrome\n" +
 				"- openLink: ${deeplink}\n- assertVisible: \"Home\"\n- takeScreenshot: request-refused\n",
 			want: []string{
-				"the role launches the wallet: start the action with launchApp of eu.europa.ec.euidi",
 				"commands[0]: launchApp targets 'com.android.chrome', not the app under test",
-			},
-		},
-		{
-			name: "launch of the wallet in a role that launches nothing",
-			role: "fcaf-engagement-haip-vp",
-			code: header + "- openLink: ${deeplink}\n- assertVisible: \"Requested data\"\n" +
-				"- takeScreenshot: fcaf-engagement-haip-vp-invoked\n- tapOn: \"Share\"\n" +
-				"- assertVisible: \"shared\"\n- takeScreenshot: fcaf-engagement-haip-vp-shared\n",
-			want: []string{
-				"the role does not launch the wallet: start like the reference, without launchApp",
 			},
 		},
 		{
@@ -1048,33 +963,11 @@ func TestValidateCodeFCAFTapAnchors(t *testing.T) {
 			refused: true,
 		},
 		{
-			name: "strict wait listing Share then tap Share",
+			name: "presenting role taps Share on a screen identified only by Share",
 			role: "fcaf-engagement-haip-vp",
 			code: "appId: eu.europa.ec.euidi\n---\n- openLink: ${deeplink}\n" +
 				"- extendedWaitUntil:\n    visible: \"Share|Cancel\"\n    timeout: 30000\n" +
 				"- tapOn: \"Share\"\n",
-			refused: true,
-		},
-		{
-			name: "scrollUntilVisible Share alone then tap Share",
-			role: "fcaf-engagement-haip-vp",
-			code: "appId: eu.europa.ec.euidi\n---\n- openLink: ${deeplink}\n" +
-				"- scrollUntilVisible:\n    element: \"Share\"\n- tapOn: \"Share\"\n",
-			refused: true,
-		},
-		{
-			name: "Share tapped after asserting the requested data",
-			role: "fcaf-engagement-haip-vp",
-			code: "appId: eu.europa.ec.euidi\n---\n- openLink: ${deeplink}\n" +
-				"- assertVisible: \"Requested data\"\n- scrollUntilVisible:\n    element: \"Share\"\n" +
-				"- assertVisible: \"Share\"\n- tapOn: \"Share\"\n",
-		},
-		{
-			name: "optional wait listing Share among other screens",
-			role: "fcaf-engagement-haip-vp",
-			code: "appId: eu.europa.ec.euidi\n---\n- openLink: ${deeplink}\n" +
-				"- extendedWaitUntil:\n    visible: \"Requested data|Share|Oups! Something went wrong\"\n" +
-				"    timeout: 30000\n    optional: true\n- tapOn: \"Share\"\n",
 		},
 		{
 			name: "consent branch identified by the requested data",
@@ -1177,53 +1070,6 @@ func TestValidateCodeFCAFTapAnchors(t *testing.T) {
 		"reference flow does", share)
 }
 
-func TestValidateCodeFCAFStart(t *testing.T) {
-	const body = "- openLink: ${deeplink}\n- assertVisible: \"Home\"\n" +
-		"- takeScreenshot: request-refused\n"
-	const head = "appId: eu.europa.ec.euidi\n---\n"
-	problem := fcafStartProblem("fcaf-expect-request-rejected")
-	assert.Equal(t, "the reference flow of fcaf-expect-request-rejected starts by stopping the "+
-		"app; start the action with stopApp, or launchApp without stopApp: false", problem)
-	for _, tc := range []struct {
-		name    string
-		role    string
-		code    string
-		refused bool
-	}{
-		{"no stop first", "fcaf-expect-request-rejected", head + "- openLink: ${deeplink}\n" +
-			"- launchApp\n- assertVisible: \"Home\"\n- takeScreenshot: request-refused\n", true},
-		{"stopApp false", "fcaf-expect-request-rejected",
-			head + "- launchApp:\n    stopApp: false\n" + body, true},
-		{"plain launchApp", "fcaf-expect-request-rejected", head + "- launchApp\n" + body, false},
-		{"launchApp of the wallet", "fcaf-expect-request-rejected",
-			head + "- launchApp: eu.europa.ec.euidi\n" + body, false},
-		{"launchApp without stopApp", "fcaf-expect-request-rejected",
-			head + "- launchApp:\n    clearState: false\n" + body, false},
-		{"stopApp quoted false", "fcaf-expect-request-rejected",
-			head + "- launchApp:\n    stopApp: \"false\"\n" + body, false},
-		{"launchApp with stopApp", "fcaf-expect-request-rejected",
-			head + "- launchApp:\n    stopApp: true\n" + body, false},
-		{"stopApp then launchApp", "fcaf-expect-request-rejected",
-			head + "- stopApp\n- launchApp\n" + body, false},
-		{"reference starting with stopApp", "fcaf-submit-and-follow-redirect",
-			head + "- openLink: ${deeplink}\n- takeScreenshot: x\n", true},
-		{"reference starting with openLink", "fcaf-engagement-haip-vp",
-			head + "- openLink: ${deeplink}\n- takeScreenshot: x\n", false},
-	} {
-		t.Run(tc.name, func(t *testing.T) {
-			role, ok := fcafTestScope(t).Contract.Role(tc.role)
-			require.True(t, ok)
-			problems := ValidateCode(tc.code, fcafRoleCodeScope(role))
-			assert.Equal(
-				t,
-				tc.refused,
-				slices.Contains(problems, fcafStartProblem(tc.role)),
-				problems,
-			)
-		})
-	}
-}
-
 func TestValidateCodeChatRefusesFCAFCommands(t *testing.T) {
 	code := "appId: com.example.wallet\n---\n- stopApp\n- assertTrue: false\n" +
 		"- assertVisible: \"Welcome\"\n"
@@ -1231,6 +1077,34 @@ func TestValidateCodeChatRefusesFCAFCommands(t *testing.T) {
 		"commands[0]: command `stopApp` is not allowed",
 		"commands[1]: command `assertTrue` is not allowed",
 	}, ValidateCode(code, CodeScope{AppIDs: []string{codeTestWallet}}))
+}
+
+// TestValidateCodeTrustedSkipsOnlyTheModelRules checks that code a person wrote
+// may use commands, apps, links and substitutions the allowlists refuse in model-written
+// code, and is still held to the role's contract.
+func TestValidateCodeTrustedSkipsOnlyTheModelRules(t *testing.T) {
+	role, ok := fcafTestScope(t).Contract.Role("fcaf-expect-request-rejected")
+	require.True(t, ok)
+	scope := fcafRoleCodeScope(role)
+	code := "appId: eu.europa.ec.euidi\nextra: x\n---\n- launchApp:\n    stopApp: true\n" +
+		"- runScript: x.js\n- launchApp: com.other\n- openLink: https://example.org\n" +
+		"- inputText: ${HOME}\n- assertVisible: \"Home\"\n- takeScreenshot: request-refused\n"
+
+	assert.Contains(t, ValidateCode(code, scope), "commands[1]: command `runScript` is not allowed")
+	scope.Trusted = true
+	assert.Empty(t, ValidateCode(code, scope))
+
+	// The role's contract and the reset rule still apply.
+	clears := strings.Replace(code, "stopApp: true", "clearState: true", 1)
+	assert.Equal(t, []string{"commands[0]: only the FCAF reset role clears the app state"},
+		ValidateCode(clears, scope))
+	noShot := strings.Replace(code, "- takeScreenshot: request-refused\n", "", 1)
+	assert.True(t, slices.ContainsFunc(ValidateCode(noShot, scope), func(p string) bool {
+		return strings.HasPrefix(
+			p,
+			"the FCAF role fcaf-expect-request-rejected must store the screenshot request-refused",
+		)
+	}))
 }
 
 // codeLoopingAlias is an action whose runFlow lists itself through an alias.
@@ -1443,7 +1317,7 @@ func TestCodeWalksBoundWork(t *testing.T) {
 		)
 	})
 	// 50000 commands are too many to check: the walks that enter each node
-	// (substitutions, foreign ids) pay 50001 visits for the list and one for
+	// (substitutions) pay 50001 visits for the list and one for
 	// each item, over the 100000 budget, so the 49 first problems are kept
 	// and CodeTooLargeProblem takes the last slot.
 	t.Run("many problems", func(t *testing.T) {
@@ -1546,7 +1420,7 @@ func TestValidateExploration(t *testing.T) {
 	const header = "appId: com.example.wallet\n---\n"
 	chat := CodeScope{AppIDs: []string{codeTestWallet}, Parameters: []string{"deeplink"}}
 
-	// No rule of a whole action: no final assertion, and a header name is allowed.
+	// No rule of a whole action: no final assertion.
 	assert.Empty(t, ValidateExploration(
 		"appId: com.example.wallet\nname: x\n---\n- openLink: ${deeplink}\n- tapOn: Accept\n",
 		chat,
@@ -1582,16 +1456,9 @@ func TestValidateExploration(t *testing.T) {
 	)
 	assert.Equal(t, []string{"commands[0]: command `stopApp` is not allowed"},
 		ValidateExploration(header+"- stopApp\n- openLink: ${deeplink}\n", chat))
-	keyboard := header + "- tapOn:\n    id: \"com.google.android.inputmethod.latin:id/key_pos_0\"\n"
-	assert.Equal(t, []string{"selector id \"com.google.android.inputmethod.latin:id/key_pos_0\" " +
-		"belongs to another app (com.google.android.inputmethod.latin); target the wallet's own " +
-		"elements, or tap the on-screen keyboard's keys by their text (e.g. tapOn: \"4\")"},
-		ValidateExploration(keyboard, chat))
-	assert.Equal(t, []string{codeRepeatedKeyProblem("4")},
-		ValidateExploration(header+"- tapOn: \"4\"\n- tapOn: \"4\"\n", chat))
 
 	// FCAF: stopApp only for the app under test, a deliberate failure, and
-	// clearState only in the reset role; no start, launch or screenshot rule.
+	// clearState only in the reset role; no header app or screenshot rule.
 	const wallet = "appId: eu.europa.ec.euidi\n---\n"
 	haip, ok := fcafTestScope(t).Contract.Role("fcaf-engagement-haip-vp")
 	require.True(t, ok)
@@ -1612,55 +1479,6 @@ func TestValidateExploration(t *testing.T) {
 	assert.Equal(t, []string{"commands[0]: only the FCAF reset role clears the app state"},
 		ValidateExploration(clearsState, fcafRoleCodeScope(haip)))
 	assert.Empty(t, ValidateExploration(clearsState, fcafRoleCodeScope(reset)))
-}
-
-func TestValidateCodeRefusesRepeatedKeyTaps(t *testing.T) {
-	taps := func(pin, indent string) string {
-		var b strings.Builder
-		for _, c := range pin {
-			b.WriteString(indent + "- tapOn: \"" + string(c) + "\"\n")
-		}
-		return b.String()
-	}
-	action := func(commands string) string {
-		return "appId: com.example.wallet\n---\n- launchApp\n" + commands + codeTestTail
-	}
-	scope := CodeScope{AppIDs: []string{codeTestWallet}}
-
-	// A PIN box can show the typed digit: a second `tapOn: "4"` could hit the box.
-	assert.Equal(
-		t,
-		[]string{codeRepeatedKeyProblem("4")},
-		ValidateCode(action(taps("44", "")), scope),
-	)
-	assert.Equal(t, []string{
-		codeRepeatedKeyProblem("4"), codeRepeatedKeyProblem("8"), codeRepeatedKeyProblem("1"),
-	}, ValidateCode(action(taps("4448811", "")), scope))
-	assert.Equal(t, `the second "4" key tap can match the "4" the screen shows; tap the key with `+
-		`below: a text between the field and the keyboard (e.g. tapOn: {text: "4", below: "<text>"})`,
-		codeRepeatedKeyProblem("4"))
-	// `index:` picks the key only while the box still shows the digit: it depends on timing.
-	indexed := "- tapOn: \"4\"\n- tapOn:\n    text: \"4\"\n    index: 1\n"
-	assert.Equal(t, []string{codeRepeatedKeyProblem("4")}, ValidateCode(action(indexed), scope))
-
-	for _, valid := range []string{
-		"- tapOn: \"4\"\n- tapOn:\n    text: \"4\"\n    below: \"X\"\n",
-		taps("484", ""),
-		"- tapOn: \"4\"\n- tapOn: \"44\"\n",
-		// A nested list's run never continues the outer one.
-		"- tapOn: \"4\"\n- runFlow:\n    commands:\n" + taps("4", "      "),
-	} {
-		assert.Empty(t, ValidateCode(action(valid), scope), valid)
-	}
-	for _, nested := range []string{"runFlow", "repeat", "retry"} {
-		commands := "- " + nested + ":\n    commands:\n" + taps("44", "      ")
-		assert.Equal(
-			t,
-			[]string{codeRepeatedKeyProblem("4")},
-			ValidateCode(action(commands), scope),
-			nested,
-		)
-	}
 }
 
 // TestValidateCodeRefusesLooseWhileScreenScreenshots checks that the

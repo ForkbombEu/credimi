@@ -86,9 +86,8 @@ type Screenshot struct {
 type Role struct {
 	Name string `yaml:"name" json:"name"`
 	// Revision counts the changes to what the role's action must do that no
-	// other field records, such as a reference flow now starting by stopping
-	// the app. It is part of SHA256: bumping it marks every wallet's action for
-	// the role stale. 0 when absent.
+	// other field records. It is part of SHA256: bumping it marks every
+	// wallet's action for the role stale. 0 when absent.
 	Revision             int          `yaml:"revision,omitempty"          json:"revision,omitempty"`
 	Summary              string       `yaml:"summary"                     json:"summary"`
 	Suites               []string     `yaml:"suites"                      json:"suites"`

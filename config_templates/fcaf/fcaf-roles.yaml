@@ -34,7 +34,7 @@ rules:
 # category, plus revision (0 when absent); summary, fails_when, suites, a screenshot's
 # screen, the authoring pins and the reference flow's text are not part of it. Bump a
 # role's revision when its reference flow changes what every wallet's action must do in a
-# way no field records (for instance whether it starts by stopping the app).
+# way no field records.
 roles:
   - name: getcredential-generic-credential-without-authentication
     summary: Opens a credential offer deeplink, accepts the offer without user authentication and reaches the wallet's screen confirming that the credential was stored.
