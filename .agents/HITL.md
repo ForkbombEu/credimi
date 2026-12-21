@@ -1003,7 +1003,7 @@ Do not treat an entry here as approved policy until a human maintainer resolves 
 
 ### 2026-11-30 - FCAF sessions that save actions without a human review
 
-- status: resolved
+- status: superseded by the 2026-12-17 entry
 - owner: human maintainer (decided by the user)
 - context: FCAF authoring sessions run unattended for hours, then wait up to 6 hours for a review in which nothing is discussed with the agent. The approved plan "FCAF authoring: keep correct actions when the wallet or browser fails them, and save FCAF sessions automatically" adds `fcaf_auto_save` at session start, signed by Credimi in the session grant: the `Save authored wallet action` activity then saves without an approval, the action's provenance is marked `unreviewed` (approved by the session's actor) and keeps the version it replaced (`previous`), and owners keep or discard it from the FCAF coverage (`POST /api/action-author/fcaf-actions/keep` and `/discard`).
 - question: may FCAF sessions save actions without human review, and on which runners?

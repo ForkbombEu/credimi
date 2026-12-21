@@ -37,7 +37,8 @@ type Command struct {
 	Depth       int    `json:"depth"`
 }
 
-// Maestro command statuses Credimi reads.
+// Maestro command statuses as reported on the wire. Credimi reads only
+// StatusCompleted; StatusRunning and StatusFailed are what tests build reports with.
 const (
 	StatusRunning   = "RUNNING"
 	StatusCompleted = "COMPLETED"
