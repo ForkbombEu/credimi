@@ -318,7 +318,7 @@ func (w *PipelineWorkflow) Workflow(
 			result = workflowengine.WorkflowResult{
 				WorkflowID:    workflowID,
 				WorkflowRunID: runID,
-				Errors:        buildPipelineFailureErrors(state.failures),
+				Errors:        pipelineResultErrors(state.failures),
 				Output:        state.resultOutput,
 			}
 			return result, nil

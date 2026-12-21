@@ -7,8 +7,10 @@ package activities
 import (
 	"context"
 	"database/sql"
+	"encoding/hex"
 	"encoding/json"
 	"errors"
+	"net/url"
 	"os"
 	"path/filepath"
 	"strings"
@@ -101,6 +103,7 @@ func (a *StoreHeadlessWalletLogActivity) Execute(
 		return result, a.NewActivityError(commandFailure(err.Error(), nil))
 	}
 
+	prepareWalletLog(dir, exchanges, workflowengine.AppURL(a.app))
 	data, err := json.MarshalIndent(map[string]any{"exchanges": exchanges}, "", "  ")
 	if err != nil {
 		return result, a.NewCodedError(errorcodes.JSONMarshalFailed, false, err)
@@ -131,4 +134,68 @@ func storeWalletLog(app core.App, id string, file *filesystem.File) error {
 	}
 	record.Set("logs+", file)
 	return app.Save(record)
+}
+
+// Cleanup reads the whole wallet again, including failed attempts. Keep the
+// source alongside the wallet by exchange ID, never by order or one-use link.
+func walletSourceFile(dir string, exchange map[string]any) string {
+	id, _ := exchange["id"].(string)
+	if id == "" {
+		return ""
+	}
+	return filepath.Join(dir, "source-"+hex.EncodeToString([]byte(id)))
+}
+
+type walletExchangeMetadata struct {
+	Source     string `json:"source,omitempty"`
+	KeepImages bool   `json:"keep_images,omitempty"`
+}
+
+func saveWalletMetadata(dir string, exchanges []any, meta walletExchangeMetadata) error {
+	if len(exchanges) == 0 || meta == (walletExchangeMetadata{}) {
+		return nil
+	}
+	data, err := json.Marshal(meta)
+	if err != nil {
+		return err
+	}
+	for _, raw := range exchanges {
+		exchange, _ := raw.(map[string]any)
+		if path := walletSourceFile(dir, exchange); path != "" {
+			if err := os.WriteFile(path, data, 0o600); err != nil {
+				return err
+			}
+		}
+	}
+	return nil
+}
+
+func prepareWalletLog(dir string, exchanges []any, base string) {
+	for _, raw := range exchanges {
+		exchange, _ := raw.(map[string]any)
+		var meta walletExchangeMetadata
+		if path := walletSourceFile(dir, exchange); path != "" {
+			if data, err := os.ReadFile(path); err == nil {
+				if err := json.Unmarshal(data, &meta); err != nil {
+					meta = walletExchangeMetadata{}
+				}
+			}
+		}
+		if !meta.KeepImages {
+			omitWalletImages(raw)
+		}
+		if base == "" || meta.Source == "" {
+			continue
+		}
+		kind, id, _ := strings.Cut(meta.Source, "/")
+		if (kind != "credential" && kind != "verification") || id == "" {
+			continue
+		}
+		// Keep canonified paths readable while escaping query delimiters.
+		query := strings.ReplaceAll(url.QueryEscape(id), "%2F", "/")
+		exchange["deeplink_url"] = strings.TrimRight(
+			base,
+			"/",
+		) + "/api/" + kind + "/deeplink?id=" + query
+	}
 }

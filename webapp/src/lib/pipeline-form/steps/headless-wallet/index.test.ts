@@ -32,12 +32,14 @@ describe('credimi-headless-wallet step config', () => {
 			encrypt: true,
 			authorization_details: true,
 			federation: false,
+			omit_images: false,
 			credential_configurations: ['a', 'b']
 		},
 		{
 			operation: 'present',
 			deeplink: '${{ create-request.outputs.body.deeplink }}',
 			notify_verifier: true,
+			omit_images: true,
 			credentials: { pid: 'cred-1' },
 			disclose: { pid: ['given_name', 'family_name'] }
 		},

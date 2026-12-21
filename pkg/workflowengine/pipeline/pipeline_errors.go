@@ -5,9 +5,11 @@
 package pipeline
 
 import (
+	"encoding/json"
 	"fmt"
 	"strings"
 
+	"github.com/forkbombeu/credimi/pkg/internal/actionauthor"
 	"github.com/forkbombeu/credimi/pkg/internal/errorcodes"
 	"github.com/forkbombeu/credimi/pkg/internal/pipeline"
 	"github.com/forkbombeu/credimi/pkg/workflowengine"
@@ -82,7 +84,7 @@ func newPipelineExecutionError(
 		Code:    errCode.Code,
 		Summary: buildPipelineFailureSummary(failures),
 		Details: map[string]any{
-			"errors": buildPipelineFailureErrors(failures),
+			"errors": pipelineResultErrors(failures),
 			"output": output,
 		},
 	})
@@ -125,7 +127,7 @@ func buildPipelineFailureSummary(failures []pipelineStepFailure) string {
 		summary = fmt.Sprintf("%s; +%d more", summary, len(failures)-displayCount)
 	}
 
-	return summary
+	return boundedFailureText(summary)
 }
 
 func buildPipelineFailureErrors(stepFailures []pipelineStepFailure) []workflowengine.WorkflowError {
@@ -136,8 +138,104 @@ func buildPipelineFailureErrors(stepFailures []pipelineStepFailure) []workflowen
 	return failures
 }
 
+// Leave space for run metadata, cleanup output and Temporal's failure envelope.
+// Linked blocks still return the original details: their histories are where
+// callers can inspect individual exchanges and command output.
+const pipelineErrorBudget = 1 << 20
+
+func pipelineResultErrors(steps []pipelineStepFailure) []workflowengine.WorkflowError {
+	failures := buildPipelineFailureErrors(steps)
+	sizes := make([]int, len(failures))
+	total := 2 // JSON array brackets
+	for i, failure := range failures {
+		sizes[i] = failureSize(failure)
+		total += sizes[i]
+	}
+	if total <= pipelineErrorBudget {
+		return failures
+	}
+
+	// Keep small errors intact, including Maestro's command and redaction args.
+	// Share the budget so a single early failure cannot crowd out later steps.
+	share := (pipelineErrorBudget - 2) / len(failures)
+	for i, size := range sizes {
+		if size <= share {
+			continue
+		}
+		failures[i] = compactStepFailure(steps[i])
+		total += failureSize(failures[i]) - size
+	}
+	if total <= pipelineErrorBudget {
+		return failures
+	}
+
+	// With hundreds of failures even the tails can exceed the budget.
+	// Reduce only entries over their share, keeping the others intact.
+	remaining := pipelineErrorBudget - 2
+	for i, f := range failures {
+		if failureSize(f) > share {
+			delete(f.Details, "stdout")
+			delete(f.Details, "stderr")
+			if failureSize(f) > share {
+				f = workflowengine.WorkflowError{
+					Code:    f.Code,
+					Summary: "See step history for details",
+					Details: map[string]any{"step_id": steps[i].StepID, "details_omitted": true},
+				}
+			}
+		}
+		remaining -= failureSize(f)
+		if remaining < 0 {
+			return failures[:i]
+		}
+		failures[i] = f
+	}
+	return failures
+}
+
+func compactStepFailure(step pipelineStepFailure) workflowengine.WorkflowError {
+	f := step.Failure
+	redact := workflowengine.RunStepRedactor(f.Details["args"])
+	f.Message = boundedFailureText(redact(f.Message))
+	f.Summary = boundedFailureText(redact(f.Summary))
+	details := map[string]any{"step_id": step.StepID, "details_omitted": true}
+	if stdout, _ := f.Details["stdout"].(string); stdout != "" {
+		text := redact(stdout)
+		command := actionauthor.FailedMaestroCommand(text)
+		_, tail := actionauthor.MaestroFailure(text)
+		// Keep the Maestro result line when the command precedes the tail,
+		// so both the run page and action author can still identify it.
+		if command != "" && actionauthor.FailedMaestroCommand(tail) != command {
+			tail = boundedFailureText(command) + "... FAILED\n" + tail
+		}
+		details["stdout"] = tail
+	} else if stderr, _ := f.Details["stderr"].(string); stderr != "" {
+		_, details["stderr"] = actionauthor.MaestroFailure(redact(stderr))
+	}
+	f.Details = details
+	return f
+}
+
+func failureSize(f workflowengine.WorkflowError) int {
+	data, err := json.Marshal(f)
+	if err != nil {
+		return pipelineErrorBudget + 1
+	}
+	return len(data) + 1 // include the separating comma
+}
+
+func boundedFailureText(text string) string {
+	const limit = 4096
+	if len(text) <= limit {
+		return text
+	}
+	return strings.ToValidUTF8(text[:limit], "") + "…"
+}
+
 func summarizePipelineStepFailure(failure pipelineStepFailure) string {
 	cause := stepFailureCause(failure.Failure)
+	// Redact before truncating: compact failures no longer carry the args.
+	cause = workflowengine.RunStepRedactor(failure.Failure.Details["args"])(cause)
 	if cause == "" {
 		cause = "Pipeline step failed"
 	}

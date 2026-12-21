@@ -135,6 +135,9 @@
             "notify_verifier": {
               "type": "boolean"
             },
+            "omit_images": {
+              "type": "boolean"
+            },
             "proof_type": {
               "type": "string"
             },
@@ -481,6 +484,9 @@
                     "type": "boolean"
                   },
                   "notify_verifier": {
+                    "type": "boolean"
+                  },
+                  "omit_images": {
                     "type": "boolean"
                   },
                   "operation": {

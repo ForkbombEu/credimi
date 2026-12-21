@@ -57,13 +57,14 @@ runtime:
   credimi_headless_wallet:
     proof_type: attestation
     federation: false
+    omit_images: false
 steps:
   - id: receive
     use: credimi-headless-wallet
     with: {operation: receive, deeplink: dl}
   - id: receive-jwt
     use: credimi-headless-wallet
-    with: {operation: receive, deeplink: dl, proof_type: jwt}
+    with: {operation: receive, deeplink: dl, proof_type: jwt, omit_images: true}
   - id: present
     use: credimi-headless-wallet
     with: {operation: present, deeplink: dl}
@@ -77,6 +78,48 @@ steps:
 	require.Equal(t, "attestation", payload(0)["proof_type"])
 	require.Equal(t, false, payload(0)["federation"])
 	require.Equal(t, "jwt", payload(1)["proof_type"], "the step's own value wins")
+	require.Equal(t, false, payload(0)["omit_images"])
+	require.Equal(t, true, payload(1)["omit_images"])
+	require.Equal(t, false, payload(2)["omit_images"])
 	require.NotContains(t, payload(2), "proof_type", "receive options stay out of present")
 	require.NotContains(t, payload(2), "federation")
+}
+
+func TestHeadlessWalletSources(t *testing.T) {
+	def, err := pipeline.ParseWorkflow(`
+name: exchange sources
+steps:
+  - id: offer
+    use: credential-offer
+    with: {credential_id: org/issuer/pid}
+  - id: request
+    use: use-case-verification-deeplink
+    with: {use_case_id: org/verifier/login}
+  - id: receive
+    use: credimi-headless-wallet
+    with: {operation: receive, deeplink: '${{ offer.outputs }}'}
+  - id: present
+    use: credimi-headless-wallet
+    with: {operation: present, deeplink: '${{request.outputs}}'}
+  - id: decline
+    use: credimi-headless-wallet
+    with: {operation: decline, deeplink: '${{request.outputs}}'}
+  - id: literal
+    use: credimi-headless-wallet
+    with: {operation: receive, deeplink: 'openid-credential-offer://literal'}
+  - id: indirect
+    use: credimi-headless-wallet
+    with: {operation: receive, deeplink: '${{offer.outputs}}?extra=1'}
+`)
+	require.NoError(t, err)
+	data := map[string]any{"run_identifier": "ns/run"}
+	require.NoError(t, HeadlessWalletSetupHook(nil, def, nil, &data, nil, nil))
+	key := activities.HeadlessWalletSourceConfigKey
+	require.Equal(t, "credential/org/issuer/pid", def.Steps[2].With.Config[key])
+	for _, i := range []int{3, 4} {
+		require.Equal(t, "verification/org/verifier/login", def.Steps[i].With.Config[key])
+	}
+	for _, i := range []int{5, 6} {
+		require.NotContains(t, def.Steps[i].With.Config, key)
+	}
 }
