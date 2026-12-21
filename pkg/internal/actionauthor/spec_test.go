@@ -895,7 +895,8 @@ func TestResolvePrerequisitesMatchesStartsByRecord(t *testing.T) {
 	err = resolve(onboarding, legacy)
 	require.ErrorIs(t, err, ErrInvalid)
 	assert.Equal(t, "invalid authoring request: prerequisite "+pathOf(legacy)+
-		" was saved without the IDs of its starting actions: write it again", err.Error())
+		" was saved without the IDs of its starting actions, so later actions can't start from it:"+
+		" write it again", err.Error())
 	refused(resolve(getPID), getPID, pathOf(onboarding))
 	refused(resolve(handWritten, onboarding, present), present, pathOf(handWritten))
 

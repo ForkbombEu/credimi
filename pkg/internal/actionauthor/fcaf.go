@@ -35,7 +35,14 @@ const (
 	FCAFCurrent   = "current"
 	FCAFStale     = "stale"
 	FCAFUnmanaged = "unmanaged"
+	// FCAFEdited is an action a person wrote or changed by hand: campaigns never overwrite it.
+	FCAFEdited = "edited"
 )
+
+// FCAFRoleChangedProblem is the problem of an edited action whose role changed since an
+// authoring session saved it: its contract may now ask for what no code check can see.
+const FCAFRoleChangedProblem = "what this action must do has changed since it was written: " +
+	"check it against the current definition, or let the agent fix it"
 
 // FCAFOutcome maps a contract outcome to the Spec outcome.
 func FCAFOutcome(o walletroles.Outcome) string {
@@ -158,7 +165,8 @@ type FCAFRoleCoverage struct {
 	Category   string   `json:"category"`
 	StartsFrom []string `json:"starts_from"`
 	// Status is "missing", "current", "stale" (saved under another
-	// fcaf_role_sha256, or without the IDs of its starting actions) or
+	// fcaf_role_sha256, or without the IDs of its starting actions),
+	// "edited" (written or changed by hand, never overwritten by a campaign) or
 	// "unmanaged".
 	Status     string `json:"status"`
 	RoleSHA256 string `json:"role_sha256"`
@@ -170,8 +178,15 @@ type FCAFRoleCoverage struct {
 	// Note is the agent's note on the role (RecordFCAFNote), with or without
 	// an action; empty without one.
 	Note string `json:"note"`
+	// Problems are what ValidateCode, for a person's code (CodeScope.Trusted), finds in the
+	// action of an edited role, against the role's current contract, and whether it was saved
+	// without the IDs of its starting actions; never null, empty for any other status.
+	Problems []string `json:"problems"`
 	// State is one of FCAFStates (fcafState).
 	State string `json:"state"`
+	// Fixable is whether a fix session may work on the role (FCAFCoverageWithRun): its state
+	// is failed, or its action is edited with problems. Always false in FCAFCoverage.
+	Fixable bool `json:"fixable"`
 }
 
 // The state of an FCAF role (FCAFRoleCoverage.State, fcafState).
@@ -286,8 +301,9 @@ func FCAFCoverage(
 	return coverage, profile, err
 }
 
-// fcafCoverage is FCAFCoverage with, per action path, its provenance's
-// saved_at.
+// fcafCoverage is FCAFCoverage with, per action path, when its code last
+// changed (Provenance.changedTime; the record's updated for an action
+// written by hand).
 func fcafCoverage(
 	app core.App,
 	selection Selection,
@@ -305,6 +321,7 @@ func fcafCoverage(
 		return nil, nil, nil, fmt.Errorf("list wallet actions: %w", err)
 	}
 	savedAt := map[string]time.Time{}
+	walletPackage := ""
 	byName := make(map[string]*core.Record, len(records))
 	var profile map[string]any
 	var newest *core.Record
@@ -312,6 +329,9 @@ func fcafCoverage(
 	for _, record := range records {
 		byName[record.GetString("name")] = record
 		provenance := savedProvenance(record)
+		if walletPackage == "" {
+			walletPackage = provenance.PackageID
+		}
 		if provenance.FCAFRole == "" || provenance.FCAFProfile == nil ||
 			CheckFCAFProfile(provenance.FCAFProfile, provenance.FCAFRole) != nil {
 			continue
@@ -320,6 +340,9 @@ func fcafCoverage(
 		if saved := provenance.savedTime(); newest == nil || !saved.Before(newestSaved) {
 			newest, newestSaved, profile = record, saved, provenance.FCAFProfile
 		}
+	}
+	if walletPackage == "" {
+		walletPackage, _, _ = playStoreApp(selection.Wallet)
 	}
 	notes, err := fcafNotes(app, selection.Organization.Id, selection.Wallet.Id)
 	if err != nil {
@@ -336,6 +359,7 @@ func fcafCoverage(
 			StartsFrom: scope.Contract.StartsFrom(role),
 			Status:     FCAFMissing,
 			RoleSHA256: role.SHA256(),
+			Problems:   []string{},
 		}
 		if record, ok := byName[role.Name]; ok {
 			entry.Action, err = walletActionPath(app, record)
@@ -343,12 +367,18 @@ func fcafCoverage(
 				return nil, nil, nil, err
 			}
 			provenance := savedProvenance(record)
-			savedAt[entry.Action] = provenance.savedTime()
+			savedAt[entry.Action] = provenance.changedTime()
 			// An action saved without the IDs of its starting actions can't
 			// start a plan (resolvePrerequisiteRecords), so it is stale like
 			// one of an older contract: a campaign writes it again.
 			_, startsKnown := savedStarts(provenance)
 			switch {
+			case provenance.FCAFRole == role.Name && provenance.HandEdited:
+				entry.Status = FCAFEdited
+			case provenance.FCAFRole == "" && record.GetString("category") == role.Category:
+				// Written by hand: its edit time is the record's.
+				entry.Status = FCAFEdited
+				savedAt[entry.Action] = record.GetDateTime("updated").Time()
 			case provenance.FCAFRole != role.Name:
 				entry.Status = FCAFUnmanaged
 			case provenance.FCAFRoleSHA256 == entry.RoleSHA256 && startsKnown:
@@ -356,12 +386,40 @@ func fcafCoverage(
 			default:
 				entry.Status = FCAFStale
 			}
+			if entry.Status == FCAFEdited {
+				entry.Problems = append([]string{}, ValidateCode(
+					record.GetString("code"),
+					fcafPersonCodeScope(role, scope, walletPackage),
+				)...)
+				if !startsKnown {
+					entry.Problems = append(entry.Problems,
+						"the action "+unknownStarts+": ask the agent to fix it")
+				}
+				// A role change no code check can see (a revision) must still reach the person
+				// who keeps this action: only an agent-saved action records the role it was for.
+				if provenance.FCAFRoleSHA256 != "" &&
+					provenance.FCAFRoleSHA256 != entry.RoleSHA256 {
+					entry.Problems = append(entry.Problems, FCAFRoleChangedProblem)
+				}
+			}
 		}
 		entry.Note = notes[role.Name]
 		entry.State = fcafState(entry, nil, time.Time{})
 		coverage = append(coverage, entry)
 	}
 	return coverage, savedAt, profile, nil
+}
+
+// fcafPersonCodeScope is the scope ValidateCode checks the action of an edited role in: the
+// role's contract, but none of the rules that protect against model-written code.
+// walletPackage is the wallet's app package, "" when unknown (its header app is not checked).
+func fcafPersonCodeScope(role walletroles.Role, scope *FCAFScope, walletPackage string) CodeScope {
+	code := FCAFRoleCodeScope(role, map[walletroles.App]string{
+		walletroles.AppWallet:  walletPackage,
+		walletroles.AppBrowser: scope.Contract.Reference.AppIDs[walletroles.AppBrowser],
+	})
+	code.Trusted = true
+	return code
 }
 
 // FCAFCoverageWithRun is FCAFCoverage with how each role's action did in the
@@ -379,8 +437,8 @@ func FCAFCoverageWithRun(
 	return coverage, profile, lastRun, err
 }
 
-// fcafCoverageWithRun is FCAFCoverageWithRun with, per action path, its
-// provenance's saved_at.
+// fcafCoverageWithRun is FCAFCoverageWithRun with, per action path, when
+// its code last changed (fcafCoverage).
 func fcafCoverageWithRun(
 	app core.App,
 	selection Selection,
@@ -429,8 +487,11 @@ func fcafCoverageWithRun(
 		}
 		saved := savedAt[entry.Action]
 		entry.State = fcafState(*entry, lastRun, saved)
+		entry.Fixable = entry.State == FCAFStateFailed ||
+			(entry.Status == FCAFEdited && len(entry.Problems) > 0)
 		if entry.Run == nil || entry.Run.Status != FCAFRunFailing ||
-			entry.Status != FCAFCurrent || lastRun.RanAfter(entry.Action, saved) {
+			(entry.Status != FCAFCurrent && entry.Status != FCAFEdited) ||
+			lastRun.RanAfter(entry.Action, saved) {
 			continue
 		}
 		// Saved since its failing run: the failed scenarios are to run again.

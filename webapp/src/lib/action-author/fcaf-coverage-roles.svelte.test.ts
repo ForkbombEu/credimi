@@ -33,6 +33,8 @@ function role(
 		status,
 		action: `org/wallet/${name}`,
 		note: '',
+		problems: [],
+		fixable: false,
 		state,
 		run
 	};
@@ -380,5 +382,24 @@ describe('FcafCoverageRoles', () => {
 		expect(details.map((d) => d.open)).toEqual([false, false]);
 		expect(details[0].textContent).toContain('No control to deselect a claim. It tried twice.');
 		expect(details[1].textContent).toContain('dcql-meta-empty#exercise_2');
+	});
+
+	it('marks an action edited by hand and lists the problems of its code', async () => {
+		const edited = {
+			...role('fcaf-engagement-haip-vp', 'not_run', 'edited'),
+			problems: ['the FCAF role fcaf-engagement-haip-vp must store the screenshot shared']
+		};
+		const screen = await renderSheet([edited, role('fcaf-issue-pid', 'not_run')]);
+		await expect
+			.element(screen.getByTestId('fcaf-role-edited'))
+			.toHaveTextContent('Edited by hand');
+		await expect
+			.element(screen.getByTestId('fcaf-role-problems'))
+			.toHaveTextContent('must store the screenshot shared');
+		await expect.element(screen.getByText('Problems in the code:')).toBeVisible();
+		// A current role shows neither.
+		const rows = screen.container.querySelectorAll('[data-testid="fcaf-role"]');
+		expect(rows[1].querySelector('[data-testid="fcaf-role-edited"]')).toBeNull();
+		expect(rows[1].querySelector('[data-testid="fcaf-role-problems"]')).toBeNull();
 	});
 });

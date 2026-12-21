@@ -7,6 +7,7 @@ package pb
 import (
 	"encoding/json"
 	"regexp"
+	"time"
 
 	"github.com/forkbombeu/credimi/pkg/internal/actionauthor"
 	validation "github.com/pocketbase/ozzo-validation/v4"
@@ -26,19 +27,18 @@ var playStoreDetailsLinkPattern = regexp.MustCompile(
 	`(?m)^\s*-\s*openLink:\s*["']market://details\?id=[^"']+["']\s*$`,
 )
 
-// RegisterWalletActionHooks validates wallet action categories, clears authoring
-// provenance that no longer matches the action's code, and marks agent-authored
-// actions.
+// RegisterWalletActionHooks validates wallet action categories, marks authoring
+// provenance whose code a person edited, and marks agent-authored actions.
 func RegisterWalletActionHooks(app core.App) {
 	app.OnRecordCreate(walletActionsCollectionName).BindFunc(validateWalletActionCategory)
 	app.OnRecordUpdate(walletActionsCollectionName).BindFunc(validateWalletActionCategory)
-	app.OnRecordUpdate(walletActionsCollectionName).BindFunc(clearStaleAuthoringProvenance)
+	app.OnRecordUpdate(walletActionsCollectionName).BindFunc(markHandEditedProvenance)
 	app.OnRecordEnrich(walletActionsCollectionName).BindFunc(markAgentAuthored)
 }
 
 // markAgentAuthored sets agentAuthoredField when the record keeps provenance of an
-// action author session. Edits that change the code clear that provenance, so the
-// mark disappears once a human rewrites the action.
+// action author session. A hand edit of the code clears the session's workflow ID
+// (markHandEditedProvenance), so the mark disappears once a human rewrites the action.
 func markAgentAuthored(e *core.RecordEnrichEvent) error {
 	var provenance actionauthor.Provenance
 	authored := json.Unmarshal(
@@ -67,14 +67,29 @@ func validateWalletActionCategory(e *core.RecordEvent) error {
 	)
 }
 
-// clearStaleAuthoringProvenance drops provenance that no longer describes the stored code.
-func clearStaleAuthoringProvenance(e *core.RecordEvent) error {
-	if raw := e.Record.GetString("authoring_provenance"); raw != "" {
-		var provenance actionauthor.Provenance
-		if json.Unmarshal([]byte(raw), &provenance) != nil ||
-			provenance.YAMLSHA256 != actionauthor.CodeSHA256(e.Record.GetString("code")) {
-			e.Record.Set("authoring_provenance", nil)
-		}
+// markHandEditedProvenance records a person's edit of the code in the provenance, so
+// the action keeps its FCAF role but no longer counts as written by a session. Every
+// authoring save writes the hash of the code it stores, so it is never touched here.
+// Provenance that cannot be read is dropped.
+func markHandEditedProvenance(e *core.RecordEvent) error {
+	raw := e.Record.GetString("authoring_provenance")
+	if raw == "" || raw == "null" {
+		return e.Next()
 	}
+	var provenance actionauthor.Provenance
+	if json.Unmarshal([]byte(raw), &provenance) != nil {
+		e.Record.Set("authoring_provenance", nil)
+		return e.Next()
+	}
+	hash := actionauthor.CodeSHA256(e.Record.GetString("code"))
+	if provenance.YAMLSHA256 == hash {
+		return e.Next()
+	}
+	provenance.YAMLSHA256 = hash
+	provenance.HandEdited = true
+	provenance.HandEditedAt = time.Now().UTC().Format(time.RFC3339Nano)
+	provenance.WorkflowID, provenance.RunID, provenance.BatchKey = "", "", ""
+	provenance.ReplacedCodeSHA256, provenance.ApproverID, provenance.ApprovedAt = "", "", ""
+	e.Record.Set("authoring_provenance", provenance)
 	return e.Next()
 }

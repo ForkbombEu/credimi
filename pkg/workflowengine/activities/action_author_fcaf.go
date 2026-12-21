@@ -73,7 +73,8 @@ func (l authorSessionLookup) fcafSession(
 // ListActionAuthorFCAFRolesOutput is the session suite, the contract's
 // authoring rules, the coverage of every role of the suite in the session
 // wallet without any run, each role whose action FCAF pipelines run
-// (actionauthor.FCAFWrittenActions: current or stale) to its path, which the agent's plans start from, the
+// (actionauthor.FCAFWrittenActions: current, stale or edited) to its path,
+// which the agent's plans start from, the
 // newest saved FCAF profile, null when none, the wallet's credential issuer
 // that profile records (actionauthor.FCAFProfileCredentialIssuer:
 // key-attestation without one) and the FCAF findings about the wallet that

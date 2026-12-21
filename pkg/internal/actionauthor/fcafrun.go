@@ -503,9 +503,9 @@ func (l *FCAFLastRun) Run(path string) *FCAFRoleRun {
 }
 
 // RanAfter reports whether the run that gave the outcome of the action at
-// path was created at or after savedAt, the saved_at of the action's
-// provenance: false when no run gave it an outcome, or when the action was
-// saved since, so the run tested older code.
+// path was created at or after savedAt, when the action's code last changed
+// (fcafCoverage): false when no run gave it an outcome, or when the action
+// was saved or edited since, so the run tested older code.
 func (l *FCAFLastRun) RanAfter(path string, savedAt time.Time) bool {
 	if l == nil {
 		return false
@@ -877,15 +877,16 @@ func readStoredFCAFReport(app core.App, record *core.Record) (storedFCAFReport, 
 	return report, nil
 }
 
-// FCAFWrittenActions maps each role whose action is written (current or
-// stale) to the action's path; a missing or unmanaged role has
+// FCAFWrittenActions maps each role whose action is written (current, stale or
+// edited by hand) to the action's path; a missing or unmanaged role has
 // none. A stale action runs until a campaign writes it again; coverage keeps
-// it out_of_date whatever the run shows.
+// it out_of_date whatever the run shows. An edited action runs whatever problems
+// its code has.
 func FCAFWrittenActions(coverage []FCAFRoleCoverage) map[string]string {
 	written := make(map[string]string, len(coverage))
 	for _, role := range coverage {
 		switch role.Status {
-		case FCAFCurrent, FCAFStale:
+		case FCAFCurrent, FCAFStale, FCAFEdited:
 			written[role.Role] = role.Action
 		}
 	}

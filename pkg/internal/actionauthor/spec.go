@@ -333,7 +333,7 @@ func resolvePrerequisiteRecords(
 		starts, known := savedStarts(savedProvenance(record))
 		if !known {
 			return nil, invalidf(
-				"prerequisite %s was saved without the IDs of its starting actions: write it again",
+				"prerequisite %s "+unknownStarts+": write it again",
 				spec.Prerequisites[i].Action,
 			)
 		}

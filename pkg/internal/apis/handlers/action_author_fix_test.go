@@ -13,6 +13,7 @@ import (
 	"testing"
 
 	"github.com/forkbombeu/credimi/pkg/internal/actionauthor"
+	"github.com/forkbombeu/credimi/pkg/workflowengine/activities"
 	"github.com/pocketbase/pocketbase/core"
 	"github.com/pocketbase/pocketbase/tests"
 	"github.com/pocketbase/pocketbase/tools/filesystem"
@@ -82,6 +83,29 @@ func setupFixSessionApp(t testing.TB, failing string) *tests.TestApp {
 	return app
 }
 
+// setupEditedFixSessionApp is setupFixSessionApp with the action of role edited by hand to code,
+// as the wallet action hook records a person's edit.
+func setupEditedFixSessionApp(t testing.TB, role, code string) *tests.TestApp {
+	t.Helper()
+	app := setupFixSessionApp(t, "fcaf-expect-request-rejected")
+	scope, err := activities.LoadFCAFScope(actionauthor.FCAFRelyingPartySuite)
+	require.NoError(t, err)
+	contract, ok := scope.Contract.Role(role)
+	require.True(t, ok)
+	record, err := app.FindFirstRecordByData("wallet_actions", "name", role)
+	require.NoError(t, err)
+	record.Set("code", code)
+	record.Set("authoring_provenance", actionauthor.Provenance{
+		FCAFRole:       role,
+		FCAFRoleSHA256: contract.SHA256(),
+		PackageID:      "eu.europa.ec.euidi",
+		YAMLSHA256:     actionauthor.CodeSHA256(code),
+		HandEdited:     true,
+	})
+	require.NoError(t, app.Save(record))
+	return app
+}
+
 func TestActionAuthorStartRefusesAFixWithNothingToFix(t *testing.T) {
 	token := authoringToken(t, "userA")
 	enqueued := stubActionAuthorQueue(t, true)
@@ -116,7 +140,7 @@ func TestActionAuthorStartRefusesAFixWithNothingToFix(t *testing.T) {
 			status: http.StatusUnprocessableEntity,
 			reason: []string{
 				`"fcaf_nothing_to_fix"`,
-				"role fcaf-present-claims-union did not fail in the wallet's last FCAF pipeline run",
+				"role fcaf-present-claims-union did not fail in the wallet's last FCAF pipeline run and has no code problems",
 			},
 		},
 	} {
@@ -134,6 +158,55 @@ func TestActionAuthorStartRefusesAFixWithNothingToFix(t *testing.T) {
 		}).Test(t)
 	}
 	require.Empty(t, enqueued.TicketID)
+}
+
+// TestActionAuthorStartFixesAnEditedActionOnlyWithCodeProblems pins that an action edited by hand
+// is offered for a fix when its code has problems, and refused when it has none.
+func TestActionAuthorStartFixesAnEditedActionOnlyWithCodeProblems(t *testing.T) {
+	token := authoringToken(t, "userA")
+	stubActionAuthorQueue(t, true)
+	scope, err := activities.LoadFCAFScope(actionauthor.FCAFRelyingPartySuite)
+	require.NoError(t, err)
+	clean, ok := scope.Contract.Role("fcaf-present-claims-union")
+	require.True(t, ok)
+	for _, scenario := range []struct {
+		name    string
+		role    string
+		code    string
+		status  int
+		content []string
+	}{
+		{
+			name:    "code problems",
+			role:    "fcaf-engagement-haip-vp",
+			code:    "appId: eu.europa.ec.euidi\n---\n- launchApp\n",
+			status:  http.StatusAccepted,
+			content: []string{`"status":"queued"`},
+		},
+		{
+			name:   "no code problems",
+			role:   clean.Name,
+			code:   clean.ReferenceCode,
+			status: http.StatusUnprocessableEntity,
+			content: []string{
+				`"fcaf_nothing_to_fix"`,
+				"role " + clean.Name + " did not fail in the wallet's last FCAF pipeline run and has no code problems",
+			},
+		},
+	} {
+		(&tests.ApiScenario{
+			Name:            scenario.name,
+			Method:          http.MethodPost,
+			URL:             "/api/action-author/sessions",
+			Body:            strings.NewReader(fixSessionBody("fcaf", scenario.role)),
+			Headers:         map[string]string{"Authorization": "Bearer " + token},
+			ExpectedStatus:  scenario.status,
+			ExpectedContent: scenario.content,
+			TestAppFactory: func(t testing.TB) *tests.TestApp {
+				return setupEditedFixSessionApp(t, scenario.role, scenario.code)
+			},
+		}).Test(t)
+	}
 }
 
 func TestActionAuthorStartQueuesAFixSession(t *testing.T) {

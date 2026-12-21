@@ -20,7 +20,7 @@ import type {
 
 import {
 	fcafDeviceRecords,
-	fixRoleFailedAt,
+	fixRoleReason,
 	modePlatforms,
 	pipelineRunLink,
 	progressDone,
@@ -60,7 +60,17 @@ function inState(
 	status: FcafCoverageStatus = 'current',
 	roleRun: FcafRoleRun | null = null
 ): FcafRoleCoverage {
-	return { role, summary: '', status, action: '', note: '', state, run: roleRun };
+	return {
+		role,
+		summary: '',
+		status,
+		action: '',
+		note: '',
+		problems: [],
+		fixable: false,
+		state,
+		run: roleRun
+	};
 }
 
 /** A device of GET /api/mobile-devices. */
@@ -112,6 +122,12 @@ describe('role states', () => {
 				'Not run yet',
 				'secondary',
 				'Written; no pipeline has run it since it was saved.'
+			],
+			[
+				inState('a', 'not_run', 'edited'),
+				'Not run yet',
+				'secondary',
+				'Edited by hand; no pipeline has run it since.'
 			],
 			[
 				inState('a', 'completed', 'current', run({ steps_ok: 4 })),
@@ -191,7 +207,7 @@ describe('runStepFacts', () => {
 	});
 });
 
-describe('fixRoleFailedAt', () => {
+describe('fixRoleReason', () => {
 	function failed(...steps: FcafRunStep[]): FcafRoleCoverage {
 		return inState('fcaf-present', 'failed', 'current', run({ status: 'failing', steps }));
 	}
@@ -205,7 +221,7 @@ describe('fixRoleFailedAt', () => {
 
 	it('gives the command of its first failing step', () => {
 		expect(
-			fixRoleFailedAt(
+			fixRoleReason(
 				failed(notReached, {
 					test_ids: [],
 					fixture_id: 'b',
@@ -220,14 +236,24 @@ describe('fixRoleFailedAt', () => {
 
 	it('says when the failing step has no command', () => {
 		expect(
-			fixRoleFailedAt(
+			fixRoleReason(
 				failed({ test_ids: [], fixture_id: 'b', scenario: 'B', status: 'failing' })
 			)
 		).toBe('failed at no command');
 	});
 
 	it('gives nothing when the listed steps show no failing one', () => {
-		expect(fixRoleFailedAt(failed(notReached))).toBe('');
+		expect(fixRoleReason(failed(notReached))).toBe('');
+	});
+
+	it('gives the first code problem of an action edited by hand', () => {
+		const edited = {
+			...inState('fcaf-present', 'not_run', 'edited'),
+			problems: ['the FCAF role fcaf-present must store the screenshot shared', 'another']
+		};
+		expect(fixRoleReason(edited)).toBe(
+			'the FCAF role fcaf-present must store the screenshot shared'
+		);
 	});
 });
 

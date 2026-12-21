@@ -46,7 +46,7 @@ SPDX-License-Identifier: AGPL-3.0-or-later
 		walletBuilds,
 		walletPath
 	} from './builds';
-	import { fcafGuidance, fixRoleFailedAt, modePlatforms } from './fcaf';
+	import { fcafGuidance, fixRoleReason, modePlatforms } from './fcaf';
 
 	//
 
@@ -75,11 +75,11 @@ SPDX-License-Identifier: AGPL-3.0-or-later
 	let startError = $state('');
 	let guidance = $state('');
 	let guidanceOpen = $state(false);
-	/** How many roles failed in the wallet's last FCAF pipeline; 0 until its coverage loads, or when that fails. */
-	let failedCount = $state(0);
-	/** The wallet's roles that failed in its last FCAF pipeline. */
-	let failedRoles = $state<FcafRoleCoverage[]>([]);
-	/** The failed roles the user picked for the fix session, in coverage order. */
+	/** How many roles can be fixed; 0 until the wallet's coverage loads, or when that fails. */
+	let fixCount = $state(0);
+	/** The wallet's roles that failed in its last FCAF pipeline or are edited by hand with code problems. */
+	let fixCandidates = $state<FcafRoleCoverage[]>([]);
+	/** The roles the user picked for the fix session, in coverage order. */
 	let fixRoles = $state<string[]>([]);
 	let fixPickerOpen = $state(false);
 
@@ -88,12 +88,12 @@ SPDX-License-Identifier: AGPL-3.0-or-later
 
 	async function loadFixable() {
 		const id = ++coverageId;
-		failedCount = 0;
-		failedRoles = [];
+		fixCount = 0;
+		fixCandidates = [];
 		const res = await getFcafCoverage(walletPath(walletOwner, wallet));
 		if (id !== coverageId || res.isErr) return;
-		failedCount = res.value.state_counts.failed;
-		failedRoles = res.value.roles.filter((r) => r.state === 'failed');
+		fixCandidates = res.value.roles.filter((r) => r.fixable);
+		fixCount = fixCandidates.length;
 	}
 
 	// A slower earlier load (after a quick close and reopen) must not overwrite the selection.
@@ -153,7 +153,7 @@ SPDX-License-Identifier: AGPL-3.0-or-later
 		const picked = fixRoles.includes(role)
 			? fixRoles.filter((r) => r !== role)
 			: [...fixRoles, role];
-		fixRoles = failedRoles.map((r) => r.role).filter((r) => picked.includes(r));
+		fixRoles = fixCandidates.map((r) => r.role).filter((r) => picked.includes(r));
 	}
 
 	function deviceUsable(record: DeviceRecord): boolean {
@@ -254,12 +254,12 @@ SPDX-License-Identifier: AGPL-3.0-or-later
 									m.Authoring_mode_fcaf_write(),
 									m.Authoring_mode_fcaf_write_description()
 								)}
-								{#if failedCount > 0}
+								{#if fixCount > 0}
 									{@render choiceCard(
 										'fix',
 										m.Authoring_mode_fcaf_fix(),
 										m.Authoring_mode_fcaf_fix_description({
-											count: failedCount
+											count: fixCount
 										})
 									)}
 								{/if}
@@ -438,9 +438,9 @@ SPDX-License-Identifier: AGPL-3.0-or-later
 					<Command.List>
 						<Command.Empty>{m.No_results_found()}</Command.Empty>
 						<Command.Group>
-							{#each failedRoles as role (role.role)}
+							{#each fixCandidates as role (role.role)}
 								{@const checked = fixRoles.includes(role.role)}
-								{@const failedAt = fixRoleFailedAt(role)}
+								{@const reason = fixRoleReason(role)}
 								<Command.Item
 									value={role.role}
 									onSelect={() => toggleFixRole(role.role)}
@@ -457,9 +457,9 @@ SPDX-License-Identifier: AGPL-3.0-or-later
 										<span class="block font-mono text-xs break-all"
 											>{role.role}</span
 										>
-										{#if failedAt}
+										{#if reason}
 											<span class="block text-xs text-muted-foreground"
-												>{failedAt}</span
+												>{reason}</span
 											>
 										{/if}
 									</span>

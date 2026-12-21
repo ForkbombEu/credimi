@@ -10,6 +10,7 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"testing"
+	"time"
 
 	"github.com/forkbombeu/credimi/pkg/internal/actionauthor"
 	"github.com/forkbombeu/credimi/pkg/internal/canonify"
@@ -20,7 +21,7 @@ import (
 	"github.com/stretchr/testify/require"
 )
 
-func TestWalletActionProvenanceCannotBeForgedAndIsClearedAfterCodeEdit(t *testing.T) {
+func TestWalletActionProvenanceCannotBeForgedAndIsMarkedAfterCodeEdit(t *testing.T) {
 	app, err := tests.NewTestApp("../../../test_pb_data")
 	require.NoError(t, err)
 	defer app.Cleanup()
@@ -43,9 +44,12 @@ func TestWalletActionProvenanceCannotBeForgedAndIsClearedAfterCodeEdit(t *testin
 		require.NoError(t, app.Save(actions))
 	}
 	code := "appId: eu.europa.ec.euidi\n---\n- assertVisible: Home\n"
+	const savedAt = "2026-01-02T03:04:05.000000006Z"
 	provenance := map[string]any{
 		"workflow_id": "reviewed-workflow",
 		"yaml_sha256": actionauthor.CodeSHA256(code),
+		"fcaf_role":   "fcaf-reset-and-onboard",
+		"saved_at":    savedAt,
 	}
 	record := core.NewRecord(actions)
 	record.Set("owner", org.Id)
@@ -96,6 +100,19 @@ func TestWalletActionProvenanceCannotBeForgedAndIsClearedAfterCodeEdit(t *testin
 	assert.Contains(t, response.Body.String(), `"__agent_authored__":false`)
 	stored, err = app.FindRecordById("wallet_actions", record.Id)
 	require.NoError(t, err)
-	assert.Equal(t, code+"# owner edited this action\n", stored.GetString("code"))
-	assert.Contains(t, []string{"", "null"}, stored.GetString("authoring_provenance"))
+	edited := code + "# owner edited this action\n"
+	assert.Equal(t, edited, stored.GetString("code"))
+	var marked actionauthor.Provenance
+	require.NoError(
+		t,
+		json.Unmarshal([]byte(stored.GetString("authoring_provenance")), &marked),
+	)
+	assert.True(t, marked.HandEdited)
+	assert.Equal(t, actionauthor.CodeSHA256(edited), marked.YAMLSHA256)
+	assert.Equal(t, savedAt, marked.SavedAt, "the session's save time stays")
+	editedAt, err := time.Parse(time.RFC3339Nano, marked.HandEditedAt)
+	require.NoError(t, err)
+	assert.WithinDuration(t, time.Now(), editedAt, time.Minute)
+	assert.Empty(t, marked.WorkflowID)
+	assert.Equal(t, "fcaf-reset-and-onboard", marked.FCAFRole)
 }

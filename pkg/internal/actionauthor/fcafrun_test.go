@@ -1359,7 +1359,7 @@ func TestFCAFCoverageMatchesRunsByActionPath(t *testing.T) {
 func TestFCAFWrittenActions(t *testing.T) {
 	assert.Equal(
 		t,
-		map[string]string{"a": "o/w/a", "b": "o/w/b-1", "c": "o/w/c"},
+		map[string]string{"a": "o/w/a", "b": "o/w/b-1", "c": "o/w/c", "f": "o/w/f"},
 		FCAFWrittenActions(
 			[]FCAFRoleCoverage{
 				{Role: "a", Status: FCAFCurrent, Action: "o/w/a"},
@@ -1367,9 +1367,41 @@ func TestFCAFWrittenActions(t *testing.T) {
 				{Role: "c", Status: FCAFStale, Action: "o/w/c"},
 				{Role: "d", Status: FCAFMissing},
 				{Role: "e", Status: FCAFUnmanaged, Action: "o/w/e"},
+				{Role: "f", Status: FCAFEdited, Action: "o/w/f"},
 			},
 		),
 	)
+}
+
+// TestFCAFCoverageRerunsAnEditedActionSavedSinceItsFailingRun pins that an action a person
+// edited since the run that failed it joins the validation to run again, as a session's save
+// does.
+func TestFCAFCoverageRerunsAnEditedActionSavedSinceItsFailingRun(t *testing.T) {
+	f := newFCAFRunFixture(t)
+	const haip, reset = "fcaf-engagement-haip-vp", "fcaf-reset-and-onboard"
+	const scenario = "fcaf-wallet-solution-relying-party-s01"
+	attachFCAFRun(t, f.app, f.selection.Organization.Id, f.complete, "edited", f.report(1, f.prefix,
+		f.outcome(reset, FCAFRunOK),
+		failingAt(f.outcome(haip, FCAFRunFailing), `Tap on "Share"`, scenario+".yaml#x"),
+	))
+	byRole, lastRun := f.coverage(t, nil)
+	assert.Equal(t, FCAFStateFailed, byRole[haip].State)
+	assert.Empty(t, lastRun.RerunActions, "not edited since the run")
+
+	time.Sleep(5 * time.Millisecond)
+	record, err := f.app.FindFirstRecordByData("wallet_actions", "name", haip)
+	require.NoError(t, err)
+	edited := savedProvenance(record)
+	edited.HandEdited = true
+	edited.HandEditedAt = time.Now().UTC().Format(time.RFC3339Nano)
+	record.Set("authoring_provenance", edited)
+	require.NoError(t, f.app.Save(record))
+
+	byRole, lastRun = f.coverage(t, nil)
+	assert.Equal(t, FCAFEdited, byRole[haip].Status)
+	assert.Equal(t, FCAFStateNotRun, byRole[haip].State, "edited since the run")
+	assert.Equal(t, []string{haip}, lastRun.RerunActions)
+	assert.Equal(t, []FCAFRerunScenario{{File: scenario, Name: "s01"}}, lastRun.RerunScenarios)
 }
 
 // TestFCAFCoverageListsRunSteps pins the steps a failed role lists: its

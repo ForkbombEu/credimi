@@ -585,6 +585,11 @@ type Provenance struct {
 	FCAFRoleSHA256 string `json:"fcaf_role_sha256,omitempty"`
 	// FCAFProfile is the agent's notes on the wallet, given with the save.
 	FCAFProfile map[string]any `json:"fcaf_profile,omitempty"`
+	// HandEdited is set when a person changed the code after its last save by an authoring
+	// session, and HandEditedAt is when the last such edit was made (RFC 3339 with
+	// nanoseconds, UTC); SavedAt stays the time of that session's save.
+	HandEdited   bool   `json:"hand_edited,omitempty"`
+	HandEditedAt string `json:"hand_edited_at,omitempty"`
 }
 
 // savedTime is SavedAt as a time: the zero time when it is empty or
@@ -592,6 +597,15 @@ type Provenance struct {
 func (p Provenance) savedTime() time.Time {
 	t, _ := time.Parse(time.RFC3339Nano, p.SavedAt)
 	return t
+}
+
+// changedTime is when the action's code last changed: HandEditedAt when a person edited it,
+// else savedTime.
+func (p Provenance) changedTime() time.Time {
+	if t, err := time.Parse(time.RFC3339Nano, p.HandEditedAt); err == nil {
+		return t
+	}
+	return p.savedTime()
 }
 
 // Receipt describes the saved record and its validation provenance.

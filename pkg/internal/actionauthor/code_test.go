@@ -616,16 +616,6 @@ var fcafTestPackages = map[walletroles.App]string{
 	walletroles.AppBrowser: "com.android.chrome",
 }
 
-// fcafRoleCodeScope is the code scope of an FCAF role of the reference wallet.
-func fcafRoleCodeScope(role walletroles.Role) CodeScope {
-	return CodeScope{
-		AppIDs:      FCAFAppIDs(role, fcafTestPackages),
-		Parameters:  role.Parameters,
-		WaitSeconds: role.WaitSeconds,
-		FCAF:        &FCAFCodeScope{Role: role, Packages: fcafTestPackages},
-	}
-}
-
 func TestFCAFAppIDs(t *testing.T) {
 	assert.Equal(t, []string{"eu.europa.ec.euidi"},
 		FCAFAppIDs(walletroles.Role{HeaderApp: walletroles.AppWallet}, fcafTestPackages))
@@ -679,7 +669,7 @@ func TestValidateCodeAcceptsFCAFReferences(t *testing.T) {
 				want = append(want, fmt.Sprintf("screenshot %s is longer than %d characters, "+
 					"the room the FCAF pipeline step ids leave", name, role.DiagnosticNameBudget))
 			}
-			problems := ValidateCode(role.ReferenceCode, fcafRoleCodeScope(role))
+			problems := ValidateCode(role.ReferenceCode, FCAFRoleCodeScope(role, fcafTestPackages))
 			assert.ElementsMatch(t, want, problems)
 		})
 	}
@@ -900,7 +890,7 @@ func TestValidateCodeFCAF(t *testing.T) {
 				role.Screenshots = append([]walletroles.Screenshot{}, role.Screenshots...)
 				tc.edit(&role)
 			}
-			problems := ValidateCode(tc.code, fcafRoleCodeScope(role))
+			problems := ValidateCode(tc.code, FCAFRoleCodeScope(role, fcafTestPackages))
 			if tc.missing {
 				assert.Subset(t, problems, tc.want)
 				return
@@ -918,7 +908,7 @@ func fcafProblems(t *testing.T, roleName, code string) []string {
 	t.Helper()
 	role, ok := fcafTestScope(t).Contract.Role(roleName)
 	require.True(t, ok)
-	return ValidateCode(code, fcafRoleCodeScope(role))
+	return ValidateCode(code, FCAFRoleCodeScope(role, fcafTestPackages))
 }
 
 func TestValidateCodeFCAFTapAnchors(t *testing.T) {
@@ -1085,7 +1075,7 @@ func TestValidateCodeChatRefusesFCAFCommands(t *testing.T) {
 func TestValidateCodeTrustedSkipsOnlyTheModelRules(t *testing.T) {
 	role, ok := fcafTestScope(t).Contract.Role("fcaf-expect-request-rejected")
 	require.True(t, ok)
-	scope := fcafRoleCodeScope(role)
+	scope := FCAFRoleCodeScope(role, fcafTestPackages)
 	code := "appId: eu.europa.ec.euidi\nextra: x\n---\n- launchApp:\n    stopApp: true\n" +
 		"- runScript: x.js\n- launchApp: com.other\n- openLink: https://example.org\n" +
 		"- inputText: ${HOME}\n- assertVisible: \"Home\"\n- takeScreenshot: request-refused\n"
@@ -1151,7 +1141,7 @@ func TestCodeWalksBoundAliases(t *testing.T) {
 		"alias chain":   {codeAliasChain(30), true},
 	} {
 		t.Run(name, func(t *testing.T) {
-			problems := ValidateCode(tc.code, fcafRoleCodeScope(role))
+			problems := ValidateCode(tc.code, FCAFRoleCodeScope(role, fcafTestPackages))
 			if tc.stopped {
 				require.NotEmpty(t, problems)
 				assert.Equal(t, CodeTooLargeProblem, problems[len(problems)-1])
@@ -1167,7 +1157,7 @@ func TestCodeWalksBoundAliases(t *testing.T) {
 	}
 	code := codeAliasChain(30) + "- runFlow:\n    commands:\n      - evalScript: ${output.x = 1}\n"
 	evalScript := "commands[32].runFlow.commands[0]: command `evalScript` is not allowed"
-	problems := ValidateCode(code, fcafRoleCodeScope(role))
+	problems := ValidateCode(code, FCAFRoleCodeScope(role, fcafTestPackages))
 	assert.Contains(t, problems, evalScript)
 	assert.Equal(t, CodeTooLargeProblem, problems[len(problems)-1])
 	assert.Contains(t, ValidateCode(code, chat), evalScript)
@@ -1202,7 +1192,11 @@ func TestValidateCodeShortAliasChains(t *testing.T) {
 			"            - tapOn: \"Later\"\n"),
 	} {
 		t.Run(name, func(t *testing.T) {
-			assert.NotContains(t, ValidateCode(code, fcafRoleCodeScope(role)), CodeTooLargeProblem)
+			assert.NotContains(
+				t,
+				ValidateCode(code, FCAFRoleCodeScope(role, fcafTestPackages)),
+				CodeTooLargeProblem,
+			)
 		})
 	}
 }
@@ -1293,7 +1287,7 @@ func TestCodeWalksBoundWork(t *testing.T) {
 	wideBound := codeParseBound(t, wide)
 	t.Run("wide mapping: validation", func(t *testing.T) {
 		codeWithin(t, wideBound, func() {
-			problems := ValidateCode(wide, fcafRoleCodeScope(role))
+			problems := ValidateCode(wide, FCAFRoleCodeScope(role, fcafTestPackages))
 			require.NotEmpty(t, problems)
 			assert.Equal(t, CodeTooLargeProblem, problems[len(problems)-1])
 		})
@@ -1313,7 +1307,7 @@ func TestCodeWalksBoundWork(t *testing.T) {
 		codeWithin(
 			t,
 			codeParseBound(t, code),
-			func() { ValidateCode(code, fcafRoleCodeScope(role)) },
+			func() { ValidateCode(code, FCAFRoleCodeScope(role, fcafTestPackages)) },
 		)
 	})
 	// 50000 commands are too many to check: the walks that enter each node
@@ -1466,19 +1460,25 @@ func TestValidateExploration(t *testing.T) {
 	require.True(t, ok)
 	assert.Empty(
 		t,
-		ValidateExploration(wallet+"- stopApp\n- openLink: ${deeplink}\n", fcafRoleCodeScope(haip)),
+		ValidateExploration(
+			wallet+"- stopApp\n- openLink: ${deeplink}\n",
+			FCAFRoleCodeScope(haip, fcafTestPackages),
+		),
 	)
 	assert.Empty(t, ValidateExploration(wallet+"- stopApp: eu.europa.ec.euidi\n"+
-		"- assertTrue: {condition: \"false\"}\n", fcafRoleCodeScope(haip)))
+		"- assertTrue: {condition: \"false\"}\n", FCAFRoleCodeScope(haip, fcafTestPackages)))
 	assert.Equal(
 		t,
 		[]string{"commands[0]: stopApp targets 'com.example.other', not the app under test"},
-		ValidateExploration(wallet+"- stopApp: com.example.other\n", fcafRoleCodeScope(haip)),
+		ValidateExploration(
+			wallet+"- stopApp: com.example.other\n",
+			FCAFRoleCodeScope(haip, fcafTestPackages),
+		),
 	)
 	clearsState := wallet + "- launchApp:\n    clearState: true\n"
 	assert.Equal(t, []string{"commands[0]: only the FCAF reset role clears the app state"},
-		ValidateExploration(clearsState, fcafRoleCodeScope(haip)))
-	assert.Empty(t, ValidateExploration(clearsState, fcafRoleCodeScope(reset)))
+		ValidateExploration(clearsState, FCAFRoleCodeScope(haip, fcafTestPackages)))
+	assert.Empty(t, ValidateExploration(clearsState, FCAFRoleCodeScope(reset, fcafTestPackages)))
 }
 
 // TestValidateCodeRefusesLooseWhileScreenScreenshots checks that the
@@ -1543,7 +1543,7 @@ func TestValidateCodeRefusesLooseWhileScreenScreenshots(t *testing.T) {
 	for _, tc := range cases {
 		t.Run(tc.when, func(t *testing.T) {
 			code := strings.Replace(contract.ReferenceCode, anchored, tc.when, 1)
-			problems := ValidateCode(code, fcafRoleCodeScope(contract))
+			problems := ValidateCode(code, FCAFRoleCodeScope(contract, fcafTestPackages))
 			assert.Equal(t, tc.loose, slices.Contains(problems, loose), problems)
 		})
 	}

@@ -202,14 +202,23 @@ func ActionCodeScope(
 	if err != nil {
 		return CodeScope{}, nil, err
 	}
-	packages := map[walletroles.App]string{
+	roleScope := FCAFRoleCodeScope(role, map[walletroles.App]string{
 		walletroles.AppWallet:  packageID,
 		walletroles.AppBrowser: fcaf.Contract.Reference.AppIDs[walletroles.AppBrowser],
-	}
-	scope.AppIDs = FCAFAppIDs(role, packages)
+	})
+	scope.AppIDs, scope.FCAF = roleScope.AppIDs, roleScope.FCAF
 	scope.StoreLinks = nil
-	scope.FCAF = &FCAFCodeScope{Role: role, Packages: packages}
 	return scope, &role, nil
+}
+
+// FCAFRoleCodeScope is the code scope of an action of role whose apps are packages.
+func FCAFRoleCodeScope(role walletroles.Role, packages map[walletroles.App]string) CodeScope {
+	return CodeScope{
+		AppIDs:      FCAFAppIDs(role, packages),
+		Parameters:  role.Parameters,
+		WaitSeconds: role.WaitSeconds,
+		FCAF:        &FCAFCodeScope{Role: role, Packages: packages},
+	}
 }
 
 // ValidateCode returns every reason a Maestro action cannot be accepted, once
@@ -978,7 +987,7 @@ func codeExpected(ids []string) string {
 // fcafHeader requires the header appId of an FCAF action to be the package
 // of the role's header app. Technical need: the pipeline launches that app.
 func (v *codeValidator) fcafHeader(header *yaml.Node, scope *FCAFCodeScope) {
-	if header == nil {
+	if header == nil || scope.HeaderAppID() == "" {
 		return
 	}
 	appID := codeLookup(header, "appId")

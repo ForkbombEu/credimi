@@ -6,6 +6,7 @@ package actionauthor
 
 import (
 	"encoding/json"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -1701,6 +1702,7 @@ func TestFCAFCoverage(t *testing.T) {
 		Status:     FCAFMissing,
 		Note:       "",
 		RoleSHA256: role.SHA256(),
+		Problems:   []string{},
 		State:      FCAFStateToWrite,
 	}, reset)
 	assert.Equal(t, FCAFMissing, issue.Status)
@@ -1752,10 +1754,51 @@ func TestFCAFCoverage(t *testing.T) {
 		false,
 	)
 	coverage, _ = statuses()
-	assert.Equal(t, FCAFUnmanaged, coverage["fcaf-issue-pid"].Status)
-	assert.Equal(t, FCAFStateToWrite, coverage["fcaf-issue-pid"].State)
+	// Written by hand with the role's name and category: edited, never overwritten.
+	assert.Equal(t, FCAFEdited, coverage["fcaf-issue-pid"].Status)
+	assert.Equal(t, FCAFStateNotRun, coverage["fcaf-issue-pid"].State)
 	assert.Equal(t, issuePath, coverage["fcaf-issue-pid"].Action)
+	assert.NotNil(t, coverage["fcaf-issue-pid"].Problems)
 	assert.Equal(t, FCAFMissing, coverage["fcaf-engagement-haip-vp"].Status)
+
+	// A role-named action of another category is not an action of the role.
+	observe, ok := scope.Contract.Role("fcaf-observe-request")
+	require.True(t, ok)
+	require.NotEqual(t, "install-app", observe.Category)
+	seedWalletAction(
+		t, app, selection.Organization.Id, selection.Wallet,
+		observe.Name, "install-app", "appId: eu.europa.ec.euidi\n---\n- back\n", false,
+	)
+	coverage, _ = statuses()
+	assert.Equal(t, FCAFUnmanaged, coverage[observe.Name].Status)
+
+	// An action a session saved and a person then edited keeps its role, and the
+	// problems of its code are those of the role's contract.
+	haip, ok := scope.Contract.Role("fcaf-engagement-haip-vp")
+	require.True(t, ok)
+	code := "appId: eu.europa.ec.euidi\n---\n- openLink: ${deeplink}\n- runScript: x.js\n" +
+		"- assertVisible: \"Requested data\"\n"
+	edited, _ := seedWalletAction(
+		t, app, selection.Organization.Id, selection.Wallet,
+		haip.Name, haip.Category, code, false,
+	)
+	setRecordFields(t, app, edited, map[string]any{"authoring_provenance": Provenance{
+		FCAFRole:       haip.Name,
+		FCAFRoleSHA256: haip.SHA256(),
+		YAMLSHA256:     CodeSHA256(code),
+		HandEdited:     true,
+	}})
+	coverage, _ = statuses()
+	assert.Equal(t, FCAFEdited, coverage[haip.Name].Status)
+	assert.Equal(t, FCAFStateNotRun, coverage[haip.Name].State)
+	problems := coverage[haip.Name].Problems
+	assert.True(t, slices.ContainsFunc(problems, func(p string) bool {
+		return strings.Contains(p, "must store the screenshot")
+	}), problems)
+	// A person may use commands the allowlist refuses for the agent.
+	assert.False(t, slices.ContainsFunc(problems, func(p string) bool {
+		return strings.Contains(p, "is not allowed")
+	}), problems)
 }
 
 func TestSelectWallet(t *testing.T) {

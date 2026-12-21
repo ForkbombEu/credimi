@@ -75,7 +75,7 @@ export type FcafRoleProgress = { role: string; status: FcafRoleStatus; key: stri
 export type FcafProgress = { current_role: string; roles: FcafRoleProgress[] };
 
 /** The state of the caller organization's action for an FCAF role on a wallet. */
-export type FcafCoverageStatus = 'missing' | 'current' | 'stale' | 'unmanaged';
+export type FcafCoverageStatus = 'missing' | 'current' | 'stale' | 'unmanaged' | 'edited';
 
 export type FcafRoleCoverage = {
 	role: string;
@@ -84,6 +84,10 @@ export type FcafRoleCoverage = {
 	action: string;
 	/** The agent's latest note on the role, as it wrote it; empty without one. */
 	note: string;
+	/** What Credimi's code check finds in an action edited by hand; empty otherwise. */
+	problems: string[];
+	/** Whether a fix session may work on the role: it failed, or was edited by hand with problems. */
+	fixable: boolean;
 	/** Where the role stands, from facts only. */
 	state: FcafState;
 	/** The action's outcome in the wallet's last FCAF pipeline, null when no run has it; never null for a completed or failed role. */

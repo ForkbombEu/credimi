@@ -58,13 +58,18 @@ paths:
   /api/action-author/fcaf-coverage:
     get:
       description: 'Lists the FCAF relying-party roles with, for each, the caller
-        organization''s action on the wallet (status missing, current, stale or unmanaged),
-        its state and the warnings about the wallet. state is to_write (no action,
-        or one not saved for the role), out_of_date (saved under another version of
-        the role), not_run (no pipeline ran it since it was saved), completed or failed
-        (how it did in the last pipeline that ran it since it was saved). Roles are
-        sorted by state in the order failed, to_write, out_of_date, not_run, completed,
-        then by role name; state_counts counts every state. note is the agent''s note
+        organization''s action on the wallet (status missing, current, stale, edited
+        or unmanaged), its state and the warnings about the wallet. state is to_write
+        (no action, or one that is not an action of the role), out_of_date (saved
+        under another version of the role), not_run (no pipeline ran it since it was
+        saved), completed or failed (how it did in the last pipeline that ran it since
+        it was saved). Roles are sorted by state in the order failed, to_write, out_of_date,
+        not_run, completed, then by role name; state_counts counts every state. An
+        action written or edited by hand has status edited: a campaign never overwrites
+        it, and problems lists what the code check finds in it, and whether it was
+        saved without the IDs of its starting actions (never null, empty for any other
+        status). fixable is whether a fix session may work on the role: its state
+        is failed, or its action is edited with problems. note is the agent''s note
         on the role, empty without one, as the agent wrote it, whether or not the
         role has an action. run is how the role''s action did in the latest finished
         run that ran it (the complete run, or a newer subset run), null when none
@@ -86,10 +91,10 @@ paths:
         updated action names contributing to rerun_scenarios, sorted, never null.
         rerun_scenarios (never null, {file, name} sorted by file) are the scenarios
         to run again after a fix: every scenario of a failing step, uncapped, of each
-        current action whose run is failing and that was saved since that run; POST
-        /api/action-author/fcaf-pipeline takes their files as scenarios. Only the
-        20 newest runs of the caller''s organization on the wallet''s FCAF records
-        are read.'
+        current or edited action whose run is failing and that was saved or edited
+        since that run; POST /api/action-author/fcaf-pipeline takes their files as
+        scenarios. Only the 20 newest runs of the caller''s organization on the wallet''s
+        FCAF records are read.'
       operationId: actionAuthor.fcafCoverage
       parameters:
       - description: 'Wallet: organization/wallet (canonified names).'
@@ -131,25 +136,26 @@ paths:
         (wallet_version_identifier as for sessions, Android installer or store build)
         from the caller organization''s FCAF actions of the wallet, and queue it on
         device_id as POST /api/pipeline/queue does. Only an owner of the caller''s
-        organization may (403 forbidden otherwise). Roles whose action is current
-        or stale are the wallet''s (a stale one runs until it is written again); a
-        scenario needing another role is left out and listed in skipped with its missing
-        roles, and only its tests are dropped: every build keeps only the tests whose
-        evidence it produces. The pipeline record "FCAF relying-party validation -
-        <wallet owner>/<wallet>" (the canonified wallet path) of the caller''s organization
-        is created unpublished or its yaml replaced (a published one answers 409 conflict);
-        scenarios (scenario file names of the suite, with or without .yaml) limits
-        the build to those scenarios and stores it on the record of that set of scenarios,
-        suffixed " - scenarios <hash>" (the first 8 hex digits of the sha256 of the
-        sorted file names joined by newlines). The pipeline runs the scenarios'' reference
-        credentials and use cases, which must be the caller organization''s own or
-        published: 422 fcaf_credential_unavailable lists the others. When the wallet''s
-        FCAF profile says credential_issuer jwt-proof, the pipeline issues Capture''s
-        jwt-proof twin of every credential (from Capture''s /fcaf list) and needs
-        the published `<record>-jwt-proof` reference credentials; 503 capture_unavailable
-        when that list cannot be read. An unknown or repeated scenario answers 422
-        fcaf_unknown_scenario, no scenario that can run 422 fcaf_nothing_to_run, a
-        device that is not Android 422 fcaf_not_supported; device access and availability
+        organization may (403 forbidden otherwise). Roles whose action is current,
+        stale or edited are the wallet''s (a stale one runs until it is written again;
+        an edited one, written or changed by hand, runs whatever problems its code
+        has); a scenario needing another role is left out and listed in skipped with
+        its missing roles, and only its tests are dropped: every build keeps only
+        the tests whose evidence it produces. The pipeline record "FCAF relying-party
+        validation - <wallet owner>/<wallet>" (the canonified wallet path) of the
+        caller''s organization is created unpublished or its yaml replaced (a published
+        one answers 409 conflict); scenarios (scenario file names of the suite, with
+        or without .yaml) limits the build to those scenarios and stores it on the
+        record of that set of scenarios, suffixed " - scenarios <hash>" (the first
+        8 hex digits of the sha256 of the sorted file names joined by newlines). The
+        pipeline runs the scenarios'' reference credentials and use cases, which must
+        be the caller organization''s own or published: 422 fcaf_credential_unavailable
+        lists the others. When the wallet''s FCAF profile says credential_issuer jwt-proof,
+        the pipeline issues Capture''s jwt-proof twin of every credential (from Capture''s
+        /fcaf list) and needs the published `<record>-jwt-proof` reference credentials;
+        503 capture_unavailable when that list cannot be read. An unknown or repeated
+        scenario answers 422 fcaf_unknown_scenario, no scenario that can run 422 fcaf_nothing_to_run,
+        a device that is not Android 422 fcaf_not_supported; device access and availability
         are checked as for pipelines.'
       operationId: actionAuthor.runFCAFPipeline
       parameters:
@@ -310,14 +316,15 @@ paths:
         of the relying-party suite; fcaf_fix_roles (only with mode fcaf, else 400
         invalid_request) lists the roles the session fixes, each a role of the suite
         given once (else 400 invalid_request) whose state is failed in the wallet''s
-        coverage (else 422 fcaf_nothing_to_fix); the session starts from their saved
-        actions and replays them on the requests they failed on. An FCAF session saves
-        the actions of its campaign without a review, notifies the session''s starter
-        and closes. The runner owner sets two daily limits of model tokens (UTC day)
-        in the runner''s configuration: one for sessions of the runner''s own organization
-        (0: no limit) and one shared by every other organization (0: the agent is
-        not offered to them). A start after the day''s tokens of the caller''s pool
-        reach its limit answers 429 quota_exceeded. Poll GET /api/pipeline/queue/{ticket_id}?device_ids=<device_id>:
+        coverage, or that is edited by hand with code problems (else 422 fcaf_nothing_to_fix);
+        the session starts from their saved actions and replays them on the requests
+        they failed on. An FCAF session saves the actions of its campaign without
+        a review, notifies the session''s starter and closes. The runner owner sets
+        two daily limits of model tokens (UTC day) in the runner''s configuration:
+        one for sessions of the runner''s own organization (0: no limit) and one shared
+        by every other organization (0: the agent is not offered to them). A start
+        after the day''s tokens of the caller''s pool reach its limit answers 429
+        quota_exceeded. Poll GET /api/pipeline/queue/{ticket_id}?device_ids=<device_id>:
         once running, its workflow_id is the session and <workflow_id>-author is the
         chat workflow. This endpoint does not save an action: in a chat session the
         session''s user accepts or refuses each candidate through POST /api/action-author/reviews.'
@@ -1083,10 +1090,17 @@ components:
           type: string
         fails_when:
           type: string
+        fixable:
+          type: boolean
         note:
           type: string
         outcome:
           type: string
+        problems:
+          items:
+            type: string
+          nullable: true
+          type: array
         role:
           type: string
         role_sha256:

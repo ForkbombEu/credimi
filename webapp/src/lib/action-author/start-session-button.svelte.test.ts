@@ -63,6 +63,8 @@ function failedRole(role: string, command: string): FcafRoleCoverage {
 		status: 'current',
 		action: `org/wallet/${role}`,
 		note: '',
+		problems: [],
+		fixable: true,
 		state: 'failed',
 		run: {
 			status: 'failing',

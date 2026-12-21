@@ -5,6 +5,7 @@
 package actionauthor
 
 import (
+	"slices"
 	"testing"
 	"time"
 
@@ -372,4 +373,97 @@ func TestFCAFCoverageTakesTheNewestValidProfile(t *testing.T) {
 	_, profile, err := FCAFCoverage(app, selection, scope)
 	require.NoError(t, err)
 	require.Equal(t, map[string]any{"pin": "999999"}, profile)
+}
+
+// TestFCAFCoverageKeepsTheProfileWhenAnOlderActionIsEdited pins that a person's edit of an
+// action leaves the save time the profile is chosen by: the newest saved profile stays.
+func TestFCAFCoverageKeepsTheProfileWhenAnOlderActionIsEdited(t *testing.T) {
+	app, request, namespace := authoringFixture(t)
+	selection, err := Select(app, namespace, request)
+	require.NoError(t, err)
+	scope := fcafTestScope(t)
+	seedFCAFProfile(t, app, selection, "fcaf-reset-and-onboard",
+		map[string]any{"pin": "111111"}, "2026-01-01T00:00:00Z")
+	seedFCAFProfile(t, app, selection, "fcaf-issue-pid",
+		map[string]any{"pin": "999999"}, "2026-02-01T00:00:00Z")
+
+	older, err := app.FindFirstRecordByData("wallet_actions", "name", "fcaf-reset-and-onboard")
+	require.NoError(t, err)
+	edited := savedProvenance(older)
+	edited.HandEdited = true
+	edited.HandEditedAt = time.Now().UTC().Format(time.RFC3339Nano)
+	older.Set("authoring_provenance", edited)
+	require.NoError(t, app.Save(older))
+
+	_, profile, err := FCAFCoverage(app, selection, scope)
+	require.NoError(t, err)
+	require.Equal(t, map[string]any{"pin": "999999"}, profile)
+}
+
+// TestFCAFCoverageFlagsAnEditedActionWithUnknownStarts pins that an edited action saved
+// without the IDs of its starting actions has a problem saying so, which makes it fixable.
+func TestFCAFCoverageFlagsAnEditedActionWithUnknownStarts(t *testing.T) {
+	app, request, namespace := authoringFixture(t)
+	selection, err := Select(app, namespace, request)
+	require.NoError(t, err)
+	scope := fcafTestScope(t)
+	role, ok := scope.Contract.Role("fcaf-present-claims-union")
+	require.True(t, ok)
+	record, _ := seedWalletAction(t, app, selection.Organization.Id, selection.Wallet,
+		role.Name, role.Category, role.ReferenceCode, false)
+	provenance := Provenance{
+		FCAFRole:       role.Name,
+		FCAFRoleSHA256: role.SHA256(),
+		PackageID:      "eu.europa.ec.euidi",
+		YAMLSHA256:     CodeSHA256(role.ReferenceCode),
+		Prerequisites:  []string{"o/w/fcaf-reset-and-onboard"},
+		HandEdited:     true,
+	}
+	record.Set("authoring_provenance", provenance)
+	require.NoError(t, app.Save(record))
+	problem := "the action " + unknownStarts + ": ask the agent to fix it"
+
+	coverage, _, err := FCAFCoverage(app, selection, scope)
+	require.NoError(t, err)
+	i := slices.IndexFunc(coverage, func(e FCAFRoleCoverage) bool { return e.Role == role.Name })
+	require.GreaterOrEqual(t, i, 0)
+	assert.Equal(t, FCAFEdited, coverage[i].Status)
+	assert.Equal(t, []string{problem}, coverage[i].Problems)
+
+	provenance.PrerequisiteIDs = []string{"x"}
+	record.Set("authoring_provenance", provenance)
+	require.NoError(t, app.Save(record))
+	coverage, _, err = FCAFCoverage(app, selection, scope)
+	require.NoError(t, err)
+	assert.Empty(t, coverage[i].Problems)
+}
+
+func TestFCAFCoverageFlagsAnEditedActionWhoseRoleChanged(t *testing.T) {
+	app, request, namespace := authoringFixture(t)
+	selection, err := Select(app, namespace, request)
+	require.NoError(t, err)
+	scope := fcafTestScope(t)
+	role, ok := scope.Contract.Role("fcaf-present-claims-union")
+	require.True(t, ok)
+	record, _ := seedWalletAction(t, app, selection.Organization.Id, selection.Wallet,
+		role.Name, role.Category, role.ReferenceCode, false)
+	provenance := Provenance{
+		FCAFRole:        role.Name,
+		FCAFRoleSHA256:  "an older contract",
+		PackageID:       "eu.europa.ec.euidi",
+		YAMLSHA256:      CodeSHA256(role.ReferenceCode),
+		Prerequisites:   []string{"o/w/fcaf-reset-and-onboard"},
+		PrerequisiteIDs: []string{"x"},
+		HandEdited:      true,
+	}
+	record.Set("authoring_provenance", provenance)
+	require.NoError(t, app.Save(record))
+
+	coverage, _, err := FCAFCoverage(app, selection, scope)
+	require.NoError(t, err)
+	i := slices.IndexFunc(coverage, func(e FCAFRoleCoverage) bool { return e.Role == role.Name })
+	require.GreaterOrEqual(t, i, 0)
+	// Still the person's action, but the change reaches them as a problem.
+	assert.Equal(t, FCAFEdited, coverage[i].Status)
+	assert.Equal(t, []string{FCAFRoleChangedProblem}, coverage[i].Problems)
 }

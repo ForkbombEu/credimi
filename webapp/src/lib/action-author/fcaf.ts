@@ -131,7 +131,9 @@ export function stateReason(role: FcafRoleCoverage): string {
 		case 'out_of_date':
 			return m.Fcaf_reason_out_of_date();
 		case 'not_run':
-			return m.Fcaf_reason_not_run();
+			return role.status === 'edited'
+				? m.Fcaf_reason_not_run_edited()
+				: m.Fcaf_reason_not_run();
 		case 'completed':
 			return m.Fcaf_reason_completed({
 				date: formatExecutionDate(role.run!.run_date) ?? ''
@@ -181,12 +183,14 @@ export function runStepFacts(step: FcafRunStep) {
 }
 
 /**
- * What the fix picker says of a failed role: "failed at <command>" of its first failing step;
- * empty when its listed steps, capped, show no failing one.
+ * What the fix picker says of a role to fix: "failed at <command>" of its first failing step, else
+ * the first problem of its code; empty when neither shows (the listed steps are capped).
  */
-export function fixRoleFailedAt(role: FcafRoleCoverage): string {
+export function fixRoleReason(role: FcafRoleCoverage): string {
 	const step = role.run?.steps.find((s) => s.status === 'failing');
-	return step ? m.Fcaf_step_failed_at({ command: runStepFacts(step).action }) : '';
+	return step
+		? m.Fcaf_step_failed_at({ command: runStepFacts(step).action })
+		: (role.problems[0] ?? '');
 }
 
 const ROLE_RUN_STATUS_LABELS: Record<FcafRunStepStatus, () => string> = {

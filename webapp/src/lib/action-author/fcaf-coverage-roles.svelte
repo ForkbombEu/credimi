@@ -136,9 +136,22 @@ SPDX-License-Identifier: AGPL-3.0-or-later
 						<Badge variant={badge.variant} class={badge.class}>
 							{stateLabel(role.state)}
 						</Badge>
+						{#if role.status === 'edited'}
+							<Badge variant="outline" data-testid="fcaf-role-edited">
+								{m.Fcaf_edited_by_hand()}
+							</Badge>
+						{/if}
 					</div>
 				</div>
 				<p class="text-sm break-words">{stateReason(role)}</p>
+				{#if role.problems.length > 0}
+					<p class="text-xs font-medium">{m.Fcaf_code_problems()}</p>
+					<ul class="space-y-1 pl-4" data-testid="fcaf-role-problems">
+						{#each role.problems as problem (problem)}
+							<li class="text-xs break-words">{problem}</li>
+						{/each}
+					</ul>
+				{/if}
 				{#if role.run}
 					{@const run = role.run}
 					{#snippet runDetails()}
