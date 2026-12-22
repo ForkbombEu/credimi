@@ -15,6 +15,7 @@ Before you begin, ensure you have the following tools installed:
 -   [Tmux](https://github.com/tmux/tmux/wiki/Installing)
 -   [Pre-commit](https://pre-commit.com/)
 -   [Golang](https://go.dev/doc/install)
+-   [Tesseract](https://tesseract-ocr.github.io/tessdoc/Installation.html) with its English data (`sudo apt install tesseract-ocr tesseract-ocr-eng`), which FCAF validation uses to read wallet screenshots
 
 ### **Install `slangroom-exec`**
 

@@ -40,6 +40,9 @@ type Options struct {
 	// states the wallet sent nothing (validators.WalletAnswerNone) in a test
 	// binding such evidence is blocked instead.
 	UnreachedEvidence map[string]string
+	// ReadScreenshot returns the image behind a screenshot URL, for the
+	// validators that judge what the Wallet drew.
+	ReadScreenshot func(ctx context.Context, url string) ([]byte, error)
 }
 
 // UnreachedWalletMessage is the message of an assertion blocked by
@@ -180,6 +183,7 @@ func (e *Engine) evaluateTest(
 			bundle,
 			runtime,
 			resolvedEvidence,
+			options,
 		)
 		if unreachedStep != "" {
 			result = blockUnreachedWallet(result, unreachedStep)
@@ -313,6 +317,7 @@ func (e *Engine) executeAssertion(
 	bundle evidence.Bundle,
 	runtime map[string]any,
 	resolvedEvidence map[string]any,
+	options Options,
 ) AssertionResult {
 	value, ok := resolveAssertionInput(assertion.Input, bundle, runtime, resolvedEvidence)
 	if !ok {
@@ -355,6 +360,8 @@ func (e *Engine) executeAssertion(
 		Params:  assertion.Params,
 		Runtime: runtime,
 		Suite:   test.Suite,
+
+		ReadScreenshot: options.ReadScreenshot,
 	})
 	return AssertionResult{
 		ID:           assertion.ID,

@@ -10,6 +10,7 @@ import (
 	"encoding/hex"
 	"encoding/json"
 	"fmt"
+	"io"
 	"maps"
 	"os"
 	"path/filepath"
@@ -27,6 +28,7 @@ import (
 	"github.com/forkbombeu/credimi/pkg/internal/actionauthor"
 	"github.com/forkbombeu/credimi/pkg/internal/errorcodes"
 	pipelineinternal "github.com/forkbombeu/credimi/pkg/internal/pipeline"
+	pipelineresults "github.com/forkbombeu/credimi/pkg/internal/pipeline_results"
 	"github.com/forkbombeu/credimi/pkg/internal/pipelineexpr"
 	"github.com/forkbombeu/credimi/pkg/internal/temporalclient"
 	"github.com/forkbombeu/credimi/pkg/workflowengine"
@@ -210,7 +212,10 @@ func (a *FCAFValidationActivity) Execute(
 		suite,
 		payload.Runtime,
 		bundle,
-		engine.Options{UnreachedEvidence: fcafUnreachedEvidence(leaves, run, roleOutcomes)},
+		engine.Options{
+			UnreachedEvidence: fcafUnreachedEvidence(leaves, run, roleOutcomes),
+			ReadScreenshot:    a.screenshotReader(input.Config),
+		},
 	)
 	if err != nil {
 		return workflowengine.ActivityResult{}, a.NewActivityError(workflowengine.ActivityError{
@@ -382,14 +387,51 @@ func (a *FCAFValidationActivity) storeReport(
 	if err != nil {
 		return "", fmt.Errorf("%w: %w", errFCAFReportEncode, err)
 	}
+	workflowID, runID := fcafResultRun(ctx, config)
+	return storeFCAFReport(ctx, a.app, workflowID, runID, data)
+}
+
+// fcafResultRun is the run that owns the pipeline_results row: the root run of
+// a child pipeline.
+func fcafResultRun(ctx context.Context, config map[string]string) (string, string) {
 	workflowID := config[workflowengine.TelemetryRootWorkflowIDKey]
 	runID := config[workflowengine.TelemetryRootRunIDKey]
-	if workflowID == "" || runID == "" {
-		info := activity.GetInfo(ctx)
-		workflowID = info.WorkflowExecution.ID
-		runID = info.WorkflowExecution.RunID
+	if workflowID != "" && runID != "" {
+		return workflowID, runID
 	}
-	return storeFCAFReport(ctx, a.app, workflowID, runID, data)
+	info := activity.GetInfo(ctx)
+	return info.WorkflowExecution.ID, info.WorkflowExecution.RunID
+}
+
+// screenshotReader reads the run's own stored screenshots from PocketBase. The
+// evidence URL only selects one by file name: it is pipeline input, so it is
+// never fetched.
+func (a *FCAFValidationActivity) screenshotReader(
+	config map[string]string,
+) func(context.Context, string) ([]byte, error) {
+	return func(ctx context.Context, url string) ([]byte, error) {
+		workflowID, runID := fcafResultRun(ctx, config)
+		record, err := pipelineresults.FindByWorkflowRun(a.app, workflowID, runID)
+		if err != nil {
+			return nil, err
+		}
+		name, _, _ := strings.Cut(url[strings.LastIndexByte(url, '/')+1:], "?")
+		if !slices.Contains(record.GetStringSlice("maestro_screenshots"), name) &&
+			!slices.Contains(record.GetStringSlice("screenshots"), name) {
+			return nil, fmt.Errorf("%q is not a screenshot of this run", name)
+		}
+		files, err := a.app.NewFilesystem()
+		if err != nil {
+			return nil, err
+		}
+		defer files.Close()
+		reader, err := files.GetReader(record.BaseFilesPath() + "/" + name)
+		if err != nil {
+			return nil, err
+		}
+		defer reader.Close()
+		return io.ReadAll(reader)
+	}
 }
 
 // compactFCAFReport returns report with every evidence value removed.

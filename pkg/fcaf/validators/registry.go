@@ -27,6 +27,7 @@ func DefaultRegistry() (*Registry, error) {
 		FCAFNotApplicableValidator{},
 		EvidenceNonEmptyValidator{},
 		EvidenceScreenshotNamedValidator{},
+		EvidenceScreenshotShowsValidator{},
 		EvidenceCustomSchemeInvokedValidator{},
 		EvidenceMinimumItemsValidator{},
 		JSONFieldRequiredValidator{},

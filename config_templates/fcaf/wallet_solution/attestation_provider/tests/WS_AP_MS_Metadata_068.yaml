@@ -25,16 +25,14 @@ evidence:
   visual_evidence:
     from: pipeline.ap.type-metadata-metadata-068.outputs.visual_evidence
 assertions:
-# Evidence only: the Wallet is given the Type Metadata the source describes and its request for it is checked,
-# but how the credential is drawn is judged by hand on the stored screenshot, which shows the credential's
-# details in the Wallet's current settings. Review: the name and claim labels of default_type_metadata_A, which the extending type B inherits. Both documents are requested.
+# The extending type has no display of its own, so the credential carries the name of the type it extends.
 - id: wallet_requests_the_documents_the_source_lists
   validator: oid4vci.type_metadata
   input: evidence.issuance
   params: { defect: observe_doc, test_id: WS_AP_MS_Metadata_068, fetch: chain }
-- id: credential_screenshot_is_stored_for_visual_review
-  validator: evidence.screenshot_named
+- id: screenshots_show_what_the_source_expects
+  validator: evidence.screenshot_shows
   input: evidence.visual_evidence
-  params: { name: credential-added, for_review: true }
+  params: { name: credential-added, text: ["FCAF test credential"] }
 verdict:
   pass_when: all_assertions_pass
