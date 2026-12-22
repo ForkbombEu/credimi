@@ -196,7 +196,7 @@ func renderingCase(id string, e renderEnv) bool {
 		case "WS_AP_MS_Metadata_065a":
 			e.set("attribute_B", `John <"Mad Dog"> Smith, 1&2 Bart's Avenue`, true)
 		case "WS_AP_MS_Metadata_066":
-			lines = append(lines[:2], "{{missing_id1}}")
+			lines = append(lines, "{{missing_id1}}")
 		case "WS_AP_MS_Metadata_067":
 			// attribute_X is in the claim metadata with an svg_id, and not in the credential.
 			e.base["claims"] = append(
@@ -232,6 +232,11 @@ func renderingCase(id string, e renderEnv) bool {
 				"locale":      "en-US",
 				"name":        "FCAF name",
 				"description": "FCAF description of the type",
+			},
+			map[string]any{
+				"locale":      "fr-FR",
+				"name":        "Nom FCAF",
+				"description": "Description FCAF du type",
 			},
 		}
 	case "WS_AP_MS_Metadata_099":

@@ -68,6 +68,9 @@ steps:
                                 - description: FCAF description of the type
                                   locale: en-US
                                   name: FCAF name
+                                - description: Description FCAF du type
+                                  locale: fr-FR
+                                  name: Nom FCAF
                             vct: '{{url:base}}'
                 vct: base
                 vct_integrity: valid
