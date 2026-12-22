@@ -4784,10 +4784,10 @@ steps:
                                           uri#integrity: '{{integrity:tpl_de}}'
                             vct: '{{url:base}}'
                     tpl_de:
-                        body: <svg xmlns="http://www.w3.org/2000/svg" width="320" height="200"><rect width="320" height="200" fill="#2222aa"/><text x="12" y="32" font-size="16" fill="#ffffff">FCAF template</text><text x="12" y="56" font-size="16" fill="#ffffff">de-DE</text></svg>
+                        body: <svg xmlns="http://www.w3.org/2000/svg" width="480" height="200"><rect width="480" height="200" fill="#2222aa"/><text x="12" y="32" font-size="16" fill="#ffffff">FCAF template</text><text x="12" y="56" font-size="16" fill="#ffffff">de-DE</text></svg>
                         content_type: image/svg+xml
                     tpl_en:
-                        body: <svg xmlns="http://www.w3.org/2000/svg" width="320" height="200"><rect width="320" height="200" fill="#aa2222"/><text x="12" y="32" font-size="16" fill="#ffffff">FCAF template</text><text x="12" y="56" font-size="16" fill="#ffffff">en-US</text></svg>
+                        body: <svg xmlns="http://www.w3.org/2000/svg" width="480" height="200"><rect width="480" height="200" fill="#aa2222"/><text x="12" y="32" font-size="16" fill="#ffffff">FCAF template</text><text x="12" y="56" font-size="16" fill="#ffffff">en-US</text></svg>
                         content_type: image/svg+xml
                 vct: base
                 vct_integrity: valid
@@ -4882,10 +4882,10 @@ steps:
                                           uri#integrity: '{{integrity:tpl_de}}'
                             vct: '{{url:base}}'
                     tpl_de:
-                        body: <svg xmlns="http://www.w3.org/2000/svg" width="320" height="200"><rect width="320" height="200" fill="#2222aa"/><text x="12" y="32" font-size="16" fill="#ffffff">FCAF template</text><text x="12" y="56" font-size="16" fill="#ffffff">de-DE</text></svg>
+                        body: <svg xmlns="http://www.w3.org/2000/svg" width="480" height="200"><rect width="480" height="200" fill="#2222aa"/><text x="12" y="32" font-size="16" fill="#ffffff">FCAF template</text><text x="12" y="56" font-size="16" fill="#ffffff">de-DE</text></svg>
                         content_type: image/svg+xml
                     tpl_en:
-                        body: <svg xmlns="http://www.w3.org/2000/svg" width="320" height="200"><rect width="320" height="200" fill="#aa2222"/><text x="12" y="32" font-size="16" fill="#ffffff">FCAF template</text><text x="12" y="56" font-size="16" fill="#ffffff">en-US</text></svg>
+                        body: <svg xmlns="http://www.w3.org/2000/svg" width="480" height="200"><rect width="480" height="200" fill="#aa2222"/><text x="12" y="32" font-size="16" fill="#ffffff">FCAF template</text><text x="12" y="56" font-size="16" fill="#ffffff">en-US</text></svg>
                         content_type: image/svg+xml
                 vct: base
                 vct_integrity: valid
@@ -5337,10 +5337,10 @@ steps:
                                             uri#integrity: '{{integrity:logo_de}}'
                             vct: '{{url:base}}'
                     logo_de:
-                        body: <svg xmlns="http://www.w3.org/2000/svg" width="320" height="200"><rect width="320" height="200" fill="#2222aa"/><text x="12" y="32" font-size="16" fill="#ffffff">FCAF logo</text><text x="12" y="56" font-size="16" fill="#ffffff">de-DE</text></svg>
+                        body: <svg xmlns="http://www.w3.org/2000/svg" width="480" height="200"><rect width="480" height="200" fill="#2222aa"/><text x="12" y="32" font-size="16" fill="#ffffff">FCAF logo</text><text x="12" y="56" font-size="16" fill="#ffffff">de-DE</text></svg>
                         content_type: image/svg+xml
                     logo_en:
-                        body: <svg xmlns="http://www.w3.org/2000/svg" width="320" height="200"><rect width="320" height="200" fill="#aa2222"/><text x="12" y="32" font-size="16" fill="#ffffff">FCAF logo</text><text x="12" y="56" font-size="16" fill="#ffffff">en-US</text></svg>
+                        body: <svg xmlns="http://www.w3.org/2000/svg" width="480" height="200"><rect width="480" height="200" fill="#aa2222"/><text x="12" y="32" font-size="16" fill="#ffffff">FCAF logo</text><text x="12" y="56" font-size="16" fill="#ffffff">en-US</text></svg>
                         content_type: image/svg+xml
                 vct: base
                 vct_integrity: valid
@@ -5393,10 +5393,10 @@ steps:
             type_metadata:
                 documents:
                     background_image_de:
-                        body: <svg xmlns="http://www.w3.org/2000/svg" width="320" height="200"><rect width="320" height="200" fill="#2222aa"/><text x="12" y="32" font-size="16" fill="#ffffff">FCAF background_image</text><text x="12" y="56" font-size="16" fill="#ffffff">de-DE</text></svg>
+                        body: <svg xmlns="http://www.w3.org/2000/svg" width="480" height="200"><rect width="480" height="200" fill="#2222aa"/><text x="12" y="32" font-size="16" fill="#ffffff">FCAF background_image</text><text x="12" y="56" font-size="16" fill="#ffffff">de-DE</text></svg>
                         content_type: image/svg+xml
                     background_image_en:
-                        body: <svg xmlns="http://www.w3.org/2000/svg" width="320" height="200"><rect width="320" height="200" fill="#aa2222"/><text x="12" y="32" font-size="16" fill="#ffffff">FCAF background_image</text><text x="12" y="56" font-size="16" fill="#ffffff">en-US</text></svg>
+                        body: <svg xmlns="http://www.w3.org/2000/svg" width="480" height="200"><rect width="480" height="200" fill="#aa2222"/><text x="12" y="32" font-size="16" fill="#ffffff">FCAF background_image</text><text x="12" y="56" font-size="16" fill="#ffffff">en-US</text></svg>
                         content_type: image/svg+xml
                     base:
                         body:
@@ -5759,28 +5759,28 @@ steps:
                                           uri#integrity: '{{integrity:tpl_7}}'
                             vct: '{{url:base}}'
                     tpl_0:
-                        body: <svg xmlns="http://www.w3.org/2000/svg" width="320" height="200"><rect width="320" height="200" fill="#225522"/><text x="12" y="32" font-size="16" fill="#ffffff">FCAF template</text><text x="12" y="56" font-size="16" fill="#ffffff"> landscape dark high</text></svg>
+                        body: <svg xmlns="http://www.w3.org/2000/svg" width="480" height="200"><rect width="480" height="200" fill="#225522"/><text x="12" y="32" font-size="16" fill="#ffffff">FCAF template</text><text x="12" y="56" font-size="16" fill="#ffffff"> landscape dark high</text></svg>
                         content_type: image/svg+xml
                     tpl_1:
-                        body: <svg xmlns="http://www.w3.org/2000/svg" width="320" height="200"><rect width="320" height="200" fill="#225522"/><text x="12" y="32" font-size="16" fill="#ffffff">FCAF template</text><text x="12" y="56" font-size="16" fill="#ffffff"> landscape dark normal</text></svg>
+                        body: <svg xmlns="http://www.w3.org/2000/svg" width="480" height="200"><rect width="480" height="200" fill="#225522"/><text x="12" y="32" font-size="16" fill="#ffffff">FCAF template</text><text x="12" y="56" font-size="16" fill="#ffffff"> landscape dark normal</text></svg>
                         content_type: image/svg+xml
                     tpl_2:
-                        body: <svg xmlns="http://www.w3.org/2000/svg" width="320" height="200"><rect width="320" height="200" fill="#225522"/><text x="12" y="32" font-size="16" fill="#ffffff">FCAF template</text><text x="12" y="56" font-size="16" fill="#ffffff"> landscape light high</text></svg>
+                        body: <svg xmlns="http://www.w3.org/2000/svg" width="480" height="200"><rect width="480" height="200" fill="#225522"/><text x="12" y="32" font-size="16" fill="#ffffff">FCAF template</text><text x="12" y="56" font-size="16" fill="#ffffff"> landscape light high</text></svg>
                         content_type: image/svg+xml
                     tpl_3:
-                        body: <svg xmlns="http://www.w3.org/2000/svg" width="320" height="200"><rect width="320" height="200" fill="#225522"/><text x="12" y="32" font-size="16" fill="#ffffff">FCAF template</text><text x="12" y="56" font-size="16" fill="#ffffff"> landscape light normal</text></svg>
+                        body: <svg xmlns="http://www.w3.org/2000/svg" width="480" height="200"><rect width="480" height="200" fill="#225522"/><text x="12" y="32" font-size="16" fill="#ffffff">FCAF template</text><text x="12" y="56" font-size="16" fill="#ffffff"> landscape light normal</text></svg>
                         content_type: image/svg+xml
                     tpl_4:
-                        body: <svg xmlns="http://www.w3.org/2000/svg" width="320" height="200"><rect width="320" height="200" fill="#225522"/><text x="12" y="32" font-size="16" fill="#ffffff">FCAF template</text><text x="12" y="56" font-size="16" fill="#ffffff"> portrait dark high</text></svg>
+                        body: <svg xmlns="http://www.w3.org/2000/svg" width="480" height="200"><rect width="480" height="200" fill="#225522"/><text x="12" y="32" font-size="16" fill="#ffffff">FCAF template</text><text x="12" y="56" font-size="16" fill="#ffffff"> portrait dark high</text></svg>
                         content_type: image/svg+xml
                     tpl_5:
-                        body: <svg xmlns="http://www.w3.org/2000/svg" width="320" height="200"><rect width="320" height="200" fill="#225522"/><text x="12" y="32" font-size="16" fill="#ffffff">FCAF template</text><text x="12" y="56" font-size="16" fill="#ffffff"> portrait dark normal</text></svg>
+                        body: <svg xmlns="http://www.w3.org/2000/svg" width="480" height="200"><rect width="480" height="200" fill="#225522"/><text x="12" y="32" font-size="16" fill="#ffffff">FCAF template</text><text x="12" y="56" font-size="16" fill="#ffffff"> portrait dark normal</text></svg>
                         content_type: image/svg+xml
                     tpl_6:
-                        body: <svg xmlns="http://www.w3.org/2000/svg" width="320" height="200"><rect width="320" height="200" fill="#225522"/><text x="12" y="32" font-size="16" fill="#ffffff">FCAF template</text><text x="12" y="56" font-size="16" fill="#ffffff"> portrait light high</text></svg>
+                        body: <svg xmlns="http://www.w3.org/2000/svg" width="480" height="200"><rect width="480" height="200" fill="#225522"/><text x="12" y="32" font-size="16" fill="#ffffff">FCAF template</text><text x="12" y="56" font-size="16" fill="#ffffff"> portrait light high</text></svg>
                         content_type: image/svg+xml
                     tpl_7:
-                        body: <svg xmlns="http://www.w3.org/2000/svg" width="320" height="200"><rect width="320" height="200" fill="#225522"/><text x="12" y="32" font-size="16" fill="#ffffff">FCAF template</text><text x="12" y="56" font-size="16" fill="#ffffff"> portrait light normal</text></svg>
+                        body: <svg xmlns="http://www.w3.org/2000/svg" width="480" height="200"><rect width="480" height="200" fill="#225522"/><text x="12" y="32" font-size="16" fill="#ffffff">FCAF template</text><text x="12" y="56" font-size="16" fill="#ffffff"> portrait light normal</text></svg>
                         content_type: image/svg+xml
                 vct: base
                 vct_integrity: valid
@@ -5875,10 +5875,10 @@ steps:
                                           uri#integrity: '{{integrity:tpl_1}}'
                             vct: '{{url:base}}'
                     tpl_0:
-                        body: <svg xmlns="http://www.w3.org/2000/svg" width="320" height="200"><rect width="320" height="200" fill="#225522"/><text x="12" y="32" font-size="16" fill="#ffffff">FCAF template</text><text x="12" y="56" font-size="16" fill="#ffffff"> landscape</text></svg>
+                        body: <svg xmlns="http://www.w3.org/2000/svg" width="480" height="200"><rect width="480" height="200" fill="#225522"/><text x="12" y="32" font-size="16" fill="#ffffff">FCAF template</text><text x="12" y="56" font-size="16" fill="#ffffff"> landscape</text></svg>
                         content_type: image/svg+xml
                     tpl_1:
-                        body: <svg xmlns="http://www.w3.org/2000/svg" width="320" height="200"><rect width="320" height="200" fill="#225522"/><text x="12" y="32" font-size="16" fill="#ffffff">FCAF template</text><text x="12" y="56" font-size="16" fill="#ffffff"> portrait</text></svg>
+                        body: <svg xmlns="http://www.w3.org/2000/svg" width="480" height="200"><rect width="480" height="200" fill="#225522"/><text x="12" y="32" font-size="16" fill="#ffffff">FCAF template</text><text x="12" y="56" font-size="16" fill="#ffffff"> portrait</text></svg>
                         content_type: image/svg+xml
                 vct: base
                 vct_integrity: valid
@@ -5973,10 +5973,10 @@ steps:
                                           uri#integrity: '{{integrity:tpl_1}}'
                             vct: '{{url:base}}'
                     tpl_0:
-                        body: <svg xmlns="http://www.w3.org/2000/svg" width="320" height="200"><rect width="320" height="200" fill="#225522"/><text x="12" y="32" font-size="16" fill="#ffffff">FCAF template</text><text x="12" y="56" font-size="16" fill="#ffffff"> light</text></svg>
+                        body: <svg xmlns="http://www.w3.org/2000/svg" width="480" height="200"><rect width="480" height="200" fill="#225522"/><text x="12" y="32" font-size="16" fill="#ffffff">FCAF template</text><text x="12" y="56" font-size="16" fill="#ffffff"> light</text></svg>
                         content_type: image/svg+xml
                     tpl_1:
-                        body: <svg xmlns="http://www.w3.org/2000/svg" width="320" height="200"><rect width="320" height="200" fill="#225522"/><text x="12" y="32" font-size="16" fill="#ffffff">FCAF template</text><text x="12" y="56" font-size="16" fill="#ffffff"> dark</text></svg>
+                        body: <svg xmlns="http://www.w3.org/2000/svg" width="480" height="200"><rect width="480" height="200" fill="#225522"/><text x="12" y="32" font-size="16" fill="#ffffff">FCAF template</text><text x="12" y="56" font-size="16" fill="#ffffff"> dark</text></svg>
                         content_type: image/svg+xml
                 vct: base
                 vct_integrity: valid
@@ -6071,10 +6071,10 @@ steps:
                                           uri#integrity: '{{integrity:tpl_1}}'
                             vct: '{{url:base}}'
                     tpl_0:
-                        body: <svg xmlns="http://www.w3.org/2000/svg" width="320" height="200"><rect width="320" height="200" fill="#225522"/><text x="12" y="32" font-size="16" fill="#ffffff">FCAF template</text><text x="12" y="56" font-size="16" fill="#ffffff"> normal</text></svg>
+                        body: <svg xmlns="http://www.w3.org/2000/svg" width="480" height="200"><rect width="480" height="200" fill="#225522"/><text x="12" y="32" font-size="16" fill="#ffffff">FCAF template</text><text x="12" y="56" font-size="16" fill="#ffffff"> normal</text></svg>
                         content_type: image/svg+xml
                     tpl_1:
-                        body: <svg xmlns="http://www.w3.org/2000/svg" width="320" height="200"><rect width="320" height="200" fill="#225522"/><text x="12" y="32" font-size="16" fill="#ffffff">FCAF template</text><text x="12" y="56" font-size="16" fill="#ffffff"> high</text></svg>
+                        body: <svg xmlns="http://www.w3.org/2000/svg" width="480" height="200"><rect width="480" height="200" fill="#225522"/><text x="12" y="32" font-size="16" fill="#ffffff">FCAF template</text><text x="12" y="56" font-size="16" fill="#ffffff"> high</text></svg>
                         content_type: image/svg+xml
                 vct: base
                 vct_integrity: valid
@@ -6115,6 +6115,15 @@ steps:
         body:
             claim_edits:
                 set:
+                    - name: attribute_A
+                      sd: true
+                      value: Alpha
+                    - name: attribute_C
+                      sd: true
+                      value: Charlie
+                    - name: attribute_B
+                      sd: true
+                      value: Bravo
                     - name: document_number
                       sd: true
                       value: CREDIMI-FCAF-METADATA-065
@@ -6166,7 +6175,7 @@ steps:
                                           uri#integrity: '{{integrity:tpl_0}}'
                             vct: '{{url:base}}'
                     tpl_0:
-                        body: <svg xmlns="http://www.w3.org/2000/svg" width="320" height="200"><rect width="320" height="200" fill="#225522"/><text x="12" y="32" font-size="16" fill="#ffffff">FCAF placeholders</text><text x="12" y="56" font-size="16" fill="#ffffff">{{claim_a1}}</text><text x="12" y="80" font-size="16" fill="#ffffff">{{claim_b1}}</text><text x="12" y="104" font-size="16" fill="#ffffff">{{claim_c1}}</text></svg>
+                        body: <svg xmlns="http://www.w3.org/2000/svg" width="480" height="200"><rect width="480" height="200" fill="#225522"/><text x="12" y="32" font-size="16" fill="#ffffff">FCAF placeholders</text><text x="12" y="56" font-size="16" fill="#ffffff">First {{claim_a1}}</text><text x="12" y="80" font-size="16" fill="#ffffff">Second {{claim_b1}}</text><text x="12" y="104" font-size="16" fill="#ffffff">Third {{claim_c1}}</text></svg>
                         content_type: image/svg+xml
                 vct: base
                 vct_integrity: valid
@@ -6207,6 +6216,12 @@ steps:
         body:
             claim_edits:
                 set:
+                    - name: attribute_A
+                      sd: true
+                      value: Alpha
+                    - name: attribute_C
+                      sd: true
+                      value: Charlie
                     - name: attribute_B
                       sd: true
                       value: John <"Mad Dog"> Smith, 1&2 Bart's Avenue
@@ -6261,7 +6276,7 @@ steps:
                                           uri#integrity: '{{integrity:tpl_0}}'
                             vct: '{{url:base}}'
                     tpl_0:
-                        body: <svg xmlns="http://www.w3.org/2000/svg" width="320" height="200"><rect width="320" height="200" fill="#225522"/><text x="12" y="32" font-size="16" fill="#ffffff">FCAF placeholders</text><text x="12" y="56" font-size="16" fill="#ffffff">{{claim_a1}}</text><text x="12" y="80" font-size="16" fill="#ffffff">{{claim_b1}}</text><text x="12" y="104" font-size="16" fill="#ffffff">{{claim_c1}}</text></svg>
+                        body: <svg xmlns="http://www.w3.org/2000/svg" width="480" height="200"><rect width="480" height="200" fill="#225522"/><text x="12" y="32" font-size="16" fill="#ffffff">FCAF placeholders</text><text x="12" y="56" font-size="16" fill="#ffffff">First {{claim_a1}}</text><text x="12" y="80" font-size="16" fill="#ffffff">Second {{claim_b1}}</text><text x="12" y="104" font-size="16" fill="#ffffff">Third {{claim_c1}}</text></svg>
                         content_type: image/svg+xml
                 vct: base
                 vct_integrity: valid
@@ -6302,6 +6317,12 @@ steps:
         body:
             claim_edits:
                 set:
+                    - name: attribute_A
+                      sd: true
+                      value: Alpha
+                    - name: attribute_C
+                      sd: true
+                      value: Charlie
                     - name: document_number
                       sd: true
                       value: CREDIMI-FCAF-METADATA-066
@@ -6353,7 +6374,7 @@ steps:
                                           uri#integrity: '{{integrity:tpl_0}}'
                             vct: '{{url:base}}'
                     tpl_0:
-                        body: <svg xmlns="http://www.w3.org/2000/svg" width="320" height="200"><rect width="320" height="200" fill="#225522"/><text x="12" y="32" font-size="16" fill="#ffffff">FCAF placeholders</text><text x="12" y="56" font-size="16" fill="#ffffff">{{claim_a1}}</text><text x="12" y="80" font-size="16" fill="#ffffff">{{missing_id1}}</text></svg>
+                        body: <svg xmlns="http://www.w3.org/2000/svg" width="480" height="200"><rect width="480" height="200" fill="#225522"/><text x="12" y="32" font-size="16" fill="#ffffff">FCAF placeholders</text><text x="12" y="56" font-size="16" fill="#ffffff">First {{claim_a1}}</text><text x="12" y="80" font-size="16" fill="#ffffff">{{missing_id1}}</text></svg>
                         content_type: image/svg+xml
                 vct: base
                 vct_integrity: valid
@@ -6394,6 +6415,12 @@ steps:
         body:
             claim_edits:
                 set:
+                    - name: attribute_A
+                      sd: true
+                      value: Alpha
+                    - name: attribute_C
+                      sd: true
+                      value: Charlie
                     - name: document_number
                       sd: true
                       value: CREDIMI-FCAF-METADATA-067
@@ -6448,7 +6475,7 @@ steps:
                                           uri#integrity: '{{integrity:tpl_0}}'
                             vct: '{{url:base}}'
                     tpl_0:
-                        body: <svg xmlns="http://www.w3.org/2000/svg" width="320" height="200"><rect width="320" height="200" fill="#225522"/><text x="12" y="32" font-size="16" fill="#ffffff">FCAF placeholders</text><text x="12" y="56" font-size="16" fill="#ffffff">{{claim_a1}}</text><text x="12" y="80" font-size="16" fill="#ffffff">{{claim_b1}}</text><text x="12" y="104" font-size="16" fill="#ffffff">{{claim_c1}}</text><text x="12" y="128" font-size="16" fill="#ffffff">{{claim_x1}}</text></svg>
+                        body: <svg xmlns="http://www.w3.org/2000/svg" width="480" height="200"><rect width="480" height="200" fill="#225522"/><text x="12" y="32" font-size="16" fill="#ffffff">FCAF placeholders</text><text x="12" y="56" font-size="16" fill="#ffffff">First {{claim_a1}}</text><text x="12" y="80" font-size="16" fill="#ffffff">Second {{claim_b1}}</text><text x="12" y="104" font-size="16" fill="#ffffff">Third {{claim_c1}}</text><text x="12" y="128" font-size="16" fill="#ffffff">{{claim_x1}}</text></svg>
                         content_type: image/svg+xml
                 vct: base
                 vct_integrity: valid

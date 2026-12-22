@@ -76,10 +76,10 @@ steps:
                                           uri#integrity: '{{integrity:tpl_1}}'
                             vct: '{{url:base}}'
                     tpl_0:
-                        body: <svg xmlns="http://www.w3.org/2000/svg" width="320" height="200"><rect width="320" height="200" fill="#225522"/><text x="12" y="32" font-size="16" fill="#ffffff">FCAF template</text><text x="12" y="56" font-size="16" fill="#ffffff"> normal</text></svg>
+                        body: <svg xmlns="http://www.w3.org/2000/svg" width="480" height="200"><rect width="480" height="200" fill="#225522"/><text x="12" y="32" font-size="16" fill="#ffffff">FCAF template</text><text x="12" y="56" font-size="16" fill="#ffffff"> normal</text></svg>
                         content_type: image/svg+xml
                     tpl_1:
-                        body: <svg xmlns="http://www.w3.org/2000/svg" width="320" height="200"><rect width="320" height="200" fill="#225522"/><text x="12" y="32" font-size="16" fill="#ffffff">FCAF template</text><text x="12" y="56" font-size="16" fill="#ffffff"> high</text></svg>
+                        body: <svg xmlns="http://www.w3.org/2000/svg" width="480" height="200"><rect width="480" height="200" fill="#225522"/><text x="12" y="32" font-size="16" fill="#ffffff">FCAF template</text><text x="12" y="56" font-size="16" fill="#ffffff"> high</text></svg>
                         content_type: image/svg+xml
                 vct: base
                 vct_integrity: valid

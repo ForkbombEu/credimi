@@ -35,7 +35,7 @@ type renderEnv struct {
 
 // svgDocument is a small SVG on a colour with one line of text per argument.
 func svgDocument(fill string, lines ...string) map[string]any {
-	text := `<svg xmlns="http://www.w3.org/2000/svg" width="320" height="200"><rect width="320" height="200" fill="` + fill + `"/>`
+	text := `<svg xmlns="http://www.w3.org/2000/svg" width="480" height="200"><rect width="480" height="200" fill="` + fill + `"/>`
 	for i, line := range lines {
 		text += fmt.Sprintf(
 			`<text x="12" y="%d" font-size="16" fill="#ffffff">%s</text>`,
@@ -183,8 +183,16 @@ func renderingCase(id string, e renderEnv) bool {
 		"WS_AP_MS_Metadata_066",
 		"WS_AP_MS_Metadata_067":
 		svgIDs(e)
-		lines := []string{"FCAF placeholders", "{{claim_a1}}", "{{claim_b1}}", "{{claim_c1}}"}
+		// Each line has its own prefix, so that reading "First Alpha" proves the value
+		// was put into the template and not merely listed among the claims.
+		e.set("attribute_A", "Alpha", true)
+		e.set("attribute_C", "Charlie", true)
+		lines := []string{
+			"FCAF placeholders", "First {{claim_a1}}", "Second {{claim_b1}}", "Third {{claim_c1}}",
+		}
 		switch id {
+		case "WS_AP_MS_Metadata_065":
+			e.set("attribute_B", "Bravo", true)
 		case "WS_AP_MS_Metadata_065a":
 			e.set("attribute_B", `John <"Mad Dog"> Smith, 1&2 Bart's Avenue`, true)
 		case "WS_AP_MS_Metadata_066":

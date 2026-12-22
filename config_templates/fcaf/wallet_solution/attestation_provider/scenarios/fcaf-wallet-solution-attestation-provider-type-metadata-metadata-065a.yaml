@@ -22,6 +22,12 @@ steps:
         body:
             claim_edits:
                 set:
+                    - name: attribute_A
+                      sd: true
+                      value: Alpha
+                    - name: attribute_C
+                      sd: true
+                      value: Charlie
                     - name: attribute_B
                       sd: true
                       value: John <"Mad Dog"> Smith, 1&2 Bart's Avenue
@@ -76,7 +82,7 @@ steps:
                                           uri#integrity: '{{integrity:tpl_0}}'
                             vct: '{{url:base}}'
                     tpl_0:
-                        body: <svg xmlns="http://www.w3.org/2000/svg" width="320" height="200"><rect width="320" height="200" fill="#225522"/><text x="12" y="32" font-size="16" fill="#ffffff">FCAF placeholders</text><text x="12" y="56" font-size="16" fill="#ffffff">{{claim_a1}}</text><text x="12" y="80" font-size="16" fill="#ffffff">{{claim_b1}}</text><text x="12" y="104" font-size="16" fill="#ffffff">{{claim_c1}}</text></svg>
+                        body: <svg xmlns="http://www.w3.org/2000/svg" width="480" height="200"><rect width="480" height="200" fill="#225522"/><text x="12" y="32" font-size="16" fill="#ffffff">FCAF placeholders</text><text x="12" y="56" font-size="16" fill="#ffffff">First {{claim_a1}}</text><text x="12" y="80" font-size="16" fill="#ffffff">Second {{claim_b1}}</text><text x="12" y="104" font-size="16" fill="#ffffff">Third {{claim_c1}}</text></svg>
                         content_type: image/svg+xml
                 vct: base
                 vct_integrity: valid
