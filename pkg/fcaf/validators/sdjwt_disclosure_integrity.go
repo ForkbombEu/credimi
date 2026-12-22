@@ -390,6 +390,9 @@ func reconstructRawSDJWT(
 			if disclosure.IsArray {
 				return nil, errors.New("array disclosure referenced from object _sd")
 			}
+			if disclosure.Name == "_sd" || disclosure.Name == "..." {
+				return nil, fmt.Errorf("disclosed claim name %q is reserved", disclosure.Name)
+			}
 			if _, duplicate := claimed[disclosure.Name]; duplicate {
 				return nil, fmt.Errorf("duplicate disclosed claim %q", disclosure.Name)
 			}

@@ -433,6 +433,24 @@ func TestSDJWTDisclosureIntegrityValidatorChecksHashAlgorithmAndReferences(t *te
 			},
 		},
 		{
+			name:       "claim named _sd is reserved",
+			wantStatus: StatusFail,
+			wantText:   "reserved",
+			present: func(t *testing.T, digestAlg string) string {
+				segment, digest := rawTestDisclosure(t, digestAlg, "salt", "_sd", "Mario")
+				return rawTestSDJWT(t, map[string]any{"_sd": []any{digest}}, segment)
+			},
+		},
+		{
+			name:       "claim named ... is reserved",
+			wantStatus: StatusFail,
+			wantText:   "reserved",
+			present: func(t *testing.T, digestAlg string) string {
+				segment, digest := rawTestDisclosure(t, digestAlg, "salt", "...", "Mario")
+				return rawTestSDJWT(t, map[string]any{"_sd": []any{digest}}, segment)
+			},
+		},
+		{
 			name:       "no disclosures fails",
 			wantStatus: StatusFail,
 			wantText:   "contains no disclosures",
