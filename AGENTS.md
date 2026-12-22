@@ -401,6 +401,7 @@ A runner that is not disabled (`mobilerunner.NamespaceEnabled`) owns the Tempora
 ## FCAF Embedded Validation
 
 - FCAF validators run as the terminal `fcaf-validation` activity inside dynamic pipelines.
+- A test assertion with `precondition: true` (a control the Wallet must pass before the test can judge it) is `blocked`, not `fail`, when it does not hold.
 - `evidence.screenshot_shows` judges what a wallet drew: it reads the run's own stored screenshots from PocketBase (`engine.Options.ReadScreenshot`; the evidence URL only selects one by file name and is never fetched) with the `tesseract` binary, which the Credimi image, CI and developer machines must have.
 - Legacy `/api/fcaf/run`, assessment/precondition workflows, `fcaf run --tests-file`, and catalog precondition definitions do not exist and must not be restored.
 - Test evidence bindings use exact `pipeline.<source>.outputs.<name>` references. Never reuse a sole unrelated pipeline output as fallback evidence.

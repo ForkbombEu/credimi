@@ -277,7 +277,7 @@ func TestGenerateDemoFCAFPipeline(t *testing.T) {
 	with, ok := validation["with"].(map[string]any)
 	require.True(t, ok)
 	selectedTestIDs := walletroles.StringList(with["test_ids"])
-	require.Len(t, selectedTestIDs, 46)
+	require.Len(t, selectedTestIDs, 45)
 	require.ElementsMatch(t, demoTestIDs, selectedTestIDs)
 	require.Len(t, with["pipeline_outputs"], 2)
 

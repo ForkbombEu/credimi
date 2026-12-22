@@ -16,6 +16,164 @@ steps:
         action_id: fcaf-1/eudiw-beta-wallet/fcaf-reset-and-onboard
         version_id: fcaf-1/eudiw-beta-wallet/2026-09-42-demo
     - continue_on_error: true
+      id: aki-chain-f2a8f6f2-create-005-issuance
+      use: http-request
+      with:
+        body:
+            credential_configuration_id: urn:eu.europa.ec.eudi:pid:1.sd-jwt.key-attestation-required
+            evidence_mode: full
+            fixture_id: pid_default
+            flow: authorization_code
+            issuer_configuration_id: eu-pid-device-bound
+            signing_chain: three_level
+        expected_status: 201
+        headers:
+            Content-Type: application/json
+        method: POST
+        url: https://test-issuer-verifier.credimi.io/sessions
+    - continue_on_error: true
+      id: aki-chain-f2a8f6f2-obtain-005-credential
+      linked_to: aki-chain-f2a8f6f2-create-005-issuance
+      use: mobile-automation
+      with:
+        action_id: fcaf-1/eudiw-beta-wallet/getcredential-generic-credential-without-authentication
+        parameters:
+            deeplink: ${{ aki-chain-f2a8f6f2-create-005-issuance.outputs.body.deeplink }}
+        version_id: installed_from_external_source
+    - continue_on_error: true
+      id: aki-chain-f2a8f6f2-fetch-005-issuance
+      use: http-request
+      with:
+        expected_status: 200
+        method: GET
+        url: https://test-issuer-verifier.credimi.io/sessions/${{ aki-chain-f2a8f6f2-create-005-issuance.outputs.body.session_id }}
+    - continue_on_error: true
+      id: aki-chain-f2a8f6f2-create-005
+      use: http-request
+      with:
+        body:
+            presentation_request:
+                dcql_query:
+                    credentials:
+                        - claims:
+                            - path:
+                                - given_name
+                          format: dc+sd-jwt
+                          id: pid
+                          meta:
+                            vct_values:
+                                - urn:eudi:pid:1
+                          trusted_authorities:
+                            - type: aki
+                              values:
+                                - ${{ aki-chain-f2a8f6f2-fetch-005-issuance.outputs.body.signing_chain.certificates[0].authority_key_identifier_base64url }}
+                nonce: aki-chain-005
+            request_delivery: by_reference
+            request_uri_method: post
+            response_mode: direct_post.jwt
+            response_type: vp_token
+            scheme: haip-vp://
+        expected_status: 201
+        headers:
+            Content-Type: application/json
+        method: POST
+        url: https://test-issuer-verifier.credimi.io/openid4vp/sessions
+    - continue_on_error: true
+      id: aki-chain-f2a8f6f2-present-005
+      linked_to: aki-chain-f2a8f6f2-create-005
+      use: mobile-automation
+      with:
+        action_id: fcaf-1/eudiw-beta-wallet/fcaf-engagement-haip-vp
+        parameters:
+            deeplink: ${{ aki-chain-f2a8f6f2-create-005.outputs.body.deeplink }}
+        version_id: installed_from_external_source
+    - continue_on_error: true
+      id: aki-chain-f2a8f6f2-fetch-005
+      use: http-request
+      with:
+        expected_status: 200
+        method: GET
+        url: https://test-issuer-verifier.credimi.io/openid4vp/sessions/${{ aki-chain-f2a8f6f2-create-005.outputs.body.session_id }}
+    - continue_on_error: true
+      id: aki-chain-f2a8f6f2-create-006-issuance
+      use: http-request
+      with:
+        body:
+            credential_configuration_id: urn:eu.europa.ec.eudi:pid:1.sd-jwt.key-attestation-required
+            evidence_mode: full
+            fixture_id: pid_default
+            flow: authorization_code
+            issuer_configuration_id: eu-pid-device-bound
+            signing_chain: three_level
+        expected_status: 201
+        headers:
+            Content-Type: application/json
+        method: POST
+        url: https://test-issuer-verifier.credimi.io/sessions
+    - continue_on_error: true
+      id: aki-chain-f2a8f6f2-obtain-006-credential
+      linked_to: aki-chain-f2a8f6f2-create-006-issuance
+      use: mobile-automation
+      with:
+        action_id: fcaf-1/eudiw-beta-wallet/getcredential-generic-credential-without-authentication
+        parameters:
+            deeplink: ${{ aki-chain-f2a8f6f2-create-006-issuance.outputs.body.deeplink }}
+        version_id: installed_from_external_source
+    - continue_on_error: true
+      id: aki-chain-f2a8f6f2-fetch-006-issuance
+      use: http-request
+      with:
+        expected_status: 200
+        method: GET
+        url: https://test-issuer-verifier.credimi.io/sessions/${{ aki-chain-f2a8f6f2-create-006-issuance.outputs.body.session_id }}
+    - continue_on_error: true
+      id: aki-chain-f2a8f6f2-create-006
+      use: http-request
+      with:
+        body:
+            presentation_request:
+                dcql_query:
+                    credentials:
+                        - claims:
+                            - path:
+                                - given_name
+                          format: dc+sd-jwt
+                          id: pid
+                          meta:
+                            vct_values:
+                                - urn:eudi:pid:1
+                          trusted_authorities:
+                            - type: aki
+                              values:
+                                - ${{ aki-chain-f2a8f6f2-fetch-006-issuance.outputs.body.signing_chain.certificates[1].authority_key_identifier_base64url }}
+                nonce: aki-chain-006
+            request_delivery: by_reference
+            request_uri_method: post
+            response_mode: direct_post.jwt
+            response_type: vp_token
+            scheme: haip-vp://
+        expected_status: 201
+        headers:
+            Content-Type: application/json
+        method: POST
+        url: https://test-issuer-verifier.credimi.io/openid4vp/sessions
+    - continue_on_error: true
+      id: aki-chain-f2a8f6f2-present-006
+      linked_to: aki-chain-f2a8f6f2-create-006
+      use: mobile-automation
+      with:
+        action_id: fcaf-1/eudiw-beta-wallet/fcaf-engagement-haip-vp
+        parameters:
+            deeplink: ${{ aki-chain-f2a8f6f2-create-006.outputs.body.deeplink }}
+        version_id: installed_from_external_source
+    - continue_on_error: true
+      id: aki-chain-f2a8f6f2-fetch-006
+      use: http-request
+      with:
+        expected_status: 200
+        method: GET
+        url: https://test-issuer-verifier.credimi.io/openid4vp/sessions/${{ aki-chain-f2a8f6f2-create-006.outputs.body.session_id }}
+    - continue_on_error: true
       id: callback-redirect-298d09a0-create-callback-session
       use: http-request
       with:
@@ -60,6 +218,7 @@ steps:
       use: mobile-automation
       with:
         actions:
+            - id: fcaf-1/eudiw-beta-wallet/fcaf-reset-and-onboard
             - id: fcaf-1/eudiw-beta-wallet/fcaf-issue-pid
               parameters:
                 deeplink: ${{ callback-redirect-298d09a0-exercise-wallet-issue-pid-session.outputs.body.deeplink }}
@@ -1428,6 +1587,242 @@ steps:
         expected_status: 200
         method: GET
         url: ${fixture.verifier_url}/openid4vp/sessions/${{ dc-api-multisigned-492c82d7-create-dc-api-multisigned.outputs.body.session_id }}
+    - continue_on_error: true
+      id: dc-api-placement-86093c70-create-control
+      use: http-request
+      with:
+        body:
+            presentation_request:
+                dcql_query:
+                    credentials:
+                        - claims:
+                            - path:
+                                - given_name
+                          format: dc+sd-jwt
+                          id: pid
+                          meta:
+                            vct_values:
+                                - urn:eudi:pid:1
+                nonce: multisigned-control
+            request_delivery: multisigned
+            response_mode: dc_api.jwt
+            response_type: vp_token
+        expected_status: 201
+        headers:
+            Content-Type: application/json
+        method: POST
+        url: https://test-issuer-verifier.credimi.io/openid4vp/sessions
+    - continue_on_error: true
+      id: dc-api-placement-86093c70-invoke-control-issue-pid-session
+      linked_to: dc-api-placement-86093c70-create-control
+      use: http-request
+      with:
+        body:
+            credential_configuration_id: urn:eu.europa.ec.eudi:pid:1.sd-jwt.key-attestation-required
+            issuer_configuration_id: eu-pid-device-bound
+        expected_status: 201
+        headers:
+            Content-Type: application/json
+        method: POST
+        url: https://test-issuer-verifier.credimi.io/sessions
+    - continue_on_error: true
+      id: dc-api-placement-86093c70-invoke-control-issue-pid
+      linked_to: dc-api-placement-86093c70-invoke-control-issue-pid-session
+      use: mobile-automation
+      with:
+        actions:
+            - id: fcaf-1/eudiw-beta-wallet/fcaf-reset-and-onboard
+            - id: fcaf-1/eudiw-beta-wallet/fcaf-issue-pid
+              parameters:
+                deeplink: ${{ dc-api-placement-86093c70-invoke-control-issue-pid-session.outputs.body.deeplink }}
+        version_id: installed_from_external_source
+    - continue_on_error: true
+      id: dc-api-placement-86093c70-invoke-control
+      linked_to: dc-api-placement-86093c70-invoke-control-issue-pid
+      use: mobile-automation
+      with:
+        action_id: fcaf-1/eudiw-beta-wallet/fcaf-dc-api-present
+        parameters:
+            presentation_url: ${{ dc-api-placement-86093c70-create-control.outputs.body.deeplink }}
+        version_id: installed_from_external_source
+    - continue_on_error: true
+      id: dc-api-placement-86093c70-invoke-control-issue-pid-fetch
+      use: http-request
+      with:
+        expected_status: 200
+        method: GET
+        url: https://test-issuer-verifier.credimi.io/sessions/${{ dc-api-placement-86093c70-invoke-control-issue-pid-session.outputs.body.session_id }}
+    - continue_on_error: true
+      id: dc-api-placement-86093c70-fetch-control
+      use: http-request
+      with:
+        expected_status: 200
+        method: GET
+        url: https://test-issuer-verifier.credimi.io/openid4vp/sessions/${{ dc-api-placement-86093c70-create-control.outputs.body.session_id }}
+    - continue_on_error: true
+      id: dc-api-placement-86093c70-create-179
+      use: http-request
+      with:
+        body:
+            presentation_request:
+                dcql_query:
+                    credentials:
+                        - claims:
+                            - path:
+                                - given_name
+                          format: dc+sd-jwt
+                          id: pid
+                          meta:
+                            vct_values:
+                                - urn:eudi:pid:1
+                nonce: client-id-in-payload
+            request_behavior:
+                multisigned_placement:
+                    client_id: payload
+            request_delivery: multisigned
+            response_mode: dc_api.jwt
+            response_type: vp_token
+        expected_status: 201
+        headers:
+            Content-Type: application/json
+        method: POST
+        url: https://test-issuer-verifier.credimi.io/openid4vp/sessions
+    - continue_on_error: true
+      id: dc-api-placement-86093c70-invoke-179-issue-pid-session
+      linked_to: dc-api-placement-86093c70-create-179
+      use: http-request
+      with:
+        body:
+            credential_configuration_id: urn:eu.europa.ec.eudi:pid:1.sd-jwt.key-attestation-required
+            issuer_configuration_id: eu-pid-device-bound
+        expected_status: 201
+        headers:
+            Content-Type: application/json
+        method: POST
+        url: https://test-issuer-verifier.credimi.io/sessions
+    - continue_on_error: true
+      id: dc-api-placement-86093c70-invoke-179-issue-pid
+      linked_to: dc-api-placement-86093c70-invoke-179-issue-pid-session
+      use: mobile-automation
+      with:
+        action_id: fcaf-1/eudiw-beta-wallet/fcaf-issue-pid
+        parameters:
+            deeplink: ${{ dc-api-placement-86093c70-invoke-179-issue-pid-session.outputs.body.deeplink }}
+        version_id: installed_from_external_source
+    - continue_on_error: true
+      id: dc-api-placement-86093c70-invoke-179
+      linked_to: dc-api-placement-86093c70-invoke-179-issue-pid
+      use: mobile-automation
+      with:
+        action_id: fcaf-1/eudiw-beta-wallet/fcaf-dc-api-expect-rejected
+        parameters:
+            presentation_url: ${{ dc-api-placement-86093c70-create-179.outputs.body.deeplink }}
+        version_id: installed_from_external_source
+    - continue_on_error: true
+      id: dc-api-placement-86093c70-invoke-179-issue-pid-fetch
+      use: http-request
+      with:
+        expected_status: 200
+        method: GET
+        url: https://test-issuer-verifier.credimi.io/sessions/${{ dc-api-placement-86093c70-invoke-179-issue-pid-session.outputs.body.session_id }}
+    - continue_on_error: true
+      id: dc-api-placement-86093c70-fetch-179
+      use: http-request
+      with:
+        expected_status: 200
+        method: GET
+        url: https://test-issuer-verifier.credimi.io/openid4vp/sessions/${{ dc-api-placement-86093c70-create-179.outputs.body.session_id }}
+    - continue_on_error: true
+      id: dc-api-placement-86093c70-create-180
+      use: http-request
+      with:
+        body:
+            presentation_request:
+                dcql_query:
+                    credentials:
+                        - claims:
+                            - path:
+                                - given_name
+                          format: dc+sd-jwt
+                          id: pid
+                          meta:
+                            vct_values:
+                                - urn:eudi:pid:1
+                nonce: verifier-info-in-payload
+                verifier_info:
+                    - data: fcaf.verifier.info
+                      format: jwt
+            request_behavior:
+                multisigned_placement:
+                    verifier_info: payload
+            request_delivery: multisigned
+            response_mode: dc_api.jwt
+            response_type: vp_token
+        expected_status: 201
+        headers:
+            Content-Type: application/json
+        method: POST
+        url: https://test-issuer-verifier.credimi.io/openid4vp/sessions
+    - continue_on_error: true
+      id: dc-api-placement-86093c70-invoke-180
+      linked_to: dc-api-placement-86093c70-create-180
+      use: mobile-automation
+      with:
+        action_id: fcaf-1/eudiw-beta-wallet/fcaf-dc-api-expect-rejected
+        parameters:
+            presentation_url: ${{ dc-api-placement-86093c70-create-180.outputs.body.deeplink }}
+        version_id: installed_from_external_source
+    - continue_on_error: true
+      id: dc-api-placement-86093c70-fetch-180
+      use: http-request
+      with:
+        expected_status: 200
+        method: GET
+        url: https://test-issuer-verifier.credimi.io/openid4vp/sessions/${{ dc-api-placement-86093c70-create-180.outputs.body.session_id }}
+    - continue_on_error: true
+      id: dc-api-placement-86093c70-create-182
+      use: http-request
+      with:
+        body:
+            presentation_request:
+                dcql_query:
+                    credentials:
+                        - claims:
+                            - path:
+                                - given_name
+                          format: dc+sd-jwt
+                          id: pid
+                          meta:
+                            vct_values:
+                                - urn:eudi:pid:1
+                nonce: nonce-in-protected-header
+            request_behavior:
+                multisigned_placement:
+                    nonce: protected_header
+            request_delivery: multisigned
+            response_mode: dc_api.jwt
+            response_type: vp_token
+        expected_status: 201
+        headers:
+            Content-Type: application/json
+        method: POST
+        url: https://test-issuer-verifier.credimi.io/openid4vp/sessions
+    - continue_on_error: true
+      id: dc-api-placement-86093c70-invoke-182
+      linked_to: dc-api-placement-86093c70-create-182
+      use: mobile-automation
+      with:
+        action_id: fcaf-1/eudiw-beta-wallet/fcaf-dc-api-expect-rejected
+        parameters:
+            presentation_url: ${{ dc-api-placement-86093c70-create-182.outputs.body.deeplink }}
+        version_id: installed_from_external_source
+    - continue_on_error: true
+      id: dc-api-placement-86093c70-fetch-182
+      use: http-request
+      with:
+        expected_status: 200
+        method: GET
+        url: https://test-issuer-verifier.credimi.io/openid4vp/sessions/${{ dc-api-placement-86093c70-create-182.outputs.body.session_id }}
     - continue_on_error: true
       id: dc-api-request-controls-fab57d1d-create-no-client-id
       use: http-request
@@ -16644,6 +17039,199 @@ steps:
         method: GET
         url: ${fixture.verifier_url}/openid4vp/sessions/${{ invalid-request-uri-method-f8c49ad9-create-valid-method-control.outputs.body.session_id }}
     - continue_on_error: true
+      id: issuer-x509-resolution-b5073086-create-valid
+      use: http-request
+      with:
+        body:
+            credential_configuration_id: urn:eu.europa.ec.eudi:pid:1.sd-jwt.key-attestation-required
+            evidence_mode: full
+            fixture_id: pid_default
+            flow: authorization_code
+            issuer_configuration_id: eu-pid-device-bound
+            signing_chain: valid
+        expected_status: 201
+        headers:
+            Content-Type: application/json
+        method: POST
+        url: https://test-issuer-verifier.credimi.io/sessions
+    - continue_on_error: true
+      id: issuer-x509-resolution-b5073086-obtain-valid
+      linked_to: issuer-x509-resolution-b5073086-create-valid
+      use: mobile-automation
+      with:
+        actions:
+            - id: fcaf-1/eudiw-beta-wallet/fcaf-reset-and-onboard
+            - id: fcaf-1/eudiw-beta-wallet/getcredential-generic-credential-without-authentication
+              parameters:
+                deeplink: ${{ issuer-x509-resolution-b5073086-create-valid.outputs.body.deeplink }}
+        version_id: installed_from_external_source
+    - continue_on_error: true
+      id: issuer-x509-resolution-b5073086-fetch-valid
+      use: http-request
+      with:
+        expected_status: 200
+        method: GET
+        url: https://test-issuer-verifier.credimi.io/sessions/${{ issuer-x509-resolution-b5073086-create-valid.outputs.body.session_id }}
+    - continue_on_error: true
+      id: issuer-x509-resolution-b5073086-create-bad
+      use: http-request
+      with:
+        body:
+            credential_configuration_id: urn:eu.europa.ec.eudi:pid:1.sd-jwt.key-attestation-required
+            document_number: CREDIMI-RP-LEAF-NOT-SIGNED-BY-CA
+            evidence_mode: full
+            fixture_id: pid_default
+            flow: authorization_code
+            issuer_configuration_id: eu-pid-device-bound
+            signing_chain: leaf_not_signed_by_ca
+        expected_status: 201
+        headers:
+            Content-Type: application/json
+        method: POST
+        url: https://test-issuer-verifier.credimi.io/sessions
+    - continue_on_error: true
+      id: issuer-x509-resolution-b5073086-offer-bad
+      linked_to: issuer-x509-resolution-b5073086-create-bad
+      use: mobile-automation
+      with:
+        action_id: fcaf-1/eudiw-beta-wallet/fcaf-expect-credential-rejected
+        parameters:
+            deeplink: ${{ issuer-x509-resolution-b5073086-create-bad.outputs.body.deeplink }}
+        version_id: installed_from_external_source
+    - continue_on_error: true
+      id: issuer-x509-resolution-b5073086-fetch-bad
+      use: http-request
+      with:
+        expected_status: 200
+        method: GET
+        url: https://test-issuer-verifier.credimi.io/sessions/${{ issuer-x509-resolution-b5073086-create-bad.outputs.body.session_id }}
+    - continue_on_error: true
+      id: issuer-x509-resolution-b5073086-create-probe
+      use: http-request
+      with:
+        body:
+            presentation_request:
+                dcql_query:
+                    credentials:
+                        - claims:
+                            - path:
+                                - document_number
+                              values:
+                                - CREDIMI-RP-LEAF-NOT-SIGNED-BY-CA
+                          format: dc+sd-jwt
+                          id: pid
+                          meta:
+                            vct_values:
+                                - urn:eudi:pid:1
+                nonce: bad-chain-probe
+            request_delivery: by_reference
+            request_uri_method: post
+            response_mode: direct_post.jwt
+            response_type: vp_token
+            scheme: haip-vp://
+        expected_status: 201
+        headers:
+            Content-Type: application/json
+        method: POST
+        url: https://test-issuer-verifier.credimi.io/openid4vp/sessions
+    - continue_on_error: true
+      id: issuer-x509-resolution-b5073086-probe-bad
+      linked_to: issuer-x509-resolution-b5073086-create-probe
+      use: mobile-automation
+      with:
+        action_id: fcaf-1/eudiw-beta-wallet/fcaf-expect-credential-absent
+        parameters:
+            deeplink: ${{ issuer-x509-resolution-b5073086-create-probe.outputs.body.deeplink }}
+        version_id: installed_from_external_source
+    - continue_on_error: true
+      id: issuer-x509-resolution-b5073086-fetch-probe
+      use: http-request
+      with:
+        expected_status: 200
+        method: GET
+        url: https://test-issuer-verifier.credimi.io/openid4vp/sessions/${{ issuer-x509-resolution-b5073086-create-probe.outputs.body.session_id }}
+    - continue_on_error: true
+      id: large-response-6f59122b-create-issuance
+      use: http-request
+      with:
+        body:
+            claim_edits:
+                set:
+                    - name: https://credimi.io/claims/large
+                      sd: true
+                      value: FCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAFFCAF
+            credential_configuration_id: urn:eu.europa.ec.eudi:pid:1.sd-jwt.key-attestation-required
+            evidence_mode: full
+            fixture_id: pid_default
+            flow: authorization_code
+            issuer_configuration_id: eu-pid-device-bound
+        expected_status: 201
+        headers:
+            Content-Type: application/json
+        method: POST
+        url: https://test-issuer-verifier.credimi.io/sessions
+    - continue_on_error: true
+      id: large-response-6f59122b-obtain-large
+      linked_to: large-response-6f59122b-create-issuance
+      use: mobile-automation
+      with:
+        actions:
+            - id: fcaf-1/eudiw-beta-wallet/fcaf-reset-and-onboard
+            - id: fcaf-1/eudiw-beta-wallet/getcredential-generic-credential-without-authentication
+              parameters:
+                deeplink: ${{ large-response-6f59122b-create-issuance.outputs.body.deeplink }}
+        version_id: installed_from_external_source
+    - continue_on_error: true
+      id: large-response-6f59122b-fetch-issuance
+      use: http-request
+      with:
+        expected_status: 200
+        method: GET
+        url: https://test-issuer-verifier.credimi.io/sessions/${{ large-response-6f59122b-create-issuance.outputs.body.session_id }}
+    - continue_on_error: true
+      id: large-response-6f59122b-create-large
+      use: http-request
+      with:
+        body:
+            presentation_request:
+                dcql_query:
+                    credentials:
+                        - claims:
+                            - path:
+                                - https://credimi.io/claims/large
+                          format: dc+sd-jwt
+                          id: pid
+                          meta:
+                            vct_values:
+                                - urn:eudi:pid:1
+                nonce: large-response
+            request_delivery: by_reference
+            request_uri_method: post
+            response_mode: direct_post.jwt
+            response_type: vp_token
+            scheme: haip-vp://
+        expected_status: 201
+        headers:
+            Content-Type: application/json
+        method: POST
+        url: https://test-issuer-verifier.credimi.io/openid4vp/sessions
+    - continue_on_error: true
+      id: large-response-6f59122b-present-large
+      linked_to: large-response-6f59122b-create-large
+      use: mobile-automation
+      with:
+        action_id: fcaf-1/eudiw-beta-wallet/fcaf-engagement-haip-vp
+        parameters:
+            deeplink: ${{ large-response-6f59122b-create-large.outputs.body.deeplink }}
+        version_id: installed_from_external_source
+    - continue_on_error: true
+      id: large-response-6f59122b-fetch-large
+      use: http-request
+      with:
+        expected_status: 200
+        method: GET
+        url: https://test-issuer-verifier.credimi.io/openid4vp/sessions/${{ large-response-6f59122b-create-large.outputs.body.session_id }}
+    - continue_on_error: true
       id: malformed-dcql-1e84df7a-create
       use: http-request
       with:
@@ -18469,6 +19057,152 @@ steps:
         expected_status: 200
         method: GET
         url: ${fixture.verifier_url}/openid4vp/sessions/${{ nonselective-sdjwt-54ed2917-create-presentation.outputs.body.session_id }}
+    - continue_on_error: true
+      id: openid-federation-3bae6070-create-114
+      use: http-request
+      with:
+        body:
+            client_id_scheme: openid_federation
+            presentation_request:
+                dcql_query:
+                    credentials:
+                        - claims:
+                            - path:
+                                - given_name
+                          format: dc+sd-jwt
+                          id: pid
+                          meta:
+                            vct_values:
+                                - urn:eudi:pid:1
+                nonce: federation-with-client-metadata
+            request_delivery: by_reference
+            request_mutation:
+                request_object:
+                    set:
+                        /client_metadata:
+                            client_name: FCAF metadata to ignore
+            request_uri_method: post
+            response_mode: direct_post.jwt
+            response_type: vp_token
+            scheme: haip-vp://
+        expected_status: 201
+        headers:
+            Content-Type: application/json
+        method: POST
+        url: https://test-issuer-verifier.credimi.io/openid4vp/sessions
+    - continue_on_error: true
+      id: openid-federation-3bae6070-present-114-issue-pid-session
+      linked_to: openid-federation-3bae6070-create-114
+      use: http-request
+      with:
+        body:
+            credential_configuration_id: urn:eu.europa.ec.eudi:pid:1.sd-jwt.key-attestation-required
+            issuer_configuration_id: eu-pid-device-bound
+        expected_status: 201
+        headers:
+            Content-Type: application/json
+        method: POST
+        url: https://test-issuer-verifier.credimi.io/sessions
+    - continue_on_error: true
+      id: openid-federation-3bae6070-present-114
+      linked_to: openid-federation-3bae6070-present-114-issue-pid-session
+      use: mobile-automation
+      with:
+        actions:
+            - id: fcaf-1/eudiw-beta-wallet/fcaf-reset-and-onboard
+            - id: fcaf-1/eudiw-beta-wallet/fcaf-issue-pid
+              parameters:
+                deeplink: ${{ openid-federation-3bae6070-present-114-issue-pid-session.outputs.body.deeplink }}
+            - id: fcaf-1/eudiw-beta-wallet/fcaf-engagement-haip-vp
+              parameters:
+                deeplink: ${{ openid-federation-3bae6070-create-114.outputs.body.deeplink }}
+        version_id: installed_from_external_source
+    - continue_on_error: true
+      id: openid-federation-3bae6070-present-114-issue-pid-fetch
+      use: http-request
+      with:
+        expected_status: 200
+        method: GET
+        url: https://test-issuer-verifier.credimi.io/sessions/${{ openid-federation-3bae6070-present-114-issue-pid-session.outputs.body.session_id }}
+    - continue_on_error: true
+      id: openid-federation-3bae6070-fetch-114
+      use: http-request
+      with:
+        expected_status: 200
+        method: GET
+        url: https://test-issuer-verifier.credimi.io/openid4vp/sessions/${{ openid-federation-3bae6070-create-114.outputs.body.session_id }}
+    - continue_on_error: true
+      id: openid-federation-3bae6070-create-115
+      use: http-request
+      with:
+        body:
+            client_id_scheme: openid_federation
+            presentation_request:
+                dcql_query:
+                    credentials:
+                        - claims:
+                            - path:
+                                - given_name
+                          format: dc+sd-jwt
+                          id: pid
+                          meta:
+                            vct_values:
+                                - urn:eudi:pid:1
+                nonce: federation-without-client-metadata
+            request_delivery: by_reference
+            request_mutation:
+                request_object:
+                    unset:
+                        - /client_metadata
+            request_uri_method: post
+            response_mode: direct_post.jwt
+            response_type: vp_token
+            scheme: haip-vp://
+        expected_status: 201
+        headers:
+            Content-Type: application/json
+        method: POST
+        url: https://test-issuer-verifier.credimi.io/openid4vp/sessions
+    - continue_on_error: true
+      id: openid-federation-3bae6070-present-115-issue-pid-session
+      linked_to: openid-federation-3bae6070-create-115
+      use: http-request
+      with:
+        body:
+            credential_configuration_id: urn:eu.europa.ec.eudi:pid:1.sd-jwt.key-attestation-required
+            issuer_configuration_id: eu-pid-device-bound
+        expected_status: 201
+        headers:
+            Content-Type: application/json
+        method: POST
+        url: https://test-issuer-verifier.credimi.io/sessions
+    - continue_on_error: true
+      id: openid-federation-3bae6070-present-115
+      linked_to: openid-federation-3bae6070-present-115-issue-pid-session
+      use: mobile-automation
+      with:
+        actions:
+            - id: fcaf-1/eudiw-beta-wallet/fcaf-issue-pid
+              parameters:
+                deeplink: ${{ openid-federation-3bae6070-present-115-issue-pid-session.outputs.body.deeplink }}
+            - id: fcaf-1/eudiw-beta-wallet/fcaf-engagement-haip-vp
+              parameters:
+                deeplink: ${{ openid-federation-3bae6070-create-115.outputs.body.deeplink }}
+        version_id: installed_from_external_source
+    - continue_on_error: true
+      id: openid-federation-3bae6070-present-115-issue-pid-fetch
+      use: http-request
+      with:
+        expected_status: 200
+        method: GET
+        url: https://test-issuer-verifier.credimi.io/sessions/${{ openid-federation-3bae6070-present-115-issue-pid-session.outputs.body.session_id }}
+    - continue_on_error: true
+      id: openid-federation-3bae6070-fetch-115
+      use: http-request
+      with:
+        expected_status: 200
+        method: GET
+        url: https://test-issuer-verifier.credimi.io/openid4vp/sessions/${{ openid-federation-3bae6070-create-115.outputs.body.session_id }}
     - continue_on_error: true
       id: pid-candidate-selection-e35c6cf5-create-baseline-issuance
       use: http-request
@@ -21808,6 +22542,76 @@ steps:
         method: GET
         url: ${fixture.verifier_url}/openid4vp/sessions/${{ rp-integrity-invalid-signature-4f1ab386-create-corrupt-signature.outputs.body.session_id }}
     - continue_on_error: true
+      id: rp-integrity-ps384-09772644-create-ps384
+      use: http-request
+      with:
+        body:
+            presentation_request:
+                dcql_query:
+                    credentials:
+                        - claims:
+                            - path:
+                                - given_name
+                          format: dc+sd-jwt
+                          id: pid
+                          meta:
+                            vct_values:
+                                - urn:eudi:pid:1
+                nonce: rp-integrity-ps384
+            request_behavior:
+                signing_algorithm: PS384
+            request_delivery: by_reference
+            request_uri_method: post
+            response_mode: direct_post.jwt
+            response_type: vp_token
+            scheme: haip-vp://
+        expected_status: 201
+        headers:
+            Content-Type: application/json
+        method: POST
+        url: https://test-issuer-verifier.credimi.io/openid4vp/sessions
+    - continue_on_error: true
+      id: rp-integrity-ps384-09772644-present-ps384-issue-pid-session
+      linked_to: rp-integrity-ps384-09772644-create-ps384
+      use: http-request
+      with:
+        body:
+            credential_configuration_id: urn:eu.europa.ec.eudi:pid:1.sd-jwt.key-attestation-required
+            issuer_configuration_id: eu-pid-device-bound
+        expected_status: 201
+        headers:
+            Content-Type: application/json
+        method: POST
+        url: https://test-issuer-verifier.credimi.io/sessions
+    - continue_on_error: true
+      id: rp-integrity-ps384-09772644-present-ps384
+      linked_to: rp-integrity-ps384-09772644-present-ps384-issue-pid-session
+      use: mobile-automation
+      with:
+        actions:
+            - id: fcaf-1/eudiw-beta-wallet/fcaf-reset-and-onboard
+            - id: fcaf-1/eudiw-beta-wallet/fcaf-issue-pid
+              parameters:
+                deeplink: ${{ rp-integrity-ps384-09772644-present-ps384-issue-pid-session.outputs.body.deeplink }}
+            - id: fcaf-1/eudiw-beta-wallet/fcaf-engagement-haip-vp
+              parameters:
+                deeplink: ${{ rp-integrity-ps384-09772644-create-ps384.outputs.body.deeplink }}
+        version_id: installed_from_external_source
+    - continue_on_error: true
+      id: rp-integrity-ps384-09772644-present-ps384-issue-pid-fetch
+      use: http-request
+      with:
+        expected_status: 200
+        method: GET
+        url: https://test-issuer-verifier.credimi.io/sessions/${{ rp-integrity-ps384-09772644-present-ps384-issue-pid-session.outputs.body.session_id }}
+    - continue_on_error: true
+      id: rp-integrity-ps384-09772644-fetch-ps384
+      use: http-request
+      with:
+        expected_status: 200
+        method: GET
+        url: https://test-issuer-verifier.credimi.io/openid4vp/sessions/${{ rp-integrity-ps384-09772644-create-ps384.outputs.body.session_id }}
+    - continue_on_error: true
       id: rp-integrity-unrelated-signing-key-d22d08bc-create-unrelated-signing-key
       use: http-request
       with:
@@ -24857,6 +25661,15 @@ steps:
                     signatures: ${{ dc-api-multisigned-492c82d7-fetch-dc-api-multisigned.outputs.body.dc_api.request.data.request.signatures | optional }}
                     visual_evidence: ${{ dc-api-multisigned-492c82d7-invoke-dc-api-multisigned.outputs.flow_output.maestro_screenshot_urls | optional }}
                     wallet_response: ${{ dc-api-multisigned-492c82d7-fetch-dc-api-multisigned.outputs.body.raw.presentation_response_decrypted | optional }}
+            pipeline.dc-api.multisigned-placement:
+                output:
+                    control: ${{ dc-api-placement-86093c70-fetch-control.outputs.body.raw.presentation_response_decrypted | optional }}
+                    session_179: ${{ dc-api-placement-86093c70-fetch-179.outputs.body | optional }}
+                    session_180: ${{ dc-api-placement-86093c70-fetch-180.outputs.body | optional }}
+                    session_182: ${{ dc-api-placement-86093c70-fetch-182.outputs.body | optional }}
+                    visual_179: ${{ dc-api-placement-86093c70-invoke-179.outputs.flow_output.maestro_screenshot_urls | optional }}
+                    visual_180: ${{ dc-api-placement-86093c70-invoke-180.outputs.flow_output.maestro_screenshot_urls | optional }}
+                    visual_182: ${{ dc-api-placement-86093c70-invoke-182.outputs.flow_output.maestro_screenshot_urls | optional }}
             pipeline.dc-api.request-controls:
                 output:
                     request_object_foreign_origins: ${{ dc-api-request-controls-fab57d1d-fetch-foreign-origins.outputs.body.dc_api.request.data.request | optional }}
@@ -24887,6 +25700,18 @@ steps:
                     request_object: ${{ dc-api-unencrypted-f995d5b2-fetch-dc-api-unencrypted.outputs.body.dc_api.request.data.request | optional }}
                     session: ${{ dc-api-unencrypted-f995d5b2-fetch-dc-api-unencrypted.outputs.body | optional }}
                     visual_evidence: ${{ dc-api-unencrypted-f995d5b2-invoke-dc-api-unencrypted.outputs.flow_output.maestro_screenshot_urls | optional }}
+            pipeline.dcql.aki-chain:
+                output:
+                    dcql_exchange_005: ${{ aki-chain-f2a8f6f2-fetch-005.outputs.body | optional }}
+                    dcql_exchange_006: ${{ aki-chain-f2a8f6f2-fetch-006.outputs.body | optional }}
+                    issuance_005:
+                        issuer_session: ${{ aki-chain-f2a8f6f2-fetch-005-issuance.outputs.body | optional }}
+                        wallet_screenshots: ${{ aki-chain-f2a8f6f2-obtain-005-credential.outputs.flow_output.maestro_screenshot_urls | optional }}
+                    issuance_006:
+                        issuer_session: ${{ aki-chain-f2a8f6f2-fetch-006-issuance.outputs.body | optional }}
+                        wallet_screenshots: ${{ aki-chain-f2a8f6f2-obtain-006-credential.outputs.flow_output.maestro_screenshot_urls | optional }}
+                    visual_evidence_005: ${{ aki-chain-f2a8f6f2-present-005.outputs.flow_output.maestro_screenshot_urls | optional }}
+                    visual_evidence_006: ${{ aki-chain-f2a8f6f2-present-006.outputs.flow_output.maestro_screenshot_urls | optional }}
             pipeline.dcql.all-credentials-without-credential-sets:
                 output:
                     create-presentation: ${{ dcql-all-credentials-without-credent-5818b47e-create-presentation.outputs | optional }}
@@ -25933,6 +26758,23 @@ steps:
                         issuer_session: ${{ revoked-mdoc-3d32a2d9-fetch-revoked-mdoc-issuance.outputs.body | optional }}
                         wallet_screenshots: ${{ revoked-mdoc-3d32a2d9-obtain-revoked-mdoc.outputs.flow_output.maestro_screenshot_urls | optional }}
                     visual_evidence: ${{ revoked-mdoc-3d32a2d9-request-revoked-mdoc.outputs.flow_output.maestro_screenshot_urls | optional }}
+            pipeline.issuer-integrity.x509-resolution:
+                output:
+                    bad_chain_issuance:
+                        control:
+                            issuer_session: ${{ issuer-x509-resolution-b5073086-fetch-valid.outputs.body | optional }}
+                            wallet_screenshots: ${{ issuer-x509-resolution-b5073086-obtain-valid.outputs.flow_output.maestro_screenshot_urls | optional }}
+                        issuer_session: ${{ issuer-x509-resolution-b5073086-fetch-bad.outputs.body | optional }}
+                    probe_exchange: ${{ issuer-x509-resolution-b5073086-fetch-probe.outputs.body | optional }}
+                    probe_visual_evidence: ${{ issuer-x509-resolution-b5073086-probe-bad.outputs.flow_output.maestro_screenshot_urls | optional }}
+            pipeline.main-interaction.large-response:
+                output:
+                    checks: ${{ large-response-6f59122b-fetch-large.outputs.body.checks | optional }}
+                    issuance:
+                        issuer_session: ${{ large-response-6f59122b-fetch-issuance.outputs.body | optional }}
+                        wallet_screenshots: ${{ large-response-6f59122b-obtain-large.outputs.flow_output.maestro_screenshot_urls | optional }}
+                    presentation: ${{ large-response-6f59122b-fetch-large.outputs.body.raw.presentation_response_decrypted.vp_token | optional }}
+                    visual: ${{ large-response-6f59122b-present-large.outputs.flow_output.maestro_screenshot_urls | optional }}
             pipeline.mdoc.absent-namespace:
                 output:
                     dcql_exchange: ${{ mdoc-absent-namespace-8c8f84c8-fetch-capture-session.outputs.body | optional }}
@@ -25946,6 +26788,16 @@ steps:
             pipeline.mdoc.claim-path-non-string:
                 output:
                     dcql_exchange: ${{ mdoc-claim-path-non-string-61ff9b89-fetch-capture-session.outputs.body | optional }}
+            pipeline.metadata.openid-federation:
+                output:
+                    checks_114: ${{ openid-federation-3bae6070-fetch-114.outputs.body.checks | optional }}
+                    checks_115: ${{ openid-federation-3bae6070-fetch-115.outputs.body.checks | optional }}
+                    request_114: ${{ openid-federation-3bae6070-fetch-114.outputs.body.raw.authorization_request_jwt | optional }}
+                    request_115: ${{ openid-federation-3bae6070-fetch-115.outputs.body.raw.authorization_request_jwt | optional }}
+                    session_114: ${{ openid-federation-3bae6070-fetch-114.outputs.body | optional }}
+                    session_115: ${{ openid-federation-3bae6070-fetch-115.outputs.body | optional }}
+                    visual_114: ${{ openid-federation-3bae6070-present-114.outputs.flow_output.maestro_screenshot_urls | optional }}
+                    visual_115: ${{ openid-federation-3bae6070-present-115.outputs.flow_output.maestro_screenshot_urls | optional }}
             pipeline.oid4vp.invalid-request-uri-method:
                 output:
                     capture_session: ${{ invalid-request-uri-method-f8c49ad9-fetch-result.outputs.body | optional }}
@@ -26264,6 +27116,11 @@ steps:
                     request_object: ${{ rp-integrity-invalid-signature-4f1ab386-fetch-corrupt-signature.outputs.body.raw.authorization_request_jwt | optional }}
                     session: ${{ rp-integrity-invalid-signature-4f1ab386-fetch-corrupt-signature.outputs.body | optional }}
                     visual_evidence: ${{ rp-integrity-invalid-signature-4f1ab386-reject-corrupt-signature.outputs.flow_output.maestro_screenshot_urls | optional }}
+            pipeline.rp-integrity.ps384:
+                output:
+                    checks: ${{ rp-integrity-ps384-09772644-fetch-ps384.outputs.body.checks | optional }}
+                    session: ${{ rp-integrity-ps384-09772644-fetch-ps384.outputs.body | optional }}
+                    visual: ${{ rp-integrity-ps384-09772644-present-ps384.outputs.flow_output.maestro_screenshot_urls | optional }}
             pipeline.rp-integrity.unrelated-signing-key:
                 output:
                     request_behavior: ${{ rp-integrity-unrelated-signing-key-d22d08bc-fetch-unrelated-signing-key.outputs.body.request_behavior | optional }}

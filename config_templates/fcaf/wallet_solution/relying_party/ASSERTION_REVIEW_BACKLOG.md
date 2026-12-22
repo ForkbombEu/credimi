@@ -90,12 +90,8 @@ assert `fcaf.skipped` naming that input, unless stated otherwise.
   issuer at `/openid4vp/verifier-attestation-issuer/jwks.json`; a Wallet left
   without that configuration fails it. `verifier_attestation` sessions are
   deployed (probed 22/10/2026).
-- `openid_federation`: Capture rejects the prefix with `400
-  unsupported_client_id_scheme` and publishes no entity statements:
-  `WS_RP_MS_Metadata__114`, `115`.
-- RS384 or PS384 Request Object: Capture's KMS generates EC keys only, and the
-  intended algorithm is an open upstream decision:
-  `WS_RP_SM_RpIntegrity__032`,
+- RS384 Request Object, and the intended algorithm being an open upstream
+  decision: `WS_RP_SM_RpIntegrity__032`,
   `WS_RP_SM_RpIntegrity_CryptographicSignature_002`.
 - Multi-element `x5c` for `WS_RP_SM_RpIntegrity__016`, `018`, `020`: Capture
   serves the deployed certificate as a single-element `x5c` (leaf only,
@@ -118,17 +114,6 @@ assert `fcaf.skipped` naming that input, unless stated otherwise.
   - `WS_RP_MS_ProtocolMessages_183` (an mdoc whose MSO lists
     `KeyAuthorizations`; the Wallet's supported transaction data types are not
     readable from any evidence either).
-- A credential with an invalid issuer signature or an unresolvable `x5c`:
-  `WS_RP_SM_IssuerIntegrity__013`. A valid credential is accepted whether or
-  not the Wallet validates it, so the discriminating precondition cannot be
-  built.
-- Multisigned (JWS JSON Serialization) DC API requests with controlled
-  headers and payload: `WS_RP_MS_ProtocolMessages_179` (`client_id` only in the
-  payload), `_180` (`verifier_info` only in the payload) and `_182` (`nonce` in
-  a protected header). `request_mutation.request_object_header` answers `400
-  signature_behavior_unsupported_for_multisigned`, `verifier_info` is rejected
-  for multisigned delivery, and the multisigned payload omits `client_id` by
-  construction (probed 15/12/2026).
 - W3C Verifiable Credentials (`ldp_vc`): Capture issues only SD-JWT VC and
   mdoc, so `WS_RP_MS_CredentialFormats_054` cannot be run.
 - Unbound-credential selection case `WS_RP_IA_MainInteraction__010` still
@@ -136,8 +121,6 @@ assert `fcaf.skipped` naming that input, unless stated otherwise.
   acceptance of that credential needs a reference run.
 - Credential whose data the Wallet cannot parse ("Encrypted data" profile):
   `WS_RP_IA_MainInteraction__024`.
-- Credential large enough to exceed user-agent URL limits:
-  `WS_RP_IA_MainInteraction__046`.
 - COSE CWT Referenced Token fixture: `WS_RP_MS_Metadata__101`, `102`,
   `WS_RP_MS_CredentialFormats__032`.
 - SD-JWT VC JSON serialization: Capture's issuer and verifier support compact
@@ -145,9 +128,11 @@ assert `fcaf.skipped` naming that input, unless stated otherwise.
   `WS_RP_MS_CredentialFormats__048` is also profile-conditional (a Wallet profile
   that requires JSON serialization), so a Wallet whose profile does not require
   it reports `not_applicable` rather than `skipped`.
-- Issuer chain of depth 3 or more with a controlled Authority Key Identifier in
-  the leaf, a sub-CA or the CA (Capture's chain is the issuer leaf plus `PID
-  Issuer CA 02`): `WS_RP_SM_TrustMechanisms__005`–`007`.
+- An issuer chain whose CA certificate the Wallet holds:
+  `WS_RP_SM_TrustMechanisms__007`. In Capture's `three_level` chain that
+  certificate is the trust anchor, which is never in `x5c`. `005` and `006` run,
+  and report blocked on a Wallet that rejects the chain's anchor, which is not a
+  CA certificate.
 - ETSI Trust List fixture (Capture publishes no Trust List):
   `WS_RP_SM_TrustMechanisms__009`–`013`, `015`,
   `WS_RP_MS_ProtocolMessages__095`.

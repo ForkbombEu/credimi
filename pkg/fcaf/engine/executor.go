@@ -363,6 +363,10 @@ func (e *Engine) executeAssertion(
 
 		ReadScreenshot: options.ReadScreenshot,
 	})
+	if assertion.Precondition && result.Status == validators.StatusFail {
+		result.Status = validators.StatusBlocked
+		result.Message = "precondition not met: " + result.Message
+	}
 	return AssertionResult{
 		ID:           assertion.ID,
 		Validator:    assertion.Validator,

@@ -15,17 +15,39 @@ normative_references:
   url: https://openid.net/specs/openid-4-verifiable-presentations-1_0.html
 - ref: pipeline.dcql.baseline
 evidence:
-  dcql_exchange:
-    from: pipeline.dcql.baseline.outputs.session
+  session:
+    from: pipeline.metadata.openid-federation.outputs.session_114
+  request:
+    from: pipeline.metadata.openid-federation.outputs.request_114
+  checks:
+    from: pipeline.metadata.openid-federation.outputs.checks_114
+  visual:
+    from: pipeline.metadata.openid-federation.outputs.visual_114
 assertions:
-- id: openid_federation_precedence_is_unavailable
-  validator: fcaf.skipped
-  input: evidence.dcql_exchange
+- id: request_client_metadata_is_as_the_source_sets_it
+  validator: jwt.payload_field_presence
+  input: evidence.request
   params:
-    reason: >-
-      needs an openid_federation Authorization Request with client_metadata
-      present and a federation entity resolving Verifier metadata; Capture
-      rejects openid_federation with 400 unsupported_client_id_scheme (probed
-      14/10/2026), so the session cannot be created
+    field: client_metadata
+    present: true
+  precondition: true
+- id: wallet_resolved_the_federation_entity
+  validator: oid4vp.session_event_count
+  input: evidence.session
+  params:
+    type: vp_federation_entity_configuration_retrieved
+    count: 1
+    at_least: true
+- id: presentation_is_verified
+  validator: json.field_equals
+  input: evidence.checks
+  params:
+    field: presentation_valid
+    value: true
+- id: presentation_screenshot_is_stored
+  validator: evidence.screenshot_named
+  input: evidence.visual
+  params:
+    name: fcaf-engagement-haip-vp-shared
 verdict:
   pass_when: all_assertions_pass

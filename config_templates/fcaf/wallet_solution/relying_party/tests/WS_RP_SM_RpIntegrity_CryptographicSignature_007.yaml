@@ -23,15 +23,30 @@ normative_references:
   section: 5.9.3
   url: https://openid.net/specs/openid-4-verifiable-presentations-1_0.html
 evidence:
-  signed_request_object:
-    from: pipeline.wallet.protocol.request-uri-method-post.outputs.signed_request_object
+  session:
+    from: pipeline.rp-integrity.ps384.outputs.session
+  checks:
+    from: pipeline.rp-integrity.ps384.outputs.checks
+  visual:
+    from: pipeline.rp-integrity.ps384.outputs.visual
 assertions:
-- id: ps384_signed_request_is_accepted
-  validator: fcaf.skipped
-  input: evidence.signed_request_object
+- id: request_was_signed_with_ps384
+  validator: json.field_equals
+  input: evidence.session
   params:
-    reason: needs a Request Object signed with PS384 (RSASSA-PSS with SHA-384); Capture signs its Request
-      Objects with its ES256 verifier key and has no option to choose the signing algorithm, so a Wallet
-      that supports PS384 cannot be shown to validate it
+    field: request_behavior.signing_algorithm
+    value: PS384
+  precondition: true
+- id: presentation_is_verified
+  validator: json.field_equals
+  input: evidence.checks
+  params:
+    field: presentation_valid
+    value: true
+- id: presentation_screenshot_is_stored
+  validator: evidence.screenshot_named
+  input: evidence.visual
+  params:
+    name: fcaf-engagement-haip-vp-shared
 verdict:
   pass_when: all_assertions_pass

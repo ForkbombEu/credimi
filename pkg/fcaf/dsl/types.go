@@ -48,6 +48,9 @@ type AssertionDefinition struct {
 	Validator string         `json:"validator"        yaml:"validator"`
 	Input     string         `json:"input"            yaml:"input"`
 	Params    map[string]any `json:"params,omitempty" yaml:"params,omitempty"`
+	// Precondition marks what must hold for the test to judge the Wallet at all:
+	// when it does not, the assertion is blocked instead of failed.
+	Precondition bool `json:"precondition,omitempty" yaml:"precondition,omitempty"`
 }
 
 type VerdictPolicy struct {

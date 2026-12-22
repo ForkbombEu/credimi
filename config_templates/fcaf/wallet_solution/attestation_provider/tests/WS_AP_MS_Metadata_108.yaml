@@ -29,9 +29,7 @@ assertions:
   validator: fcaf.skipped
   input: evidence.issuance_acceptance
   params:
-    reason: needs an additional JPEG data URI claim larger than the Wallet's ICS maximum, and a Wallet
-      ICS stating that maximum; Capture's issuance session offers no option to alter the issued credential
-      (its options are fixture_id, document_number, status_list_enabled, status_reference, digest_algorithm,
-      offer_mutation and issuance_response_scenario)
+    reason: needs a Wallet ICS stating the maximum data URI claim size. Capture can issue an oversized
+      claim with claim_edits, but no maximum is stated to exceed
 verdict:
   pass_when: all_assertions_pass

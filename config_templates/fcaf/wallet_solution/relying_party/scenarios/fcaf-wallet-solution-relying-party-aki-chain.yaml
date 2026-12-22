@@ -1,0 +1,188 @@
+# SPDX-FileCopyrightText: 2026 Forkbomb BV
+#
+# SPDX-License-Identifier: AGPL-3.0-or-later
+
+name: FCAF trusted authorities on a three-level issuer chain
+runtime:
+  fixture:
+    issuer_url: https://test-issuer-verifier.credimi.io
+    verifier_url: https://test-issuer-verifier.credimi.io
+    log_checker: capture-wallet
+  global_device_id: fcaf-1/usb/device
+  temporal:
+    activity_options:
+      schedule_to_close_timeout: 50m
+      start_to_close_timeout: 50m
+      retry_policy:
+        maximum_attempts: 1
+steps:
+- id: create-005-issuance
+  use: http-request
+  with:
+    method: POST
+    url: ${fixture.issuer_url}/sessions
+    expected_status: 201
+    headers:
+      Content-Type: application/json
+    body:
+      issuer_configuration_id: eu-pid-device-bound
+      credential_configuration_id: urn:eu.europa.ec.eudi:pid:1.sd-jwt.key-attestation-required
+      flow: authorization_code
+      evidence_mode: full
+      fixture_id: pid_default
+      signing_chain: three_level
+- id: obtain-005-credential
+  use: mobile-automation
+  with:
+    action_id: fcaf-1/eudiw-beta-wallet/getcredential-generic-credential-without-authentication
+    version_id: installed_from_external_source
+    parameters:
+      deeplink: ${{ create-005-issuance.outputs.body.deeplink }}
+  continue_on_error: true
+- id: fetch-005-issuance
+  use: http-request
+  with:
+    method: GET
+    url: ${fixture.issuer_url}/sessions/${{ create-005-issuance.outputs.body.session_id }}
+    expected_status: 200
+- id: create-005
+  use: http-request
+  with:
+    method: POST
+    url: ${fixture.verifier_url}/openid4vp/sessions
+    expected_status: 201
+    headers:
+      Content-Type: application/json
+    body:
+      scheme: haip-vp://
+      request_uri_method: post
+      request_delivery: by_reference
+      response_type: vp_token
+      response_mode: direct_post.jwt
+      presentation_request:
+        nonce: aki-chain-005
+        dcql_query:
+          credentials:
+          - id: pid
+            format: dc+sd-jwt
+            meta:
+              vct_values:
+              - urn:eudi:pid:1
+            claims:
+            - path:
+              - given_name
+            trusted_authorities:
+            - type: aki
+              values:
+              - ${{ fetch-005-issuance.outputs.body.signing_chain.certificates[0].authority_key_identifier_base64url
+                }}
+- id: present-005
+  use: mobile-automation
+  with:
+    action_id: fcaf-1/eudiw-beta-wallet/fcaf-engagement-haip-vp
+    version_id: installed_from_external_source
+    parameters:
+      deeplink: ${{ create-005.outputs.body.deeplink }}
+- id: fetch-005
+  use: http-request
+  with:
+    method: GET
+    url: ${fixture.verifier_url}/openid4vp/sessions/${{ create-005.outputs.body.session_id }}
+    expected_status: 200
+- id: create-006-issuance
+  use: http-request
+  with:
+    method: POST
+    url: ${fixture.issuer_url}/sessions
+    expected_status: 201
+    headers:
+      Content-Type: application/json
+    body:
+      issuer_configuration_id: eu-pid-device-bound
+      credential_configuration_id: urn:eu.europa.ec.eudi:pid:1.sd-jwt.key-attestation-required
+      flow: authorization_code
+      evidence_mode: full
+      fixture_id: pid_default
+      signing_chain: three_level
+- id: obtain-006-credential
+  use: mobile-automation
+  with:
+    action_id: fcaf-1/eudiw-beta-wallet/getcredential-generic-credential-without-authentication
+    version_id: installed_from_external_source
+    parameters:
+      deeplink: ${{ create-006-issuance.outputs.body.deeplink }}
+  continue_on_error: true
+- id: fetch-006-issuance
+  use: http-request
+  with:
+    method: GET
+    url: ${fixture.issuer_url}/sessions/${{ create-006-issuance.outputs.body.session_id }}
+    expected_status: 200
+- id: create-006
+  use: http-request
+  with:
+    method: POST
+    url: ${fixture.verifier_url}/openid4vp/sessions
+    expected_status: 201
+    headers:
+      Content-Type: application/json
+    body:
+      scheme: haip-vp://
+      request_uri_method: post
+      request_delivery: by_reference
+      response_type: vp_token
+      response_mode: direct_post.jwt
+      presentation_request:
+        nonce: aki-chain-006
+        dcql_query:
+          credentials:
+          - id: pid
+            format: dc+sd-jwt
+            meta:
+              vct_values:
+              - urn:eudi:pid:1
+            claims:
+            - path:
+              - given_name
+            trusted_authorities:
+            - type: aki
+              values:
+              - ${{ fetch-006-issuance.outputs.body.signing_chain.certificates[1].authority_key_identifier_base64url
+                }}
+- id: present-006
+  use: mobile-automation
+  with:
+    action_id: fcaf-1/eudiw-beta-wallet/fcaf-engagement-haip-vp
+    version_id: installed_from_external_source
+    parameters:
+      deeplink: ${{ create-006.outputs.body.deeplink }}
+- id: fetch-006
+  use: http-request
+  with:
+    method: GET
+    url: ${fixture.verifier_url}/openid4vp/sessions/${{ create-006.outputs.body.session_id }}
+    expected_status: 200
+- id: run-fcaf-validators
+  use: fcaf-validation
+  with:
+    suite: wallet_solution/relying_party
+    test_ids:
+    - WS_RP_SM_TrustMechanisms__005
+    - WS_RP_SM_TrustMechanisms__006
+    pipeline_outputs:
+      pipeline.dcql.aki-chain:
+        output:
+          issuance_005:
+            issuer_session: ${{ fetch-005-issuance.outputs.body }}
+            wallet_screenshots: ${{ obtain-005-credential.outputs.flow_output.maestro_screenshot_urls
+              | optional }}
+          dcql_exchange_005: ${{ fetch-005.outputs.body }}
+          visual_evidence_005: ${{ present-005.outputs.flow_output.maestro_screenshot_urls | optional
+            }}
+          issuance_006:
+            issuer_session: ${{ fetch-006-issuance.outputs.body }}
+            wallet_screenshots: ${{ obtain-006-credential.outputs.flow_output.maestro_screenshot_urls
+              | optional }}
+          dcql_exchange_006: ${{ fetch-006.outputs.body }}
+          visual_evidence_006: ${{ present-006.outputs.flow_output.maestro_screenshot_urls | optional
+            }}

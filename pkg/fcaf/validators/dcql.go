@@ -13,6 +13,7 @@ import (
 	"fmt"
 	"reflect"
 	"regexp"
+	"slices"
 	"strings"
 
 	"github.com/forkbombeu/credimi/pkg/fcaf/evidence"
@@ -4910,25 +4911,18 @@ func sdjwtMatchesAKI(presentation *evidence.SDJWTPresentation, values []any) boo
 	if !ok || len(rawChain) == 0 {
 		return false
 	}
-	encoded, ok := rawChain[0].(string)
-	if !ok || encoded == "" {
-		return false
-	}
-	der, err := base64.StdEncoding.DecodeString(encoded)
-	if err != nil {
-		return false
-	}
-	cert, err := x509.ParseCertificate(der)
-	if err != nil {
-		return false
-	}
-	if len(cert.AuthorityKeyId) == 0 {
-		return false
-	}
-	encodedAKI := base64.RawURLEncoding.EncodeToString(cert.AuthorityKeyId)
-	for _, rawValue := range values {
-		value, ok := rawValue.(string)
-		if ok && value == encodedAKI {
+	// Any certificate of the chain may carry the identifier (OpenID4VP 6.1.1.1).
+	for _, rawCertificate := range rawChain {
+		encoded, _ := rawCertificate.(string)
+		der, err := base64.StdEncoding.DecodeString(encoded)
+		if err != nil {
+			continue
+		}
+		cert, err := x509.ParseCertificate(der)
+		if err != nil || len(cert.AuthorityKeyId) == 0 {
+			continue
+		}
+		if slices.Contains(values, any(base64.RawURLEncoding.EncodeToString(cert.AuthorityKeyId))) {
 			return true
 		}
 	}

@@ -1,0 +1,71 @@
+# SPDX-FileCopyrightText: 2026 Forkbomb BV
+#
+# SPDX-License-Identifier: AGPL-3.0-or-later
+
+name: FCAF PS384 signed request
+runtime:
+  fixture:
+    issuer_url: https://test-issuer-verifier.credimi.io
+    verifier_url: https://test-issuer-verifier.credimi.io
+    log_checker: capture-wallet
+  global_device_id: fcaf-1/usb/device
+  temporal:
+    activity_options:
+      schedule_to_close_timeout: 50m
+      start_to_close_timeout: 50m
+      retry_policy:
+        maximum_attempts: 1
+steps:
+- id: create-ps384
+  use: http-request
+  with:
+    method: POST
+    url: ${fixture.verifier_url}/openid4vp/sessions
+    expected_status: 201
+    headers:
+      Content-Type: application/json
+    body:
+      scheme: haip-vp://
+      request_uri_method: post
+      request_delivery: by_reference
+      response_type: vp_token
+      response_mode: direct_post.jwt
+      request_behavior:
+        signing_algorithm: PS384
+      presentation_request:
+        nonce: rp-integrity-ps384
+        dcql_query:
+          credentials:
+          - id: pid
+            format: dc+sd-jwt
+            meta:
+              vct_values:
+              - urn:eudi:pid:1
+            claims:
+            - path:
+              - given_name
+- id: present-ps384
+  use: mobile-automation
+  with:
+    action_id: fcaf-1/eudiw-beta-wallet/fcaf-engagement-haip-vp
+    version_id: installed_from_external_source
+    parameters:
+      deeplink: ${{ create-ps384.outputs.body.deeplink }}
+- id: fetch-ps384
+  use: http-request
+  with:
+    method: GET
+    url: ${fixture.verifier_url}/openid4vp/sessions/${{ create-ps384.outputs.body.session_id }}
+    expected_status: 200
+- id: run-fcaf-validators
+  use: fcaf-validation
+  with:
+    suite: wallet_solution/relying_party
+    test_ids:
+    - WS_RP_SM_RpIntegrity_CryptographicSignature_007
+    pipeline_outputs:
+      pipeline.rp-integrity.ps384:
+        output:
+          session: ${{ fetch-ps384.outputs.body }}
+          checks: ${{ fetch-ps384.outputs.body.checks | optional }}
+          visual: ${{ present-ps384.outputs.flow_output.maestro_screenshot_urls | optional }}

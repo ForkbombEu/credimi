@@ -24,6 +24,8 @@ func (OID4VPSessionEventCountValidator) Validate(_ context.Context, input Input)
 	params, err := DecodeParams[struct {
 		Type  string `json:"type"`
 		Count int    `json:"count"`
+		// AtLeast accepts more events than Count: what a Wallet may repeat.
+		AtLeast bool `json:"at_least"`
 	}](input.Params)
 	if err != nil {
 		return Result{Status: StatusError, Message: err.Error()}
@@ -64,7 +66,7 @@ func (OID4VPSessionEventCountValidator) Validate(_ context.Context, input Input)
 		}
 	}
 
-	if count != params.Count {
+	if count != params.Count && (!params.AtLeast || count < params.Count) {
 		return Result{
 			Status: StatusFail,
 			Message: fmt.Sprintf(

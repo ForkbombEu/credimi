@@ -16,6 +16,12 @@ normative_references:
 evidence:
   pid_sdjwt:
     from: pipeline.pid.presentation.sdjwt.all-claims.outputs.pid_sdjwt
+  bad_chain_issuance:
+    from: pipeline.issuer-integrity.x509-resolution.outputs.bad_chain_issuance
+  probe_exchange:
+    from: pipeline.issuer-integrity.x509-resolution.outputs.probe_exchange
+  probe_visual_evidence:
+    from: pipeline.issuer-integrity.x509-resolution.outputs.probe_visual_evidence
 assertions:
   - id: pid_sdjwt_vct_pid
     validator: pid.sdjwt_vct_pid
@@ -23,21 +29,22 @@ assertions:
   - id: issuer_header_contains_x509_chain
     validator: sdjwt.issuer_x509_header
     input: evidence.pid_sdjwt
-  # Presenting a validly signed credential cannot show that the Wallet resolved
-  # and validated the issuer key; only a credential with a broken signature or
-  # an unresolvable x5c can, and Capture exposes no issuance control that
-  # produces one.
-  - id: invalid_issuer_signature_probe_is_unavailable
-    validator: fcaf.skipped
-    input: evidence.pid_sdjwt
+  # Presenting a valid credential cannot show that the Wallet validated it: one whose x5c leaf
+  # its CA did not sign must not be stored. It only counts when the Wallet stored the same
+  # credential under a valid chain.
+  - id: issuer_delivered_the_broken_chain
+    validator: oid4vci.credential_delivered
+    input: evidence.bad_chain_issuance
     params:
-      reason: >-
-        the source requires observing that the Wallet validates the issuer
-        signature through X.509 key resolution; a valid credential is accepted
-        whether or not the Wallet validates it, and Capture cannot issue one
-        with an invalid issuer signature or an unresolvable x5c, because its
-        issuance controls cover only claims, status, digest algorithm, evidence
-        mode, offers, and HTTP responses, so the discriminating precondition
-        cannot be built
+      signing_chain: leaf_not_signed_by_ca
+      control_screenshot: credential-added
+  - id: broken_chain_credential_is_not_stored
+    validator: oid4vp.no_presentation_returned
+    input: evidence.probe_exchange
+  - id: wallet_reports_no_matching_credential
+    validator: evidence.screenshot_named
+    input: evidence.probe_visual_evidence
+    params:
+      name: no-match-notice
 verdict:
   pass_when: all_assertions_pass

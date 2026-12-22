@@ -29,15 +29,37 @@ normative_references:
   section: 4.1.1, 4.1.2.1
   url: https://www.rfc-editor.org/rfc/rfc6749
 evidence:
+  control:
+    from: pipeline.dc-api.multisigned-placement.outputs.control
   session:
-    from: pipeline.dc-api.request-controls.outputs.session_no_client_id
+    from: pipeline.dc-api.multisigned-placement.outputs.session_182
+  visual:
+    from: pipeline.dc-api.multisigned-placement.outputs.visual_182
 assertions:
-- id: nonce_in_a_protected_header_is_rejected
-  validator: fcaf.skipped
+- id: wallet_answers_a_well_formed_multisigned_request
+  validator: json.field_required
+  input: evidence.control
+  params:
+    field: vp_token
+  precondition: true
+- id: request_carried_the_misplaced_parameter
+  validator: json.field_presence
   input: evidence.session
   params:
-    reason: needs a JWS JSON Serialization (openid4vp-v1-multisigned) request whose nonce sits in a protected
-      header instead of the payload; Capture refuses to edit a multisigned request's signature headers
-      (signature_behavior_unsupported_for_multisigned, probed 15/12/2026)
+    field: request_behavior.multisigned_placement
+    present: true
+  precondition: true
+- id: wallet_did_not_present_over_the_dc_api
+  validator: oid4vp.dc_api_invocation
+  input: evidence.session
+  params:
+    allowed_outcomes:
+    - rejected
+    - no_vp_token
+    - failed
+    vp_token_present: false
+- id: visual_evidence_is_stored
+  validator: evidence.non_empty
+  input: evidence.visual
 verdict:
   pass_when: all_assertions_pass
