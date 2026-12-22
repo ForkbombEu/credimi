@@ -7,13 +7,13 @@ package validators
 import (
 	"bytes"
 	"context"
+	"encoding/hex"
 	"fmt"
 	"image"
 	"image/color"
 	_ "image/jpeg" // screenshot formats
 	_ "image/png"
 	"os/exec"
-	"strconv"
 	"strings"
 
 	"github.com/pocketbase/pocketbase/tools/inflector"
@@ -70,13 +70,11 @@ func (EvidenceScreenshotShowsValidator) Validate(ctx context.Context, input Inpu
 		if value == "" {
 			continue
 		}
-		parsed, err := strconv.ParseUint(strings.TrimPrefix(value, "#"), 16, 32)
-		if err != nil || len(value) != 7 || value[0] != '#' {
+		rgb, err := hex.DecodeString(strings.TrimPrefix(value, "#"))
+		if err != nil || len(rgb) != 3 || value[0] != '#' {
 			return Result{Status: StatusError, Message: fmt.Sprintf("invalid colour %q", value)}
 		}
-		colors[value] = color.RGBA{
-			R: uint8(parsed >> 16), G: uint8(parsed >> 8), B: uint8(parsed), A: 0xff,
-		}
+		colors[value] = color.RGBA{R: rgb[0], G: rgb[1], B: rgb[2], A: 0xff}
 	}
 	names, result := screenshotFileNames(input.Value)
 	if result != nil {
