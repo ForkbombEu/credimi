@@ -160,6 +160,16 @@ const (
 	CaptureWalletIssued CaptureWallet = "issued"
 )
 
+// CaptureWallets are every CaptureWallet value, CaptureWalletUnknown included.
+var CaptureWallets = []CaptureWallet{
+	CaptureWalletUnknown,
+	CaptureWalletCompleted,
+	CaptureWalletDeclined,
+	CaptureWalletSilent,
+	CaptureWalletNotReceived,
+	CaptureWalletIssued,
+}
+
 // Request delivery of a verifier session served by reference.
 const CaptureDeliveryByReference = "by_reference"
 

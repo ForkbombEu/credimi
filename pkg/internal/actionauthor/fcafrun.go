@@ -61,6 +61,18 @@ const (
 	FCAFNotRunKeyAttestation = "key_attestation_required"
 )
 
+// fcafRunStatuses and fcafNotRunReasons are the values a step outcome may hold.
+var (
+	fcafRunStatuses   = []string{FCAFRunOK, FCAFRunFailing, FCAFRunNotRun}
+	fcafNotRunReasons = []string{
+		FCAFNotRunNotReached,
+		FCAFNotRunDeviceDisconnected,
+		FCAFNotRunNoMaestroCommand,
+		FCAFNotRunEarlierAction,
+		FCAFNotRunKeyAttestation,
+	}
+)
+
 // fcafPipelineNamePrefix names a wallet's FCAF relying-party pipeline.
 const fcafPipelineNamePrefix = "FCAF relying-party validation - "
 
@@ -874,7 +886,27 @@ func readStoredFCAFReport(app core.App, record *core.Record) (storedFCAFReport, 
 	if err := json.Unmarshal(data, &report); err != nil {
 		return report, fmt.Errorf("decode FCAF report: %w", err)
 	}
+	if report.RoleOutcomes != nil {
+		for i := range report.RoleOutcomes.Steps {
+			report.RoleOutcomes.Steps[i].keepKnownValues()
+		}
+	}
 	return report, nil
+}
+
+// keepKnownValues keeps a stored step outcome within the values the current code knows: a
+// report keeps those of the code that wrote it, so an unknown or missing status reads as
+// not_run, and an unknown or inapplicable not-run reason or wallet fact as absent.
+func (s *FCAFStepOutcome) keepKnownValues() {
+	if !slices.Contains(fcafRunStatuses, s.Status) {
+		s.Status = FCAFRunNotRun
+	}
+	if s.Status != FCAFRunNotRun || !slices.Contains(fcafNotRunReasons, s.NotRunReason) {
+		s.NotRunReason = ""
+	}
+	if !slices.Contains(validators.CaptureWallets, validators.CaptureWallet(s.Wallet)) {
+		s.Wallet = ""
+	}
 }
 
 // FCAFWrittenActions maps each role whose action is written (current, stale or
