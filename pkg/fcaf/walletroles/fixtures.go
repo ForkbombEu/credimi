@@ -482,13 +482,16 @@ func pidFixtures(role Role) []Fixture {
 		}
 		for _, format := range []string{pidFormatSDJWT, pidFormatMdoc} {
 			fixtures = append(fixtures, Fixture{
-				ID:              prefix + format,
-				PIDFormat:       format,
-				PIDIssuer:       issuer,
-				Parameter:       parameter,
-				Request:         PIDIssuance(format),
-				ValuePath:       "deeplink",
-				Fetches:         []FixtureFetch{},
+				ID:        prefix + format,
+				PIDFormat: format,
+				PIDIssuer: issuer,
+				Parameter: parameter,
+				Request:   PIDIssuance(format),
+				ValuePath: "deeplink",
+				Fetches: []FixtureFetch{{
+					StepID: "fetch-pid-issuance",
+					URL:    pipelineexpr.DefaultVerifierURL + "/sessions/${session_id}",
+				}},
 				TestIDs:         []string{},
 				PipelineOutputs: map[string]any{},
 				Setup:           []FixtureSetup{},
