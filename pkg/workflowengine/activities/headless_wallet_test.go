@@ -22,7 +22,7 @@ import (
 
 // medusaFakeScript stands in for the medusa CLI: it logs its arguments and
 // environment, answers the exchanges commands, and answers the operation like
-// the real CLI (the config line first on stderr) with $MEDUSA_STDOUT,
+// the real CLI with $MEDUSA_STDOUT,
 // $MEDUSA_STDERR and $MEDUSA_EXIT.
 const medusaFakeScript = `#!/bin/sh
 echo "$*" >> "$MEDUSA_RUNS_LOG"
@@ -36,7 +36,6 @@ case "$3 $4" in
 	echo "{\"id\":\"$5\"}"
 	exit 0 ;;
 esac
-echo "config: $2/config.json" >&2
 printf '%s' "$MEDUSA_STDOUT"
 printf '%s' "$MEDUSA_STDERR" >&2
 exit "$MEDUSA_EXIT"
@@ -162,14 +161,6 @@ func TestHeadlessWalletReceive(t *testing.T) {
 		"--wallet-dir " + dir + " exchanges show e1",
 		"--wallet-dir " + dir + " exchanges show e2",
 	}, lines)
-
-	config, err := os.ReadFile(filepath.Join(dir, "config.json"))
-	require.NoError(t, err)
-	assert.JSONEq(
-		t,
-		`{"strict":{"enabled":true,"areas":["status","trust","issuance","presentation"]}}`,
-		string(config),
-	)
 
 	env, err := os.ReadFile(f.envLog)
 	require.NoError(t, err)
@@ -319,7 +310,7 @@ func TestHeadlessWalletRejectsBadInput(t *testing.T) {
 			payload: HeadlessWalletActivityPayload{
 				Operation:                "receive",
 				Deeplink:                 "dl",
-				CredentialConfigurations: []string{"a", "--no-strict"},
+				CredentialConfigurations: []string{"a", "--insecure-http"},
 			},
 			message: `credential_configurations must not start with "-"`,
 		},
@@ -433,85 +424,40 @@ func TestDeleteHeadlessWalletSweepsStaleWallets(t *testing.T) {
 	assert.DirExists(t, other)
 }
 
-func TestHeadlessWalletStrictAreas(t *testing.T) {
-	none, trust := []string{}, []string{"trust"}
-	tests := []struct {
-		name  string
-		areas *[]string
-		want  string
-	}{
-		{
-			"all areas by default",
-			nil,
-			`{"strict":{"enabled":true,"areas":["status","trust","issuance","presentation"]}}`,
-		},
-		{"chosen areas", &trust, `{"strict":{"enabled":true,"areas":["trust"]}}`},
-		{"strict mode off", &none, `{"strict":{"enabled":false,"areas":[]}}`},
-	}
-	for _, tt := range tests {
-		t.Run(tt.name, func(t *testing.T) {
-			f := setupMedusaFake(t)
-			f.setOperation(t, `{"ok":true}`, "", "0")
-			_, err := f.activity().Execute(context.Background(), walletInput(
-				HeadlessWalletActivityPayload{
-					Operation: "present",
-					Deeplink:  "dl",
-					HeadlessWalletOptions: pipelineinternal.HeadlessWalletOptions{
-						StrictAreas: tt.areas,
-					},
-				},
-			))
-			require.NoError(t, err)
-			config, err := os.ReadFile(filepath.Join(f.runs, testHeadlessWalletID, "config.json"))
-			require.NoError(t, err)
-			assert.JSONEq(t, tt.want, string(config))
-		})
-	}
-
-	t.Run("unknown area", func(t *testing.T) {
-		f := setupMedusaFake(t)
-		areas := []string{"turst"}
-		_, err := f.activity().Execute(context.Background(), walletInput(
-			HeadlessWalletActivityPayload{
-				Operation: "present",
-				Deeplink:  "dl",
-				HeadlessWalletOptions: pipelineinternal.HeadlessWalletOptions{
-					StrictAreas: &areas,
-				},
-			},
-		))
-		appErr, _ := walletFailure(t, err)
-		assert.True(t, appErr.NonRetryable())
-		assert.NoFileExists(t, f.runsLog)
-	})
+func TestHeadlessWalletErrorMessageSkipsFindings(t *testing.T) {
+	finding := "error: trust: not checked [trust.verifier.anchors_not_configured]\n"
+	failure := "error: PresentationRequestError [invalid_request]: no DCQL query"
+	assert.Equal(t, failure, headlessWalletErrorMessage(finding+failure+"\n"))
+	usage := "error: --disclose x: bad"
+	assert.Equal(t, usage, headlessWalletErrorMessage(usage+"\n"))
 }
 
 func TestApplyHeadlessWalletDefaults(t *testing.T) {
 	jwt, encrypt, notify := "jwt", true, true
-	areas := []string{"trust"}
+	omit := true
 	defaults := pipelineinternal.HeadlessWalletOptions{
 		ProofType:      jwt,
 		Encrypt:        &encrypt,
 		NotifyVerifier: &notify,
-		StrictAreas:    &areas,
+		OmitImages:     &omit,
 	}
 
 	receive := map[string]any{"operation": "receive", "deeplink": "dl", "proof_type": "attestation"}
 	require.NoError(t, ApplyHeadlessWalletDefaults(receive, defaults))
 	assert.Equal(t, map[string]any{
-		"operation":    "receive",
-		"deeplink":     "dl",
-		"proof_type":   "attestation",
-		"encrypt":      true,
-		"strict_areas": []any{"trust"},
+		"operation":   "receive",
+		"deeplink":    "dl",
+		"proof_type":  "attestation",
+		"encrypt":     true,
+		"omit_images": true,
 	}, receive)
 
-	present := map[string]any{"operation": "present", "deeplink": "dl", "strict_areas": []any{}}
+	present := map[string]any{"operation": "present", "deeplink": "dl", "omit_images": false}
 	require.NoError(t, ApplyHeadlessWalletDefaults(present, defaults))
 	assert.Equal(t, map[string]any{
 		"operation":       "present",
 		"deeplink":        "dl",
 		"notify_verifier": true,
-		"strict_areas":    []any{},
+		"omit_images":     false,
 	}, present)
 }

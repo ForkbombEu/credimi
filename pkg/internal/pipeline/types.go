@@ -147,10 +147,6 @@ type HeadlessWalletOptions struct {
 	AuthorizationDetails *bool `yaml:"authorization_details,omitempty" json:"authorization_details,omitempty"`
 	// NotifyVerifier tells the verifier when presenting fails (present).
 	NotifyVerifier *bool `yaml:"notify_verifier,omitempty" json:"notify_verifier,omitempty"`
-	// StrictAreas are the areas whose error findings fail the step: status,
-	// trust, issuance, presentation. Unset means all four; an empty list turns
-	// strict mode off.
-	StrictAreas *[]string `yaml:"strict_areas,omitempty" json:"strict_areas,omitempty" validate:"omitempty,dive,oneof=status trust issuance presentation"`
 }
 
 type ActivityOptionsConfig struct {

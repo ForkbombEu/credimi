@@ -140,12 +140,6 @@
             },
             "proof_type": {
               "type": "string"
-            },
-            "strict_areas": {
-              "items": {
-                "type": "string"
-              },
-              "type": "array"
             }
           },
           "type": "object"
@@ -494,12 +488,6 @@
                   },
                   "proof_type": {
                     "type": "string"
-                  },
-                  "strict_areas": {
-                    "items": {
-                      "type": "string"
-                    },
-                    "type": "array"
                   },
                   "tx_code": {
                     "type": "string"
