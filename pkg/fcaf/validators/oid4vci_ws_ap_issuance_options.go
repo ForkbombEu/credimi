@@ -279,11 +279,11 @@ func credentialResigned(session map[string]any, match func(map[string]any) bool)
 //   - observe_seconds: how long after the last engagement request the absence of a
 //     Credential Request must have been observed (default 5).
 //
-// The Wallet engaged when Capture attributed a request to the session or the
-// ledger holds its fetch of this issuer's metadata. A Credential Request that
-// reached the issuer, even one refused there, fails the test; one found only
-// among the unattributed requests is inconclusive, as any ledger request may
-// be another client's.
+// The Wallet engaged when Capture attributed a request to the session, such as
+// its fetch of an offer sent by reference. A Credential Request that reached
+// the issuer, even one refused there, fails the test. One found only among the
+// unattributed requests is inconclusive, and so is engagement shown only by a
+// metadata fetch there, as any ledger request may be another client's.
 type OID4VCINoCredentialRequestValidator struct{}
 
 func (OID4VCINoCredentialRequestValidator) ID() string { return "oid4vci.no_credential_request" }
@@ -326,7 +326,8 @@ func (OID4VCINoCredentialRequestValidator) Validate(_ context.Context, input Inp
 			engagedAt = request.at
 		}
 	}
-	if engagedAt.IsZero() {
+	attributed := !engagedAt.IsZero()
+	if !attributed {
 		for _, request := range exchange.unattributed {
 			if strings.HasSuffix(request.path, metadataPath) && request.at.After(engagedAt) {
 				engagedAt = request.at
@@ -352,6 +353,13 @@ func (OID4VCINoCredentialRequestValidator) Validate(_ context.Context, input Inp
 	filter := requestFilter{PathSuffixes: []string{"/credential"}}
 	if _, ledger := exchange.laterRequests(time.Time{}, nil, filter); len(ledger) > 0 {
 		return unattributedMatch(engagedAt, ledger)
+	}
+	if !attributed {
+		return Result{
+			Status: StatusInconclusive,
+			Message: "the only sign of the Wallet is a metadata fetch without a session, which may " +
+				"be another client's, so its abort is not evidenced",
+		}
 	}
 	if result := requireObservation(exchange, engagedAt, params.ObserveSeconds); result != nil {
 		return *result

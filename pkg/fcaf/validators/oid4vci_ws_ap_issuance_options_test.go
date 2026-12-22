@@ -254,6 +254,22 @@ func TestOID4VCINoCredentialRequestValidator(t *testing.T) {
 			message: "never engaged",
 		},
 		{
+			name: "only an unattributed metadata fetch",
+			value: func() map[string]any {
+				exchange := noCredentialRequestExchange([]string{"attestation"}, nil, "2026-10-22T07:38:40Z")
+				exchange["session_requests"].(map[string]any)["unattributed_requests"] = []any{testCapturedRequest(
+					"2026-10-22T07:38:00.000Z", "GET",
+					"/.well-known/openid-credential-issuer/issuers/"+
+						exchange["capture_session"].(map[string]any)["issuer_configuration_id"].(string),
+					nil, nil, nil,
+				)}
+				return exchange
+			}(),
+			params:  params(nil),
+			status:  StatusInconclusive,
+			message: "may be another client's",
+		},
+		{
 			name:    "absence was not observed long enough",
 			value:   noCredentialRequestExchange([]string{"attestation"}, []any{par}, "2026-10-22T07:38:01Z"),
 			params:  params(nil),

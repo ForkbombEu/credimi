@@ -32,7 +32,7 @@ evidence:
     from: pipeline.ap.proof-type-policies.outputs.attestation_only_exchange
 assertions:
 # eu-pid-attestation-only advertises only the attestation proof type. The Wallet must engage (it
-# fetched the issuer's metadata or sent a request of this session) and abort: a Credential Request
+# sent a request of this session, such as the fetch of its by-reference offer) and abort: a Credential Request
 # the issuer refused still fails the test. The source applies to a Wallet that uses jwt and not
 # attestation, read from the profile control issuance. The Wallet is left 15 s after its last
 # request to send a Credential Request anyway.

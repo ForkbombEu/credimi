@@ -2785,6 +2785,7 @@ steps:
       use: http-request
       with:
         body:
+            credential_offer_mode: credential_offer_uri
             evidence_mode: full
             flow: authorization_code
             issuer_configuration_id: eu-pid-attestation-only
@@ -2834,6 +2835,7 @@ steps:
       use: http-request
       with:
         body:
+            credential_offer_mode: credential_offer_uri
             evidence_mode: full
             flow: authorization_code
             issuer_configuration_id: eu-pid-jwt-proof-only
@@ -2883,6 +2885,7 @@ steps:
       use: http-request
       with:
         body:
+            credential_offer_mode: credential_offer_uri
             evidence_mode: full
             flow: authorization_code
             issuer_configuration_id: eu-pid-di-vp-only
