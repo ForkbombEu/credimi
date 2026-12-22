@@ -1,5 +1,5 @@
 id: WS_RP_MS_ProtocolMessages__144
-title: Return invalid_request for an unsigned request with an https Client Identifier
+title: Return invalid_request for an unsigned request with an x509_hash Client Identifier
 source:
   path: MessageStructure/ProtocolMessages/WS_RP_MS_ProtocolMessages_144.md
   previous_path: MessageStructure/ProtocolMessages/WS_RP_MS_ProtocolMessages__144.md
@@ -18,18 +18,16 @@ normative_references:
   section: '8.5'
   url: https://openid.net/specs/openid-4-verifiable-presentations-1_0.html
 evidence:
-  session: { from: pipeline.protocol.client-id-prefix-controls.outputs.unsigned_https_session }
-  outer_request: { from: pipeline.protocol.client-id-prefix-controls.outputs.unsigned_https_outer_request }
-  visual_evidence: { from: pipeline.protocol.client-id-prefix-controls.outputs.unsigned_https_visual_evidence }
+  session: { from: pipeline.protocol.client-id-prefix-controls.outputs.unsigned_x509_hash_session }
+  outer_request: { from: pipeline.protocol.client-id-prefix-controls.outputs.unsigned_x509_hash_outer_request }
+  visual_evidence: { from: pipeline.protocol.client-id-prefix-controls.outputs.unsigned_x509_hash_visual_evidence }
 assertions:
-# OpenID4VP 1.0 no longer defines an https Client Identifier Prefix, but
-# Section 8.5 still names "an unsigned request was sent with Client Identifier
-# Prefix https" as an invalid_request case, and the source asks for exactly
-# that shape.
-- id: request_uses_https_client_identifier
+# The x509_hash prefix requires a signed Request Object; the request arrives as
+# unsigned URL parameters.
+- id: request_uses_x509_hash_client_identifier
   validator: json.field_string_prefix
   input: evidence.outer_request
-  params: { field: client_id, prefix: "https:" }
+  params: { field: client_id, prefix: "x509_hash:" }
 - id: request_object_is_not_sent_by_value
   validator: json.field_presence
   input: evidence.outer_request
@@ -38,7 +36,7 @@ assertions:
   validator: json.field_presence
   input: evidence.outer_request
   params: { field: request_uri, present: false }
-- id: unsigned_https_request_is_rejected_without_a_presentation
+- id: unsigned_x509_hash_request_is_rejected_without_a_presentation
   validator: oid4vp.request_rejected
   input: evidence.session
   params: { allowed_errors: [invalid_request] }

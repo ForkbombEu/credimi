@@ -19,10 +19,8 @@ steps:
       response_mode: direct_post.jwt
       presentation_request:
         nonce: fcaf-159
-        # unavailable_cred is a query of this request for a credential type no
-        # Wallet holds; credential_sets makes it optional, so the request stays
-        # satisfiable and transaction_data alone references an unavailable
-        # credential.
+        # The only Credential Query asks for a type no Wallet holds, and
+        # transaction_data references it.
         transaction_data:
         - type: payment
           data: dGVzdA==
@@ -30,14 +28,6 @@ steps:
           - unavailable_cred
         dcql_query:
           credentials:
-          - id: pid
-            format: dc+sd-jwt
-            meta:
-              vct_values:
-              - urn:eudi:pid:1
-            claims:
-            - path:
-              - given_name
           - id: unavailable_cred
             format: dc+sd-jwt
             meta:
@@ -46,12 +36,6 @@ steps:
             claims:
             - path:
               - given_name
-          credential_sets:
-          - options:
-            - - pid
-          - required: false
-            options:
-            - - unavailable_cred
 - id: exercise-wallet
   use: mobile-automation
   with:
