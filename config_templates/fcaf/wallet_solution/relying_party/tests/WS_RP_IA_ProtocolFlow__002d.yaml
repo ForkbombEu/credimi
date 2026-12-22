@@ -36,8 +36,8 @@ assertions:
 # `post`. The retrieval assertion records the method the Wallet actually used,
 # which is the fact that refutes that precondition for this SUT; the
 # `fcaf.not_applicable` assertion carries the reason. Source ER3.1 (GET) is the
-# fallback branch; ER3.2 (Host header) and ER3.3 (the requested path without
-# query or fragment) describe the request shape whichever method the Wallet
+# fallback branch; ER3.2 (Host header) and ER3.3 (the requested path and query,
+# without fragment) describe the request shape whichever method the Wallet
 # uses, so the retrieval assertion checks both on the observed request
 # (raw.request_uri_http.target, recorded by Capture since 22/10/2026).
 - id: request_uri_is_retrieved_by_post_at_the_request_uri_path

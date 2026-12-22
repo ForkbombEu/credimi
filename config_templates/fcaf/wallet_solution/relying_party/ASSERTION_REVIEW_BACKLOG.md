@@ -16,8 +16,8 @@ aggregate pipeline. Listing it here means its assertions or its evidence are not
 yet trustworthy, not that it is absent from execution.
 
 Review baseline: the source mirror under
-`config_templates/fcaf_sources/wallet_solution/relying_party/` holds 621 distinct
-`WS_RP_*` sources against 617 Credimi definitions. The four sources without a
+`config_templates/fcaf_sources/wallet_solution/relying_party/` holds 619 distinct
+`WS_RP_*` sources against 615 Credimi definitions. The four sources without a
 definition are `WS_RP_SM_RpIntegrity__013c_UF`,
 `WS_RP_SM_TrustMechanisms__101`, `101b_UF`, `101c_UF` (blocked on Capture).
 Scenarios and probes now target `https://test-issuer-verifier.credimi.io`.
@@ -56,11 +56,6 @@ Undated observations below are from 14/10/2026, before the hostname change.
   `fcaf-present-same-credential-multiple-queries` may be replaceable by the
   generic share action `fcaf-engagement-haip-vp`, once a run shows their card
   taps are not needed for Share.
-- `WS_RP_IA_MainInteraction__043` runs on `fcaf-expect-no-matching-document`
-  as a stopgap (reference Wallet behaviour: RI-WALLET-032). Replace it with a
-  flow that follows the UI of a Wallet that sends the source's empty answer,
-  once one is available.
-
 ## Review
 
 - The section numbers in `normative_references` were not re-checked against
@@ -71,9 +66,6 @@ Undated observations below are from 14/10/2026, before the hostname change.
 
 - `WS_RP_UC_Presentation__004`: needs an independently controllable second
   device (cross-device transfer); the pipeline drives one device.
-- `WS_RP_IA_Supportive__006`: needs a deliberately resource-exhausted device
-  (out of RAM and disk) answering `wallet_unavailable`.
-
 ## Blocked on Capture
 
 Each entry names the input Capture does not supply; the test IDs listed with it
@@ -90,9 +82,6 @@ assert `fcaf.skipped` naming that input, unless stated otherwise.
   issuer at `/openid4vp/verifier-attestation-issuer/jwks.json`; a Wallet left
   without that configuration fails it. `verifier_attestation` sessions are
   deployed (probed 22/10/2026).
-- RS384 Request Object, and the intended algorithm being an open upstream
-  decision: `WS_RP_SM_RpIntegrity__032`,
-  `WS_RP_SM_RpIntegrity_CryptographicSignature_002`.
 - Multi-element `x5c` for `WS_RP_SM_RpIntegrity__016`, `018`, `020`: Capture
   serves the deployed certificate as a single-element `x5c` (leaf only,
   re-checked 14/10/2026) and `request_behavior.certificate_chain` only generates
