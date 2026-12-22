@@ -31,6 +31,9 @@ const (
 // other path.
 var suitePattern = regexp.MustCompile(`^[a-z0-9_]+/[a-z0-9_]+$`)
 
+// revisionPattern is the shape of a source revision, which names a directory.
+var revisionPattern = regexp.MustCompile(`^[0-9a-f]{40}$`)
+
 // reportSuite returns suite, or DefaultSuite when it is empty, and whether it
 // is a valid <sut>/<role> suite.
 func reportSuite(suite string) (string, bool) {
@@ -100,13 +103,20 @@ func LoadMaterials(suite, revision string, testIDs []string) (
 		}
 	}
 
-	if revision != "" && revision != previousRevision && revision != engine.SourceRevision {
-		return definitions, sources, append(warnings, "unknown FCAF source revision: "+revision)
-	}
 	sourceRoot, found := resolveProjectPath(sourceTemplates)
 	if !found {
 		warnings = append(warnings, "FCAF source root was not found")
 		return definitions, sources, warnings
+	}
+	// A revision newer than the first refresh and no longer current is known by
+	// its archive, which holds the sources that changed or went away since.
+	superseded := revision != "" && revision != previousRevision &&
+		revision != engine.SourceRevision
+	if superseded {
+		info, err := os.Stat(filepath.Join(sourceRoot, "archive", revision))
+		if !revisionPattern.MatchString(revision) || err != nil || !info.IsDir() {
+			return definitions, sources, append(warnings, "unknown FCAF source revision: "+revision)
+		}
 	}
 	for _, id := range testIDs {
 		definition, ok := definitions[id]
@@ -114,7 +124,7 @@ func LoadMaterials(suite, revision string, testIDs []string) (
 			continue
 		}
 		source := definition.Source
-		if revision != engine.SourceRevision && source.PreviousPath != "" {
+		if !superseded && revision != engine.SourceRevision && source.PreviousPath != "" {
 			source.Path = source.PreviousPath
 			source.Archived = true
 		}
@@ -123,9 +133,17 @@ func LoadMaterials(suite, revision string, testIDs []string) (
 			warnings = append(warnings, fmt.Sprintf("FCAF source path for %s is invalid", id))
 			continue
 		}
-		root := sourceRoot
+		root, pinned := sourceRoot, ""
 		if source.Archived {
-			root = filepath.Join(root, "archive", previousRevision)
+			pinned = previousRevision
+			root = filepath.Join(sourceRoot, "archive", pinned)
+		}
+		if superseded {
+			pinned = revision
+			archived := filepath.Join(sourceRoot, "archive", revision)
+			if _, err := os.Stat(filepath.Join(archived, suite, sourcePath)); err == nil {
+				root = archived
+			}
 		}
 		data, err := os.ReadFile(filepath.Join(root, suite, sourcePath))
 		if err != nil {
@@ -133,8 +151,8 @@ func LoadMaterials(suite, revision string, testIDs []string) (
 			continue
 		}
 		details := ParseSourceMarkdown(string(data))
-		if source.Archived {
-			details.URL = upstreamBlob + previousRevision + "/docs/fcaf/suts/" + suite + "/" + filepath.ToSlash(
+		if pinned != "" {
+			details.URL = upstreamBlob + pinned + "/docs/fcaf/suts/" + suite + "/" + filepath.ToSlash(
 				sourcePath,
 			)
 		} else {
