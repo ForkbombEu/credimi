@@ -188,6 +188,18 @@ func TestRequest(t *testing.T) {
 	require.Error(t, err)
 }
 
+// A control equal to its test would make a refusal of the tested property block
+// the test instead of failing it.
+func TestInheritanceControlsDifferFromTheirTest(t *testing.T) {
+	for _, number := range []string{"100", "101", "102", "103", "104", "105", "106", "107"} {
+		request, err := Request("WS_AP_MS_Metadata_" + number)
+		require.NoError(t, err)
+		control, err := Control("WS_AP_MS_Metadata_" + number)
+		require.NoError(t, err)
+		require.NotEqual(t, request, control, number)
+	}
+}
+
 func TestRenderingFixturesOnlyReferenceHostedDocuments(t *testing.T) {
 	placeholder := regexp.MustCompile(`\{\{(?:url|integrity):([a-z0-9_-]+)\}\}`)
 	for _, id := range renderingIDs {

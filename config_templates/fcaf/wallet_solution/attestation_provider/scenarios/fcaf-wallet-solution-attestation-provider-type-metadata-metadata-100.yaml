@@ -68,10 +68,6 @@ steps:
                             vct: '{{url:base}}'
                     child:
                         body:
-                            claims:
-                                - mandatory: true
-                                  path:
-                                    - attribute_A
                             extends: '{{url:base}}'
                             extends#integrity: '{{integrity:base}}'
                             vct: '{{url:child}}'

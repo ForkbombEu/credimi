@@ -64,7 +64,9 @@ func Control(id string) (map[string]any, error) {
 	claims := base["claims"].([]any)
 	switch id {
 	case "WS_AP_MS_Metadata_100", "WS_AP_MS_Metadata_104", "WS_AP_MS_Metadata_105":
-		// The requested document is already a valid control.
+		// Without the child's override the parent is inherited unchanged, so a
+		// Wallet that refuses only the override still stores this control.
+		delete(documents["child"].(map[string]any)["body"].(map[string]any), "claims")
 	case "WS_AP_MS_Metadata_101":
 		claims[len(claims)-1].(map[string]any)["mandatory"] = false
 	case "WS_AP_MS_Metadata_102", "WS_AP_MS_Metadata_103",
