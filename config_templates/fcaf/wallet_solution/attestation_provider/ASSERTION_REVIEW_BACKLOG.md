@@ -13,7 +13,7 @@ reason is in the test itself.
 
 Review baseline: the source mirror under
 `config_templates/fcaf_sources/wallet_solution/attestation_provider/` holds 186
-`WS_AP_*` sources, all with a Credimi definition. Of the definitions, 8 are
+`WS_AP_*` sources, all with a Credimi definition. Of the definitions, 9 are
 skipped.
 
 The scenarios `credential-defects`, `claim-edits`, `issuer-configurations`,
@@ -45,6 +45,8 @@ without a report they are inconclusive.
   `fcaf.skipped`: the source needs an HTTPS `iss` that resolves to an internal
   address and the connections recorded outside Capture, whose ledger cannot show
   that the Wallet connected to no other host.
+- An SD-JWT VC without `_sd_alg`: `WS_AP_SM_IssuerIntegrity_012`. Capture
+  declares `_sd_alg` in every credential it issues, `sha-256` included.
 - `WS_AP_MS_Metadata_021` needs an `iss` with host, port and path. It reports
   blocked while the deployment's issuer base URL has no port.
 - A JPEG data URI above the Wallet's maximum in an issued credential:

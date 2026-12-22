@@ -18,7 +18,7 @@ steps:
   # One PID SD-JWT VC issuance for the credential-format, metadata, issuer
   # integrity and provisioning tests. The default credential satisfies the cases
   # that only need a well-formed, validly signed SD-JWT VC to be accepted
-  # (Metadata_009, IssuerIntegrity_003a and _012, UC_Provisioning_001). The other
+  # (Metadata_009, IssuerIntegrity_003a, UC_Provisioning_001). The other
   # tests of these families either have their own scenarios (credential-defects,
   # claim-edits) or are skip-defined, because they need Type Metadata, JWT VC
   # Issuer Metadata or an oversized claim the default PID cannot carry.
