@@ -273,17 +273,13 @@ func proofCarriesKeyAttestation(proof map[string]any) bool {
 // the Credential Configuration the session requested, or a blocked result when
 // the metadata does not state it (the source's precondition 8).
 func advertisedJWTProofAlgs(exchange oid4vciExchange) ([]string, *Result) {
-	metadata, known := exchange.metadata["issuer_metadata"]
-	if !known {
+	if _, known := exchange.metadata["issuer_metadata"]; !known {
 		return nil, &Result{
 			Status:  StatusBlocked,
 			Message: "the exchange has no issuer_metadata, so the advertised proof algorithms are not evidenced",
 		}
 	}
-	configurations, _ := metadata["credential_configurations_supported"].(map[string]any)
-	configurationID, _ := exchange.session["credential_configuration_id"].(string)
-	configuration, _ := configurations[configurationID].(map[string]any)
-	proofTypes, _ := configuration["proof_types_supported"].(map[string]any)
+	configurationID, proofTypes := issuerProofTypes(exchange)
 	jwt, _ := proofTypes["jwt"].(map[string]any)
 	values, _ := jwt["proof_signing_alg_values_supported"].([]any)
 	if len(values) == 0 {

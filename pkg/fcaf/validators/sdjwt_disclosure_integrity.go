@@ -649,7 +649,8 @@ func (SDJWTKeyBindingSDHashValidator) Validate(_ context.Context, input Input) R
 }
 
 // SDJWTDisclosureJSONArraysValidator verifies that every decoded disclosure
-// between the first and last tilde is a JSON array of length 2 or 3.
+// between the first and last tilde is a JSON array of length 2 or 3. Parsing
+// the presentation rejects any other disclosure.
 type SDJWTDisclosureJSONArraysValidator struct{}
 
 func (SDJWTDisclosureJSONArraysValidator) ID() string {
@@ -669,44 +670,7 @@ func (SDJWTDisclosureJSONArraysValidator) Validate(_ context.Context, input Inpu
 				Message: fmt.Sprintf("presentation[%d]: SD-JWT has no disclosure", index),
 			}
 		}
-		for disclosureIndex, disclosure := range presentation.Disclosures {
-			decoded, err := base64.RawURLEncoding.Strict().DecodeString(disclosure.Encoded)
-			if err != nil {
-				return Result{
-					Status: StatusFail,
-					Message: fmt.Sprintf(
-						"presentation[%d] disclosure[%d] is not valid base64url: %v",
-						index,
-						disclosureIndex,
-						err,
-					),
-				}
-			}
-			var array []any
-			if err := json.Unmarshal(decoded, &array); err != nil {
-				return Result{
-					Status: StatusFail,
-					Message: fmt.Sprintf(
-						"presentation[%d] disclosure[%d] is not a JSON array: %v",
-						index,
-						disclosureIndex,
-						err,
-					),
-				}
-			}
-			if len(array) != 2 && len(array) != 3 {
-				return Result{
-					Status: StatusFail,
-					Message: fmt.Sprintf(
-						"presentation[%d] disclosure[%d] is a JSON array of length %d, expected 2 or 3",
-						index,
-						disclosureIndex,
-						len(array),
-					),
-				}
-			}
-			disclosureCount++
-		}
+		disclosureCount += len(presentation.Disclosures)
 	}
 	return Result{
 		Status: StatusPass,

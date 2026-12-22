@@ -140,21 +140,27 @@ func (OID4VCIProofTypeUsedValidator) Validate(ctx context.Context, input Input) 
 	}
 }
 
+// issuerProofTypes returns the proof_types_supported the issuer advertises for
+// the Credential Configuration the session requested, and that configuration's id.
+func issuerProofTypes(exchange oid4vciExchange) (string, map[string]any) {
+	configurations, _ := exchange.metadata["issuer_metadata"]["credential_configurations_supported"].(map[string]any)
+	configurationID, _ := exchange.session["credential_configuration_id"].(string)
+	configuration, _ := configurations[configurationID].(map[string]any)
+	proofTypes, _ := configuration["proof_types_supported"].(map[string]any)
+	return configurationID, proofTypes
+}
+
 // advertisedProofTypes returns the sorted proof types the metadata advertises
 // for the requested configuration, or a blocked result when the metadata does
 // not state them or a type lacks its key_attestations_required object.
 func advertisedProofTypes(exchange oid4vciExchange) ([]string, *Result) {
-	metadata, known := exchange.metadata["issuer_metadata"]
-	if !known {
+	if _, known := exchange.metadata["issuer_metadata"]; !known {
 		return nil, &Result{
 			Status:  StatusBlocked,
 			Message: "the exchange has no issuer_metadata, so the advertised proof types are not evidenced",
 		}
 	}
-	configurations, _ := metadata["credential_configurations_supported"].(map[string]any)
-	configurationID, _ := exchange.session["credential_configuration_id"].(string)
-	configuration, _ := configurations[configurationID].(map[string]any)
-	proofTypes, _ := configuration["proof_types_supported"].(map[string]any)
+	configurationID, proofTypes := issuerProofTypes(exchange)
 	if len(proofTypes) == 0 {
 		return nil, &Result{
 			Status: StatusBlocked,

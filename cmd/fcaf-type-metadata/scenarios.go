@@ -116,15 +116,8 @@ func writePathScenarios() error {
 		if err != nil {
 			return err
 		}
-		edits, _ := fixture["claim_edits"].(map[string]any)
-		if edits == nil {
-			edits = map[string]any{}
-			fixture["claim_edits"] = edits
-		}
-		sets, _ := edits["set"].([]any)
-		edits["set"] = append(sets, map[string]any{
-			"name": "document_number", "value": "CREDIMI-FCAF-METADATA-" + tc.number, "sd": true,
-		})
+		withDocumentNumber(fixture, "CREDIMI-FCAF-METADATA-"+tc.number)
+		edits := fixture["claim_edits"]
 		// Accepting document cases are their own control: the Wallet either takes the
 		// served documents or it does not.
 		noControl := tc.positive && documentCase(tc.id)

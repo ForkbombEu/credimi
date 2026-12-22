@@ -376,17 +376,13 @@ func (OID4VCINoCredentialRequestValidator) Validate(_ context.Context, input Inp
 // requireAdvertisedProofTypes returns a blocked result unless the metadata
 // advertises exactly the want proof types for the session's configuration.
 func requireAdvertisedProofTypes(exchange oid4vciExchange, want []string) *Result {
-	metadata, known := exchange.metadata["issuer_metadata"]
-	if !known {
+	if _, known := exchange.metadata["issuer_metadata"]; !known {
 		return &Result{
 			Status:  StatusBlocked,
 			Message: "the exchange has no issuer_metadata, so the advertised proof types are not evidenced",
 		}
 	}
-	configurations, _ := metadata["credential_configurations_supported"].(map[string]any)
-	configurationID, _ := exchange.session["credential_configuration_id"].(string)
-	configuration, _ := configurations[configurationID].(map[string]any)
-	proofTypes, _ := configuration["proof_types_supported"].(map[string]any)
+	configurationID, proofTypes := issuerProofTypes(exchange)
 	advertised := make([]string, 0, len(proofTypes))
 	for name := range proofTypes {
 		advertised = append(advertised, name)
