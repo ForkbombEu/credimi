@@ -1665,7 +1665,7 @@ steps:
                                 - urn:eudi:pid:1
                 nonce: dc-api-unsigned
             request_delivery: plain
-            response_mode: dc_api
+            response_mode: dc_api.jwt
             response_type: vp_token
         expected_status: 201
         headers:
@@ -11148,83 +11148,6 @@ steps:
         expected_status: 200
         method: GET
         url: ${fixture.verifier_url}/openid4vp/sessions/${{ dcql-protocol-messages-159-fd92371b-create-capture-session.outputs.body.session_id }}/request
-    - continue_on_error: true
-      id: dcql-protocol-messages-185-62f7342c-create-capture-session
-      use: http-request
-      with:
-        body:
-            presentation_request:
-                dcql_query:
-                    credentials:
-                        - claims:
-                            - path:
-                                - given_name
-                          format: dc+sd-jwt
-                          id: pid
-                          meta:
-                            vct_values:
-                                - urn:eudi:pid:1
-                          require_cryptographic_holder_binding: false
-                nonce: fcaf-185
-                transaction_data:
-                    - credential_ids:
-                        - pid
-                      data: dGVzdA==
-                      type: payment
-            response_mode: direct_post.jwt
-        expected_status: 201
-        headers:
-            Content-Type: application/json
-        method: POST
-        url: ${fixture.verifier_url}/openid4vp/sessions
-    - continue_on_error: true
-      id: dcql-protocol-messages-185-62f7342c-exercise-wallet-issue-pid-session
-      linked_to: dcql-protocol-messages-185-62f7342c-create-capture-session
-      use: http-request
-      with:
-        body:
-            credential_configuration_id: urn:eu.europa.ec.eudi:pid:1.sd-jwt.key-attestation-required
-            issuer_configuration_id: eu-pid-device-bound
-        expected_status: 201
-        headers:
-            Content-Type: application/json
-        method: POST
-        url: ${fixture.verifier_url}/sessions
-    - continue_on_error: true
-      id: dcql-protocol-messages-185-62f7342c-exercise-wallet
-      linked_to: dcql-protocol-messages-185-62f7342c-exercise-wallet-issue-pid-session
-      use: mobile-automation
-      with:
-        actions:
-            - id: fcaf-1/eudiw-beta-wallet/fcaf-reset-and-onboard
-            - id: fcaf-1/eudiw-beta-wallet/fcaf-issue-pid
-              parameters:
-                deeplink: ${{ dcql-protocol-messages-185-62f7342c-exercise-wallet-issue-pid-session.outputs.body.deeplink }}
-            - id: fcaf-1/eudiw-beta-wallet/fcaf-expect-request-rejected
-              parameters:
-                deeplink: ${{ dcql-protocol-messages-185-62f7342c-create-capture-session.outputs.body.deeplink }}
-        version_id: installed_from_external_source
-    - continue_on_error: true
-      id: dcql-protocol-messages-185-62f7342c-exercise-wallet-issue-pid-fetch
-      use: http-request
-      with:
-        expected_status: 200
-        method: GET
-        url: ${fixture.verifier_url}/sessions/${{ dcql-protocol-messages-185-62f7342c-exercise-wallet-issue-pid-session.outputs.body.session_id }}
-    - continue_on_error: true
-      id: dcql-protocol-messages-185-62f7342c-fetch-capture-session
-      use: http-request
-      with:
-        expected_status: 200
-        method: GET
-        url: ${fixture.verifier_url}/openid4vp/sessions/${{ dcql-protocol-messages-185-62f7342c-create-capture-session.outputs.body.session_id }}
-    - continue_on_error: true
-      id: dcql-protocol-messages-185-62f7342c-fetch-signed-request-object
-      use: http-request
-      with:
-        expected_status: 200
-        method: GET
-        url: ${fixture.verifier_url}/openid4vp/sessions/${{ dcql-protocol-messages-185-62f7342c-create-capture-session.outputs.body.session_id }}/request
     - continue_on_error: true
       id: dcql-protocol-messages-196-f8d26f49-create-capture-session
       use: http-request
@@ -25600,11 +25523,6 @@ steps:
                     dcql_exchange: ${{ dcql-protocol-messages-159-fd92371b-fetch-capture-session.outputs.body | optional }}
                     request_object: ${{ dcql-protocol-messages-159-fd92371b-fetch-signed-request-object.outputs.body | optional }}
                     visual_evidence: ${{ dcql-protocol-messages-159-fd92371b-exercise-wallet.outputs.flow_output.maestro_screenshot_urls | optional }}
-            pipeline.dcql.protocol-messages-185:
-                output:
-                    dcql_exchange: ${{ dcql-protocol-messages-185-62f7342c-fetch-capture-session.outputs.body | optional }}
-                    request_object: ${{ dcql-protocol-messages-185-62f7342c-fetch-signed-request-object.outputs.body | optional }}
-                    visual_evidence: ${{ dcql-protocol-messages-185-62f7342c-exercise-wallet.outputs.flow_output.maestro_screenshot_urls | optional }}
             pipeline.dcql.protocol-messages-196:
                 output:
                     dcql_exchange: ${{ dcql-protocol-messages-196-f8d26f49-fetch-capture-session.outputs.body | optional }}

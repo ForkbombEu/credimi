@@ -190,7 +190,7 @@ steps:
     headers:
       Content-Type: application/json
     body:
-      response_mode: dc_api
+      response_mode: dc_api.jwt
       request_delivery: plain
       response_type: vp_token
       presentation_request:

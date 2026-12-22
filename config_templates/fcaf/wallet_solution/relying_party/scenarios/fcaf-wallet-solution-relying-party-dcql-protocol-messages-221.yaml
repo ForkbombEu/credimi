@@ -59,6 +59,7 @@ steps:
     test_ids:
     - WS_RP_MS_ProtocolMessages_221
     - WS_RP_MS_ProtocolMessages_183
+    - WS_RP_MS_ProtocolMessages_185
     suite: wallet_solution/relying_party
     pipeline_outputs:
       pipeline.dcql.protocol-messages-221:

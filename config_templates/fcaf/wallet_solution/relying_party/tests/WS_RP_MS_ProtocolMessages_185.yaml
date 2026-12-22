@@ -23,40 +23,18 @@ normative_references:
   url: https://openid.net/specs/openid-4-verifiable-presentations-1_0.html
 evidence:
   dcql_exchange:
-    from: pipeline.dcql.protocol-messages-185.outputs.dcql_exchange
+    from: pipeline.dcql.protocol-messages-221.outputs.dcql_exchange
   request_object:
-    from: pipeline.dcql.protocol-messages-185.outputs.request_object
+    from: pipeline.dcql.protocol-messages-221.outputs.request_object
   visual_evidence:
-    from: pipeline.dcql.protocol-messages-185.outputs.visual_evidence
+    from: pipeline.dcql.protocol-messages-221.outputs.visual_evidence
 assertions:
-# The source applies to a transaction_data type the Wallet supports according to its ICS; the suite defines no such type
-# (see WS_RP_MS_ProtocolMessages__154), so the entry uses an arbitrary payment type.
-- id: delivered_query_disables_cryptographic_holder_binding
-  validator: oid4vp.request_object_member
-  input: evidence.request_object
-  params:
-    pointer: /dcql_query/credentials/0/require_cryptographic_holder_binding
-    equals: false
-- id: delivered_request_carries_transaction_data
-  validator: jwt.payload_field_presence
-  input: evidence.request_object
-  params:
-    field: transaction_data
-    present: true
-- id: delivered_transaction_data_references_the_query
-  validator: oid4vp.transaction_data_credential_ids_match_dcql
-  input: evidence.request_object
-- id: request_is_rejected_without_a_presentation
-  validator: oid4vp.request_rejected
+- id: transaction_data_without_holder_binding_is_rejected
+  validator: fcaf.skipped
   input: evidence.dcql_exchange
   params:
-    allowed_errors:
-    - invalid_request
-    - invalid_transaction_data
-- id: visual_evidence_is_stored
-  validator: evidence.screenshot_named
-  input: evidence.visual_evidence
-  params:
-    name: request-refused
+    reason: needs a transaction_data type supported by the Wallet's ICS. The Wallet's supported
+      transaction data types are not available as evidence; an unsupported type is refused whatever
+      the holder binding flag says, so it would not isolate the required defect
 verdict:
   pass_when: all_assertions_pass
