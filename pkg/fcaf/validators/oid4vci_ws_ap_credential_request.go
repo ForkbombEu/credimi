@@ -195,6 +195,14 @@ func (OID4VCIProofAlgInMetadataValidator) Validate(_ context.Context, input Inpu
 	}
 	raw, _ := exchange.session["raw"].(map[string]any)
 	proofs, _ := raw["credential_request_proofs"].(map[string]any)
+	// A Wallet using another proof type records its proofs under that type. None at
+	// all means the run never got as far as a Credential Request.
+	if !hasProof(proofs) {
+		return Result{
+			Status:  StatusBlocked,
+			Message: "the session recorded no Credential Request proof",
+		}
+	}
 	jwts, _ := proofs["jwt"].([]any)
 	var attested []map[string]any
 	for _, entry := range jwts {
@@ -241,6 +249,15 @@ func (OID4VCIProofAlgInMetadataValidator) Validate(_ context.Context, input Inpu
 			len(attested),
 		),
 	}
+}
+
+func hasProof(proofs map[string]any) bool {
+	for _, entries := range proofs {
+		if list, ok := entries.([]any); ok && len(list) > 0 {
+			return true
+		}
+	}
+	return false
 }
 
 func proofCarriesKeyAttestation(proof map[string]any) bool {

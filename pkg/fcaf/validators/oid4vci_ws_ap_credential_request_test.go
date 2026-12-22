@@ -98,8 +98,13 @@ func TestOID4VCIProofAlgInMetadataValidator(t *testing.T) {
 	}{
 		{"advertised algorithm", build(attested("ES256"), []any{"ES256"}), StatusPass, ""},
 		{"algorithm not advertised", build(attested("ES384"), []any{"ES256"}), StatusFail, `"ES384"`},
-		{"no jwt proof", build(map[string]any{}, []any{"ES256"}), StatusNotApplicable, "no jwt proof"},
-		{"no proofs recorded", build(nil, []any{"ES256"}), StatusNotApplicable, "no jwt proof"},
+		{
+			"attestation proof instead",
+			build(map[string]any{"attestation": []any{map[string]any{}}}, []any{"ES256"}),
+			StatusNotApplicable, "no jwt proof",
+		},
+		{"empty proofs", build(map[string]any{}, []any{"ES256"}), StatusBlocked, "recorded no Credential Request proof"},
+		{"no proofs recorded", build(nil, []any{"ES256"}), StatusBlocked, "recorded no Credential Request proof"},
 		{
 			"jwt proof without key attestation",
 			build(map[string]any{"jwt": []any{map[string]any{"header": map[string]any{"alg": "RS256"}}}}, []any{"ES256"}),
