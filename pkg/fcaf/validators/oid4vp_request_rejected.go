@@ -17,6 +17,8 @@ import (
 // interaction after retrieving the request is compliant, so silence passes;
 // a session the Wallet never engaged with is blocked, not passed.
 //
+//   - discontinue_before_retrieval: the source lets the Wallet refuse from the
+//     link alone, so a session whose Request Object was never fetched passes.
 //   - allowed_errors: when the Wallet sent an error code, it must be one of these.
 //   - no_encrypted_response: the Wallet must not post an encrypted (direct_post.jwt)
 //     response, which would mean it used a verifier key the source makes unusable.
@@ -30,6 +32,8 @@ func (OID4VPRequestRejectedValidator) Validate(_ context.Context, input Input) R
 		AllowedErrors       []string `json:"allowed_errors"`
 		NoEncryptedResponse bool     `json:"no_encrypted_response"`
 		NoResponse          bool     `json:"no_response"`
+		// The defect is visible in the link, so fetching it is not required.
+		DiscontinueBeforeRetrieval bool `json:"discontinue_before_retrieval"`
 		// A Wallet that supports this format is outside the source's applicability.
 		NotApplicableWhenWalletSupportsFormat string `json:"not_applicable_when_wallet_supports_format"`
 	}](input.Params)
@@ -48,7 +52,7 @@ func (OID4VPRequestRejectedValidator) Validate(_ context.Context, input Input) R
 			return Result{Status: StatusNotApplicable, Message: reason}
 		}
 	}
-	return guardWalletEngagement(session, withWalletOutcome(
+	result := withWalletOutcome(
 		session,
 		judgeRequestRejected(
 			session,
@@ -56,7 +60,11 @@ func (OID4VPRequestRejectedValidator) Validate(_ context.Context, input Input) R
 			params.NoEncryptedResponse,
 			params.NoResponse,
 		),
-	))
+	)
+	if params.DiscontinueBeforeRetrieval {
+		return result
+	}
+	return guardWalletEngagement(session, result)
 }
 
 func judgeRequestRejected(

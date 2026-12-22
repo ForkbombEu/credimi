@@ -47,6 +47,12 @@ func TestOID4VPRequestRejectedValidator(t *testing.T) {
 			map[string]any{"no_response": true},
 			StatusBlocked,
 		},
+		{
+			"never retrieved passes when the link alone is refusable",
+			neverRetrievedSession(nil),
+			map[string]any{"discontinue_before_retrieval": true},
+			StatusPass,
+		},
 		{"presentation returned", retrievedSessionWithPresentation(nil, "pid"), nil, StatusFail},
 		{
 			"any response when none is allowed",
