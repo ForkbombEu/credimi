@@ -130,7 +130,11 @@ export type FcafRunStep = {
 			/** The Maestro command it failed at; absent when it failed without one. */
 			failed_command?: string;
 	  }
-	| { status: 'not_run'; not_run_reason: FcafNotRunReason }
+	| {
+			status: 'not_run';
+			/** Absent in reports stored before Credimi recorded why a step did not run. */
+			not_run_reason?: FcafNotRunReason;
+	  }
 );
 
 /** A role's action in the wallet's last FCAF pipeline. */

@@ -177,7 +177,9 @@ export function runStepFacts(step: FcafRunStep) {
 		action:
 			step.status === 'failing'
 				? step.failed_command || m.Fcaf_step_no_command()
-				: NOT_RUN_REASON_LABELS[step.not_run_reason](),
+				: step.not_run_reason
+					? NOT_RUN_REASON_LABELS[step.not_run_reason]()
+					: m.Fcaf_not_run(),
 		wallet: step.wallet ? WALLET_LABELS[step.wallet]() : ''
 	};
 }

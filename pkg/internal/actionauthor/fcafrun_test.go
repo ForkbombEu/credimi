@@ -28,6 +28,46 @@ import (
 	"github.com/stretchr/testify/require"
 )
 
+// Reports keep the values of the code that wrote them: older ones lack a not-run reason, and a
+// renamed value must not reach the coverage sheet.
+func TestStoredStepOutcomeKeepsKnownValues(t *testing.T) {
+	for _, tc := range []struct {
+		name         string
+		stored, want FCAFStepOutcome
+	}{
+		{
+			name: "current values stay",
+			stored: FCAFStepOutcome{
+				Status: FCAFRunNotRun, NotRunReason: FCAFNotRunEarlierAction, Wallet: "silent",
+			},
+			want: FCAFStepOutcome{
+				Status: FCAFRunNotRun, NotRunReason: FCAFNotRunEarlierAction, Wallet: "silent",
+			},
+		},
+		{
+			name:   "older report without a reason",
+			stored: FCAFStepOutcome{Status: FCAFRunNotRun},
+			want:   FCAFStepOutcome{Status: FCAFRunNotRun},
+		},
+		{
+			name:   "unknown values",
+			stored: FCAFStepOutcome{Status: "skipped", NotRunReason: "gone", Wallet: "refused"},
+			want:   FCAFStepOutcome{Status: FCAFRunNotRun},
+		},
+		{
+			name:   "a reason only for a step that did not run",
+			stored: FCAFStepOutcome{Status: FCAFRunFailing, NotRunReason: FCAFNotRunNotReached},
+			want:   FCAFStepOutcome{Status: FCAFRunFailing},
+		},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			got := tc.stored
+			got.keepKnownValues()
+			assert.Equal(t, tc.want, got)
+		})
+	}
+}
+
 const fcafRunPrefix = "acme/wallet/"
 
 func fcafRunStep(id string, linkedTo string, with map[string]any) pipeline.StepDefinition {
