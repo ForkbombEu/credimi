@@ -184,6 +184,12 @@ describe('runStepFacts', () => {
 		});
 	});
 
+	it('says a step did not run when an older report gives no reason', () => {
+		expect(
+			runStepFacts({ test_ids: [], fixture_id: 'f', scenario: 'Alpha', status: 'not_run' })
+		).toEqual({ action: 'Not run', wallet: '' });
+	});
+
 	it('gives the reason a step did not run', () => {
 		expect(
 			runStepFacts({
