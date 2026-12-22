@@ -247,13 +247,7 @@ func parseRawSDJWTPresentation(token string) (rawSDJWTPresentation, error) {
 		presentation.SDJWT = strings.TrimSuffix(token, last)
 	}
 
-	byDigest := make(map[string]rawSDJWTDisclosure, disclosureEnd-1)
-	disclosures := segments[1:disclosureEnd]
-	seen := make(map[string]int, len(disclosures))
-	for _, segment := range disclosures {
-		seen[segment]++
-	}
-	for index, segment := range disclosures {
+	for index, segment := range segments[1:disclosureEnd] {
 		if segment == "" {
 			return rawSDJWTPresentation{}, fmt.Errorf(
 				"SD-JWT disclosure[%d] is empty",
@@ -268,36 +262,44 @@ func parseRawSDJWTPresentation(token string) (rawSDJWTPresentation, error) {
 				err,
 			)
 		}
+		presentation.Disclosures = append(presentation.Disclosures, disclosure)
+	}
+	return presentation, nil
+}
+
+// checkSDJWTDisclosureReferences applies the RFC 9901 section 7.1 rules that
+// only the disclosure integrity check asks for: the other validators read a
+// presentation that breaks them.
+func checkSDJWTDisclosureReferences(presentation rawSDJWTPresentation) error {
+	byDigest := make(map[string]rawSDJWTDisclosure, len(presentation.Disclosures))
+	seen := make(map[string]int, len(presentation.Disclosures))
+	for _, disclosure := range presentation.Disclosures {
+		seen[disclosure.Encoded]++
+	}
+	for _, disclosure := range presentation.Disclosures {
 		if _, exists := byDigest[disclosure.Digest]; exists {
-			return rawSDJWTPresentation{}, fmt.Errorf(
+			return fmt.Errorf(
 				"duplicate SD-JWT disclosure for claim %q repeated %d times",
 				disclosure.Name,
-				seen[segment],
+				seen[disclosure.Encoded],
 			)
 		}
 		byDigest[disclosure.Digest] = disclosure
-		presentation.Disclosures = append(presentation.Disclosures, disclosure)
 	}
 
 	used := map[string]struct{}{}
-	reconstructed, err := reconstructRawSDJWT(payload, byDigest, used)
-	if err != nil {
-		return rawSDJWTPresentation{}, err
+	if _, err := reconstructRawSDJWT(presentation.IssuerPayload, byDigest, used); err != nil {
+		return err
 	}
-	claims, ok := reconstructed.(map[string]any)
-	if !ok {
-		return rawSDJWTPresentation{}, errors.New("SD-JWT issuer payload is not an object")
-	}
-	delete(claims, "_sd_alg")
 	for _, disclosure := range presentation.Disclosures {
 		if _, ok := used[disclosure.Digest]; !ok {
-			return rawSDJWTPresentation{}, fmt.Errorf(
+			return fmt.Errorf(
 				"disclosure digest is not referenced by the SD-JWT: claim %q",
 				disclosure.Name,
 			)
 		}
 	}
-	return presentation, nil
+	return nil
 }
 
 func parseRawSDJWTDisclosure(
@@ -741,6 +743,12 @@ func (SDJWTDisclosureIntegrityValidator) Validate(_ context.Context, input Input
 					"presentation[%d]: SD-JWT presentation contains no disclosures",
 					index,
 				),
+			}
+		}
+		if err := checkSDJWTDisclosureReferences(presentation); err != nil {
+			return Result{
+				Status:  StatusFail,
+				Message: fmt.Sprintf("presentation[%d]: %v", index, err),
 			}
 		}
 		algorithms = append(algorithms, presentation.DigestAlgorithm)

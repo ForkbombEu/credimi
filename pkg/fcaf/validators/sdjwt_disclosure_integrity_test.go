@@ -476,3 +476,14 @@ func TestSDJWTDisclosureIntegrityValidatorChecksHashAlgorithmAndReferences(t *te
 		})
 	}
 }
+
+func TestSDJWTIntegrityRulesDoNotFailOtherSDJWTChecks(t *testing.T) {
+	segment, _ := rawTestDisclosure(t, "sha-256", "salt", "given_name", "Mario")
+	token := rawTestSDJWT(t, map[string]any{"vct": "urn:eudi:pid:1"}, segment, segment)
+
+	integrity := SDJWTDisclosureIntegrityValidator{}.Validate(t.Context(), Input{Value: token})
+	require.Equal(t, StatusFail, integrity.Status, integrity.Message)
+
+	arrays := SDJWTDisclosureJSONArraysValidator{}.Validate(t.Context(), Input{Value: token})
+	require.Equal(t, StatusPass, arrays.Status, arrays.Message)
+}
