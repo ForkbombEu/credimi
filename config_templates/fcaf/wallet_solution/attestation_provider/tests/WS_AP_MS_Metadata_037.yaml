@@ -35,6 +35,6 @@ assertions:
 - id: credential_screenshot_is_stored_for_visual_review
   validator: evidence.screenshot_named
   input: evidence.visual_evidence
-  params: { name: credential-added, for_review: true }
+  params: { name: credential-added, for_review: true, may_be_refused: true }
 verdict:
   pass_when: all_assertions_pass

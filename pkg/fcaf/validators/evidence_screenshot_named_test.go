@@ -66,6 +66,12 @@ func TestEvidenceScreenshotNamedValidator(t *testing.T) {
 			wantStatus: StatusInconclusive,
 		},
 		{
+			name:       "a missing screen the source does not require is not a fail",
+			params:     map[string]any{"name": "credential-added", "may_be_refused": true},
+			value:      []any{noMatchTerminalURL},
+			wantStatus: StatusInconclusive,
+		},
+		{
 			name:       "ignores a query string",
 			params:     map[string]any{"name": "expect-no-matching-document"},
 			value:      []any{noMatchTerminalQueryURL},
