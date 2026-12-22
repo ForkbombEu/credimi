@@ -29,7 +29,13 @@ func TestImplementationInventoryMatchesCatalog(t *testing.T) {
 		tests, err := LoadTests(dir)
 		require.NoError(t, err)
 		for id, test := range tests {
-			source := filepath.ToSlash(filepath.Join("wallet_solution", filepath.Base(filepath.Dir(dir)), test.Source.Path))
+			source := filepath.ToSlash(
+				filepath.Join(
+					"wallet_solution",
+					filepath.Base(filepath.Dir(dir)),
+					test.Source.Path,
+				),
+			)
 			require.NotContains(t, implemented, source, "duplicate catalog source")
 			implemented[source] = id
 		}
