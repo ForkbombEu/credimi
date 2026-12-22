@@ -12,7 +12,7 @@ applicability:
   issuance_flow: authorization_code
 normative_references:
 - title: ETSI TS 119 472-3
-  section: '4.6'
+  section: '4.1'
 - title: OpenID4VC High Assurance Interoperability Profile 1.0
   section: '4'
   url: https://openid.net/specs/openid4vc-high-assurance-interoperability-profile-1_0.html
