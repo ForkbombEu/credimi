@@ -18,7 +18,8 @@ import (
 //   - metadata: "both" when the configuration advertises jwt and attestation,
 //     "only" when it advertises just that type; each advertised type must carry
 //     a key_attestations_required object. A configuration that differs is the
-//     harness setup, so the result is blocked.
+//     harness setup, so the result is blocked. "only" needs the exchange's
+//     profile_control to tell which type the Wallet uses.
 //
 // The source applies to a Wallet that uses the stated type, so a Wallet that
 // used the other type is not applicable; one that used both fails. Every proof
@@ -65,22 +66,14 @@ func (OID4VCIProofTypeUsedValidator) Validate(ctx context.Context, input Input) 
 			),
 		}
 	}
-	// With a profile_control (an issuance of the same Wallet on an issuer that
+	// With profile_control (an issuance of the same Wallet on an issuer that
 	// advertises both types) the source's profile is decided before the proofs
 	// of this issuance are read: a Wallet of the other profile aborts on an
 	// issuer that advertises only the type it does not use, and that is no
 	// failure of this test.
-	if control, ok := issuerSessionOf(exchange.object["profile_control"]); ok &&
-		exchange.object["profile_control"] != nil {
-		if used := usedProofTypes(control); len(used) > 0 && !used[params.Type] {
-			return Result{
-				Status: StatusNotApplicable,
-				Message: fmt.Sprintf(
-					"the Wallet uses the %v proof type; the source applies to a Wallet that uses %s",
-					proofTypeNames(used),
-					params.Type,
-				),
-			}
+	if params.Metadata == "only" {
+		if result := walletProfileApplies(exchange, params.Type); result != nil {
+			return *result
 		}
 	}
 	raw, _ := exchange.session["raw"].(map[string]any)

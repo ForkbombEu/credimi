@@ -35,6 +35,12 @@ func TestOID4VCIProofTypeUsedValidator(t *testing.T) {
 		}
 		return exchange
 	}
+	withControl := func(exchange map[string]any, types map[string]any) map[string]any {
+		exchange["profile_control"] = map[string]any{
+			"raw": map[string]any{"credential_request_proofs": types},
+		}
+		return exchange
+	}
 	required := map[string]any{"key_attestations_required": map[string]any{}}
 	both := map[string]any{"jwt": required, "attestation": required}
 	onlyJWT := map[string]any{"jwt": required}
@@ -50,7 +56,10 @@ func TestOID4VCIProofTypeUsedValidator(t *testing.T) {
 		{"attestation used when both are advertised", build(both, map[string]any{"attestation": attestation}), map[string]any{"type": "attestation", "metadata": "both"}, StatusPass, ""},
 		{"proof without a nonce", build(both, map[string]any{"jwt": jwtProof(map[string]any{})}), map[string]any{"type": "jwt", "metadata": "both"}, StatusFail, "carries no nonce"},
 		{"proof with a nonce the Nonce Endpoint never returned", build(both, map[string]any{"jwt": jwtProof(map[string]any{"nonce": "stale"})}), map[string]any{"type": "jwt", "metadata": "both"}, StatusFail, "not the c_nonce"},
-		{"jwt only, jwt used", build(onlyJWT, map[string]any{"jwt": attestedJWT}), map[string]any{"type": "jwt", "metadata": "only"}, StatusPass, ""},
+		{"jwt only, jwt used", withControl(build(onlyJWT, map[string]any{"jwt": attestedJWT}), map[string]any{"jwt": attestedJWT}), map[string]any{"type": "jwt", "metadata": "only"}, StatusPass, ""},
+		{"jwt only, attestation Wallet aborts", withControl(build(onlyJWT, nil), map[string]any{"attestation": attestation}), map[string]any{"type": "jwt", "metadata": "only"}, StatusNotApplicable, "uses the jwt proof type"},
+		{"jwt only, control records no proof", withControl(build(onlyJWT, nil), nil), map[string]any{"type": "jwt", "metadata": "only"}, StatusBlocked, "profile is unknown"},
+		{"jwt only, no control", build(onlyJWT, nil), map[string]any{"type": "jwt", "metadata": "only"}, StatusBlocked, "no profile_control"},
 		{"jwt proof without key attestation", build(both, map[string]any{"jwt": []any{map[string]any{"header": map[string]any{"alg": "ES256"}}}}), map[string]any{"type": "jwt", "metadata": "both"}, StatusFail, "no key attestation"},
 		{"both proof types sent", build(both, map[string]any{"jwt": attestedJWT, "attestation": attestation}), map[string]any{"type": "jwt", "metadata": "both"}, StatusFail, "both"},
 		{"metadata advertises both, source expects only", build(both, map[string]any{"jwt": attestedJWT}), map[string]any{"type": "jwt", "metadata": "only"}, StatusBlocked, "applies when it advertises [jwt]"},

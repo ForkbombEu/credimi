@@ -14,6 +14,38 @@ runtime:
       retry_policy:
         maximum_attempts: 1
 steps:
+  # The Wallet's profile: an issuance on the device-bound issuer, which advertises both proof
+  # types. WS_AP_IA_ProtocolFlow_010c applies only to a Wallet that uses jwt.
+  - id: create-profile-control-issuance
+    use: http-request
+    with:
+      method: POST
+      url: ${fixture.issuer_url}/sessions
+      expected_status: 201
+      headers:
+        Content-Type: application/json
+      body:
+        issuer_configuration_id: eu-pid-device-bound
+        credential_configuration_id: urn:eu.europa.ec.eudi:pid:1.sd-jwt.key-attestation-required
+        flow: authorization_code
+        evidence_mode: full
+
+  - id: obtain-profile-control-credential
+    use: mobile-automation
+    with:
+      action_id: fcaf-1/eudiw-beta-wallet/getcredential-generic-credential-without-authentication
+      version_id: installed_from_external_source
+      parameters:
+        deeplink: ${{ create-profile-control-issuance.outputs.body.deeplink }}
+    continue_on_error: true
+
+  - id: fetch-profile-control-issuance
+    use: http-request
+    with:
+      method: GET
+      url: ${fixture.issuer_url}/sessions/${{ create-profile-control-issuance.outputs.body.session_id }}
+      expected_status: 200
+
   # The issuer advertises only jwt proofs with key_attestations_required. It
   # exercises the sources that apply precisely when the Wallet conveys its key
   # attestation in a jwt proof. Capture stores raw.credential_request_proofs
@@ -85,3 +117,4 @@ steps:
             issuance_exchange:
               capture_session: ${{ fetch-jwt-key-attestation-issuance-session.outputs.body }}
               issuer_metadata: ${{ fetch-jwt-key-attestation-issuer-metadata.outputs.body }}
+              profile_control: ${{ fetch-profile-control-issuance.outputs.body | optional }}

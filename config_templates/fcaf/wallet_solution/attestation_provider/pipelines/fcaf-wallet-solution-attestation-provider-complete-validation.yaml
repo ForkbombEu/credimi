@@ -1906,6 +1906,38 @@ steps:
         method: GET
         url: https://test-issuer-verifier.credimi.io/.well-known/oauth-authorization-server/issuers/eu-pid-request-encryption-required
     - continue_on_error: true
+      id: jwt-key-attestation-issuance-d607cf80-create-profile-control-issuance
+      use: http-request
+      with:
+        body:
+            credential_configuration_id: urn:eu.europa.ec.eudi:pid:1.sd-jwt.key-attestation-required
+            evidence_mode: full
+            flow: authorization_code
+            issuer_configuration_id: eu-pid-device-bound
+        expected_status: 201
+        headers:
+            Content-Type: application/json
+        method: POST
+        url: https://test-issuer-verifier.credimi.io/sessions
+    - continue_on_error: true
+      id: jwt-key-attestation-issuance-d607cf80-obtain-profile-control-credential
+      linked_to: jwt-key-attestation-issuance-d607cf80-create-profile-control-issuance
+      use: mobile-automation
+      with:
+        actions:
+            - id: fcaf-1/eudiw-beta-wallet/fcaf-reset-and-onboard
+            - id: fcaf-1/eudiw-beta-wallet/getcredential-generic-credential-without-authentication
+              parameters:
+                deeplink: ${{ jwt-key-attestation-issuance-d607cf80-create-profile-control-issuance.outputs.body.deeplink }}
+        version_id: installed_from_external_source
+    - continue_on_error: true
+      id: jwt-key-attestation-issuance-d607cf80-fetch-profile-control-issuance
+      use: http-request
+      with:
+        expected_status: 200
+        method: GET
+        url: https://test-issuer-verifier.credimi.io/sessions/${{ jwt-key-attestation-issuance-d607cf80-create-profile-control-issuance.outputs.body.session_id }}
+    - continue_on_error: true
       id: jwt-key-attestation-issuance-d607cf80-create-jwt-key-attestation-issuance-session
       use: http-request
       with:
@@ -1925,11 +1957,9 @@ steps:
       linked_to: jwt-key-attestation-issuance-d607cf80-create-jwt-key-attestation-issuance-session
       use: mobile-automation
       with:
-        actions:
-            - id: fcaf-1/eudiw-beta-wallet/fcaf-reset-and-onboard
-            - id: fcaf-1/eudiw-beta-wallet/getcredential-generic-credential-without-authentication
-              parameters:
-                deeplink: ${{ jwt-key-attestation-issuance-d607cf80-create-jwt-key-attestation-issuance-session.outputs.body.deeplink }}
+        action_id: fcaf-1/eudiw-beta-wallet/getcredential-generic-credential-without-authentication
+        parameters:
+            deeplink: ${{ jwt-key-attestation-issuance-d607cf80-create-jwt-key-attestation-issuance-session.outputs.body.deeplink }}
         version_id: installed_from_external_source
     - continue_on_error: true
       id: jwt-key-attestation-issuance-d607cf80-fetch-jwt-key-attestation-issuance-session
@@ -13913,6 +13943,7 @@ steps:
                     issuance_exchange:
                         capture_session: ${{ jwt-key-attestation-issuance-d607cf80-fetch-jwt-key-attestation-issuance-session.outputs.body | optional }}
                         issuer_metadata: ${{ jwt-key-attestation-issuance-d607cf80-fetch-jwt-key-attestation-issuer-metadata.outputs.body | optional }}
+                        profile_control: ${{ jwt-key-attestation-issuance-d607cf80-fetch-profile-control-issuance.outputs.body | optional }}
             pipeline.ap.jwt-vc-issuer-metadata-bad-signature:
                 output:
                     issuance:
