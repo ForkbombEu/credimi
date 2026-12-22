@@ -21,12 +21,13 @@ import (
 //     harness setup, so the result is blocked.
 //
 // The source applies to a Wallet that uses the stated type, so a Wallet that
-// used the other type is not applicable; one that used both fails.
+// used the other type is not applicable; one that used both fails. Every proof
+// of the stated type must carry a Nonce Endpoint c_nonce.
 type OID4VCIProofTypeUsedValidator struct{}
 
 func (OID4VCIProofTypeUsedValidator) ID() string { return "oid4vci.proof_type_used" }
 
-func (OID4VCIProofTypeUsedValidator) Validate(_ context.Context, input Input) Result {
+func (OID4VCIProofTypeUsedValidator) Validate(ctx context.Context, input Input) Result {
 	params, err := DecodeParams[struct {
 		Type     string `json:"type"`
 		Metadata string `json:"metadata"`
@@ -120,6 +121,25 @@ func (OID4VCIProofTypeUsedValidator) Validate(_ context.Context, input Input) Re
 				return Result{Status: StatusFail, Message: "a jwt proof carries no key attestation"}
 			}
 		}
+	}
+	// The nonce validator treats a proof without a nonce as no proof of the
+	// type, so that case is failed here.
+	for _, entry := range used[params.Type] {
+		proof, _ := entry.(map[string]any)
+		payload, _ := proof["payload"].(map[string]any)
+		if nonce, _ := payload["nonce"].(string); nonce == "" {
+			return Result{
+				Status:  StatusFail,
+				Message: "a " + params.Type + " proof carries no nonce",
+			}
+		}
+	}
+	nonce := OID4VCINonceFromNonceEndpointValidator{}.Validate(
+		ctx,
+		Input{Value: input.Value, Params: map[string]any{"proof_type": params.Type}},
+	)
+	if nonce.Status != StatusPass {
+		return nonce
 	}
 	return Result{
 		Status:  StatusPass,

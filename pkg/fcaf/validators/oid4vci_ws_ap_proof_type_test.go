@@ -12,15 +12,21 @@ import (
 )
 
 func TestOID4VCIProofTypeUsedValidator(t *testing.T) {
-	attestedJWT := []any{map[string]any{
-		"header":          map[string]any{"alg": "ES256", "key_attestation": "a.b.c"},
-		"key_attestation": map[string]any{"header": map[string]any{}},
-	}}
+	jwtProof := func(payload map[string]any) []any {
+		return []any{map[string]any{
+			"header":          map[string]any{"alg": "ES256", "key_attestation": "a.b.c"},
+			"key_attestation": map[string]any{"header": map[string]any{}},
+			"payload":         payload,
+		}}
+	}
+	attestedJWT := jwtProof(map[string]any{"nonce": "n-1"})
+	attestation := []any{map[string]any{"payload": map[string]any{"nonce": "n-1"}}}
 	build := func(types map[string]any, proofs map[string]any) map[string]any {
-		exchange := testExchange(nil)
+		exchange := testExchange([]any{wsNonceRequest(wsAPAnchor, "n-1")})
 		session := exchange["capture_session"].(map[string]any)
 		session["credential_configuration_id"] = testSDJWTConfig
 		if proofs != nil {
+			proofs["at"] = wsAPAnchor
 			session["raw"].(map[string]any)["credential_request_proofs"] = proofs
 		}
 		configuration := exchange["issuer_metadata"].(map[string]any)["credential_configurations_supported"].(map[string]any)[testSDJWTConfig].(map[string]any)
@@ -40,11 +46,13 @@ func TestOID4VCIProofTypeUsedValidator(t *testing.T) {
 		message string
 	}{
 		{"jwt used when both are advertised", build(both, map[string]any{"jwt": attestedJWT}), map[string]any{"type": "jwt", "metadata": "both"}, StatusPass, ""},
-		{"attestation used, source expects jwt", build(both, map[string]any{"attestation": []any{map[string]any{}}}), map[string]any{"type": "jwt", "metadata": "both"}, StatusNotApplicable, "uses jwt"},
-		{"attestation used when both are advertised", build(both, map[string]any{"attestation": []any{map[string]any{}}}), map[string]any{"type": "attestation", "metadata": "both"}, StatusPass, ""},
+		{"attestation used, source expects jwt", build(both, map[string]any{"attestation": attestation}), map[string]any{"type": "jwt", "metadata": "both"}, StatusNotApplicable, "uses jwt"},
+		{"attestation used when both are advertised", build(both, map[string]any{"attestation": attestation}), map[string]any{"type": "attestation", "metadata": "both"}, StatusPass, ""},
+		{"proof without a nonce", build(both, map[string]any{"jwt": jwtProof(map[string]any{})}), map[string]any{"type": "jwt", "metadata": "both"}, StatusFail, "carries no nonce"},
+		{"proof with a nonce the Nonce Endpoint never returned", build(both, map[string]any{"jwt": jwtProof(map[string]any{"nonce": "stale"})}), map[string]any{"type": "jwt", "metadata": "both"}, StatusFail, "not the c_nonce"},
 		{"jwt only, jwt used", build(onlyJWT, map[string]any{"jwt": attestedJWT}), map[string]any{"type": "jwt", "metadata": "only"}, StatusPass, ""},
 		{"jwt proof without key attestation", build(both, map[string]any{"jwt": []any{map[string]any{"header": map[string]any{"alg": "ES256"}}}}), map[string]any{"type": "jwt", "metadata": "both"}, StatusFail, "no key attestation"},
-		{"both proof types sent", build(both, map[string]any{"jwt": attestedJWT, "attestation": []any{map[string]any{}}}), map[string]any{"type": "jwt", "metadata": "both"}, StatusFail, "both"},
+		{"both proof types sent", build(both, map[string]any{"jwt": attestedJWT, "attestation": attestation}), map[string]any{"type": "jwt", "metadata": "both"}, StatusFail, "both"},
 		{"metadata advertises both, source expects only", build(both, map[string]any{"jwt": attestedJWT}), map[string]any{"type": "jwt", "metadata": "only"}, StatusBlocked, "applies when it advertises [jwt]"},
 		{"metadata advertises one, source expects both", build(onlyJWT, map[string]any{"jwt": attestedJWT}), map[string]any{"type": "jwt", "metadata": "both"}, StatusBlocked, "proof types [jwt]"},
 		{"advertised type without key_attestations_required", build(map[string]any{"jwt": map[string]any{}}, nil), map[string]any{"type": "jwt", "metadata": "only"}, StatusBlocked, "key_attestations_required"},
