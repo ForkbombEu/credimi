@@ -56,9 +56,6 @@ type evidenceScreenshotNamedParams struct {
 	// ForReview marks a screenshot whose content decides the test and that no
 	// validator reads: a stored one is inconclusive, never a pass.
 	ForReview bool `json:"for_review"`
-	// MayBeRefused marks a screen the source does not require: a missing one is
-	// inconclusive, as the Wallet may have refused what leads to it.
-	MayBeRefused bool `json:"may_be_refused"`
 }
 
 // Validate requires at least one stored screenshot whose file name carries the
@@ -126,12 +123,8 @@ func (EvidenceScreenshotNamedValidator) Validate(_ context.Context, input Input)
 
 	// No stored stem reached the cap, so the name was not truncated away: the
 	// flow never took that screenshot.
-	status := StatusFail
-	if params.MayBeRefused {
-		status = StatusInconclusive
-	}
 	return Result{
-		Status: status,
+		Status: StatusFail,
 		Message: fmt.Sprintf(
 			"no screenshot named %q was stored; the %d screenshot(s) are %s",
 			params.Name,

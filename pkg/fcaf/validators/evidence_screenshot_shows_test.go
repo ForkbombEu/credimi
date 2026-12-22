@@ -8,6 +8,7 @@ import (
 	"bytes"
 	"context"
 	"image"
+	"image/color"
 	"image/draw"
 	"image/png"
 	"os/exec"
@@ -35,6 +36,53 @@ func textScreenshot(t *testing.T, lines ...string) []byte {
 	var out bytes.Buffer
 	require.NoError(t, png.Encode(&out, canvas))
 	return out.Bytes()
+}
+
+func TestEvidenceScreenshotShowsColors(t *testing.T) {
+	patch := func(side int) []byte {
+		canvas := image.NewRGBA(image.Rect(0, 0, 100, 100))
+		draw.Draw(canvas, canvas.Bounds(), image.White, image.Point{}, draw.Src)
+		draw.Draw(
+			canvas,
+			image.Rect(0, 0, side, side),
+			image.NewUniform(
+				color.RGBA{R: 0xaa, G: 0x22, B: 0x22, A: 0xff},
+			),
+			image.Point{},
+			draw.Src,
+		)
+		var out bytes.Buffer
+		require.NoError(t, png.Encode(&out, canvas))
+		return out.Bytes()
+	}
+	screens := map[string][]byte{
+		"offer_aaaaaaaaaa.png":            patch(20),
+		"credential_added_bbbbbbbbbb.png": patch(5),
+	}
+	urls := []any{"/offer_aaaaaaaaaa.png", "/credential_added_bbbbbbbbbb.png"}
+	for _, tc := range []struct {
+		name   string
+		params map[string]any
+		want   Status
+	}{
+		{"too few pixels", map[string]any{"name": "credential-added", "color": "#aa2222"}, StatusFail},
+		{"shown", map[string]any{"name": "offer", "color": "#a82424"}, StatusPass},
+		{"another colour", map[string]any{"name": "offer", "color": "#2222aa"}, StatusFail},
+		{"forbidden on another screen", map[string]any{"no_color": "#aa2222"}, StatusFail},
+		{"forbidden absent", map[string]any{"no_color": "#225522"}, StatusPass},
+		{"not a colour", map[string]any{"no_color": "red"}, StatusError},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			result := EvidenceScreenshotShowsValidator{}.Validate(context.Background(), Input{
+				Value:  urls,
+				Params: tc.params,
+				ReadScreenshot: func(_ context.Context, url string) ([]byte, error) {
+					return screens[url[1:]], nil
+				},
+			})
+			require.Equal(t, tc.want, result.Status, result.Message)
+		})
+	}
 }
 
 func TestEvidenceScreenshotShows(t *testing.T) {

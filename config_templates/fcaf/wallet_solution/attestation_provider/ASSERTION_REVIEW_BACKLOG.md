@@ -58,17 +58,15 @@ without a report they are inconclusive.
 
 - `WS_AP_MS_Metadata_050`, `068`, `069`, `070`, `076`, `080`, `087` and `099`
   read only the first screen of the added credential, in the run's locale.
-- The other Type Metadata display cases (`WS_AP_MS_Metadata_035`, `037`, `046`,
-  `049`, `044a`, `044b`, `051`, `052`, `053`, `054`, `058`, `059`, `061`, `063`,
-  `065`, `065a`, `066`, `067`) check only that the
-  Wallet requested the documents the source lists and that the screenshot of the
-  credential's details was stored, and report `inconclusive`. Nobody judges that screenshot automatically:
-  a reviewer compares it with the fixture (`go run ./cmd/fcaf-type-metadata
-  <ID>`, and the review note in each test). It shows the Wallet's current
-  settings, so the cases that change the locale, orientation, colour scheme or
-  contrast (`044b`, `051`-`054`, `058`, `059`, `061`, `063`, `076`, `080`, `087`)
-  need those settings changed by hand and the credential shown again; no Wallet
-  action views a credential after such a change.
+- `WS_AP_MS_Metadata_044a`, `046`, `051`-`054` look for the fixture's flat
+  colour on the first screen of the added credential, in the run's locale.
+  `035`, `037`, `049` and `066` require it on no stored screenshot.
+- The other Type Metadata display cases (`WS_AP_MS_Metadata_044b`, `058`,
+  `059`, `061`, `063`, `065`, `065a`, `067`) check only that the Wallet
+  requested the documents the source lists and that the screenshot of the
+  credential's details was stored, and report `inconclusive`. `044b`, `058`,
+  `059`, `061` and `063` need the Wallet's locale, orientation, colour scheme or
+  contrast changed and the credential shown again; no Wallet action does that.
 - `WS_AP_MS_Metadata_089` checks that the Wallet accepts Capture's PID, whose
   `vct` is a URN; the source's credential also carries a `vct#integrity` for a
   document the Wallet cannot dereference, which Capture does not add.
