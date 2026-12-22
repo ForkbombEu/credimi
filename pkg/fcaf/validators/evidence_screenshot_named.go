@@ -53,6 +53,9 @@ const DetailScreenshot = "screenshot"
 
 type evidenceScreenshotNamedParams struct {
 	Name string `json:"name"`
+	// ForReview marks a screenshot whose content decides the test and that no
+	// validator reads: a stored one is inconclusive, never a pass.
+	ForReview bool `json:"for_review"`
 }
 
 // Validate requires at least one stored screenshot whose file name carries the
@@ -75,6 +78,17 @@ func (EvidenceScreenshotNamedValidator) Validate(_ context.Context, input Input)
 	truncated := false
 	for _, name := range names {
 		if strings.Contains(name, wanted) {
+			if params.ForReview {
+				return Result{
+					Status: StatusInconclusive,
+					Message: fmt.Sprintf(
+						"the screenshot %q was stored (%s) and awaits visual review: "+
+							"nothing judged what it shows",
+						params.Name,
+						name,
+					),
+				}
+			}
 			return Result{
 				Status: StatusPass,
 				Message: fmt.Sprintf(

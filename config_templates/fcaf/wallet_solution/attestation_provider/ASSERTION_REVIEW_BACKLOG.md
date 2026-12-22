@@ -54,11 +54,12 @@ without a report they are inconclusive.
 
 ## Weaker than the source
 
-- The 22 Type Metadata rendering cases (`WS_AP_MS_Metadata_044a`, `044b`, `050`,
+- The 26 Type Metadata display cases (`WS_AP_MS_Metadata_035`, `037`, `046`,
+  `049`, `044a`, `044b`, `050`,
   `051`, `052`, `053`, `054`, `058`, `059`, `061`, `063`, `065`, `065a`, `066`,
   `067`, `068`, `069`, `070`, `076`, `080`, `087`, `099`) check only that the
   Wallet requested the documents the source lists and that the screenshot of the
-  credential's details was stored. Nobody judges that screenshot automatically:
+  credential's details was stored, and report `inconclusive`. Nobody judges that screenshot automatically:
   a reviewer compares it with the fixture (`go run ./cmd/fcaf-type-metadata
   <ID>`, and the review note in each test). It shows the Wallet's current
   settings, so the cases that change the locale, orientation, colour scheme or
