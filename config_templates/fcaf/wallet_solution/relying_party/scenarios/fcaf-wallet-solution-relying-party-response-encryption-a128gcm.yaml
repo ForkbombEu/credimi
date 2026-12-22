@@ -56,6 +56,49 @@ steps:
     method: GET
     url: ${fixture.verifier_url}/openid4vp/sessions/${{ create-capture-session.outputs.body.session_id }}
     expected_status: 200
+# WS_RP_SH_Cryptography_Encryption_002 needs a request that does not offer
+# A256GCM, so it has a session of its own.
+- id: create-a128gcm-only-session
+  use: http-request
+  with:
+    method: POST
+    url: ${fixture.verifier_url}/openid4vp/sessions
+    expected_status: 201
+    headers:
+      Content-Type: application/json
+    body:
+      scheme: haip-vp://
+      request_delivery: by_reference
+      request_uri_method: post
+      response_type: vp_token
+      response_mode: direct_post.jwt
+      client_metadata:
+        encrypted_response_enc_values_supported: [A128GCM]
+      presentation_request:
+        nonce: response-encryption-a128gcm-only
+        dcql_query:
+          credentials:
+          - id: pid
+            format: dc+sd-jwt
+            meta:
+              vct_values:
+              - urn:eudi:pid:1
+            claims:
+            - path:
+              - given_name
+- id: exercise-wallet-a128gcm-only
+  use: mobile-automation
+  with:
+    action_id: fcaf-1/eudiw-beta-wallet/fcaf-engagement-haip-vp
+    version_id: installed_from_external_source
+    parameters:
+      deeplink: ${{ create-a128gcm-only-session.outputs.body.deeplink }}
+- id: fetch-a128gcm-only-session
+  use: http-request
+  with:
+    method: GET
+    url: ${fixture.verifier_url}/openid4vp/sessions/${{ create-a128gcm-only-session.outputs.body.session_id }}
+    expected_status: 200
 - id: run-fcaf-validators
   use: fcaf-validation
   with:
@@ -71,3 +114,6 @@ steps:
             request_object: ${{ fetch-capture-session.outputs.body.raw.authorization_request_jwt }}
             presentation_response_http: ${{ fetch-capture-session.outputs.body.raw.presentation_response_http }}
           visual_evidence: ${{ exercise-wallet.outputs.flow_output.maestro_screenshot_urls }}
+      pipeline.response-encryption.a128gcm-only:
+        output:
+          capture_session: ${{ fetch-a128gcm-only-session.outputs.body }}

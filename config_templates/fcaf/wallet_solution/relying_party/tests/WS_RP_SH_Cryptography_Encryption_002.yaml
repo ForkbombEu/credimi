@@ -18,7 +18,7 @@ normative_references:
   url: https://www.rfc-editor.org/rfc/rfc7516
 evidence:
   capture_session:
-    from: pipeline.response-encryption.a128gcm.outputs.capture_session
+    from: pipeline.response-encryption.a128gcm-only.outputs.capture_session
 assertions:
 # The request narrows encrypted_response_enc_values_supported to A128GCM. The
 # source applies only to a Wallet supporting A256GCM alone, which its POSTed
