@@ -16,7 +16,7 @@ import (
 	"gopkg.in/yaml.v3"
 )
 
-const scenarioDirectory = "config_templates/fcaf/wallet_solution/attestation_provider/scenarios"
+var scenarioDirectory = "config_templates/fcaf/wallet_solution/attestation_provider/scenarios"
 
 // writePathScenarios writes isolated source scenarios from the reviewed root-path
 // control and each source-specific request. Existing different files are never overwritten.
