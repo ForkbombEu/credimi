@@ -51,7 +51,6 @@ function serializeHeadlessWallet(d: HeadlessWalletFormData): HeadlessWalletStepD
 		deeplink: d.deeplink.trim() || HEADLESS_WALLET_DEEPLINK_PLACEHOLDER
 	};
 	const overrides = d.advanced.overrides ?? {};
-	if (d.advanced.strict_areas) w.strict_areas = d.advanced.strict_areas;
 	w.omit_images = d.advanced.omit_images;
 	if (d.operation === 'receive') {
 		if (d.tx_code) w.tx_code = d.tx_code;
@@ -112,7 +111,6 @@ function deserializeHeadlessWallet(w: HeadlessWalletStepData): HeadlessWalletFor
 	}
 	if (w.credentials) d.advanced.credentials = w.credentials;
 	if (w.disclose) d.advanced.disclose = w.disclose;
-	if (w.strict_areas) d.advanced.strict_areas = w.strict_areas;
 	if (w.omit_images !== undefined) d.advanced.omit_images = w.omit_images;
 	const overrides = {
 		encrypt: w.encrypt === false ? (false as const) : undefined,
