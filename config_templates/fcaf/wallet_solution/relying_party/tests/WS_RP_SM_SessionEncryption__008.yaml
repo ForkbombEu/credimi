@@ -39,7 +39,8 @@ assertions:
 - id: response_content_encryption_is_a256gcm
   validator: oid4vp.response_encryption
   input: evidence.encryption_evidence
-  params: {expected_enc: A256GCM}
+  # The source applies to a Wallet without A128GCM.
+  params: {expected_enc: A256GCM, not_applicable_enc: A128GCM}
 - id: wallet_processing_has_visual_evidence
   validator: evidence.screenshot_named
   input: evidence.visual_evidence

@@ -178,6 +178,15 @@ func (OID4VPResponseEncryptionValidator) Validate(_ context.Context, input Input
 	if result != nil {
 		return *result
 	}
+	if params.NotApplicableEnc != "" && captured.header["enc"] == params.NotApplicableEnc {
+		return Result{
+			Status: StatusNotApplicable,
+			Message: fmt.Sprintf(
+				"the Wallet encrypted with %s, so it supports it and the source does not apply",
+				params.NotApplicableEnc,
+			),
+		}
+	}
 	for _, check := range []func(responseEncryptionEvidence) *Result{
 		params.checkProtectedHeader,
 		params.checkMetadataEnc,
@@ -192,10 +201,13 @@ func (OID4VPResponseEncryptionValidator) Validate(_ context.Context, input Input
 }
 
 type oid4vpResponseEncryptionParams struct {
-	RequireCompactJWE        bool     `json:"require_compact_jwe"`
-	MatchMetadataKID         bool     `json:"match_metadata_kid"`
-	MatchMetadataAlg         bool     `json:"match_metadata_alg"`
-	ExpectedEnc              string   `json:"expected_enc"`
+	RequireCompactJWE bool   `json:"require_compact_jwe"`
+	MatchMetadataKID  bool   `json:"match_metadata_kid"`
+	MatchMetadataAlg  bool   `json:"match_metadata_alg"`
+	ExpectedEnc       string `json:"expected_enc"`
+	// NotApplicableEnc is an enc the source's profile excludes: a Wallet that
+	// answers with it supports it, so the case doesn't apply.
+	NotApplicableEnc         string   `json:"not_applicable_enc"`
 	MetadataEnc              string   `json:"metadata_enc"`
 	MetadataEncAbsent        bool     `json:"metadata_enc_absent"`
 	MetadataEncValuesSupport []string `json:"metadata_enc_values_supported"`

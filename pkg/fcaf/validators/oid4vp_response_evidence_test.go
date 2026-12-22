@@ -169,6 +169,8 @@ func TestOID4VPResponseEncryptionValidator(t *testing.T) {
 		{"replacement metadata", replacement, map[string]any{"expected_enc": "A256GCM", "metadata_enc": "A256GCM", "preserve_generated_jwks": true}, StatusPass},
 		{"unknown kid", map[string]any{"request_object": request, "presentation_response_http": map[string]any{"body": "response=" + testCompactJWE(t, map[string]any{"kid": "unknown", "enc": "A128GCM"})}}, map[string]any{"match_metadata_kid": true}, StatusFail},
 		{"wrong encryption", valid, map[string]any{"expected_enc": "A256GCM"}, StatusFail},
+		{"excluded enc is out of profile", valid, map[string]any{"expected_enc": "A256GCM", "not_applicable_enc": "A128GCM"}, StatusNotApplicable},
+		{"excluded enc not used", valid, map[string]any{"expected_enc": "A128GCM", "not_applicable_enc": "A256GCM"}, StatusPass},
 		{"explicit encryption when absent", valid, map[string]any{"metadata_enc": "A256GCM"}, StatusFail},
 		{"mismatched generated JWK", map[string]any{"request_object": replacementRequest, "presentation_response_http": replacement["presentation_response_http"], "generated_jwks": map[string]any{"keys": []any{}}}, map[string]any{"preserve_generated_jwks": true}, StatusFail},
 		{"missing raw evidence", map[string]any{"request_object": request}, map[string]any{"expected_enc": "A128GCM"}, StatusFail},
