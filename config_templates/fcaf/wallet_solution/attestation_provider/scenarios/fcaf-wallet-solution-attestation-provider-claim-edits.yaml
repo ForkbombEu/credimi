@@ -24,6 +24,78 @@ steps:
   # unselectable by `vct`: those rely on the Wallet's report to the Notification
   # Endpoint (OID4VCI_NOTIFICATIONS_ENABLED on the deployment) and are inconclusive without one; the cases that must be accepted check that the Wallet
   # stored the credential. Requires FCAF_SCENARIOS_ENABLED and evidence_mode "full".
+  # The controls of the refusal cases: the same PID re-signed with @sd-jwt/core (an `iss` edit
+  # forces that and changes nothing), and one that also carries the `vct#integrity` of
+  # WS_AP_MS_Metadata_017a in clear. A Wallet that stores neither refuses for another reason.
+  - id: create-resigned-control-issuance
+    use: http-request
+    with:
+      method: POST
+      url: ${fixture.issuer_url}/sessions
+      expected_status: 201
+      headers:
+        Content-Type: application/json
+      body:
+        issuer_configuration_id: eu-pid-device-bound
+        credential_configuration_id: urn:eu.europa.ec.eudi:pid:1.sd-jwt.key-attestation-required
+        flow: authorization_code
+        evidence_mode: full
+        claim_edits:
+          set:
+            - name: iss
+
+  - id: obtain-resigned-control-credential
+    use: mobile-automation
+    with:
+      action_id: fcaf-1/eudiw-beta-wallet/getcredential-generic-credential-without-authentication
+      version_id: installed_from_external_source
+      parameters:
+        deeplink: ${{ create-resigned-control-issuance.outputs.body.deeplink }}
+    continue_on_error: true
+
+  - id: fetch-resigned-control-issuance
+    use: http-request
+    with:
+      method: GET
+      url: ${fixture.issuer_url}/sessions/${{ create-resigned-control-issuance.outputs.body.session_id }}
+      expected_status: 200
+
+  - id: create-integrity-control-issuance
+    use: http-request
+    with:
+      method: POST
+      url: ${fixture.issuer_url}/sessions
+      expected_status: 201
+      headers:
+        Content-Type: application/json
+      body:
+        issuer_configuration_id: eu-pid-device-bound
+        credential_configuration_id: urn:eu.europa.ec.eudi:pid:1.sd-jwt.key-attestation-required
+        flow: authorization_code
+        evidence_mode: full
+        claim_edits:
+          set:
+            - name: iss
+            - name: "vct#integrity"
+              value: "sha256-47DEQpj8HBSa+/TImW+5JCeuQeRkm5NMpJWZG3hSuFU="
+              sd: false
+
+  - id: obtain-integrity-control-credential
+    use: mobile-automation
+    with:
+      action_id: fcaf-1/eudiw-beta-wallet/getcredential-generic-credential-without-authentication
+      version_id: installed_from_external_source
+      parameters:
+        deeplink: ${{ create-integrity-control-issuance.outputs.body.deeplink }}
+    continue_on_error: true
+
+  - id: fetch-integrity-control-issuance
+    use: http-request
+    with:
+      method: GET
+      url: ${fixture.issuer_url}/sessions/${{ create-integrity-control-issuance.outputs.body.session_id }}
+      expected_status: 200
+
   - id: create-vct-omitted-issuance
     use: http-request
     with:
@@ -733,27 +805,63 @@ steps:
       pipeline_outputs:
         pipeline.ap.claim-edits:
           output:
-            vct_omitted_issuance: ${{ fetch-vct-omitted-issuance.outputs.body }}
-            iss_disclosed_issuance: ${{ fetch-iss-disclosed-issuance.outputs.body }}
+            vct_omitted_issuance:
+              issuer_session: ${{ fetch-vct-omitted-issuance.outputs.body }}
+              control:
+                issuer_session: ${{ fetch-resigned-control-issuance.outputs.body }}
+                wallet_screenshots: ${{ obtain-resigned-control-credential.outputs.flow_output.maestro_screenshot_urls | optional }}
+            iss_disclosed_issuance:
+              issuer_session: ${{ fetch-iss-disclosed-issuance.outputs.body }}
+              control:
+                issuer_session: ${{ fetch-resigned-control-issuance.outputs.body }}
+                wallet_screenshots: ${{ obtain-resigned-control-credential.outputs.flow_output.maestro_screenshot_urls | optional }}
             iss_disclosed_probe: ${{ fetch-iss-disclosed-probe.outputs.body }}
             iss_disclosed_probe_visual_evidence: ${{ probe-iss-disclosed.outputs.flow_output.maestro_screenshot_urls | optional }}
-            nbf_disclosed_issuance: ${{ fetch-nbf-disclosed-issuance.outputs.body }}
+            nbf_disclosed_issuance:
+              issuer_session: ${{ fetch-nbf-disclosed-issuance.outputs.body }}
+              control:
+                issuer_session: ${{ fetch-resigned-control-issuance.outputs.body }}
+                wallet_screenshots: ${{ obtain-resigned-control-credential.outputs.flow_output.maestro_screenshot_urls | optional }}
             nbf_disclosed_probe: ${{ fetch-nbf-disclosed-probe.outputs.body }}
             nbf_disclosed_probe_visual_evidence: ${{ probe-nbf-disclosed.outputs.flow_output.maestro_screenshot_urls | optional }}
-            exp_disclosed_issuance: ${{ fetch-exp-disclosed-issuance.outputs.body }}
+            exp_disclosed_issuance:
+              issuer_session: ${{ fetch-exp-disclosed-issuance.outputs.body }}
+              control:
+                issuer_session: ${{ fetch-resigned-control-issuance.outputs.body }}
+                wallet_screenshots: ${{ obtain-resigned-control-credential.outputs.flow_output.maestro_screenshot_urls | optional }}
             exp_disclosed_probe: ${{ fetch-exp-disclosed-probe.outputs.body }}
             exp_disclosed_probe_visual_evidence: ${{ probe-exp-disclosed.outputs.flow_output.maestro_screenshot_urls | optional }}
-            cnf_disclosed_issuance: ${{ fetch-cnf-disclosed-issuance.outputs.body }}
+            cnf_disclosed_issuance:
+              issuer_session: ${{ fetch-cnf-disclosed-issuance.outputs.body }}
+              control:
+                issuer_session: ${{ fetch-resigned-control-issuance.outputs.body }}
+                wallet_screenshots: ${{ obtain-resigned-control-credential.outputs.flow_output.maestro_screenshot_urls | optional }}
             cnf_disclosed_probe: ${{ fetch-cnf-disclosed-probe.outputs.body }}
             cnf_disclosed_probe_visual_evidence: ${{ probe-cnf-disclosed.outputs.flow_output.maestro_screenshot_urls | optional }}
-            vct_disclosed_issuance: ${{ fetch-vct-disclosed-issuance.outputs.body }}
-            vct_integrity_disclosed_issuance: ${{ fetch-vct-integrity-disclosed-issuance.outputs.body }}
+            vct_disclosed_issuance:
+              issuer_session: ${{ fetch-vct-disclosed-issuance.outputs.body }}
+              control:
+                issuer_session: ${{ fetch-resigned-control-issuance.outputs.body }}
+                wallet_screenshots: ${{ obtain-resigned-control-credential.outputs.flow_output.maestro_screenshot_urls | optional }}
+            vct_integrity_disclosed_issuance:
+              issuer_session: ${{ fetch-vct-integrity-disclosed-issuance.outputs.body }}
+              control:
+                issuer_session: ${{ fetch-integrity-control-issuance.outputs.body }}
+                wallet_screenshots: ${{ obtain-integrity-control-credential.outputs.flow_output.maestro_screenshot_urls | optional }}
             vct_integrity_disclosed_probe: ${{ fetch-vct-integrity-disclosed-probe.outputs.body }}
             vct_integrity_disclosed_probe_visual_evidence: ${{ probe-vct-integrity-disclosed.outputs.flow_output.maestro_screenshot_urls | optional }}
-            status_disclosed_issuance: ${{ fetch-status-disclosed-issuance.outputs.body }}
+            status_disclosed_issuance:
+              issuer_session: ${{ fetch-status-disclosed-issuance.outputs.body }}
+              control:
+                issuer_session: ${{ fetch-resigned-control-issuance.outputs.body }}
+                wallet_screenshots: ${{ obtain-resigned-control-credential.outputs.flow_output.maestro_screenshot_urls | optional }}
             status_disclosed_probe: ${{ fetch-status-disclosed-probe.outputs.body }}
             status_disclosed_probe_visual_evidence: ${{ probe-status-disclosed.outputs.flow_output.maestro_screenshot_urls | optional }}
-            vct_not_a_string_issuance: ${{ fetch-vct-not-a-string-issuance.outputs.body }}
+            vct_not_a_string_issuance:
+              issuer_session: ${{ fetch-vct-not-a-string-issuance.outputs.body }}
+              control:
+                issuer_session: ${{ fetch-resigned-control-issuance.outputs.body }}
+                wallet_screenshots: ${{ obtain-resigned-control-credential.outputs.flow_output.maestro_screenshot_urls | optional }}
             sub_iat_disclosed_acceptance:
               issuer_session: ${{ fetch-sub-iat-disclosed-issuance.outputs.body }}
               wallet_screenshots: ${{ obtain-sub-iat-disclosed-credential.outputs.flow_output.maestro_screenshot_urls | optional }}

@@ -108,6 +108,77 @@ steps:
         method: GET
         url: https://test-issuer-verifier.credimi.io/openid4vp/sessions/${{ authorization-code-issuance-fd1aa51f-create-presentation-session.outputs.body.session_id }}
     - continue_on_error: true
+      id: claim-edits-9e6003f5-create-resigned-control-issuance
+      use: http-request
+      with:
+        body:
+            claim_edits:
+                set:
+                    - name: iss
+            credential_configuration_id: urn:eu.europa.ec.eudi:pid:1.sd-jwt.key-attestation-required
+            evidence_mode: full
+            flow: authorization_code
+            issuer_configuration_id: eu-pid-device-bound
+        expected_status: 201
+        headers:
+            Content-Type: application/json
+        method: POST
+        url: https://test-issuer-verifier.credimi.io/sessions
+    - continue_on_error: true
+      id: claim-edits-9e6003f5-obtain-resigned-control-credential
+      linked_to: claim-edits-9e6003f5-create-resigned-control-issuance
+      use: mobile-automation
+      with:
+        actions:
+            - id: fcaf-1/eudiw-beta-wallet/fcaf-reset-and-onboard
+            - id: fcaf-1/eudiw-beta-wallet/getcredential-generic-credential-without-authentication
+              parameters:
+                deeplink: ${{ claim-edits-9e6003f5-create-resigned-control-issuance.outputs.body.deeplink }}
+        version_id: installed_from_external_source
+    - continue_on_error: true
+      id: claim-edits-9e6003f5-fetch-resigned-control-issuance
+      use: http-request
+      with:
+        expected_status: 200
+        method: GET
+        url: https://test-issuer-verifier.credimi.io/sessions/${{ claim-edits-9e6003f5-create-resigned-control-issuance.outputs.body.session_id }}
+    - continue_on_error: true
+      id: claim-edits-9e6003f5-create-integrity-control-issuance
+      use: http-request
+      with:
+        body:
+            claim_edits:
+                set:
+                    - name: iss
+                    - name: vct#integrity
+                      sd: false
+                      value: sha256-47DEQpj8HBSa+/TImW+5JCeuQeRkm5NMpJWZG3hSuFU=
+            credential_configuration_id: urn:eu.europa.ec.eudi:pid:1.sd-jwt.key-attestation-required
+            evidence_mode: full
+            flow: authorization_code
+            issuer_configuration_id: eu-pid-device-bound
+        expected_status: 201
+        headers:
+            Content-Type: application/json
+        method: POST
+        url: https://test-issuer-verifier.credimi.io/sessions
+    - continue_on_error: true
+      id: claim-edits-9e6003f5-obtain-integrity-control-credential
+      linked_to: claim-edits-9e6003f5-create-integrity-control-issuance
+      use: mobile-automation
+      with:
+        action_id: fcaf-1/eudiw-beta-wallet/getcredential-generic-credential-without-authentication
+        parameters:
+            deeplink: ${{ claim-edits-9e6003f5-create-integrity-control-issuance.outputs.body.deeplink }}
+        version_id: installed_from_external_source
+    - continue_on_error: true
+      id: claim-edits-9e6003f5-fetch-integrity-control-issuance
+      use: http-request
+      with:
+        expected_status: 200
+        method: GET
+        url: https://test-issuer-verifier.credimi.io/sessions/${{ claim-edits-9e6003f5-create-integrity-control-issuance.outputs.body.session_id }}
+    - continue_on_error: true
       id: claim-edits-9e6003f5-create-vct-omitted-issuance
       use: http-request
       with:
@@ -130,11 +201,9 @@ steps:
       linked_to: claim-edits-9e6003f5-create-vct-omitted-issuance
       use: mobile-automation
       with:
-        actions:
-            - id: fcaf-1/eudiw-beta-wallet/fcaf-reset-and-onboard
-            - id: fcaf-1/eudiw-beta-wallet/fcaf-expect-credential-rejected
-              parameters:
-                deeplink: ${{ claim-edits-9e6003f5-create-vct-omitted-issuance.outputs.body.deeplink }}
+        action_id: fcaf-1/eudiw-beta-wallet/fcaf-expect-credential-rejected
+        parameters:
+            deeplink: ${{ claim-edits-9e6003f5-create-vct-omitted-issuance.outputs.body.deeplink }}
         version_id: installed_from_external_source
     - continue_on_error: true
       id: claim-edits-9e6003f5-fetch-vct-omitted-issuance
@@ -13826,51 +13895,103 @@ steps:
                         screenshots: ${{ authorization-code-issuance-fd1aa51f-obtain-issued-credential.outputs.flow_output.maestro_screenshot_urls | optional }}
             pipeline.ap.claim-edits:
                 output:
-                    cnf_disclosed_issuance: ${{ claim-edits-9e6003f5-fetch-cnf-disclosed-issuance.outputs.body | optional }}
+                    cnf_disclosed_issuance:
+                        control:
+                            issuer_session: ${{ claim-edits-9e6003f5-fetch-resigned-control-issuance.outputs.body | optional }}
+                            wallet_screenshots: ${{ claim-edits-9e6003f5-obtain-resigned-control-credential.outputs.flow_output.maestro_screenshot_urls | optional }}
+                        issuer_session: ${{ claim-edits-9e6003f5-fetch-cnf-disclosed-issuance.outputs.body | optional }}
                     cnf_disclosed_probe: ${{ claim-edits-9e6003f5-fetch-cnf-disclosed-probe.outputs.body | optional }}
                     cnf_disclosed_probe_visual_evidence: ${{ claim-edits-9e6003f5-probe-cnf-disclosed.outputs.flow_output.maestro_screenshot_urls | optional }}
                     digest_claim_acceptance:
                         issuer_session: ${{ claim-edits-9e6003f5-fetch-digest-claim-issuance.outputs.body | optional }}
                         wallet_screenshots: ${{ claim-edits-9e6003f5-obtain-digest-claim-credential.outputs.flow_output.maestro_screenshot_urls | optional }}
-                    exp_disclosed_issuance: ${{ claim-edits-9e6003f5-fetch-exp-disclosed-issuance.outputs.body | optional }}
+                    exp_disclosed_issuance:
+                        control:
+                            issuer_session: ${{ claim-edits-9e6003f5-fetch-resigned-control-issuance.outputs.body | optional }}
+                            wallet_screenshots: ${{ claim-edits-9e6003f5-obtain-resigned-control-credential.outputs.flow_output.maestro_screenshot_urls | optional }}
+                        issuer_session: ${{ claim-edits-9e6003f5-fetch-exp-disclosed-issuance.outputs.body | optional }}
                     exp_disclosed_probe: ${{ claim-edits-9e6003f5-fetch-exp-disclosed-probe.outputs.body | optional }}
                     exp_disclosed_probe_visual_evidence: ${{ claim-edits-9e6003f5-probe-exp-disclosed.outputs.flow_output.maestro_screenshot_urls | optional }}
-                    iss_disclosed_issuance: ${{ claim-edits-9e6003f5-fetch-iss-disclosed-issuance.outputs.body | optional }}
+                    iss_disclosed_issuance:
+                        control:
+                            issuer_session: ${{ claim-edits-9e6003f5-fetch-resigned-control-issuance.outputs.body | optional }}
+                            wallet_screenshots: ${{ claim-edits-9e6003f5-obtain-resigned-control-credential.outputs.flow_output.maestro_screenshot_urls | optional }}
+                        issuer_session: ${{ claim-edits-9e6003f5-fetch-iss-disclosed-issuance.outputs.body | optional }}
                     iss_disclosed_probe: ${{ claim-edits-9e6003f5-fetch-iss-disclosed-probe.outputs.body | optional }}
                     iss_disclosed_probe_visual_evidence: ${{ claim-edits-9e6003f5-probe-iss-disclosed.outputs.flow_output.maestro_screenshot_urls | optional }}
-                    nbf_disclosed_issuance: ${{ claim-edits-9e6003f5-fetch-nbf-disclosed-issuance.outputs.body | optional }}
+                    nbf_disclosed_issuance:
+                        control:
+                            issuer_session: ${{ claim-edits-9e6003f5-fetch-resigned-control-issuance.outputs.body | optional }}
+                            wallet_screenshots: ${{ claim-edits-9e6003f5-obtain-resigned-control-credential.outputs.flow_output.maestro_screenshot_urls | optional }}
+                        issuer_session: ${{ claim-edits-9e6003f5-fetch-nbf-disclosed-issuance.outputs.body | optional }}
                     nbf_disclosed_probe: ${{ claim-edits-9e6003f5-fetch-nbf-disclosed-probe.outputs.body | optional }}
                     nbf_disclosed_probe_visual_evidence: ${{ claim-edits-9e6003f5-probe-nbf-disclosed.outputs.flow_output.maestro_screenshot_urls | optional }}
                     public_claim_acceptance:
                         issuer_session: ${{ claim-edits-9e6003f5-fetch-public-claim-issuance.outputs.body | optional }}
                         wallet_screenshots: ${{ claim-edits-9e6003f5-obtain-public-claim-credential.outputs.flow_output.maestro_screenshot_urls | optional }}
-                    status_disclosed_issuance: ${{ claim-edits-9e6003f5-fetch-status-disclosed-issuance.outputs.body | optional }}
+                    status_disclosed_issuance:
+                        control:
+                            issuer_session: ${{ claim-edits-9e6003f5-fetch-resigned-control-issuance.outputs.body | optional }}
+                            wallet_screenshots: ${{ claim-edits-9e6003f5-obtain-resigned-control-credential.outputs.flow_output.maestro_screenshot_urls | optional }}
+                        issuer_session: ${{ claim-edits-9e6003f5-fetch-status-disclosed-issuance.outputs.body | optional }}
                     status_disclosed_probe: ${{ claim-edits-9e6003f5-fetch-status-disclosed-probe.outputs.body | optional }}
                     status_disclosed_probe_visual_evidence: ${{ claim-edits-9e6003f5-probe-status-disclosed.outputs.flow_output.maestro_screenshot_urls | optional }}
                     sub_iat_disclosed_acceptance:
                         issuer_session: ${{ claim-edits-9e6003f5-fetch-sub-iat-disclosed-issuance.outputs.body | optional }}
                         wallet_screenshots: ${{ claim-edits-9e6003f5-obtain-sub-iat-disclosed-credential.outputs.flow_output.maestro_screenshot_urls | optional }}
-                    vct_disclosed_issuance: ${{ claim-edits-9e6003f5-fetch-vct-disclosed-issuance.outputs.body | optional }}
-                    vct_integrity_disclosed_issuance: ${{ claim-edits-9e6003f5-fetch-vct-integrity-disclosed-issuance.outputs.body | optional }}
+                    vct_disclosed_issuance:
+                        control:
+                            issuer_session: ${{ claim-edits-9e6003f5-fetch-resigned-control-issuance.outputs.body | optional }}
+                            wallet_screenshots: ${{ claim-edits-9e6003f5-obtain-resigned-control-credential.outputs.flow_output.maestro_screenshot_urls | optional }}
+                        issuer_session: ${{ claim-edits-9e6003f5-fetch-vct-disclosed-issuance.outputs.body | optional }}
+                    vct_integrity_disclosed_issuance:
+                        control:
+                            issuer_session: ${{ claim-edits-9e6003f5-fetch-integrity-control-issuance.outputs.body | optional }}
+                            wallet_screenshots: ${{ claim-edits-9e6003f5-obtain-integrity-control-credential.outputs.flow_output.maestro_screenshot_urls | optional }}
+                        issuer_session: ${{ claim-edits-9e6003f5-fetch-vct-integrity-disclosed-issuance.outputs.body | optional }}
                     vct_integrity_disclosed_probe: ${{ claim-edits-9e6003f5-fetch-vct-integrity-disclosed-probe.outputs.body | optional }}
                     vct_integrity_disclosed_probe_visual_evidence: ${{ claim-edits-9e6003f5-probe-vct-integrity-disclosed.outputs.flow_output.maestro_screenshot_urls | optional }}
-                    vct_not_a_string_issuance: ${{ claim-edits-9e6003f5-fetch-vct-not-a-string-issuance.outputs.body | optional }}
-                    vct_omitted_issuance: ${{ claim-edits-9e6003f5-fetch-vct-omitted-issuance.outputs.body | optional }}
+                    vct_not_a_string_issuance:
+                        control:
+                            issuer_session: ${{ claim-edits-9e6003f5-fetch-resigned-control-issuance.outputs.body | optional }}
+                            wallet_screenshots: ${{ claim-edits-9e6003f5-obtain-resigned-control-credential.outputs.flow_output.maestro_screenshot_urls | optional }}
+                        issuer_session: ${{ claim-edits-9e6003f5-fetch-vct-not-a-string-issuance.outputs.body | optional }}
+                    vct_omitted_issuance:
+                        control:
+                            issuer_session: ${{ claim-edits-9e6003f5-fetch-resigned-control-issuance.outputs.body | optional }}
+                            wallet_screenshots: ${{ claim-edits-9e6003f5-obtain-resigned-control-credential.outputs.flow_output.maestro_screenshot_urls | optional }}
+                        issuer_session: ${{ claim-edits-9e6003f5-fetch-vct-omitted-issuance.outputs.body | optional }}
             pipeline.ap.credential-defects:
                 output:
-                    alg_none_issuance: ${{ credential-defects-1129c8fb-fetch-alg-none-issuance.outputs.body | optional }}
+                    alg_none_issuance:
+                        control:
+                            issuer_session: ${{ credential-defects-1129c8fb-fetch-explicit-sha256-issuance.outputs.body | optional }}
+                            wallet_screenshots: ${{ credential-defects-1129c8fb-obtain-explicit-sha256-credential.outputs.flow_output.maestro_screenshot_urls | optional }}
+                        issuer_session: ${{ credential-defects-1129c8fb-fetch-alg-none-issuance.outputs.body | optional }}
                     alg_none_probe: ${{ credential-defects-1129c8fb-fetch-alg-none-probe.outputs.body | optional }}
                     alg_none_probe_visual_evidence: ${{ credential-defects-1129c8fb-probe-alg-none.outputs.flow_output.maestro_screenshot_urls | optional }}
-                    corrupt_signature_issuance: ${{ credential-defects-1129c8fb-fetch-corrupt-signature-issuance.outputs.body | optional }}
+                    corrupt_signature_issuance:
+                        control:
+                            issuer_session: ${{ credential-defects-1129c8fb-fetch-explicit-sha256-issuance.outputs.body | optional }}
+                            wallet_screenshots: ${{ credential-defects-1129c8fb-obtain-explicit-sha256-credential.outputs.flow_output.maestro_screenshot_urls | optional }}
+                        issuer_session: ${{ credential-defects-1129c8fb-fetch-corrupt-signature-issuance.outputs.body | optional }}
                     corrupt_signature_probe: ${{ credential-defects-1129c8fb-fetch-corrupt-signature-probe.outputs.body | optional }}
                     corrupt_signature_probe_visual_evidence: ${{ credential-defects-1129c8fb-probe-corrupt-signature.outputs.flow_output.maestro_screenshot_urls | optional }}
                     drop_disclosure_acceptance:
                         issuer_session: ${{ credential-defects-1129c8fb-fetch-drop-disclosure-issuance.outputs.body | optional }}
                         wallet_screenshots: ${{ credential-defects-1129c8fb-obtain-drop-disclosure-credential.outputs.flow_output.maestro_screenshot_urls | optional }}
-                    drop_header_issuance: ${{ credential-defects-1129c8fb-fetch-drop-header-issuance.outputs.body | optional }}
+                    drop_header_issuance:
+                        control:
+                            issuer_session: ${{ credential-defects-1129c8fb-fetch-explicit-sha256-issuance.outputs.body | optional }}
+                            wallet_screenshots: ${{ credential-defects-1129c8fb-obtain-explicit-sha256-credential.outputs.flow_output.maestro_screenshot_urls | optional }}
+                        issuer_session: ${{ credential-defects-1129c8fb-fetch-drop-header-issuance.outputs.body | optional }}
                     drop_header_probe: ${{ credential-defects-1129c8fb-fetch-drop-header-probe.outputs.body | optional }}
                     drop_header_probe_visual_evidence: ${{ credential-defects-1129c8fb-probe-drop-header.outputs.flow_output.maestro_screenshot_urls | optional }}
-                    drop_signature_issuance: ${{ credential-defects-1129c8fb-fetch-drop-signature-issuance.outputs.body | optional }}
+                    drop_signature_issuance:
+                        control:
+                            issuer_session: ${{ credential-defects-1129c8fb-fetch-explicit-sha256-issuance.outputs.body | optional }}
+                            wallet_screenshots: ${{ credential-defects-1129c8fb-obtain-explicit-sha256-credential.outputs.flow_output.maestro_screenshot_urls | optional }}
+                        issuer_session: ${{ credential-defects-1129c8fb-fetch-drop-signature-issuance.outputs.body | optional }}
                     drop_signature_probe: ${{ credential-defects-1129c8fb-fetch-drop-signature-probe.outputs.body | optional }}
                     drop_signature_probe_visual_evidence: ${{ credential-defects-1129c8fb-probe-drop-signature.outputs.flow_output.maestro_screenshot_urls | optional }}
                     explicit_sha256_acceptance:
@@ -13890,10 +14011,18 @@ steps:
                         issuer_session: ${{ credential-defects-1129c8fb-fetch-leaf-not-signed-by-ca-issuance.outputs.body | optional }}
                     leaf_not_signed_by_ca_probe: ${{ credential-defects-1129c8fb-fetch-leaf-not-signed-by-ca-probe.outputs.body | optional }}
                     leaf_not_signed_by_ca_probe_visual_evidence: ${{ credential-defects-1129c8fb-probe-leaf-not-signed-by-ca.outputs.flow_output.maestro_screenshot_urls | optional }}
-                    omit_trailing_tilde_issuance: ${{ credential-defects-1129c8fb-fetch-omit-trailing-tilde-issuance.outputs.body | optional }}
+                    omit_trailing_tilde_issuance:
+                        control:
+                            issuer_session: ${{ credential-defects-1129c8fb-fetch-explicit-sha256-issuance.outputs.body | optional }}
+                            wallet_screenshots: ${{ credential-defects-1129c8fb-obtain-explicit-sha256-credential.outputs.flow_output.maestro_screenshot_urls | optional }}
+                        issuer_session: ${{ credential-defects-1129c8fb-fetch-omit-trailing-tilde-issuance.outputs.body | optional }}
                     omit_trailing_tilde_probe: ${{ credential-defects-1129c8fb-fetch-omit-trailing-tilde-probe.outputs.body | optional }}
                     omit_trailing_tilde_probe_visual_evidence: ${{ credential-defects-1129c8fb-probe-omit-trailing-tilde.outputs.flow_output.maestro_screenshot_urls | optional }}
-                    orphan_disclosure_issuance: ${{ credential-defects-1129c8fb-fetch-orphan-disclosure-issuance.outputs.body | optional }}
+                    orphan_disclosure_issuance:
+                        control:
+                            issuer_session: ${{ credential-defects-1129c8fb-fetch-explicit-sha256-issuance.outputs.body | optional }}
+                            wallet_screenshots: ${{ credential-defects-1129c8fb-obtain-explicit-sha256-credential.outputs.flow_output.maestro_screenshot_urls | optional }}
+                        issuer_session: ${{ credential-defects-1129c8fb-fetch-orphan-disclosure-issuance.outputs.body | optional }}
                     orphan_disclosure_probe: ${{ credential-defects-1129c8fb-fetch-orphan-disclosure-probe.outputs.body | optional }}
                     orphan_disclosure_probe_visual_evidence: ${{ credential-defects-1129c8fb-probe-orphan-disclosure.outputs.flow_output.maestro_screenshot_urls | optional }}
                     self_signed_issuance:

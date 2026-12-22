@@ -39,6 +39,7 @@ assertions:
   params:
     claim_edits: true
     resigned: true
+    control_screenshot: credential-added
 - id: refused_credential_is_not_stored
   validator: oid4vp.no_presentation_returned
   input: evidence.probe_exchange

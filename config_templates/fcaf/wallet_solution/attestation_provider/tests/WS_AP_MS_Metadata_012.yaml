@@ -36,6 +36,7 @@ assertions:
   params:
     claim_edits: true
     resigned: true
+    control_screenshot: credential-added
 - id: wallet_reports_it_did_not_accept_the_credential
   validator: oid4vci.wallet_notification
   input: evidence.issuance_session
