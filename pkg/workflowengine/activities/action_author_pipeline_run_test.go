@@ -141,29 +141,35 @@ func (f pipelineRunFixture) describeRun(
 		Once()
 }
 
-// failedRun answers the history of the failed run with its definition and
-// close failure.
+// failedRun answers the history of the failed run with its definition, its
+// completed steps and its close failure.
 func (f pipelineRunFixture) failedRun(
 	t *testing.T,
 	definition map[string]any,
 	failure error,
+	completed ...string,
 ) {
 	t.Helper()
 	input, err := temporalcrypto.DataConverter().ToPayloads(map[string]any{
 		"workflow_definition": definition,
 	})
 	require.NoError(t, err)
-	f.client.On(
-		"GetWorkflowHistory", mock.Anything, runTestWorkflowID, runTestRunID, false,
-		enumspb.HISTORY_EVENT_FILTER_TYPE_ALL_EVENT,
-	).Return(&fcafHistoryIterator{events: []*historypb.HistoryEvent{{
+	events := make([]*historypb.HistoryEvent, 0, 1+2*len(completed))
+	events = append(events, &historypb.HistoryEvent{
 		EventType: enumspb.EVENT_TYPE_WORKFLOW_EXECUTION_STARTED,
 		Attributes: &historypb.HistoryEvent_WorkflowExecutionStartedEventAttributes{
 			WorkflowExecutionStartedEventAttributes: &historypb.WorkflowExecutionStartedEventAttributes{
 				Input: input,
 			},
 		},
-	}}}).Once()
+	})
+	for i, stepID := range completed {
+		events = append(events, completedStepEvents(t, int64(2*i+2), stepID)...)
+	}
+	f.client.On(
+		"GetWorkflowHistory", mock.Anything, runTestWorkflowID, runTestRunID, false,
+		enumspb.HISTORY_EVENT_FILTER_TYPE_ALL_EVENT,
+	).Return(&fcafHistoryIterator{events: events}).Once()
 	f.client.On(
 		"GetWorkflowHistory", mock.Anything, runTestWorkflowID, runTestRunID, false,
 		enumspb.HISTORY_EVENT_FILTER_TYPE_CLOSE_EVENT,
@@ -175,6 +181,39 @@ func (f pipelineRunFixture) failedRun(
 			},
 		},
 	}}}).Once()
+}
+
+// completedStepEvents schedule and complete stepID as an activity.
+func completedStepEvents(t *testing.T, eventID int64, stepID string) []*historypb.HistoryEvent {
+	t.Helper()
+	dc := temporalcrypto.DataConverter()
+	input, err := dc.ToPayloads(workflowengine.ActivityInput{
+		Config: map[string]string{workflowengine.StepIDConfigKey: stepID},
+	})
+	require.NoError(t, err)
+	result, err := dc.ToPayloads(workflowengine.ActivityResult{Output: "done"})
+	require.NoError(t, err)
+	return []*historypb.HistoryEvent{
+		{
+			EventId:   eventID,
+			EventType: enumspb.EVENT_TYPE_ACTIVITY_TASK_SCHEDULED,
+			Attributes: &historypb.HistoryEvent_ActivityTaskScheduledEventAttributes{
+				ActivityTaskScheduledEventAttributes: &historypb.ActivityTaskScheduledEventAttributes{
+					Input: input,
+				},
+			},
+		},
+		{
+			EventId:   eventID + 1,
+			EventType: enumspb.EVENT_TYPE_ACTIVITY_TASK_COMPLETED,
+			Attributes: &historypb.HistoryEvent_ActivityTaskCompletedEventAttributes{
+				ActivityTaskCompletedEventAttributes: &historypb.ActivityTaskCompletedEventAttributes{
+					ScheduledEventId: eventID,
+					Result:           result,
+				},
+			},
+		},
+	}
 }
 
 // pipelineFailure is the pipeline's CRE229 close failure listing stepErrors.
@@ -260,7 +299,7 @@ func TestReadActionAuthorPipelineRunReadsTheFailedSteps(t *testing.T) {
 				"flow_report": map[string]any{"failed_command": `Tap on "Add"`},
 			},
 		},
-	))
+	), "onboard", "offer")
 
 	output, err := f.read(
 		t,
@@ -275,6 +314,11 @@ func TestReadActionAuthorPipelineRunReadsTheFailedSteps(t *testing.T) {
 	require.Equal(t, []string{
 		"create-session (http-request): verifier answered 500",
 	}, output.OtherFailures)
+	require.Empty(t, output.NotRun)
+	require.Equal(t, []string{
+		"onboard (mobile-automation, action " + onboard + ")",
+		"offer (credential-offer)",
+	}, output.Passed)
 	require.Len(t, output.Failures, 2)
 
 	first := output.Failures[0]
@@ -336,6 +380,139 @@ func TestReadActionAuthorPipelineRunReadsTheFailedSteps(t *testing.T) {
 	f.client.AssertExpectations(t)
 }
 
+// A run stops at its first failure: the wallet actions after it are reported
+// with their plans, so the agent can check them too.
+func TestReadActionAuthorPipelineRunReadsTheStepsThatNeverRan(t *testing.T) {
+	f := newPipelineRunFixture(t)
+	install := f.seedRunAction(t, "Install", "install-app")
+	onboard := f.seedRunAction(t, "Onboard", "onboarding")
+	get := f.seedRunAction(t, "Get PID", "get-credential-generic")
+	verify := f.seedRunAction(t, "Verify PID", "verify-credential")
+	f.describeRun(runTestWorkflowID, "", pipelineWorkflowName,
+		enumspb.WORKFLOW_EXECUTION_STATUS_FAILED)
+	f.failedRun(t, map[string]any{
+		"name": "Wallet check",
+		"steps": []any{
+			f.mobileRunStep("install", install, nil),
+			f.mobileRunStep("onboard", onboard, nil),
+			map[string]any{
+				"id":   "offer",
+				"use":  "credential-offer",
+				"with": map[string]any{"credential_id": "tenant/issuer/pid"},
+			},
+			f.mobileRunStep("get", get, map[string]any{"deeplink": "${{offer.outputs}}"}),
+			map[string]any{
+				"id":   "request",
+				"use":  "use-case-verification-deeplink",
+				"with": map[string]any{"use_case_id": "tenant/verifier/pid"},
+			},
+			f.mobileRunStep("verify", verify, map[string]any{"deeplink": "${{request.outputs}}"}),
+		},
+	}, pipelineFailure(workflowengine.WorkflowError{
+		Code:    "CRE301",
+		Message: "Maestro flow failed.",
+		Details: map[string]any{"step_id": "onboard"},
+	}), "install")
+
+	output, err := f.read(t, f.caller, runTestWorkflowID)
+	require.NoError(t, err)
+	require.Len(t, output.Failures, 1)
+	require.Equal(t, "onboard", output.Failures[0].StepID)
+	require.Empty(t, output.OtherFailures)
+	require.Len(t, output.NotRun, 2)
+	require.Equal(t, []string{
+		"install (mobile-automation, action " + install + ")",
+	}, output.Passed)
+
+	offer := []actionauthor.ParameterSpec{{
+		Name: "deeplink",
+		Source: actionauthor.SourceSpec{
+			Kind:       actionauthor.SourceCredentialOffer,
+			Identifier: "tenant/issuer/pid",
+		},
+	}}
+	onboarded := actionauthor.PrerequisiteSpec{
+		Action:     onboard,
+		Parameters: []actionauthor.ParameterSpec{},
+	}
+	require.Equal(t, actionauthor.PipelineRunStep{
+		StepID:          "get",
+		Action:          get,
+		ActionName:      "Get PID",
+		Candidates:      []string{},
+		Owned:           true,
+		InSessionWallet: true,
+		Version:         f.session.WalletVersionIdentifier,
+		Plan: &actionauthor.Spec{
+			Slot:          "get-credential",
+			Outcome:       actionauthor.OutcomeSuccess,
+			Replaces:      &actionauthor.ReplaceSpec{Action: get},
+			Prerequisites: []actionauthor.PrerequisiteSpec{onboarded},
+			Parameters:    offer,
+		},
+		Notes: []string{},
+	}, output.NotRun[0])
+	require.Equal(t, "verify", output.NotRun[1].StepID)
+	require.Equal(t, &actionauthor.Spec{
+		Slot:     "verify-credential",
+		Outcome:  actionauthor.OutcomeSuccess,
+		Replaces: &actionauthor.ReplaceSpec{Action: verify},
+		Prerequisites: []actionauthor.PrerequisiteSpec{
+			onboarded,
+			{Action: get, Parameters: offer},
+		},
+		Parameters: []actionauthor.ParameterSpec{{
+			Name: "deeplink",
+			Source: actionauthor.SourceSpec{
+				Kind:       actionauthor.SourceUseCaseVerification,
+				Identifier: "tenant/verifier/pid",
+			},
+		}},
+	}, output.NotRun[1].Plan)
+}
+
+// An action whose input came from a failed step (CRE228) never ran either.
+func TestReadActionAuthorPipelineRunOfAStepWithoutItsInput(t *testing.T) {
+	f := newPipelineRunFixture(t)
+	get := f.seedRunAction(t, "Get PID", "get-credential-generic")
+	f.describeRun(runTestWorkflowID, "", pipelineWorkflowName,
+		enumspb.WORKFLOW_EXECUTION_STATUS_FAILED)
+	f.failedRun(t, map[string]any{
+		"name": "Wallet check",
+		"steps": []any{
+			map[string]any{
+				"id":                "offer",
+				"use":               "credential-offer",
+				"continue_on_error": true,
+				"with":              map[string]any{"credential_id": "tenant/issuer/pid"},
+			},
+			f.mobileRunStep("get", get, map[string]any{"deeplink": "${{offer.outputs}}"}),
+		},
+	}, pipelineFailure(
+		workflowengine.WorkflowError{
+			Code:    "CRE304",
+			Message: "issuer answered 500",
+			Details: map[string]any{"step_id": "offer"},
+		},
+		workflowengine.WorkflowError{
+			Code:    errorcodes.PipelineInputError,
+			Message: "step get needs the output of step offer, which failed",
+			Details: map[string]any{"step_id": "get"},
+		},
+	))
+
+	output, err := f.read(t, f.caller, runTestWorkflowID)
+	require.NoError(t, err)
+	require.Empty(t, output.Failures)
+	require.Equal(t, []string{
+		"offer (credential-offer): issuer answered 500",
+		"get (mobile-automation): step get needs the output of step offer, which failed",
+	}, output.OtherFailures)
+	require.Len(t, output.NotRun, 1)
+	require.Empty(t, output.Passed)
+	require.Equal(t, get, output.NotRun[0].Action)
+}
+
 func TestReadActionAuthorPipelineRunWithoutStepErrors(t *testing.T) {
 	f := newPipelineRunFixture(t)
 	f.describeRun(runTestWorkflowID, "", pipelineWorkflowName,
@@ -368,7 +545,9 @@ func TestReadActionAuthorPipelineRunOfACompletedRun(t *testing.T) {
 		WorkflowID:    runTestWorkflowID,
 		RunID:         runTestRunID,
 		Status:        "COMPLETED",
-		Failures:      []actionauthor.PipelineRunFailure{},
+		Failures:      []actionauthor.PipelineRunStep{},
+		NotRun:        []actionauthor.PipelineRunStep{},
+		Passed:        []string{},
 		OtherFailures: []string{},
 	}, output)
 }

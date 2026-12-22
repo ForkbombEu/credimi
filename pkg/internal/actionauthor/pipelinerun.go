@@ -146,9 +146,10 @@ func SlotForCategory(category string) (string, bool) {
 	return "", false
 }
 
-// PipelineRunFailure is a failed mobile-automation step of a pipeline run:
-// the action it ran, why it failed and a suggested plan to fix it.
-type PipelineRunFailure struct {
+// PipelineRunStep is a mobile-automation step of a failed pipeline run that
+// failed or never ran: its action, a suggested plan to fix it and, for a step
+// that failed, why (Code, Message, FailedCommand and OutputTail).
+type PipelineRunStep struct {
 	StepID          string   `json:"step_id"`
 	Action          string   `json:"action"`
 	ActionName      string   `json:"action_name"`
@@ -174,19 +175,20 @@ type StepFailure struct {
 	Flow    *maestroflow.Report
 }
 
-// DescribeFailedStep describes the failed mobile-automation step
-// definition.Steps[stepIndex] for the session's selection: the stored action
-// it ran (accessible to the session's organization), its owner and wallet,
-// the version it ran and, for one stored action, a suggested plan.
-func DescribeFailedStep(
+// DescribeRunStep describes the mobile-automation step
+// definition.Steps[stepIndex] of a failed run for the session's selection:
+// its stored action (accessible to the session's organization), its owner and
+// wallet, its version and, for one stored action, a suggested plan. failure is
+// zero for a step that never ran.
+func DescribeRunStep(
 	app core.App,
 	selection Selection,
 	definition *pipeline.WorkflowDefinition,
 	stepIndex int,
 	failure StepFailure,
-) (PipelineRunFailure, error) {
+) (PipelineRunStep, error) {
 	step := definition.Steps[stepIndex]
-	described := PipelineRunFailure{
+	described := PipelineRunStep{
 		StepID:     step.ID,
 		Candidates: []string{},
 		Version:    stringValue(step.With.Payload[mobileVersionIDKey]),
@@ -218,7 +220,7 @@ func DescribeFailedStep(
 		return described, nil
 	}
 	if err != nil {
-		return PipelineRunFailure{}, err
+		return PipelineRunStep{}, err
 	}
 	described.ActionName = record.GetString("name")
 	described.Owned = record.GetString("owner") == selection.Organization.Id
@@ -229,7 +231,7 @@ func DescribeFailedStep(
 	if !described.InSessionWallet {
 		wallet, err := walletPath(app, record.GetString("wallet"))
 		if err != nil {
-			return PipelineRunFailure{}, err
+			return PipelineRunStep{}, err
 		}
 		described.Notes = append(described.Notes, fmt.Sprintf(otherWalletNote, wallet))
 	}
@@ -239,7 +241,7 @@ func DescribeFailedStep(
 	}
 	plan, notes, err := SuggestPlan(app, definition, stepIndex, record, selection)
 	if err != nil {
-		return PipelineRunFailure{}, err
+		return PipelineRunStep{}, err
 	}
 	described.Plan = &plan
 	described.Notes = append(described.Notes, notes...)
