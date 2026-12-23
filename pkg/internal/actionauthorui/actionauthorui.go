@@ -80,9 +80,6 @@ const (
 
 var staticFile = regexp.MustCompile(`^[A-Za-z0-9._-]+\.(svg|css)$`)
 
-// embedScript is the service's own script that lets the UI replay a closed chat.
-const embedScript = "action-embed.js"
-
 // chatRoutes are the GET API routes whose last segment is a workflow ID.
 var chatRoutes = map[string]bool{
 	"workflow-status": true,
@@ -90,14 +87,14 @@ var chatRoutes = map[string]bool{
 	"agent-interface": true,
 }
 
-// bodyRoutes are the POST API routes whose JSON body names the session. The
-// harness's /api/approve is not among them: no agent tool needs approval.
+// bodyRoutes are the POST API routes whose JSON body names the session. Agent
+// Kit's /api/approve is not among them: no agent tool needs approval.
 var bodyRoutes = map[string]bool{
 	"messages": true,
 }
 
 // classify decides how a request for the path segments below the session is
-// served. Anything not listed is refused, among them the harness's own session
+// served. Anything not listed is refused, among them Agent Kit's own session
 // start (POST /api/sessions), callback results (reviews go through Credimi) and
 // file downloads.
 func classify(method string, segments []string, query url.Values, chat string) route {
@@ -107,8 +104,7 @@ func classify(method string, segments []string, query url.Values, chat string) r
 		return routeProxy
 	case read && len(segments) == 2 && segments[0] == "assets" && segments[1] != "":
 		return routeProxy
-	case read && len(segments) == 1 &&
-		(staticFile.MatchString(segments[0]) || segments[0] == embedScript):
+	case read && len(segments) == 1 && staticFile.MatchString(segments[0]):
 		return routeProxy
 	}
 	if len(segments) < 2 || segments[0] != "api" {

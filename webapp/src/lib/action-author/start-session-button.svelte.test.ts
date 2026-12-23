@@ -142,9 +142,28 @@ describe('StartSessionButton', () => {
 			'org/runner/pixel',
 			'org/wallet/v1',
 			'chat',
-			[]
+			[],
+			''
 		);
 		expect(goto).toHaveBeenCalledWith('/my/action-author/s1?device=d1');
+	});
+
+	it('starts an FCAF session with the trimmed notes for the agent', async () => {
+		await openDialog();
+		await page.getByRole('radio', { name: /Write FCAF actions/ }).click();
+		await page.getByRole('button', { name: 'Notes for the agent (optional)' }).click();
+		await page
+			.getByRole('textbox', { name: 'Notes for the agent (optional)' })
+			.fill('  Double tap the PIN pad  ');
+		await startButton().click();
+		expect(api.startSession).toHaveBeenCalledWith(
+			'org/runner/pixel',
+			'org/wallet/v1',
+			'fcaf',
+			[],
+			'Double tap the PIN pad'
+		);
+		expect(goto).toHaveBeenCalledWith('/my/action-author/s1?device=d1&mode=fcaf');
 	});
 
 	it('hides the fix choice when no action failed', async () => {
@@ -188,10 +207,13 @@ describe('StartSessionButton', () => {
 		await userEvent.keyboard('{Escape}');
 		await expect.element(page.getByRole('option', { name: /role-a/ })).not.toBeInTheDocument();
 		await startButton().click();
-		expect(api.startSession).toHaveBeenCalledWith('org/runner/pixel', 'org/wallet/v1', 'fcaf', [
-			'role-a',
-			'role-b'
-		]);
+		expect(api.startSession).toHaveBeenCalledWith(
+			'org/runner/pixel',
+			'org/wallet/v1',
+			'fcaf',
+			['role-a', 'role-b'],
+			''
+		);
 	});
 
 	it('preselects the preferred device and lists the unusable ones disabled with their reason', async () => {

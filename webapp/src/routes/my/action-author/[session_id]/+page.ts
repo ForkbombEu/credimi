@@ -11,6 +11,7 @@ export const load = ({ params, url }) => {
 	if (!SESSION_ID_PATTERN.test(params.session_id)) error(404);
 	return {
 		sessionId: params.session_id,
-		deviceId: url.searchParams.get('device') ?? ''
+		deviceId: url.searchParams.get('device') ?? '',
+		fcaf: url.searchParams.get('mode') === 'fcaf'
 	};
 };

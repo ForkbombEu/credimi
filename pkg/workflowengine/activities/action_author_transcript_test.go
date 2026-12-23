@@ -77,6 +77,16 @@ func (h *chatHistory) activity(name string, input, result *commonpb.Payloads) {
 	})
 }
 
+func (h *chatHistory) started(config any) {
+	h.add(enumspb.EVENT_TYPE_WORKFLOW_EXECUTION_STARTED, &historypb.HistoryEvent{
+		Attributes: &historypb.HistoryEvent_WorkflowExecutionStartedEventAttributes{
+			WorkflowExecutionStartedEventAttributes: &historypb.WorkflowExecutionStartedEventAttributes{
+				Input: h.payloads(config),
+			},
+		},
+	})
+}
+
 func (h *chatHistory) ask(text string) {
 	h.update(actionAuthorMessageUpdate, h.payloads(map[string]any{
 		"type":    "ask",
@@ -206,6 +216,42 @@ func TestParseActionAuthorTranscript(t *testing.T) {
 		},
 		{Kind: TranscriptAssistant, Time: transcriptTime(15), Text: "Saved."},
 	}, entries)
+}
+
+func TestParseActionAuthorTranscriptStartsWithTheInitialMessage(t *testing.T) {
+	setFCAFTestEnv(t)
+	followUp := TranscriptEntry{Kind: TranscriptUser, Time: transcriptTime(2), Text: "Go on"}
+	for _, tc := range []struct {
+		name   string
+		config map[string]any
+		want   []TranscriptEntry
+	}{
+		{
+			name: "campaign",
+			config: map[string]any{"initial_message": map[string]any{
+				"type":    ActionAuthorAskMessage,
+				"payload": map[string]any{"text": "Double tap the PIN pad"},
+			}},
+			want: []TranscriptEntry{
+				{Kind: TranscriptUser, Time: transcriptTime(1), Text: "Double tap the PIN pad"},
+				followUp,
+			},
+		},
+		{
+			name:   "chat without an initial message",
+			config: map[string]any{},
+			want:   []TranscriptEntry{followUp},
+		},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			h := &chatHistory{t: t}
+			h.started(tc.config)
+			h.ask("Go on")
+			entries, err := ParseActionAuthorTranscript(h.iterator())
+			require.NoError(t, err)
+			require.Equal(t, tc.want, entries)
+		})
+	}
 }
 
 func TestParseActionAuthorTranscriptCapsEntries(t *testing.T) {

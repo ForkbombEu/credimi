@@ -2,7 +2,7 @@
 #
 # SPDX-License-Identifier: AGPL-3.0-or-later
 
-"""Serve the harness chat UI embedded in Credimi action author session pages.
+"""Serve the Agent Kit chat UI embedded in Credimi action author session pages.
 
 An internal service: only Credimi reaches it, through the session-scoped proxy at
 ``/action-author-ui/<session id>`` (pkg/internal/actionauthorui). The proxy authenticates the
@@ -16,7 +16,7 @@ Credimi publishes in ``jwks.json``, must not be expired, and its ``permissions``
 ``<X-Credimi-Namespace>:write``; otherwise the request is refused with 403, so nothing else on
 the Compose network can steer a namespace's client with a token for another one.
 
-The service keeps one harness app, with its own Temporal client, per namespace, and sets the
+The service keeps one Agent Kit app, with its own Temporal client, per namespace, and sets the
 client's API key to each verified request's token. It never starts agent workflows: Credimi
 starts each chat on ``<runner_id>-ActionAuthor``.
 
@@ -45,13 +45,10 @@ from fastapi.responses import FileResponse, HTMLResponse, JSONResponse
 from starlette.applications import Starlette
 from starlette.middleware import Middleware
 from starlette.types import ASGIApp, Receive, Scope, Send
-from temporal_agent_harness.plugin import AgentHarnessPlugin
-from temporal_agent_harness.web import create_agent_harness_app
-from temporal_agent_harness.web.app import (
-    _sessions_with_execution_state,
-)
-from temporal_agent_harness.web.session_manager import AgentDescriptor, AgentRegistry, Session
-from temporal_agent_harness.web.task_queue_status import describe_task_queue_workers
+from temporal_agent_kit.plugin import AgentKitPlugin
+from temporal_agent_kit.web import AgentDescriptor, AgentRegistry, create_agent_kit_app
+from temporal_agent_kit.web.sessions import get_session
+from temporal_agent_kit.web.task_queue_status import describe_task_queue_workers
 from temporalio.client import Client, WorkflowExecutionStatus
 from temporalio.envconfig import ClientConfig
 from temporalio.service import RPCError, RPCStatusCode
@@ -87,13 +84,15 @@ ALLOWED_HOSTS = frozenset(
     }
     - {""}
 )
-# Routes naming a chat in their path; the ID must be the scoped chat.
+# Routes naming a chat in their path; the ID must be the scoped chat. Upstream IDs may hold slashes.
 CHAT_PATH_PATTERNS = (
-    re.compile(r"^/api/(?:workflow-status|status|agent-interface)/([^/]+)$"),
-    re.compile(r"^/api/sessions/([^/]+)/close$"),
+    re.compile(r"^/api/(?:workflow-status|status|agent-interface)/(.+)$"),
+    re.compile(r"^/api/sessions/(.+)/close$"),
 )
 # Routes naming a chat in their JSON body's session_id.
 CHAT_BODY_PATHS = frozenset({"/api/messages"})
+# The other API routes served upstream; the rest (registry, evals, experiments) are refused.
+UPSTREAM_API_PATHS = CHAT_BODY_PATHS | {"/api/attach"}
 
 AGENT_LABEL = "Credimi action author"
 AGENT_DESCRIPTION = (
@@ -113,11 +112,6 @@ EMBED_CSS = Path(__file__).with_name("embed.css")
 EMBED_CSS_PATH = "/action-embed.css"
 # Relative: the page sits under Credimi's /action-author-ui/<session id>/.
 EMBED_CSS_LINK = f'<link rel="stylesheet" href=".{EMBED_CSS_PATH}">'
-# Lets the harness attach to a closed chat once, to replay its events, without sending to it.
-EMBED_JS = Path(__file__).with_name("embed.js")
-EMBED_JS_PATH = "/action-embed.js"
-# A classic script: it runs before the harness's module script.
-EMBED_JS_TAG = f'<script src=".{EMBED_JS_PATH}"></script>'
 NO_STORE = {"Cache-Control": "no-store"}
 # How long a client waits before retrying after a Temporal error.
 TEMPORAL_RETRY_AFTER = "2"
@@ -149,7 +143,7 @@ async def connect_namespace(namespace: str, token: str) -> Client:
             "api_key": token,
             "tls": _tls(),
         },
-        plugins=[AgentHarnessPlugin(large_payload_offload=None)],
+        plugins=[AgentKitPlugin(large_payload_offload=None)],
     )
 
 
@@ -157,20 +151,8 @@ async def _body(response) -> bytes:
     return b"".join([chunk async for chunk in response.body_iterator])
 
 
-def _closed_session(execution) -> dict:
-    return {
-        "workflow_id": execution.id,
-        "created_at": execution.start_time.timestamp(),
-        "label": AGENT_LABEL,
-        "agent_workflow_type": WORKFLOW_TYPE,
-        "is_discovered": True,
-        "execution_status": execution.status.name,
-        "closed": True,
-    }
-
-
 def registry(task_queue: str) -> AgentRegistry:
-    """The harness registry: the one agent, whose chats Credimi starts on ``task_queue``."""
+    """The Agent Kit registry: the one agent, whose chats Credimi starts on ``task_queue``."""
     return AgentRegistry(
         agents=[
             AgentDescriptor(
@@ -248,26 +230,29 @@ async def _agents(temporal, chat: str) -> JSONResponse:
 
 
 async def _sessions(temporal, chat: str) -> JSONResponse:
-    """Only the scoped chat: running with its upstream state, closed, or none yet."""
+    """The console's one page of sessions: only the scoped chat, in any state, or none yet."""
+    # get_session only accepts a chat on the registry's task queue, which the chat itself names.
     execution = await _describe_chat(temporal, chat)
-    if execution is None:
-        sessions = []
-    elif execution.status == WorkflowExecutionStatus.RUNNING:
-        sessions = await _sessions_with_execution_state(
-            temporal,
-            [
-                Session(
-                    workflow_id=chat,
-                    created_at=execution.start_time.timestamp(),
-                    label=AGENT_LABEL,
-                    agent_workflow_type=WORKFLOW_TYPE,
-                    is_discovered=True,
-                )
-            ],
-        )
-    else:
-        sessions = [_closed_session(execution)]
-    return JSONResponse(sessions, headers=NO_STORE)
+    session = (
+        None
+        if execution is None
+        else await get_session(temporal, registry(execution.task_queue), chat)
+    )
+    return JSONResponse(
+        {"sessions": [] if session is None else [asdict(session)], "next_page_token": None},
+        headers=NO_STORE,
+    )
+
+
+def _served_upstream(method: str, path: str) -> bool:
+    """Whether Agent Kit serves the request: its pages and assets, and the scoped chat's routes.
+    Its other API routes read the registry, which only its lifespan opens."""
+    if not path.startswith("/api/") or path in UPSTREAM_API_PATHS:
+        return True
+    if method == "GET" and path.startswith("/api/sessions/"):
+        # Upstream reads "<chat>/close" as a session ID here.
+        return False
+    return any(pattern.match(path) for pattern in CHAT_PATH_PATTERNS)
 
 
 def _other_chat() -> JSONResponse:
@@ -292,16 +277,16 @@ async def _names_other_chat(request, chat: str) -> bool:
     return False
 
 
-def _create_harness(temporal) -> FastAPI:
-    """The upstream harness app on ``temporal``, serving the chat each request is scoped to.
+def _create_kit_app(temporal) -> FastAPI:
+    """The upstream Agent Kit app on ``temporal``, serving the chat each request is scoped to.
 
-    Its lifespan never runs, so nothing reads its session manager or agent starts: the routes
-    that do are answered here.
+    Its lifespan never runs, so it has no registry store: the routes that read it are answered
+    or refused here.
     """
-    harness = create_agent_harness_app()
+    kit = create_agent_kit_app()
     # Upstream allows every origin; only Credimi's proxy reaches the service.
-    harness.user_middleware = [m for m in harness.user_middleware if m.cls is not CORSMiddleware]
-    harness.state.temporal = temporal
+    kit.user_middleware = [m for m in kit.user_middleware if m.cls is not CORSMiddleware]
+    kit.state.temporal = temporal
 
     async def dispatch(request, call_next):
         method, path = request.method, request.url.path
@@ -313,7 +298,7 @@ def _create_harness(temporal) -> FastAPI:
             # The agent works on the device, not on files of the service.
             return JSONResponse(status_code=403, content={"error": "files_disabled"})
         if path.rstrip("/") == "/api/chat":
-            # The harness cuts this stream after 300 s; the UI sends and attaches instead.
+            # Agent Kit cuts this stream after 300 s; the UI sends and attaches instead.
             return JSONResponse(
                 status_code=403,
                 content={
@@ -325,8 +310,6 @@ def _create_harness(temporal) -> FastAPI:
             return _other_chat()
         if method == "GET" and path == EMBED_CSS_PATH:
             return FileResponse(EMBED_CSS, media_type="text/css", headers=NO_STORE)
-        if method == "GET" and path == EMBED_JS_PATH:
-            return FileResponse(EMBED_JS, media_type="text/javascript", headers=NO_STORE)
         if method == "GET" and path == "/":
             response = await call_next(request)
             if response.status_code != 200 or not response.headers.get(
@@ -334,11 +317,11 @@ def _create_harness(temporal) -> FastAPI:
             ).startswith("text/html"):
                 return response
             html = (await _body(response)).decode()
-            # Harness 0.11 picks its color tokens from <html data-theme>, shipped as "dark";
+            # Agent Kit picks its color tokens from <html data-theme>, shipped as "dark";
             # Credimi has no dark mode.
             html = html.replace('data-theme="dark"', 'data-theme="light"', 1)
             return HTMLResponse(
-                html.replace("</head>", EMBED_CSS_LINK + EMBED_JS_TAG + "</head>", 1),
+                html.replace("</head>", EMBED_CSS_LINK + "</head>", 1),
                 headers=NO_STORE,
             )
         if method == "POST" and path.rstrip("/") == "/api/sessions":
@@ -359,12 +342,14 @@ def _create_harness(temporal) -> FastAPI:
                 content={"error": "session_closed", "message": "This chat has ended."},
                 headers=NO_STORE,
             )
+        if not _served_upstream(method, path):
+            return JSONResponse(status_code=403, content={"error": "route_disabled"})
         return await call_next(request)
 
-    @harness.middleware("http")
+    @kit.middleware("http")
     async def scoped_chat(request, call_next):
         if request.url.path.rstrip("/") == CALLBACK_RESULT_PATH:
-            # Save approvals are signed by Credimi; the harness route would let the UI settle a
+            # Save approvals are signed by Credimi; Agent Kit's route would let the UI settle a
             # review without them.
             response = JSONResponse(
                 status_code=403,
@@ -381,7 +366,7 @@ def _create_harness(temporal) -> FastAPI:
         _frame_for_credimi(response)
         return response
 
-    return harness
+    return kit
 
 
 class TokenVerifier:
@@ -430,26 +415,26 @@ class TokenVerifier:
         return True
 
 
-async def _harness_for(app, namespace: str, token: str) -> FastAPI:
-    """The namespace's harness app, connecting on first use with token. Entries are never
+async def _kit_app_for(app, namespace: str, token: str) -> FastAPI:
+    """The namespace's Agent Kit app, connecting on first use with token. Entries are never
     evicted: there is one per runner namespace. A failed connect is not cached. Each namespace
     connects under its own lock, so a slow namespace does not hold up the others. Every request
     carries Credimi's current token, which replaces the client's."""
-    harness = app.state.harnesses.get(namespace)
-    if harness is None:
+    kit = app.state.kit_apps.get(namespace)
+    if kit is None:
         async with app.state.locks.setdefault(namespace, asyncio.Lock()):
-            harness = app.state.harnesses.get(namespace)
-            if harness is None:
+            kit = app.state.kit_apps.get(namespace)
+            if kit is None:
                 client = await app.state.connect(namespace, token)
-                harness = _create_harness(client)
+                kit = _create_kit_app(client)
                 app.state.clients[namespace] = client
-                app.state.harnesses[namespace] = harness
+                app.state.kit_apps[namespace] = kit
     app.state.clients[namespace].api_key = token
-    return harness
+    return kit
 
 
 class _ScopeMiddleware:
-    """Route each HTTP request to its namespace's harness app, scoped to the named chat."""
+    """Route each HTTP request to its namespace's Agent Kit app, scoped to the named chat."""
 
     def __init__(self, app: ASGIApp, owner: Starlette) -> None:
         self.app = app
@@ -483,7 +468,7 @@ class _ScopeMiddleware:
             await response(scope, receive, send)
             return
         try:
-            harness = await _harness_for(self.owner, namespace, token)
+            kit = await _kit_app_for(self.owner, namespace, token)
         except Exception:
             logger.exception("connect namespace %s", namespace)
             response = JSONResponse(
@@ -494,7 +479,7 @@ class _ScopeMiddleware:
             await response(scope, receive, send)
             return
         state = {**scope.get("state", {}), "chat": chat}
-        await harness({**scope, "state": state}, receive, send)
+        await kit({**scope, "state": state}, receive, send)
 
 
 def create_app(
@@ -512,7 +497,7 @@ def create_app(
     app.state.connect = connect
     app.state.verifier = TokenVerifier(jwks_dir / JWKS_FILE_NAME)
     app.state.clients = {}
-    app.state.harnesses = {}
+    app.state.kit_apps = {}
     app.state.locks = {}
     app.user_middleware = [Middleware(_ScopeMiddleware, owner=app)]
     return app
@@ -521,8 +506,8 @@ def create_app(
 def main() -> None:
     logging.basicConfig(level=logging.INFO)
     logger.info(
-        "action author ui: temporal-agent-harness %s",
-        importlib.metadata.version("temporal-agent-harness"),
+        "action author ui: temporal-agent-kit %s",
+        importlib.metadata.version("temporal-agent-kit"),
     )
     uvicorn.run(create_app(), host="0.0.0.0", port=_port())
 

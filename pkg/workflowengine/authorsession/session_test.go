@@ -68,6 +68,7 @@ type sessionHarness struct {
 	childRan       bool
 	childTaskQueue string
 	childTimeout   time.Duration
+	childConfig    map[string]any
 	childContext   *AuthoringContext
 
 	logs warnLog
@@ -219,12 +220,13 @@ func (h *sessionHarness) record(name, taskQueue string, payload any) {
 
 func (h *sessionHarness) child(
 	ctx workflow.Context,
-	_ map[string]any,
+	config map[string]any,
 	authoring AuthoringContext,
 ) error {
 	info := workflow.GetInfo(ctx)
 	h.childTaskQueue = info.TaskQueueName
 	h.childTimeout = info.WorkflowExecutionTimeout
+	h.childConfig = config
 	h.childContext = &authoring
 	if !h.childSilent {
 		parent := info.ParentWorkflowExecution
@@ -341,6 +343,8 @@ func TestSessionStartsAuthorOnRunnerQueueWithAuthoringContext(t *testing.T) {
 
 	require.Equal(t, testRunnerID+"-ActionAuthor", h.childTaskQueue)
 	require.Equal(t, 2*time.Hour, h.childTimeout)
+	// A chat waits for the user's first message.
+	require.Empty(t, h.childConfig)
 	require.NotNil(t, h.childContext)
 	require.Equal(t, AuthoringContext{
 		WalletVersionIdentifier: testVersion,
@@ -678,6 +682,36 @@ func fcafSessionInput() SessionInput {
 	return session
 }
 
+func TestFCAFSessionStartsFromItsInitialMessage(t *testing.T) {
+	for _, tc := range []struct {
+		name     string
+		guidance string
+		want     string
+	}{
+		{name: "without guidance", want: fcafDefaultMessage},
+		{
+			name:     "with guidance",
+			guidance: "Double tap the PIN pad",
+			want:     "Double tap the PIN pad",
+		},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			h := newSessionHarness(t, "android_emulator")
+			session := fcafSessionInput()
+			session.FCAFGuidance = tc.guidance
+
+			require.NoError(t, h.run(session))
+
+			require.Equal(t, map[string]any{
+				"initial_message": map[string]any{
+					"type":    "ask",
+					"payload": map[string]any{"text": tc.want},
+				},
+			}, h.childConfig)
+		})
+	}
+}
+
 func TestSessionReleasesDeviceOnSignalWhileAgentRuns(t *testing.T) {
 	h := newSessionHarness(t, "android_emulator")
 	h.childReleases = true
@@ -778,6 +812,7 @@ func TestSessionRejectsInvalidMode(t *testing.T) {
 		mode     string
 		suite    string
 		fix      []string
+		guidance string
 		want     string
 	}{
 		{
@@ -805,6 +840,12 @@ func TestSessionRejectsInvalidMode(t *testing.T) {
 			fix:      []string{"fcaf-expect-request-rejected"},
 			want:     "fcaf_fix_roles needs mode fcaf",
 		},
+		{
+			name:     "guidance without fcaf",
+			platform: actionauthor.PlatformAndroid,
+			guidance: "Double tap the PIN pad",
+			want:     "fcaf_guidance needs mode fcaf",
+		},
 	}
 	for _, tc := range tests {
 		t.Run(tc.name, func(t *testing.T) {
@@ -813,6 +854,7 @@ func TestSessionRejectsInvalidMode(t *testing.T) {
 			session.Mode = tc.mode
 			session.FCAFSuite = tc.suite
 			session.FCAFFixRoles = tc.fix
+			session.FCAFGuidance = tc.guidance
 
 			require.ErrorContains(t, h.run(session), tc.want)
 			require.Nil(t, h.childContext)

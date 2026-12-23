@@ -1238,8 +1238,6 @@
 	"Fcaf_coverage": "FCAF coverage",
 	"Fcaf_guidance": "Notes for the agent (optional)",
 	"Fcaf_guidance_placeholder": "Anything the agent should know about this wallet, such as how its onboarding works.",
-	"Fcaf_default_first_message": "Write the FCAF relying-party actions for this wallet.",
-	"Fcaf_first_message_failed": "The campaign could not start. Type a message in the chat to start it.",
 	"Fcaf_stopping": "The campaign is stopping. The actions written so far are saved.",
 	"Fcaf_run_validation": "Run FCAF validation",
 	"Fcaf_run_validation_description": "Run the FCAF relying-party validation pipeline with the wallet's written actions on one of your Android devices.",

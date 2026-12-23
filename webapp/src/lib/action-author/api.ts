@@ -348,12 +348,14 @@ export async function listBuilds(): Promise<Result<BuildOption[], ApiFailure>> {
 /**
  * Starts an authoring session. fcafFixRoles (FCAF mode only) makes the session work only on those
  * roles, chosen among the ones whose actions failed in the wallet's last FCAF pipeline.
+ * fcafGuidance (FCAF mode only) is the campaign's first message; Credimi has a default without it.
  */
 export function startSession(
 	deviceId: string,
 	walletVersionIdentifier: string,
 	mode: AuthoringMode,
-	fcafFixRoles: string[] = []
+	fcafFixRoles: string[] = [],
+	fcafGuidance = ''
 ): Promise<Result<StartedSession, ApiFailure>> {
 	return call<StartedSession>('/sessions', {
 		method: 'POST',
@@ -361,7 +363,8 @@ export function startSession(
 			device_id: deviceId,
 			wallet_version_identifier: walletVersionIdentifier,
 			mode,
-			...(mode === 'fcaf' && fcafFixRoles.length > 0 ? { fcaf_fix_roles: fcafFixRoles } : {})
+			...(mode === 'fcaf' && fcafFixRoles.length > 0 ? { fcaf_fix_roles: fcafFixRoles } : {}),
+			...(mode === 'fcaf' && fcafGuidance ? { fcaf_guidance: fcafGuidance } : {})
 		}
 	});
 }
@@ -454,38 +457,4 @@ export function endOnExit(sessionId: string, deviceId: string, queued: boolean):
 
 export function sendReview(request: ReviewRequest): Promise<Result<ReviewResponse, ApiFailure>> {
 	return call<ReviewResponse>('/reviews', { method: 'POST', body: request });
-}
-
-/**
- * Sends the chat's first message through the session's chat proxy. request_id makes the
- * harness's update ID msg-<session id>, so a repeated send never starts a second turn.
- */
-export async function sendFirstMessage(
-	sessionId: string,
-	chatId: string,
-	text: string
-): Promise<Result<void, ApiFailure>> {
-	try {
-		const res = await fetch(`/action-author-ui/${encodeURIComponent(sessionId)}/api/messages`, {
-			method: 'POST',
-			credentials: 'same-origin',
-			headers: { 'Content-Type': 'application/json' },
-			body: JSON.stringify({ session_id: chatId, message: text, request_id: sessionId })
-		});
-		if (res.ok) return ok(undefined);
-		let body: { error?: unknown; message?: unknown } | undefined;
-		try {
-			body = await res.json();
-		} catch {
-			body = undefined;
-		}
-		return err({
-			status: res.status,
-			reason: typeof body?.error === 'string' ? body.error : '',
-			message:
-				typeof body?.message === 'string' && body.message ? body.message : res.statusText
-		});
-	} catch (e) {
-		return err({ status: 0, reason: '', message: getExceptionMessage(e) });
-	}
 }

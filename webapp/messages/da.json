@@ -1191,8 +1191,6 @@
 	"Fcaf_coverage": "FCAF-dækning",
 	"Fcaf_guidance": "Noter til agenten (valgfrit)",
 	"Fcaf_guidance_placeholder": "Alt, hvad agenten bør vide om denne wallet, for eksempel hvordan dens onboarding fungerer.",
-	"Fcaf_default_first_message": "Skriv FCAF-relying-party-handlingerne for denne wallet.",
-	"Fcaf_first_message_failed": "Kampagnen kunne ikke starte. Skriv en besked i chatten for at starte den.",
 	"Fcaf_stopping": "Kampagnen stopper. De handlinger, der er skrevet indtil nu, gemmes.",
 	"Fcaf_run_validation": "Kør FCAF-validering",
 	"Fcaf_run_validation_description": "Kør FCAF-relying-party-valideringspipelinen med wallettens skrevne handlinger på en af dine Android-enheder.",

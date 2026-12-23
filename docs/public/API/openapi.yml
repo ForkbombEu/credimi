@@ -318,7 +318,10 @@ paths:
         given once (else 400 invalid_request) whose state is failed in the wallet''s
         coverage, or that is edited by hand with code problems (else 422 fcaf_nothing_to_fix);
         the session starts from their saved actions and replays them on the requests
-        they failed on. An FCAF session saves the actions of its campaign without
+        they failed on. fcaf_guidance (only with mode fcaf, else 400 invalid_request;
+        at most 2000 characters) is what the agent should know about the wallet, sent
+        as the campaign''s first message; without it the campaign starts from a default
+        one. An FCAF session starts by itself, saves the actions of its campaign without
         a review, notifies the session''s starter and closes. The runner owner sets
         two daily limits of model tokens (UTC day) in the runner''s configuration:
         one for sessions of the runner''s own organization (0: no limit) and one shared
@@ -1637,6 +1640,8 @@ components:
             type: string
           nullable: true
           type: array
+        fcaf_guidance:
+          type: string
         mode:
           type: string
         wallet_version_identifier:

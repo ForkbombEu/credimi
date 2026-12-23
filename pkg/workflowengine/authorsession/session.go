@@ -100,6 +100,24 @@ type SessionInput struct {
 	Mode         string   `json:"mode,omitempty"`
 	FCAFSuite    string   `json:"fcaf_suite,omitempty"`
 	FCAFFixRoles []string `json:"fcaf_fix_roles,omitempty"`
+	// FCAFGuidance is what the user told an FCAF session's agent about the
+	// wallet, the campaign's first message. It authorizes nothing, so neither
+	// TicketGrant nor Grant binds it.
+	FCAFGuidance string `json:"fcaf_guidance,omitempty"`
+}
+
+// fcafDefaultMessage starts a campaign the user gave no guidance for.
+const fcafDefaultMessage = "Write the FCAF relying-party actions for this wallet."
+
+// AgentConfig is the part of Temporal Agent Kit's AgentConfig a session sets.
+type AgentConfig struct {
+	InitialMessage *AgentMessage `json:"initial_message,omitempty"`
+}
+
+// AgentMessage is a message to one of the agent's handlers.
+type AgentMessage struct {
+	Type    string            `json:"type"`
+	Payload map[string]string `json:"payload"`
 }
 
 // AuthoringBuild is the resolved build the agent authors against. Store
@@ -234,6 +252,9 @@ func (w *Workflow) ExecuteWorkflow(
 		if len(session.FCAFFixRoles) > 0 {
 			return result, invalidSessionError("fcaf_fix_roles needs mode fcaf")
 		}
+		if session.FCAFGuidance != "" {
+			return result, invalidSessionError("fcaf_guidance needs mode fcaf")
+		}
 	case actionauthor.SessionModeFCAF:
 		if session.FCAFSuite != actionauthor.FCAFRelyingPartySuite ||
 			session.Platform != actionauthor.PlatformAndroid {
@@ -307,8 +328,8 @@ func (w *Workflow) ExecuteWorkflow(
 	child := workflow.ExecuteChildWorkflow(
 		childCtx,
 		AuthorWorkflowType,
-		// The Python harness agent takes its config, then the trusted session context.
-		map[string]any{},
+		// The Python agent takes its config, then the trusted session context.
+		agentConfig(session),
 		authoringContext(session, build, prepared),
 	)
 	ready, childErr := awaitAuthor(ctx, child, onRelease)
@@ -427,6 +448,22 @@ func buildRequest(session SessionInput) actionauthor.BuildRequest {
 		WalletVersionIdentifier: session.WalletVersionIdentifier,
 		Platform:                session.Platform,
 	}
+}
+
+// agentConfig starts an FCAF campaign with its first message; a chat waits
+// for the user's.
+func agentConfig(session SessionInput) AgentConfig {
+	if session.Mode != actionauthor.SessionModeFCAF {
+		return AgentConfig{}
+	}
+	text := session.FCAFGuidance
+	if text == "" {
+		text = fcafDefaultMessage
+	}
+	return AgentConfig{InitialMessage: &AgentMessage{
+		Type:    activities.ActionAuthorAskMessage,
+		Payload: map[string]string{"text": text},
+	}}
 }
 
 func authoringContext(

@@ -11,7 +11,6 @@ import dayjs from 'dayjs';
 import type { BadgeVariant } from '@/components/ui/badge';
 
 import { m } from '@/i18n';
-import { createSessionStorageHandlers } from '@/utils/storage';
 
 import type {
 	AuthoringMode,
@@ -263,7 +262,3 @@ export function fcafDeviceRecords(devices: DeviceRecord[]): DeviceRecord[] {
 		.filter((d) => d.platform === 'android')
 		.map((d) => ({ ...d, statusKnown: true }));
 }
-
-/** The guidance typed in the start dialog, kept until the session page sends it as the first message. */
-export const fcafGuidance = (sessionId: string) =>
-	createSessionStorageHandlers<{ text: string }>(`action_author_fcaf_guidance:${sessionId}`);

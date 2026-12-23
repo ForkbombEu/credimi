@@ -297,7 +297,7 @@ source = { editable = "." }
 dependencies = [
     { name = "fastapi" },
     { name = "pyjwt", extra = ["crypto"] },
-    { name = "temporal-agent-harness", extra = ["ui"] },
+    { name = "temporal-agent-kit", extra = ["ui"] },
     { name = "temporalio" },
     { name = "uvicorn" },
 ]
@@ -314,7 +314,7 @@ dev = [
 requires-dist = [
     { name = "fastapi", specifier = ">=0.115" },
     { name = "pyjwt", extras = ["crypto"], specifier = "==2.15.1" },
-    { name = "temporal-agent-harness", extras = ["ui"], specifier = "==0.11.0" },
+    { name = "temporal-agent-kit", extras = ["ui"], specifier = "==0.17.0" },
     { name = "temporalio", specifier = ">=1.36.1" },
     { name = "uvicorn", specifier = ">=0.30" },
 ]
@@ -1580,17 +1580,17 @@ wheels = [
 ]
 
 [[package]]
-name = "temporal-agent-harness"
-version = "0.11.0"
+name = "temporal-agent-kit"
+version = "0.17.0"
 source = { registry = "https://pypi.org/simple" }
 dependencies = [
     { name = "pydantic" },
     { name = "pyyaml" },
     { name = "temporalio" },
 ]
-sdist = { url = "https://files.pythonhosted.org/packages/22/4e/6c0bf4267f91838e6abf83adc1963d8c4a0267cbeef4ba0bb8df2725b5f9/temporal_agent_harness-0.11.0.tar.gz", hash = "sha256:5ece1d90b0fc759cfe3c657618b080d5d146a3d86fe161accd3f068bf12fe950", size = 855462, upload-time = "2026-11-10T22:09:48.869Z" }
+sdist = { url = "https://files.pythonhosted.org/packages/8d/3f/666d037a4d3c99a34bbf52601d6b2f9d30c0f042de2e5862cade044ec7a9/temporal_agent_kit-0.17.0.tar.gz", hash = "sha256:beb1642e210b5ddd4b1a46057a0df71ac85efb645b98ddda7f39e931cd0ea43f", size = 1025202, upload-time = "2026-12-15T21:41:40.19Z" }
 wheels = [
-    { url = "https://files.pythonhosted.org/packages/fd/24/07dded71e80c356aed33dcdbf8f0599bb55af8e6771a29866c68454b05cc/temporal_agent_harness-0.11.0-py3-none-any.whl", hash = "sha256:8021dc45e81502584ba04b75732664d5ba9a4f7f5bd48a4243e0a03e84a79f47", size = 926231, upload-time = "2026-11-10T22:09:47.026Z" },
+    { url = "https://files.pythonhosted.org/packages/57/4e/526d345866cf50d3b5592fa60ef68098491160ea8c08a21a6654e01cc035/temporal_agent_kit-0.17.0-py3-none-any.whl", hash = "sha256:da075222b005eada9c12c7c42a217e98b2a22541f131b90ab1449b320b6b7e02", size = 1103100, upload-time = "2026-12-15T21:41:38.639Z" },
 ]
 
 [package.optional-dependencies]
