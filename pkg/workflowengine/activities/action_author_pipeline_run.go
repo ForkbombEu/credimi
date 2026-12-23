@@ -11,7 +11,9 @@ import (
 	"strings"
 
 	"github.com/forkbombeu/credimi/pkg/internal/actionauthor"
+	"github.com/forkbombeu/credimi/pkg/internal/canonify"
 	"github.com/forkbombeu/credimi/pkg/internal/errorcodes"
+	"github.com/forkbombeu/credimi/pkg/internal/pipeline"
 	"github.com/forkbombeu/credimi/pkg/internal/temporalclient"
 	"github.com/forkbombeu/credimi/pkg/workflowengine"
 	"github.com/forkbombeu/credimi/pkg/workflowengine/maestroflow"
@@ -25,8 +27,8 @@ import (
 	"go.temporal.io/sdk/converter"
 )
 
-// ReadActionAuthorPipelineRunActivityName reads the failed wallet action
-// steps of a pipeline run for the agent.
+// ReadActionAuthorPipelineRunActivityName reads the wallet action steps of a
+// failed pipeline run that failed or never ran, for the agent.
 const ReadActionAuthorPipelineRunActivityName = "Read action author pipeline run"
 
 const executionStatusPrefix = "WORKFLOW_EXECUTION_STATUS_"
@@ -38,15 +40,19 @@ type ReadActionAuthorPipelineRunInput struct {
 }
 
 // ReadActionAuthorPipelineRunOutput is a pipeline run, its failed
-// mobile-automation steps in pipeline order and every other failed step as
-// "<step_id> (<use>): <message>". Its lists are never null.
+// mobile-automation steps and the ones that never ran (a run stops at its
+// first failure), each in pipeline order, every other failed step as
+// "<step_id> (<use>): <message>" and the steps of a failed run that passed as
+// passedStep names them. Its lists are never null.
 type ReadActionAuthorPipelineRunOutput struct {
-	Pipeline      string                            `json:"pipeline"`
-	WorkflowID    string                            `json:"workflow_id"`
-	RunID         string                            `json:"run_id"`
-	Status        string                            `json:"status"`
-	Failures      []actionauthor.PipelineRunFailure `json:"failures"`
-	OtherFailures []string                          `json:"other_failures"`
+	Pipeline      string                         `json:"pipeline"`
+	WorkflowID    string                         `json:"workflow_id"`
+	RunID         string                         `json:"run_id"`
+	Status        string                         `json:"status"`
+	Failures      []actionauthor.PipelineRunStep `json:"failures"`
+	NotRun        []actionauthor.PipelineRunStep `json:"not_run"`
+	Passed        []string                       `json:"passed"`
+	OtherFailures []string                       `json:"other_failures"`
 }
 
 // ReadActionAuthorPipelineRunActivity reads a failed pipeline run of the
@@ -138,7 +144,9 @@ func (a *ReadActionAuthorPipelineRunActivity) read(
 			enumspb.WorkflowExecutionStatus_name[int32(info.GetStatus())],
 			executionStatusPrefix,
 		),
-		Failures:      []actionauthor.PipelineRunFailure{},
+		Failures:      []actionauthor.PipelineRunStep{},
+		NotRun:        []actionauthor.PipelineRunStep{},
+		Passed:        []string{},
 		OtherFailures: []string{},
 	}
 	switch info.GetStatus() {
@@ -227,8 +235,9 @@ func pipelineIdentifier(fields map[string]*commonpb.Payload) string {
 	return workflowengine.NormalizePipelineIdentifier(identifier)
 }
 
-// readFailures reads the failed run's close failure and sorts the failed
-// steps, in pipeline order, into wallet action failures and other failures.
+// readFailures reads the failed run's close failure and history, and sorts
+// its steps, in pipeline order, into wallet action failures, other failures,
+// wallet action steps that never ran and steps that passed.
 func (a *ReadActionAuthorPipelineRunActivity) readFailures(
 	ctx context.Context,
 	c client.Client,
@@ -260,18 +269,34 @@ func (a *ReadActionAuthorPipelineRunActivity) readFailures(
 	}
 	for i, step := range run.Definition.Steps {
 		stepError, failed := byStep[step.ID]
-		if !failed {
-			continue
-		}
 		delete(byStep, step.ID)
-		if step.Use != actionauthor.StepUseMobileAutomation ||
-			stepError.Code == errorcodes.PipelineInputError {
+		mobile := step.Use == actionauthor.StepUseMobileAutomation
+		actionFailed := failed && mobile && stepError.Code != errorcodes.PipelineInputError
+		if failed && !actionFailed {
 			output.OtherFailures = append(output.OtherFailures,
 				fmt.Sprintf("%s (%s): %s", step.ID, step.Use, failureMessage(stepError)))
+		}
+		// A step that ran has an output in the history, also when it failed.
+		_, ran := run.Outputs[step.ID]
+		if ran && !failed {
+			output.Passed = append(output.Passed, passedStep(step))
+			continue
+		}
+		if !mobile || (ran && !actionFailed) {
+			continue
+		}
+		if !actionFailed {
+			described, err := actionauthor.DescribeRunStep(
+				a.app, selection, run.Definition, i, actionauthor.StepFailure{},
+			)
+			if err != nil {
+				return actionAuthorError(&a.BaseActivity, err)
+			}
+			output.NotRun = append(output.NotRun, described)
 			continue
 		}
 		stdout, _ := stepError.Details["stdout"].(string)
-		described, err := actionauthor.DescribeFailedStep(
+		described, err := actionauthor.DescribeRunStep(
 			a.app,
 			selection,
 			run.Definition,
@@ -297,6 +322,16 @@ func (a *ReadActionAuthorPipelineRunActivity) readFailures(
 		}
 	}
 	return nil
+}
+
+// passedStep names a step that passed: "<step_id> (<use>)", with the action
+// path of a wallet action step that runs one stored action.
+func passedStep(step pipeline.StepDefinition) string {
+	action, _ := step.With.Payload["action_id"].(string)
+	if step.Use != actionauthor.StepUseMobileAutomation || action == "" {
+		return fmt.Sprintf("%s (%s)", step.ID, step.Use)
+	}
+	return fmt.Sprintf("%s (%s, action %s)", step.ID, step.Use, canonify.NormalizePath(action))
 }
 
 // closeFailure reads the failure of a failed run's close event.
@@ -383,7 +418,7 @@ func failureMessage(failure workflowengine.WorkflowError) string {
 }
 
 // unknownOutputKind leaves step outputs to pipelinehistory's default: only
-// the run's definition is read.
+// the run's definition and which steps have an output are read.
 func unknownOutputKind(string) (workflowengine.OutputKind, bool) {
 	return workflowengine.OutputMap, false
 }

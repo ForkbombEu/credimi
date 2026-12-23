@@ -251,14 +251,14 @@ func TestSuggestPlanFromAStorePipeline(t *testing.T) {
 	}, notes)
 
 	definition.Steps[7].With.Payload["version_id"] = ExternalSourceVersion
-	described, err := DescribeFailedStep(app, store, definition, 7, StepFailure{
+	described, err := DescribeRunStep(app, store, definition, 7, StepFailure{
 		Code:    "CRE301",
 		Message: "Maestro flow failed.",
 		Stdout:  "Tap on \"Add\"... FAILED\n",
 		Flow:    &maestroflow.Report{FailedCommand: `Tap on "Add"`},
 	})
 	require.NoError(t, err)
-	assert.Equal(t, PipelineRunFailure{
+	assert.Equal(t, PipelineRunStep{
 		StepID:          "get",
 		Action:          getPath,
 		ActionName:      "Get PID",
@@ -322,7 +322,7 @@ func TestSuggestPlanForAForeignAction(t *testing.T) {
 	}, plan)
 	assert.Empty(t, notes)
 
-	described, err := DescribeFailedStep(app, selection, definition, 1, StepFailure{Code: "CRE301"})
+	described, err := DescribeRunStep(app, selection, definition, 1, StepFailure{Code: "CRE301"})
 	require.NoError(t, err)
 	assert.False(t, described.Owned)
 	assert.False(t, described.InSessionWallet)
@@ -388,7 +388,7 @@ func TestSuggestPlanForAnOnboardingAction(t *testing.T) {
 	assert.Equal(t, []string{"action category legacy has no slot: the plan uses other"}, notes)
 }
 
-func TestDescribeFailedStepWithoutOneStoredAction(t *testing.T) {
+func TestDescribeRunStepWithoutOneStoredAction(t *testing.T) {
 	app, request, namespace := authoringFixture(t)
 	selection, err := Select(app, namespace, request)
 	require.NoError(t, err)
@@ -406,19 +406,19 @@ func TestDescribeFailedStepWithoutOneStoredAction(t *testing.T) {
 		),
 	}}
 
-	gone, err := DescribeFailedStep(app, selection, definition, 0, StepFailure{Code: "CRE301"})
+	gone, err := DescribeRunStep(app, selection, definition, 0, StepFailure{Code: "CRE301"})
 	require.NoError(t, err)
 	assert.Equal(t, "acme/wallet/gone", gone.Action)
 	assert.Nil(t, gone.Plan)
 	assert.Equal(t, []string{"action acme/wallet/gone no longer exists"}, gone.Notes)
 
-	many, err := DescribeFailedStep(app, selection, definition, 1, StepFailure{Code: "CRE301"})
+	many, err := DescribeRunStep(app, selection, definition, 1, StepFailure{Code: "CRE301"})
 	require.NoError(t, err)
 	assert.Empty(t, many.Action)
 	assert.Equal(t, []string{"acme/wallet/first", "acme/wallet/second"}, many.Candidates)
 	assert.Nil(t, many.Plan)
 
-	inline, err := DescribeFailedStep(app, selection, definition, 2, StepFailure{Code: "CRE301"})
+	inline, err := DescribeRunStep(app, selection, definition, 2, StepFailure{Code: "CRE301"})
 	require.NoError(t, err)
 	assert.Empty(t, inline.Action)
 	assert.Empty(t, inline.Candidates)
