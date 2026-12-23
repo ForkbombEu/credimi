@@ -5,8 +5,8 @@
 - Serial: `emulator-5580`
 - AVD: `credimi`
 - Wallet app ID: `eu.europa.ec.euidi`
-- Maestro: `/home/puria/.maestro/bin/maestro`
-- Java: `/home/puria/.local/share/mise/installs/java/25.0.2`
+- Maestro: the `maestro` on your `PATH`
+- Java: the JDK your Maestro install uses (25.0.2 on the original setup)
 - Viewer: `http://127.0.0.1:9999/`
 - Wallet PIN used by repository flows: `123456`
 

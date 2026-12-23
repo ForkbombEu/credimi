@@ -6,24 +6,24 @@ Everything here is verified against source. `pkg/internal/pipeline/types.go` is 
 
 | Purpose                                              | Command / file                                                                                                                                                                                                                                                                                                        |
 | ---------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Regenerate the schema (what CI/`make generate` does) | `go run main.go pipeline schema -o schemas/pipeline/pipeline_schema.json` — wired at `pkg/gen.go:17`, run by `go generate ./pkg` / `make generate`                                                                                                                                                                    |
-| Print the current schema                             | `credimi pipeline schema` (JSON to stdout); `-o file.yaml` or `-o file.yml` emits YAML; `-o` is the only flag (`cmd/cli/schema.go:26-75`)                                                                                                                                                                             |
+| Regenerate the schema (what CI/`make generate` does) | `go run main.go pipeline schema -o schemas/pipeline/pipeline_schema.json` — wired at `pkg/gen.go`, run by `go generate ./pkg` / `make generate`                                                                                                                                                                    |
+| Print the current schema                             | `credimi pipeline schema` (JSON to stdout); `-o file.yaml` or `-o file.yml` emits YAML; `-o` is the only flag (`cmd/cli/schema.go`)                                                                                                                                                                             |
 | Grammar source of truth                              | `pkg/internal/pipeline/types.go` (`WorkflowDefinition`, `StepSpec`, `StepDefinition`, `StepInputs`, `RuntimeConfig`, `FinallyDefinition`)                                                                                                                                                                             |
-| Step `use:` catalog                                  | `pkg/workflowengine/registry/registry.go:31-131` (author-facing) and `:133-197` (internal-only)                                                                                                                                                                                                                       |
-| Schema consumers                                     | The **pipeline editor validates YAML with Ajv** against the generated schema: `webapp/src/lib/pipeline/validate-yaml.ts:5-31` (used by the steps builder and inline manual editor). TS types: `bun run generate:schema-types` → `webapp/src/lib/pipeline/types.generated.ts` (`webapp/src/lib/codegen/index.ts:9-18`) |
+| Step `use:` catalog                                  | `pkg/workflowengine/registry/registry.go` (`Registry`, author-facing; `PipelineInternalRegistry`, internal-only)                                                                                                                                                                                                                       |
+| Schema consumers                                     | The **pipeline editor validates YAML with Ajv** against the generated schema: `webapp/src/lib/pipeline/validate-yaml.ts` (used by the steps builder and inline manual editor). TS types: `bun run generate:schema-types` → `webapp/src/lib/pipeline/types.generated.ts` (`webapp/src/lib/codegen/index.ts`) |
 
-The published schema has one `oneOf` variant per registry key plus `debug` and `child-pipeline`; the internal-only steps are **not** in it (`cmd/cli/schema.go:91`, `345-352`).
+The published schema has one `oneOf` variant per registry key plus `debug` and `child-pipeline`; the internal-only steps are **not** in it (`cmd/cli/schema.go`).
 
-**Runtime is not strict.** `ParseWorkflow` is a plain `yaml.Unmarshal` with no known-fields check (`pkg/internal/pipeline/parser.go:14-21`). An unknown `use:` fails only at execution (`unknown step type: %s`, `pkg/workflowengine/pipeline/utils.go:229-236`), and unknown keys inside `with` are silently ignored. So the schema/editor is the real pre-flight check. Real validators: `ValidateFinallySteps` at workflow start, `ValidateDeviceIDYAML` in the CLI and the mobile setup hook, and route input structs via `routing.GetValidatedInput`.
+**Runtime is not strict.** `ParseWorkflow` is a plain `yaml.Unmarshal` with no known-fields check (`pkg/internal/pipeline/parser.go`). An unknown `use:` fails only at execution (`unknown step type: %s`, `pkg/workflowengine/pipeline/utils.go`), and unknown keys inside `with` are silently ignored. So the schema/editor is the real pre-flight check. Real validators: `ValidateFinallySteps` at workflow start, `ValidateDeviceIDYAML` in the CLI and the mobile setup hook, and route input structs via `routing.GetValidatedInput`.
 
 ## Top level
 
 | Key       | Type                 | Notes                                                                                                                     |
 | --------- | -------------------- | ------------------------------------------------------------------------------------------------------------------------- |
-| `name`    | string, **required** | Workflow ID `Pipeline-<canonify(name)>-<uuid>` (`pkg/workflowengine/pipeline/pipeline.go:878-882`)                        |
+| `name`    | string, **required** | Workflow ID `Pipeline-<canonify(name)>-<uuid>` (`pkg/workflowengine/pipeline/pipeline.go`)                        |
 | `version` | string               | Parsed, never read by the engine                                                                                          |
 | `runtime` | object               | See below                                                                                                                 |
-| `config`  | map                  | Merged into every step's `with.config`; the step's own config wins (`pkg/internal/pipeline/resolver.go:16-25`, `303-337`) |
+| `config`  | map                  | Merged into every step's `with.config`; the step's own config wins (`pkg/internal/pipeline/resolver.go`) |
 | `steps`   | list                 | See below                                                                                                                 |
 | `finally` | list or map          | See below                                                                                                                 |
 
@@ -36,37 +36,38 @@ Root is `additionalProperties: false` with `required: [name]`.
 | `id`                      | string               | Key used in output references                                                                   |
 | `use`                     | string               | A registry key (or `debug` / `child-pipeline`)                                                  |
 | `with`                    | object               | Payload/config, see merge rule                                                                  |
-| `activity_options`        | object               | Merged over the runtime/global activity options (`pkg/workflowengine/pipeline/utils.go:87-142`) |
+| `activity_options`        | object               | Merged over the runtime/global activity options (`pkg/workflowengine/pipeline/utils.go`) |
 | `metadata`                | map                  | Free-form                                                                                       |
 | `continue_on_error`       | bool (default false) |                                                                                                 |
 | `on_error` / `on_success` | list of steps        | Failure/success hooks                                                                           |
+| `linked_to` | string | ID of the immediately previous main step. Consecutive linked steps run as one `Run linked steps` child workflow, retried as a whole, so a retry gets a fresh deeplink. `ValidateLinkedSteps` (`pkg/internal/pipeline/validate.go`) enforces the rules: no `on_error`/`on_success`, the same `continue_on_error` across the block, `retry_policy` only on the last step, and no `child-pipeline`, `debug`, `fcaf-validation` or `conformance-check` step |
 
 Schema step variants require `id`, `use`, `with` and forbid extra keys.
 
 ### `with` merge rule
 
-`with.config` stays config. `with.payload` is merged into the payload. **Every other key under `with` is copied into the payload** (`pkg/internal/pipeline/parser.go:72-108`), so `with: {method: GET}` ≡ `with: {payload: {method: GET}}`. `config` must be a map; `payload` may be null.
+`with.config` stays config. `with.payload` is merged into the payload. **Every other key under `with` is copied into the payload** (`pkg/internal/pipeline/parser.go`), so `with: {method: GET}` ≡ `with: {payload: {method: GET}}`. `config` must be a map; `payload` may be null.
 
 ### `finally`
 
-Two shapes (`pkg/internal/pipeline/parser.go:23-70`): a flat list (all entries become `always`), or a map `{always, on_success, on_failure}`. Anything else errors with `invalid finally definition: expected list or map, got YAML node kind N`.
+Two shapes (`pkg/internal/pipeline/parser.go`): a flat list (all entries become `always`), or a map `{always, on_success, on_failure}`. Anything else errors with `invalid finally definition: expected list or map, got YAML node kind N`.
 
-Only `email` and `http-request` are allowed inside `finally`; anything else fails the whole run before the first step with `finally step '%s' uses '%s' which is not allowed. Only email and http-request are allowed` (`pkg/workflowengine/pipeline/pipeline.go:147-149`, `1154-1169`).
+Only `email` and `http-request` are allowed inside `finally`; anything else fails the whole run before the first step with `finally step '%s' uses '%s' which is not allowed. Only email and http-request are allowed` (`pkg/workflowengine/pipeline/pipeline.go`).
 
 ## Outputs and expressions
 
-Context per step: `inputs` (the run's input payload), one key per already-executed step id whose shape is `{outputs: …}`, plus `pipeline_output`, `pipeline_name`, `pipeline_url`, `result` (`success`/`failed`), `date`, `workflow_id`, `run_id`, `organization_id` (`pkg/workflowengine/pipeline/pipeline.go:441-482`, `execute.go:411-438`).
+Context per step: `inputs` (the run's input payload), one key per already-executed step id whose shape is `{outputs: …}`, plus `pipeline_output`, `pipeline_name`, `pipeline_url`, `result` (`success`/`failed`), `date`, `workflow_id`, `run_id`, `organization_id` (`pkg/workflowengine/pipeline/pipeline.go`, `execute.go`).
 
-Syntax `${{ … }}` (`pkg/internal/pipeline/resolver.go:39`):
+Syntax `${{ … }}` (`pkg/internal/pipeline/resolver.go`):
 
 - Whole string is one expression → the resolved value keeps its native type; embedded in text → stringified.
 - Dotted and indexed paths: `step.outputs.body.items[0].id`.
 - Pipeline functions after `|`: `upper`, `lower`, `url_encode`, `url_decode`, `optional`, `slice(...)`, `replace(old,new)`.
 - `| optional` **as the first function** swallows a missing reference and yields `null`; otherwise a missing reference is an error (`ref not found: …`).
 - Errors inside an embedded (non-whole-string) expression do not fail the step — they stringify as `ERR(<message>)`.
-- Interpolation is deliberately skipped for `rest-chain`'s `yaml` and `conformance-check`'s `config`/`template` (`resolver.go:27-30`, `288-301`).
+- Interpolation is deliberately skipped for `rest-chain`'s `yaml` and `conformance-check`'s `config`/`template` (`resolver.go`).
 
-Separate, older substitution: `${fixture.<key>}` (no `${{ }}`), keys `issuer_url` (default `https://issuer-backend.eudiw.dev`), `verifier_url` (default `https://verifier-backend.eudiw.dev`), `log_checker` (default `eudiw`); override via `runtime.fixture` (`pkg/internal/pipeline/fixture.go:12-48`).
+Separate, older substitution: `${fixture.<key>}` (no `${{ }}`), keys `issuer_url` (default `https://issuer-backend.eudiw.dev`), `verifier_url` (default `https://verifier-backend.eudiw.dev`), `log_checker` (default `eudiw`); override via `runtime.fixture` (`pkg/internal/pipeline/fixture.go`).
 
 ## Step catalog
 
@@ -74,7 +75,7 @@ Separate, older substitution: `${fixture.<key>}` (no `${{ }}`), keys `issuer_url
 | -------------------------------- | ---------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ----------------------------------------------- |
 | `http-request`                   | activity                     | `method`_, `url`_, `query_params{str:str}`, `timeout` (seconds string), `headers{str:str}`, `body` (any), `expected_status`, `outputs{name:{xpath\|selector\|cookie\|regex}}` | map `{status, headers, body, …output rules}`    |
 | `email`                          | activity                     | `sender`, `recipient`\*, `subject`, `body`, `template`, `data{}`                                                                                                              | string                                          |
-| `rest-chain`                     | activity                     | `yaml`, `data{}`, `env`; **`with.config.template` is required** (`pkg/workflowengine/activities/stepci.go:117-128`)                                                           | StepCI JSON map                                 |
+| `rest-chain`                     | activity                     | `yaml`, `data{}`, `env`; **`with.config.template` is required** (`pkg/workflowengine/activities/stepci.go`)                                                           | StepCI JSON map                                 |
 | `json-parse`                     | activity                     | `rawJSON`_, `struct_type`_ (only `map` registered)                                                                                                                            | map                                             |
 | `jsonschema-validation`          | activity                     | `schema`_, `data`_ (map), `subschema`                                                                                                                                         | map                                             |
 | `credential-issuer-validation`   | activity                     | `base_url`\*                                                                                                                                                                  | map                                             |
@@ -84,31 +85,34 @@ Separate, older substitution: `${fixture.<key>}` (no `${{ }}`), keys `issuer_url
 | `custom-check`                   | workflow                     | `yaml` **xor** `check_id`, `parameters{}`                                                                                                                                     | workflow output                                 |
 | `credential-offer`               | workflow                     | `credential_id`\*                                                                                                                                                             | offer deeplink string                           |
 | `use-case-verification-deeplink` | workflow                     | `use_case_id`\*                                                                                                                                                               | deeplink string                                 |
-| `mobile-automation`              | workflow, **needs a runner** | `action_id` or (`action_code` + `version_id`), `parameters{str:str}`, `device_id`                                                                                             | `{test_run_url, result_video_url, flow_output}` |
+| `credimi-headless-wallet`        | activity                     | `operation`\* (`receive`, `present`, `decline`), `deeplink`\*, `tx_code`, `credential_configurations[]`, `credentials{}`, `disclose{}`, `error`, `error_description`, plus the `runtime.credimi_headless_wallet` options | map |
+| `mobile-automation`              | workflow, **needs a runner** | `version_id`\* and one of `action_id`, `action_code`, `actions[]`; `parameters{str:str}`, `device_id`                                                                                       | `{test_run_url, result_video_url, flow_output}` |
 | `debug`                          | activity                     | —                                                                                                                                                                             | prints current state; non-fatal                 |
 | `child-pipeline`                 | —                            | `pipeline_id` (resolved with config `namespace` via `Resolve a Credimi record`: own org's or published pipelines only)                                                         | nested pipeline result                          |
 
-`*` = required by the activity payload's validator tags. Output shaping for activities follows `OutputKind` (`AsMap`/`AsString`/`AsSliceOf*`/`AsBool`; `OutputAny` returns the whole `{output,log,secrets}` result) — child workflows return their output verbatim (`pkg/workflowengine/pipeline/execute.go:119-138`, `216`).
+`*` = required by the activity payload's validator tags. Output shaping for activities follows `OutputKind` (`AsMap`/`AsString`/`AsSliceOf*`/`AsBool`; `OutputAny` returns the whole `{output,log,secrets}` result) — child workflows return their output verbatim (`pkg/workflowengine/pipeline/execute.go`).
 
-**`mobile-automation` is the only step that requires a runner**, and a pipeline containing one may only be started through the queue/semaphore path — starting it directly errors `mobile-runner pipelines must be started via queue/semaphore` (`pkg/workflowengine/pipeline/mobile_automation_hooks.go:234-252`).
+**`mobile-automation` is the only step that requires a runner**, and a pipeline containing one may only be started through the queue/semaphore path — starting it directly errors `mobile-runner pipelines must be started via queue/semaphore` (`pkg/workflowengine/pipeline/mobile_automation_hooks.go`).
 
 ## `mobile-automation` in detail
 
-- Inputs validated in `decodeAndValidatePayload` (`pkg/workflowengine/pipeline/mobile_automation_hooks.go`): empty `with.payload` → `missing payload for step %s: expected with.action_id or with.payload.action_id`; `version_id` always required; without `action_code` → `action_id` required. IDs are canonified.
-- `parameters` is strictly `map[string]string`; a non-string value errors with `with.payload.parameters must contain only string values; parameter %q resolved to %s` (`pkg/workflowengine/pipeline/utils.go:284-300`). Values reach the Maestro flow as env vars.
-- Device resolution: step `device_id`, else `runtime.global_device_id`. **Exactly one** must be set — both → `global_device_id is set, but step %q defines device_id…`; neither → `global_device_id is not set and step %q is missing device_id…` (`pkg/internal/pipeline/mobile_device_ids.go:14-40`). The CLI checks the same rule before storing/starting (`cmd/cli/pipeline.go:232`, `389`). The device record is resolved server-side by the `Get a mobile device` activity.
+- Inputs validated in `decodeAndValidatePayload` (`pkg/workflowengine/pipeline/mobile_automation_hooks.go`): empty `with.payload` → `missing payload for step %s: expected with.action_id or with.payload.action_id`; `version_id` always required; without `action_code` → `action_id` required (a step with `actions` is composed into `action_code` first, see below). IDs are canonified.
+- `with.actions: [{ id | code, parameters? }]` runs several actions in one Maestro flow; it excludes `action_id` and `action_code`, and `composeStepActions` (`pkg/workflowengine/pipeline/mobile_actions.go`) composes it. An entry's `parameters` win over the step's.
+- `parameters` is strictly `map[string]string`; a non-string value errors with `with.payload.parameters must contain only string values; parameter %q resolved to %s` (`pkg/workflowengine/pipeline/utils.go`). Values reach the Maestro flow as env vars.
+- Device resolution: step `device_id`, else `runtime.global_device_id`. **Exactly one** must be set — both → `global_device_id is set, but step %q defines device_id…`; neither → `global_device_id is not set and step %q is missing device_id…` (`pkg/workflowengine/pipeline/mobile_device_ids.go`). The CLI checks the same rule before storing/starting (`cmd/cli/pipeline.go`). The device record is resolved server-side by the `Get a mobile device` activity.
 - Device types normalized: `emulator`→`android_emulator`, `physical`→`android_phone`, `ios_simulator`, `ios_phone`, `redroid`.
 - Device work runs in the namespace of the device's runner (`runner-<record id>`) through the Temporal Nexus service `mobile-device` on the endpoint named after the runner namespace: the setup hook calls `Prepare a mobile device` once per device (first-use order), each step calls `Run a mobile automation step` (which starts `Run a mobile automation workflow` under the step's workflow ID, on `PipelineTaskQueue` there), and `MobileDevicesCleanupHook` calls `Clean up a mobile device` per device the run prepared; a child pipeline skips the devices it borrowed from its parent (`parent_device`), which the parent cleans. Runner-directed work goes to `<canonified runner_id>-TaskQueue` (`mobileRunnerTaskQueue` in `pkg/workflowengine/pipeline/mobile_automation_hooks.go`). The runner owner reads that namespace, so `Run a mobile automation step` sends it only the config keys in `runnerStepConfigKeys` (`app_url`, `taskqueue`, `detect_external_install`, `run_identifier`, `runner_id`, `step_id`, `memo` and the root/parent telemetry IDs), and Prepare and Clean up send no config.
-- HTTP to the runner through the `mobile-runner-http-request` activity: `POST {runner_url}/credimi/installer-action` (`{version_identifier, platform, device_identifier}` → `installer_path`, `version_id`) and `POST {runner_url}/credimi/pipeline-result` (`{video_path, last_frame_path, run_identifier, device_identifier, platform[, log_path]}` → `result_video_urls`, `screenshot_urls`); the rest of device work (install APK, start/stop recording, cleanup) is activities on the runner queue.
+- HTTP to the runner through the `mobile-runner-http-request` activity: `POST {runner_url}/credimi/installer-action` (`{version_identifier, platform, device_identifier}` → `installer_path`, `version_id`) and `POST {runner_url}/credimi/pipeline-result` (`{video_path, last_frame_path, run_identifier, device_identifier, platform[, log_path]}` → `result_urls`, `screenshot_urls`); the rest of device work (install APK, start/stop recording, cleanup) is activities on the runner queue.
 - `version_id` is required on every `mobile-automation` step. `installed_from_external_source` means "app already installed": no installer-action call is made.
 - `resolveStoredMobileActions` (setup hook) resolves every stored `action_id` once through the `Resolve a Credimi record` activity (`wallet_actions`, config `namespace` = the pipeline's organization), writes `action_code` + `stored_action_code` into the step payload, and flags external-source `install-app` actions.
-- Setup hook order: `MobileAutomationSetupHook → ConformanceCheckSetupHook → PipelineEvidenceSetupHook`; cleanup: `PipelineReportCleanupHook → MobileDevicesCleanupHook → ConformanceCheckCleanupHook → tempCredentialsCleanupHook → tempUseCaseVerificationsCleanupHook → tempWalletVersionCleanupHook` (`pkg/workflowengine/pipeline/hooks.go:31-46`).
+- Setup hook order: `MobileAutomationSetupHook → ConformanceCheckSetupHook → PipelineEvidenceSetupHook → HeadlessWalletSetupHook`; cleanup: `PipelineReportCleanupHook → MobileDevicesCleanupHook → ConformanceCheckCleanupHook → tempCredentialsCleanupHook → tempUseCaseVerificationsCleanupHook → HeadlessWalletCleanupHook → tempWalletVersionCleanupHook` (`pkg/workflowengine/pipeline/hooks.go`).
 
 ## `runtime`
 
 | Key                          | Effect                                                                                                                                                                                                                        |
 | ---------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | `global_device_id`           | Fallback device for every `mobile-automation` step; also feeds the device search attribute                                                                                                                                    |
+| `credimi_headless_wallet`    | Default options for every `credimi-headless-wallet` step (`omit_images`, `federation`, `proof_type`, `encrypt`, `authorization_details`, `notify_verifier`); a step's own value wins |
 | `temporal.execution_timeout` | Workflow execution timeout; default `24h`                                                                                                                                                                                     |
 | `temporal.activity_options`  | Global activity options: `schedule_to_close_timeout` (10m), `start_to_close_timeout` (5m), `heartbeat_timeout` (30s), `retry_policy{maximum_attempts: 5, initial_interval: 5s, maximum_interval: 1m, backoff_coefficient: 2}` |
 | `debug`                      | Runs a debug activity after every regular step; failures are logged, not fatal                                                                                                                                                |
@@ -125,7 +129,7 @@ Separate, older substitution: `${fixture.<key>}` (no `${{ }}`), keys `issuer_url
 
 ## Running
 
-**Queue (what the GUI and CLI use).** `POST /api/pipeline/queue` with `{pipeline_identifier, yaml}` (both required), auth required (`pkg/internal/apis/handlers/pipeline_queue_handler.go:34-37`).
+**Queue (what the GUI and CLI use).** `POST /api/pipeline/queue` with `{pipeline_identifier, yaml}` (both required), auth required (`pkg/internal/apis/handlers/pipeline_queue_handler.go`).
 
 - No device steps → started directly, response `status: "running"` with `workflow_id`/`run_id`, and a `pipeline_results` row created immediately.
 - Device steps → one ticket per device on that device's semaphore; responses carry `ticket_id`, `status`, `position`, `line_len`, ids and URLs (`PipelineQueueResponse`).
@@ -154,7 +158,7 @@ There is **no** `POST /api/pipeline/start` route (grep over `pkg/internal/apis`)
 - Created in-process by `pipelineresults.Create` (`pkg/internal/pipeline_results`) when the run starts (`POST /api/pipeline/queue` and `StartQueuedPipelineActivity`); evidence, markdown report and FCAF report are stored by the evidence extraction, report generation and `fcaf-validation` activities. No HTTP route writes them. Runners append video, screenshot and log files through `POST /api/wallet/store-pipeline-result` (user or internal-admin auth; the device must be one of the record's `devices`).
 - List/view rules are `null` (superuser-only); users read results through the execution API below. Artifact files are unprotected and downloadable by URL.
 - Listed via `GET /api/pipeline/list-executions`, `/list-executions/{id}`, `/executions/{id}/{workflow_id}/{run_id}`; artifacts are enriched from files.
-- Temporal search attributes: `PipelineIdentifier`, `DeviceIdentifiers`, `ActionsID`, `VersionsID`, `CredentialsID`, `UseCaseID`, `ConformanceCheckID`, `CustomCheckID` (`pkg/workflowengine/search_attributes.go:13-24`).
+- Temporal search attributes: `PipelineIdentifier`, `DeviceIdentifiers`, `ActionsID`, `VersionsID`, `CredentialsID`, `UseCaseID`, `ConformanceCheckID`, `CustomCheckID` (`pkg/workflowengine/search_attributes.go`).
 - Cancellation policy signal `pipeline-cancellation-policy` with `{reason, skip_device_cleanup, skip_device_cleanup_ids[]}`; skipping cleanup appends `cleanup_warnings`.
 - Video recordings are limited to 30 minutes (`result_video_warning` is pre-seeded when a `mobile-automation` step exists).
 
