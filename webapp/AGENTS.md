@@ -1,21 +1,18 @@
-You are able to use the Svelte MCP server, where you have access to comprehensive Svelte 5 and SvelteKit documentation. Here's how to use the available tools effectively:
+Use the Svelte MCP server, when it is available, for Svelte 5 and SvelteKit documentation and for checking Svelte code:
 
-## Available MCP Tools:
+## Svelte MCP tools:
 
 ### 1. list-sections
 
-Use this FIRST to discover all available documentation sections. Returns a structured list with titles, use_cases, and paths.
-When asked about Svelte or SvelteKit topics, ALWAYS use this tool at the start of the chat to find relevant sections.
+Lists all documentation sections with their titles, use_cases and paths. Use it to find the sections a Svelte or SvelteKit task needs when you don't already know them.
 
 ### 2. get-documentation
 
-Retrieves full documentation content for specific sections. Accepts single or multiple sections.
-After calling the list-sections tool, you MUST analyze the returned documentation sections (especially the use_cases field) and then use the get-documentation tool to fetch ALL documentation sections that are relevant for the user's task.
+Retrieves the full content of one or more documentation sections. Fetch the sections whose use_cases match the task.
 
 ### 3. svelte-autofixer
 
-Analyzes Svelte code and returns issues and suggestions.
-You MUST use this tool whenever writing Svelte code before sending it to the user. Keep calling it until no issues or suggestions are returned.
+Analyzes Svelte code and returns issues and suggestions. Run it on Svelte code you write or change, and again after fixing what it reports, until it reports no issues.
 
 ### 4. playground-link
 

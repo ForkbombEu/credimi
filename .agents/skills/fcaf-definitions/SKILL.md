@@ -15,7 +15,7 @@ Implement one FCAF test number end to end. Treat protocol evidence and visual ev
    `pkg/fcaf/CAPTURE_WALLET_API.md` and classify the required session input,
    Wallet delivery, and evidence capture before writing a scenario.
 4. Check `git status --short`; preserve unrelated work.
-5. Read the exact source test under the sibling FCAF repository. Do not infer the objective from neighboring IDs or the generated inventory.
+5. Read the exact source test under `config_templates/fcaf_sources/`. Do not infer the objective from neighboring IDs or the generated inventory.
 6. Inspect neighboring implemented tests and validators, but do not copy a pattern until its semantics match.
 
 Source requirements are vendored under `config_templates/fcaf_sources/<sut>/<role>/`
@@ -36,10 +36,11 @@ upstream under `docs/fcaf/suts/<sut>/<role>/` of the FCAF repository.
   with a `select` by path suffix, never by array index.
 - Skip TSL/MTSL, CAW, and W3C Digital Credentials API tests that do not use
   OpenID4VP, unless the user changes scope. The OpenID4VP Digital Credentials
-  API (`dc_api` and `dc_api.jwt` response modes) is in scope since 22/09/2026.
+  API (`dc_api` and `dc_api.jwt` response modes) is in scope.
 - Detect duplicate inventory rows before implementing. An older `adapt manual` row may coexist with a newer ready row.
 - Announce the test ID before editing. For parallel work, reserve one test number per agent.
-- Serialize edits to shared integration files: `README.md`, `loader_test.go`, and `implementation-inventory.csv`.
+- Serialize edits to shared integration files: `config_templates/fcaf/imports/fcaf-1/README.md`,
+  `pkg/fcaf/catalog/loader_test.go`, and `pkg/fcaf/implementation-inventory.csv`.
 
 ## Build the artifact set
 

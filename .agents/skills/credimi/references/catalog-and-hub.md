@@ -4,7 +4,7 @@ Verified against source.
 
 ## Catalog model
 
-- Durable source of truth is the **filesystem** under `config_templates/`; the served catalog is a process-private `:memory:` SQLite projection rebuilt on boot (`pkg/conformancecatalog/catalog.go:5-11`).
+- Durable source of truth is the **filesystem** under `config_templates/`; the served catalog is a process-private `:memory:` SQLite projection rebuilt on boot (`pkg/conformancecatalog/catalog.go`).
 - Layout: classic `standard/version/suite/<check>.yaml`; FCAF `fcaf/<version>/<suite>/tests/<id>.yaml`. `fcaf_sources` is excluded from the walk.
 - Discovery gates: a version directory needs `version.yaml`; a suite directory needs `metadata.yaml`; `standard.yaml` is optional (UID falls back to the directory name). Unparsable authored YAML fails bootstrap closed.
 - Classic checks = every non-directory file at the suite root except `metadata.yaml`; the check stem is the filename without extension. FCAF checks = `tests/*.yaml`, the test id being the `id:` key or the filename stem.
@@ -54,11 +54,11 @@ session_id: >-
     }` uuidv4 }}
 ```
 
-- JSON keys: `credimi_id, field_id, field_label, field_description, field_default_value, field_type, field_options`; `field_type` ∈ `string | object | options`; the optional trailing function name is the only recognised one, `uuidv4` (`pkg/templateengine/templates.go:24-42`, `207-223`).
+- JSON keys: `credimi_id, field_id, field_label, field_description, field_default_value, field_type, field_options`; `field_type` ∈ `string | object | options`; the optional trailing function name is the only recognised one, `uuidv4` (`pkg/templateengine/templates.go`).
 - Declared fields are collected at template preprocess into `normalized_fields` / `specific_fields[file].fields`.
 - The webapp fetches them with `POST /api/template/placeholders` `{test_id, filenames[]}` (auth required; the filename must be path-shaped). The Hub check page passes `standard/version` as `test_id`.
 - Submitting the form posts to `POST /api/compliance/{protocol}/{version}/save-variables-and-start`; each `{credimi_id, value, field_name}` is persisted into the `config_values` collection, the template is rendered, and the rendered YAML is handed to the conformance workflow.
-- Pipeline-executed checks extract the same declarations independently with `extractCredimiJSON` in `pkg/workflowengine/pipeline/conformance_checks_hook.go:322-433`, applying `uuidv4` and coercing `string`/`object` types.
+- Pipeline-executed checks extract the same declarations independently with `extractCredimiJSON` in `pkg/workflowengine/pipeline/conformance_checks_hook.go`, applying `uuidv4` and coercing `string`/`object` types.
 
 `field_type: "options"` is declared but nothing consumes `field_options` beyond passthrough.
 
