@@ -2,6 +2,7 @@ id: WS_AP_MS_ProtocolMessages_052b
 title: Send the typ header of the jwt proof as a string.
 source:
   path: MessageStructure/ProtocolMessages/WS_AP_MS_ProtocolMessages_052b.md
+  previous_path: MessageStructure/ProtocolMessages/WS_AP_MS_ProtocolMessages_052b.md
 suite:
   sut: wallet_solution
   role: attestation_provider
@@ -13,7 +14,7 @@ normative_references:
 - title: Commission Implementing Regulation (EU) 2024/2979, as amended
   section: 'annex Ib'
 - title: ETSI TS 119 472-3
-  section: '4.6.1.2'
+  section: '4.1'
 - title: OpenID4VC High Assurance Interoperability Profile 1.0
   section: '4.5.1'
   url: https://openid.net/specs/openid4vc-high-assurance-interoperability-profile-1_0.html

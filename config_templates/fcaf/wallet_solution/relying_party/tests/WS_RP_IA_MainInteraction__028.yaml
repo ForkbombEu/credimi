@@ -14,18 +14,36 @@ normative_references:
     section: '6.4'
     url: https://openid.net/specs/openid-4-verifiable-presentations-1_0.html
 evidence:
-  dcql_exchange:
-    from: pipeline.dcql.non-selective-mdoc-full-disclosure.outputs.dcql_exchange
+  issuance:
+    from: pipeline.credential-formats.nonselective-sdjwt.outputs.issuance
+  claim_edits:
+    from: pipeline.credential-formats.nonselective-sdjwt.outputs.claim_edits
+  exchange:
+    from: pipeline.credential-formats.nonselective-sdjwt.outputs.exchange
+  presentation:
+    from: pipeline.credential-formats.nonselective-sdjwt.outputs.presentation
+  visual:
+    from: pipeline.credential-formats.nonselective-sdjwt.outputs.visual
 assertions:
-  - id: non_selectively_disclosable_credential_is_unavailable
-    validator: fcaf.skipped
-    input: evidence.dcql_exchange
-    params:
-      reason: >-
-        needs a credential that does not support selective disclosure, so an
-        empty DCQL query means full disclosure; Capture has no such credential:
-        its SD-JWT VC PID carries a disclosure frame and its mdoc PID assigns
-        every IssuerSignedItem a random digestID, so both are selectively
-        disclosable
+  - id: credential_was_stored
+    validator: oid4vci.fixtures_stored
+    input: evidence.issuance
+    params: { fixtures: [pid_default], stored_screenshot: credential-added }
+  - id: nonselective_issuance_configured
+    validator: json.field_equals
+    input: evidence.claim_edits
+    params: { field: selective_disclosure, value: false }
+  - id: query_is_satisfied
+    validator: dcql.response_satisfies_constraints
+    input: evidence.exchange
+    params: { mode: credentials_match }
+  - id: credential_has_no_disclosures
+    validator: sdjwt.presentation_shape
+    input: evidence.presentation
+    params: { selectively_disclosable: false }
+  - id: presentation_screenshot_is_stored
+    validator: evidence.screenshot_named
+    input: evidence.visual
+    params: { name: fcaf-engagement-haip-vp-shared }
 verdict:
   pass_when: all_assertions_pass

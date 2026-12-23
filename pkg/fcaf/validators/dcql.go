@@ -13,6 +13,7 @@ import (
 	"fmt"
 	"reflect"
 	"regexp"
+	"slices"
 	"strings"
 
 	"github.com/forkbombeu/credimi/pkg/fcaf/evidence"
@@ -562,7 +563,9 @@ func validateDCQLResponseMode(params dcqlModeParams, input Input) Result {
 				}
 			}
 		}
-		if params.Mode == "credentials_match" {
+		if params.Mode == "credentials_match" ||
+			params.Mode == "multiple_default_false" ||
+			params.Mode == "multiple_false" {
 			if result := validatePresentedCredentialFormats(credentials, response); result != nil {
 				return *result
 			}
@@ -1334,7 +1337,17 @@ func validatePresentedCredentialFormats(
 		id, _ := credential["id"].(string)
 		format, _ := credential["format"].(string)
 		meta, _ := normalizeJSONObject(credential["meta"])
-		presentations, _ := response[id].([]any)
+		presentations, ok := response[id].([]any)
+		if !ok || len(presentations) == 0 {
+			return &Result{
+				Status: StatusFail,
+				Message: fmt.Sprintf(
+					"vp_token[%q] is not a non-empty %s presentation array",
+					id,
+					format,
+				),
+			}
+		}
 		for index, rawPresentation := range presentations {
 			token, ok := rawPresentation.(string)
 			if !ok || token == "" {
@@ -1728,10 +1741,16 @@ func validateVPTokenSignedPresentation(
 	if result != nil {
 		return *result
 	}
-	for queryID, rawPresentations := range response {
-		presentations, ok := rawPresentations.([]any)
-		if !ok {
-			continue
+	for _, queryID := range sortedKeys(response) {
+		presentations, ok := response[queryID].([]any)
+		if !ok || len(presentations) == 0 {
+			return Result{
+				Status: StatusFail,
+				Message: fmt.Sprintf(
+					"vp_token[%q] is not a non-empty SD-JWT presentation array",
+					queryID,
+				),
+			}
 		}
 		for index, rawPresentation := range presentations {
 			token, ok := rawPresentation.(string)
@@ -1779,18 +1798,31 @@ func validateVPTokenSignedPresentation(
 // validateVPTokenJSONObject checks the vp_token object clause of the source of
 // WS_RP_MS_ProtocolMessages__127a together with the array clause it states
 // beside it: the vp_token is a JSON object and every entry of that object holds
-// an array. The element types of those arrays are the subject of 127b
+// a non-empty array. The element types of those arrays are the subject of 127b
 // (validateVPTokenPresentationArrays).
 func validateVPTokenJSONObject(responseValue any) Result {
 	response, ok := normalizeJSONObject(responseValue)
 	if !ok {
 		return Result{Status: StatusFail, Message: "wallet response vp_token is not a JSON object"}
 	}
+	if len(response) == 0 {
+		return Result{
+			Status:  StatusFail,
+			Message: "wallet response vp_token is an empty JSON object",
+		}
+	}
 	for _, key := range sortedKeys(response) {
-		if _, isArray := response[key].([]any); !isArray {
+		presentations, isArray := response[key].([]any)
+		if !isArray {
 			return Result{
 				Status:  StatusFail,
 				Message: fmt.Sprintf("vp_token[%q] is not an array", key),
+			}
+		}
+		if len(presentations) == 0 {
+			return Result{
+				Status:  StatusFail,
+				Message: fmt.Sprintf("vp_token[%q] is an empty array", key),
 			}
 		}
 	}
@@ -1827,8 +1859,17 @@ func validateVPTokenPresentationArrays(query map[string]any, responseValue any) 
 	if result != nil {
 		return *result
 	}
-	for _, queryID := range queryCredentialIDs(query) {
-		presentations := response[queryID].([]any)
+	for _, queryID := range sortedKeys(response) {
+		presentations, ok := response[queryID].([]any)
+		if !ok || len(presentations) == 0 {
+			return Result{
+				Status: StatusFail,
+				Message: fmt.Sprintf(
+					"vp_token[%q] is not a non-empty presentation array",
+					queryID,
+				),
+			}
+		}
 		for index, rawPresentation := range presentations {
 			if _, isString := rawPresentation.(string); isString {
 				continue
@@ -2771,16 +2812,32 @@ func validateCredentialSetInteraction(query map[string]any, responseValue any, m
 			Message: "wallet did not return an unsatisfied combined credential-set option",
 		}
 	}
-	if !responseOK || isEmptyDCQLValue(response[ids[0]]) {
+	available, exists := response[ids[0]]
+	if !responseOK || !exists {
 		return Result{
 			Status:  StatusFail,
 			Message: "wallet did not return the available credential-set option",
 		}
 	}
-	if !isEmptyDCQLValue(response[ids[1]]) {
+	if _, exists := response[ids[1]]; exists {
 		return Result{
 			Status:  StatusFail,
 			Message: "wallet returned the unavailable credential query",
+		}
+	}
+	if len(response) != 1 {
+		return Result{
+			Status:  StatusFail,
+			Message: "vp_token contains unexpected credential query entries",
+		}
+	}
+	if presentations, ok := available.([]any); !ok || len(presentations) == 0 {
+		return Result{
+			Status: StatusFail,
+			Message: fmt.Sprintf(
+				"vp_token[%q] is not a non-empty presentation array",
+				ids[0],
+			),
 		}
 	}
 	return Result{
@@ -4854,25 +4911,18 @@ func sdjwtMatchesAKI(presentation *evidence.SDJWTPresentation, values []any) boo
 	if !ok || len(rawChain) == 0 {
 		return false
 	}
-	encoded, ok := rawChain[0].(string)
-	if !ok || encoded == "" {
-		return false
-	}
-	der, err := base64.StdEncoding.DecodeString(encoded)
-	if err != nil {
-		return false
-	}
-	cert, err := x509.ParseCertificate(der)
-	if err != nil {
-		return false
-	}
-	if len(cert.AuthorityKeyId) == 0 {
-		return false
-	}
-	encodedAKI := base64.RawURLEncoding.EncodeToString(cert.AuthorityKeyId)
-	for _, rawValue := range values {
-		value, ok := rawValue.(string)
-		if ok && value == encodedAKI {
+	// Any certificate of the chain may carry the identifier (OpenID4VP 6.1.1.1).
+	for _, rawCertificate := range rawChain {
+		encoded, _ := rawCertificate.(string)
+		der, err := base64.StdEncoding.DecodeString(encoded)
+		if err != nil {
+			continue
+		}
+		cert, err := x509.ParseCertificate(der)
+		if err != nil || len(cert.AuthorityKeyId) == 0 {
+			continue
+		}
+		if slices.Contains(values, any(base64.RawURLEncoding.EncodeToString(cert.AuthorityKeyId))) {
 			return true
 		}
 	}

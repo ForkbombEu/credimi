@@ -1119,72 +1119,6 @@ steps:
         method: GET
         url: ${fixture.verifier_url}/openid4vp/sessions/${{ dcql-main-interaction-eeb8ef1f-main-interaction-029-create-presentation.outputs.body.session_id }}
     - continue_on_error: true
-      id: dcql-main-interaction-eeb8ef1f-main-interaction-043-create-optional-no-match-presentation
-      use: http-request
-      with:
-        body:
-            dcql_query:
-                credential_sets:
-                    - options:
-                        - - unavailable_optional_pid
-                      required: false
-                credentials:
-                    - claims:
-                        - path:
-                            - given_name
-                      format: dc+sd-jwt
-                      id: unavailable_optional_pid
-                      meta:
-                        vct_values:
-                            - urn:eudi:unavailable:optional:1
-            nonce: fcaf-ia-043
-            response_type: vp_token
-        expected_status: 201
-        headers:
-            Content-Type: application/json
-        method: POST
-        url: ${fixture.verifier_url}/openid4vp/sessions
-    - continue_on_error: true
-      id: dcql-main-interaction-eeb8ef1f-main-interaction-043-present-optional-no-match-issue-pid-session
-      linked_to: dcql-main-interaction-eeb8ef1f-main-interaction-043-create-optional-no-match-presentation
-      use: http-request
-      with:
-        body:
-            credential_configuration_id: urn:eu.europa.ec.eudi:pid:1.sd-jwt.key-attestation-required
-            issuer_configuration_id: eu-pid-device-bound
-        expected_status: 201
-        headers:
-            Content-Type: application/json
-        method: POST
-        url: https://test-issuer-verifier.credimi.io/sessions
-    - continue_on_error: true
-      id: dcql-main-interaction-eeb8ef1f-main-interaction-043-present-optional-no-match
-      linked_to: dcql-main-interaction-eeb8ef1f-main-interaction-043-present-optional-no-match-issue-pid-session
-      use: mobile-automation
-      with:
-        actions:
-            - id: fcaf-1/eudiw-beta-wallet/fcaf-issue-pid
-              parameters:
-                deeplink: ${{ dcql-main-interaction-eeb8ef1f-main-interaction-043-present-optional-no-match-issue-pid-session.outputs.body.deeplink }}
-            - id: fcaf-1/eudiw-beta-wallet/fcaf-expect-no-matching-document
-              parameters:
-                deeplink: ${{ dcql-main-interaction-eeb8ef1f-main-interaction-043-create-optional-no-match-presentation.outputs.body.deeplink }}
-        version_id: installed_from_external_source
-    - continue_on_error: true
-      id: dcql-main-interaction-eeb8ef1f-main-interaction-043-present-optional-no-match-issue-pid-fetch
-      use: http-request
-      with:
-        expected_status: 200
-        method: GET
-        url: https://test-issuer-verifier.credimi.io/sessions/${{ dcql-main-interaction-eeb8ef1f-main-interaction-043-present-optional-no-match-issue-pid-session.outputs.body.session_id }}
-    - continue_on_error: true
-      id: dcql-main-interaction-eeb8ef1f-main-interaction-043-fetch-optional-no-match-result
-      use: http-request
-      with:
-        expected_status: 200
-        method: GET
-        url: ${fixture.verifier_url}/openid4vp/sessions/${{ dcql-main-interaction-eeb8ef1f-main-interaction-043-create-optional-no-match-presentation.outputs.body.session_id }}
-    - continue_on_error: true
       id: dcql-main-interaction-eeb8ef1f-main-interaction-030-create-pid-sdjwt-offer
       use: credential-offer
       with:
@@ -1830,8 +1764,6 @@ steps:
       use: http-request
       with:
         body:
-            client_metadata:
-                encrypted_response_enc_values_supported: null
             presentation_request:
                 dcql_query:
                     credentials:
@@ -2495,10 +2427,6 @@ steps:
                     aud_mismatch_request_object: ${{ dcql-interaction-metadata-f9737358-fetch-aud-mismatch-session.outputs.body.raw.authorization_request_jwt | optional }}
                     aud_mismatch_session: ${{ dcql-interaction-metadata-f9737358-fetch-aud-mismatch-session.outputs.body | optional }}
                     aud_mismatch_visual_evidence: ${{ dcql-interaction-metadata-f9737358-reject-aud-mismatch.outputs.flow_output.maestro_screenshot_urls | optional }}
-            pipeline.dcql.main-interaction-optional-no-match:
-                output:
-                    dcql_exchange: ${{ dcql-main-interaction-eeb8ef1f-main-interaction-043-fetch-optional-no-match-result.outputs.body | optional }}
-                    visual_evidence: ${{ dcql-main-interaction-eeb8ef1f-main-interaction-043-present-optional-no-match.outputs.flow_output.maestro_screenshot_urls | optional }}
             pipeline.dcql.main-interaction-two-distinct-credentials:
                 output:
                     dcql_exchange: ${{ dcql-main-interaction-eeb8ef1f-main-interaction-039-fetch-two-credentials-result.outputs.body | optional }}
@@ -2522,7 +2450,6 @@ steps:
             pipeline.dcql.session-encryption:
                 output:
                     dcql_exchange: ${{ dcql-session-encryption-210827bd-fetch-capture-session.outputs.body | optional }}
-                    decrypted_response: ${{ dcql-session-encryption-210827bd-fetch-capture-session.outputs.body.raw.presentation_response_decrypted | optional }}
                     decrypted_response_raw: ${{ dcql-session-encryption-210827bd-fetch-capture-session.outputs.body.raw.presentation_response_decrypted_raw | optional }}
                     encrypted_response: ${{ dcql-session-encryption-210827bd-fetch-capture-session.outputs.body.observed.wallet_response.value.response | optional }}
                     encryption_evidence:
@@ -2749,7 +2676,6 @@ steps:
             - WS_RP_DM_IdentifyingData_Sex_PID_ISO-mdoc_003
             - WS_RP_IA_Engagement__001
             - WS_RP_IA_Engagement__001a
-            - WS_RP_IA_MainInteraction__006
             - WS_RP_IA_MainInteraction__010
             - WS_RP_IA_MainInteraction__012b
             - WS_RP_IA_MainInteraction__018
@@ -2760,20 +2686,14 @@ steps:
             - WS_RP_IA_MainInteraction__025
             - WS_RP_IA_MainInteraction__026
             - WS_RP_IA_MainInteraction__027
-            - WS_RP_IA_MainInteraction__028
             - WS_RP_IA_MainInteraction__029
             - WS_RP_IA_MainInteraction__030
             - WS_RP_IA_MainInteraction__031
-            - WS_RP_IA_MainInteraction__035
             - WS_RP_IA_MainInteraction__036
             - WS_RP_IA_MainInteraction__037
             - WS_RP_IA_MainInteraction__038
             - WS_RP_IA_MainInteraction__039
             - WS_RP_IA_MainInteraction__042
-            - WS_RP_IA_MainInteraction__043
-            - WS_RP_IA_MainInteraction__046
-            - WS_RP_IA_MainInteraction__049
-            - WS_RP_IA_MainInteraction__052
             - WS_RP_IA_MainInteraction__054
             - WS_RP_IA_MainInteraction__065
             - WS_RP_IA_Metadata__011
@@ -2781,7 +2701,7 @@ steps:
             - WS_RP_IA_Metadata__013
             - WS_RP_IA_ProtocolFlow__002
             - WS_RP_IA_ProtocolFlow__002d
-            - WS_RP_IA_Supportive__006
+            - WS_RP_MS_CredentialFormats_054
             - WS_RP_MS_CredentialFormats__034
             - WS_RP_MS_CredentialFormats__035
             - WS_RP_MS_CredentialFormats__036
@@ -2794,13 +2714,11 @@ steps:
             - WS_RP_MS_CredentialFormats__045b
             - WS_RP_MS_CredentialFormats__045c
             - WS_RP_MS_CredentialFormats__045d
-            - WS_RP_MS_CredentialFormats__046
             - WS_RP_MS_CredentialFormats__048
+            - WS_RP_MS_Metadata_001
             - WS_RP_MS_Metadata__082
             - WS_RP_MS_Metadata__104
             - WS_RP_MS_Metadata__108
-            - WS_RP_MS_Metadata__114
-            - WS_RP_MS_Metadata__115
             - WS_RP_MS_Metadata__125
             - WS_RP_MS_Metadata__127
             - WS_RP_MS_Metadata__128
@@ -2808,7 +2726,6 @@ steps:
             - WS_RP_MS_Metadata__138
             - WS_RP_MS_Metadata__141
             - WS_RP_MS_ProtocolMessages__003
-            - WS_RP_MS_ProtocolMessages__004
             - WS_RP_MS_ProtocolMessages__008
             - WS_RP_MS_ProtocolMessages__011
             - WS_RP_MS_ProtocolMessages__012
@@ -2834,11 +2751,6 @@ steps:
             - WS_RP_MS_ProtocolMessages__127b
             - WS_RP_MS_ProtocolMessages__127c
             - WS_RP_MS_ProtocolMessages__127d
-            - WS_RP_MS_ProtocolMessages__129
-            - WS_RP_MS_ProtocolMessages__131
-            - WS_RP_MS_ProtocolMessages__132
-            - WS_RP_MS_ProtocolMessages__133
-            - WS_RP_MS_ProtocolMessages__134
             - WS_RP_SH_Cryptography_CryptographicHash_001
             - WS_RP_SH_Cryptography_CryptographicHash_002
             - WS_RP_SH_Encoding_TextualEncoding_001
@@ -2847,7 +2759,6 @@ steps:
             - WS_RP_SH_Encoding_TextualEncoding_015
             - WS_RP_SH_Encoding_TextualEncoding_017
             - WS_RP_SH_Encoding_TextualEncoding_021
-            - WS_RP_SH_Encoding_TextualEncoding_022
             - WS_RP_SM_DeviceBinding__002
             - WS_RP_SM_DeviceBinding__003
             - WS_RP_SM_DeviceBinding__004
@@ -2859,14 +2770,15 @@ steps:
             - WS_RP_SM_DeviceBinding__012a
             - WS_RP_SM_DeviceBinding__012b
             - WS_RP_SM_DeviceBinding__012c
-            - WS_RP_SM_IssuerIntegrity__013
+            - WS_RP_SM_IssuerIntegrity_001
+            - WS_RP_SM_IssuerIntegrity_002
             - WS_RP_SM_IssuerIntegrity__014
-            - WS_RP_SM_RpIntegrity_CryptographicSignature_002
+            - WS_RP_SM_PrivacyMechanisms_001
+            - WS_RP_SM_PrivacyMechanisms_002
             - WS_RP_SM_RpIntegrity_CryptographicSignature_003
             - WS_RP_SM_RpIntegrity_CryptographicSignature_004
             - WS_RP_SM_RpIntegrity__001
             - WS_RP_SM_RpIntegrity__024
-            - WS_RP_SM_RpIntegrity__032
             - WS_RP_SM_RpIntegrity__033
             - WS_RP_SM_RpIntegrity__034
             - WS_RP_SM_SessionEncryption__001
@@ -2878,12 +2790,9 @@ steps:
             - WS_RP_SM_SessionEncryption__001f
             - WS_RP_SM_SessionEncryption__005
             - WS_RP_SM_SessionEncryption__012
-            - WS_RP_SM_SessionEncryption__013
             - WS_RP_SM_TrustMechanisms__002
             - WS_RP_SM_TrustMechanisms__003
             - WS_RP_SM_TrustMechanisms__004
-            - WS_RP_SM_TrustMechanisms__005
-            - WS_RP_SM_TrustMechanisms__006
             - WS_RP_SM_TrustMechanisms__007
             - WS_RP_SM_TrustMechanisms__008
             - WS_RP_SM_TrustMechanisms__009
@@ -2893,4 +2802,5 @@ steps:
             - WS_RP_SM_TrustMechanisms__013
             - WS_RP_SM_TrustMechanisms__015
             - WS_RP_SM_TrustMechanisms__021
+            - WS_RP_UC_Presentation_006
             - WS_RP_UC_Presentation__004

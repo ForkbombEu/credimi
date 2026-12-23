@@ -6,7 +6,9 @@ Verify that the Wallet treats a Credential Error Response containing `credential
 
 ## References
 
-- [ETSI TS 119 472-3] section 4.1
+- [CIR 2024/2982 amended] Article 4(1)
+- [CIR 2024/2982 amended] Annex I GEN-REQ-4.1-01
+- [ETSI TS 119 472-3] section 4.1 GEN-REQ-4.1-01
 - [HAIP] section 4
 - [OpenID4VCI] section 8.3.1.2
 

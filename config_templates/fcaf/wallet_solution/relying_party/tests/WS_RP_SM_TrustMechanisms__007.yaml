@@ -22,9 +22,8 @@ assertions:
   validator: fcaf.skipped
   input: evidence.dcql_exchange
   params:
-    reason: >-
-      needs a credential issued under a certificate chain of depth 3 or more
-      with the queried AuthorityKeyIdentifier of the CA certificate; the
-      Capture issuer chain is the issuer leaf plus PID Issuer CA 02 only
+    reason: needs the Wallet to match the AuthorityKeyIdentifier of the CA certificate of a chain of depth
+      3. In Capture's three_level chain that certificate is the trust anchor, which is never in x5c, and
+      the Wallet has no other copy of it, so its identifier is not available to the Wallet or to the verifier
 verdict:
   pass_when: all_assertions_pass

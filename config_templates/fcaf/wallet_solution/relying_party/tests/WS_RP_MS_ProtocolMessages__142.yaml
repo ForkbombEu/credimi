@@ -1,7 +1,8 @@
 id: WS_RP_MS_ProtocolMessages__142
 title: Reject a vp_token request without dcql_query or scope as invalid_request.
 source:
-  path: MessageStructure/ProtocolMessages/WS_RP_MS_ProtocolMessages__142.md
+  path: MessageStructure/ProtocolMessages/WS_RP_MS_ProtocolMessages_142.md
+  previous_path: MessageStructure/ProtocolMessages/WS_RP_MS_ProtocolMessages__142.md
 suite:
   sut: wallet_solution
   role: relying_party
@@ -20,11 +21,10 @@ evidence:
   visual_evidence:
     from: pipeline.dcql.protocol-messages-142.outputs.visual_evidence
 assertions:
-- id: missing_data_requirements_returns_invalid_request
-  validator: oid4vp.error_response_required
+- id: missing_data_requirements_are_rejected_without_a_presentation
+  validator: oid4vp.request_rejected
   input: evidence.capture_session
-  params:
-    code: invalid_request
+  params: { allowed_errors: [invalid_request] }
 - id: wallet_rejection_visual_evidence_is_stored
   validator: evidence.screenshot_named
   input: evidence.visual_evidence

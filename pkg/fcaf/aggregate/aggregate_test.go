@@ -60,7 +60,9 @@ func TestBuildWithDefaultsIsTheCommittedPipeline(t *testing.T) {
 	require.NoError(t, err)
 	require.Equal(t, string(committed), string(built.YAML))
 	require.Empty(t, built.Skipped)
-	require.Len(t, built.TestIDs, 617)
+	tests, err := catalog.LoadTests(filepath.Join(testFCAFRoot, testSuite, "tests"))
+	require.NoError(t, err)
+	require.ElementsMatch(t, slices.Collect(maps.Keys(tests)), built.TestIDs)
 }
 
 // TestBuildSetsTheRuntimeHeartbeatOnly pins the runtime's 2m heartbeat, which
@@ -301,7 +303,6 @@ func TestBuildLeavesOutTheScenariosOfAMissingRole(t *testing.T) {
 	alone := buildComplete(t, kept, nil)
 	require.Equal(t, string(alone.YAML), string(built.YAML))
 	require.Equal(t, alone.TestIDs, built.TestIDs)
-	require.Less(t, len(built.TestIDs), 617)
 
 	// A wallet's build filters its tests by evidence: with every role it
 	// still has every test.
@@ -311,6 +312,7 @@ func TestBuildLeavesOutTheScenariosOfAMissingRole(t *testing.T) {
 	})
 	require.Empty(t, filtered.Skipped)
 	require.Equal(t, buildComplete(t, paths, nil).TestIDs, filtered.TestIDs)
+	require.Less(t, len(built.TestIDs), len(filtered.TestIDs))
 
 	// Without the engagement role, no kept test reads evidence of a skipped
 	// scenario.
@@ -639,9 +641,8 @@ func TestBuildReadsBackEveryWalletSession(t *testing.T) {
 		"interaction-degree-sdjwt-d51c1dad-create-degree-issuance-for-last-degree-fetch",
 		"interaction-degree-sdjwt-d51c1dad-create-degree-issuance-for-address-property-fetch",
 		"interaction-pid-sdjwt-ec048f5c-create-pid-issuance-session-fetch",
-		"mdoc-multiple-device-responses-78e404d8-create-baseline-mdoc-issuance-fetch",
-		"mdoc-multiple-device-responses-78e404d8-create-second-identity-mdoc-issuance-fetch",
-		"mdoc-multiple-device-responses-78e404d8-create-under-18-mdoc-issuance-fetch",
+		"mdoc-two-device-responses-1607eac2-create-baseline-mdoc-issuance-fetch",
+		"mdoc-two-device-responses-1607eac2-create-second-identity-mdoc-issuance-fetch",
 	}, added, "the scenario sessions no scenario step reads back get a generated read-back")
 }
 
@@ -768,10 +769,11 @@ func TestBuildWithCredentialTwinsIssuesEveryCredentialWithJWTProof(t *testing.T)
 		"credential_issuer":         walletroles.CredentialIssuerJWTProof,
 		"key_attestation_scenarios": []any{},
 	}, validationRuntime(t, built))
-	require.Len(t, built.TestIDs, 617)
+	original := buildComplete(t, testScenarioPaths(t), nil)
+	require.Equal(t, original.TestIDs, built.TestIDs)
 
 	// Without twins the validation step carries no runtime.
-	require.Nil(t, validationRuntime(t, buildComplete(t, testScenarioPaths(t), nil)))
+	require.Nil(t, validationRuntime(t, original))
 }
 
 func TestBuildWithCredentialTwinsKeepsKeyAttestationScenarios(t *testing.T) {
@@ -785,9 +787,20 @@ func TestBuildWithCredentialTwinsKeepsKeyAttestationScenarios(t *testing.T) {
 	})
 	require.NoError(t, err)
 	const keyAttestation = "fcaf-wallet-solution-attestation-provider-jwt-key-attestation-issuance"
+	// Scenarios that name an issuer configuration Capture's /fcaf does not list
+	// (eu-pid-no-request-encryption, eu-pid-attestation-only, ...) keep it, so
+	// they are key-attestation scenarios too.
+	keptScenarios := []string{
+		"fcaf-wallet-solution-attestation-provider-issuer-configurations",
+		"fcaf-wallet-solution-attestation-provider-proof-type-policies",
+	}
 	require.Equal(t, map[string]any{
-		"credential_issuer":         walletroles.CredentialIssuerJWTProof,
-		"key_attestation_scenarios": []any{keyAttestation},
+		"credential_issuer": walletroles.CredentialIssuerJWTProof,
+		"key_attestation_scenarios": []any{
+			keptScenarios[0],
+			keyAttestation,
+			keptScenarios[1],
+		},
 	}, validationRuntime(t, built))
 
 	var definition struct {
@@ -801,6 +814,11 @@ func TestBuildWithCredentialTwinsKeepsKeyAttestationScenarios(t *testing.T) {
 		id, _ := step["id"].(string)
 		if strings.HasPrefix(id, ScenarioPrefix(suite, keyAttestation+".yaml")) {
 			kept = kept || strings.Contains(string(encoded), "eu-pid-jwt-key-attestation")
+			continue
+		}
+		if slices.ContainsFunc(keptScenarios, func(name string) bool {
+			return strings.HasPrefix(id, ScenarioPrefix(suite, name+".yaml"))
+		}) {
 			continue
 		}
 		require.NotContains(t, string(encoded), "eu-pid-device-bound", id)

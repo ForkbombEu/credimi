@@ -13,18 +13,32 @@ normative_references:
 - title: OpenID for Verifiable Presentations 1.0
   section: '6.1'
   url: https://openid.net/specs/openid-4-verifiable-presentations-1_0.html
-- ref: pipeline.dcql.trust-mechanisms
+- ref: pipeline.dcql.aki-chain
 evidence:
+  issuance:
+    from: pipeline.dcql.aki-chain.outputs.issuance_006
   dcql_exchange:
-    from: pipeline.dcql.trust-mechanisms.outputs.dcql_exchange
+    from: pipeline.dcql.aki-chain.outputs.dcql_exchange_006
+  visual_evidence:
+    from: pipeline.dcql.aki-chain.outputs.visual_evidence_006
 assertions:
-- id: three_level_issuer_chain_is_unavailable
-  validator: fcaf.skipped
+- id: chain_credential_is_stored
+  validator: oid4vci.fixtures_stored
+  input: evidence.issuance
+  params:
+    fixtures:
+    - pid_default
+    stored_screenshot: credential-added
+  precondition: true
+- id: presented_chain_matches_the_queried_aki
+  validator: dcql.response_satisfies_constraints
   input: evidence.dcql_exchange
   params:
-    reason: >-
-      needs a credential issued under a certificate chain of depth 3 or more
-      with the queried AuthorityKeyIdentifier in a sub-CA certificate; the
-      Capture issuer chain is the issuer leaf plus PID Issuer CA 02 only
+    mode: trusted_authorities_match
+- id: presentation_screenshot_is_stored
+  validator: evidence.screenshot_named
+  input: evidence.visual_evidence
+  params:
+    name: fcaf-engagement-haip-vp-shared
 verdict:
   pass_when: all_assertions_pass

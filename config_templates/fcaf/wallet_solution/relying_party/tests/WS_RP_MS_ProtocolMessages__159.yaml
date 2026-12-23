@@ -1,7 +1,8 @@
 id: WS_RP_MS_ProtocolMessages__159
 title: Return invalid_transaction_data for transaction_data credential_ids the Wallet does not hold.
 source:
-  path: MessageStructure/ProtocolMessages/WS_RP_MS_ProtocolMessages__159.md
+  path: MessageStructure/ProtocolMessages/WS_RP_MS_ProtocolMessages_159.md
+  previous_path: MessageStructure/ProtocolMessages/WS_RP_MS_ProtocolMessages__159.md
 suite:
   sut: wallet_solution
   role: relying_party
@@ -13,12 +14,12 @@ normative_references:
 - title: OpenID for Verifiable Presentations 1.0
   section: '5.1, 8.5'
   url: https://openid.net/specs/openid-4-verifiable-presentations-1_0.html
-# The delivered entry references unavailable_cred, an optional query of the same
-# request for a credential type no Wallet holds, and its OpenID4VP members are
-# otherwise valid, so that reference is the request's only defect. The source
-# requires the error code invalid_transaction_data and no presentation; the
-# error_description is optional (OpenID4VP 8.5), so the test cannot tell which
-# check produced the code. A Wallet that processes no transaction data type
+# The request's only query asks for a credential type no Wallet holds, and the
+# transaction_data entry references it; its OpenID4VP members are otherwise
+# valid. The source requires no presentation and, if an error is sent,
+# invalid_transaction_data or access_denied; the error_description is optional
+# (OpenID4VP 8.5), so the test cannot tell which check produced the code. A
+# Wallet that processes no transaction data type
 # answers the same code for the unsupported type: the source lacks a
 # "Wallet supports the transaction data type" precondition (filed in
 # pkg/fcaf/TEST-AUTHOR-FEEDBACK.md), so the code alone decides the verdict.
@@ -33,11 +34,10 @@ assertions:
 - id: ws_rp_ms_protocolmessages__159_delivered_entry_references_a_requested_credential
   validator: oid4vp.transaction_data_credential_ids_match_dcql
   input: evidence.request_object
-- id: ws_rp_ms_protocolmessages__159_returns_invalid_transaction_data
-  validator: dcql.response_satisfies_constraints
+- id: unheld_transaction_data_credential_is_declined_without_a_presentation
+  validator: oid4vp.request_rejected
   input: evidence.dcql_exchange
-  params:
-    mode: transaction_data_error_required
+  params: { allowed_errors: [invalid_transaction_data, access_denied] }
 - id: ws_rp_ms_protocolmessages__159_visual_evidence_stored
   validator: evidence.screenshot_named
   input: evidence.visual_evidence

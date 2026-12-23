@@ -534,7 +534,7 @@ var pinnedRoleHashes = map[string]string{
 	"fcaf-engagement-haip-vp":                       "bfe89d1c2c13c8fdbac04908e6cd25e91cafce078cbfd485b6afeb85c41f9a76",
 	"fcaf-expect-request-rejected":                  "049f6bd287c5d4ad9a8731ab67611ee44e16b79eb46a40b7ed2e4ababe3e1067",
 	"fcaf-observe-request":                          "c7346d93cb22e795ba0ffc405ac7f60edd88204e951762218264cc92591babea",
-	"fcaf-expect-no-matching-document":              "5812270faec630ea4bd143c495cd2f4b85f9fe0d1d13c4159fec31917fd9215b",
+	"fcaf-expect-no-matching-document":              "f03a35db3901b13312f479e3817a7a3199a474101b8a71df2320b1cb8a20f1d2",
 	"fcaf-expect-credential-absent":                 "d6b3522f7c6dba0a3cc3538ab190edbea44962fe7e4d1df3917821c18b6a90e4",
 	"fcaf-dc-api-present":                           "e0f64adbdbd217d6fc290a5f960dbffd05282523ee84f6fd4ca4067a3b5316fc",
 	"fcaf-dc-api-expect-rejected":                   "8c7a201a5f81821dfaba4ed482dca422f4160682d81a9d18a16dc9c663d4f8a7",
@@ -549,13 +549,11 @@ var pinnedRoleHashes = map[string]string{
 	"fcaf-present-same-credential-multiple-queries": "ff901d3a6852c4e3874a8a8abb234617e6ae23d2f7c2453c93b9674f651cdf13",
 	"fcaf-present-unchecked-claim":                  "0a76370bed46186975eac26d6ccbd91f916c5461169b47efc7154748965712bc",
 	"fcaf-user-authentication-failed":               "0868868eb7c4bdf131e7382817fcf55627d3e7fa8eaad794fe9492780e64a443",
-	"fcaf-user-denied-consent":                      "51c55b03cf69b772073b254f0c13cba95a543a0cd5d67fa2a5a8c74ca8f41a35",
+	"fcaf-user-denied-consent":                      "131576adb54ea5fe0eebdd548e8633523bbe85dbac289350de0854ea5436bd63",
 	"fcaf-select-and-share-candidate":               "9c6baf3d905199ed20085f06c27ccc624117b28508181c83516d62f2632c9bb9",
 	"fcaf-wait-past-status-list-expiry":             "c568540ff5eefb64de1ccf2ef90613b48def02e024b83c9784741af4abef3819",
-	"fcaf-submit-and-follow-redirect":               "d8213f1c598578b86dec1912d5fdaad91b92410c96a87cfbbffd9a9395d86791",
-	"fcaf-exercise-wallet-redirect":                 "99660242b1a02725ca1fd03757dad5c0caad989baf11a7a3e01beee5c7ff17fe",
+	"fcaf-exercise-wallet-redirect":                 "145277f8fc666d16438cc7081186c4b95e6a2483184b1d796e48dad42b15d50b",
 	"fcaf-exercise-wallet-error":                    "8e90ff93e0ae83c499f780b363c8d40388102a763ef01ca696994ef4169a6421",
-	"fcaf-exercise-http-error-redirect-response":    "61240346e174f46dada51f148b494be76d1e8dfc3e7fe18aa9d924a8a637af6c",
 }
 
 func TestReferenceFlowsKeepTheirRoleHashes(t *testing.T) {

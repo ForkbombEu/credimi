@@ -6,8 +6,11 @@ Verify that the Wallet Provider correctly signs the Client Attestation used by t
 
 ## References
 
-- [CIR 2024/2979 amended] annex Ib
-- [ETSI TS 119 472-3] section 4.4
+- [CIR 2024/2982 amended] Article 4(1), 4(3)(b)
+- [CIR 2024/2979 amended] Article 6(1), 6(2)
+- [CIR 2024/2979 amended] annex Ib TR-WIA-2, TR-WIA-4
+- [CIR 2024/2982 amended] Annex I AUTH-REQ-4.4.2-01
+- [ETSI TS 119 472-3] section 4.4.2 AUTH-REQ-4.4.2-01
 - [HAIP] section 4.3, 4.4.1
 - [OpenID4VCI] section 5.1.4, E
 - [IETF draft-attestation-based-client-auth] section 5.1

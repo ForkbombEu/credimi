@@ -2,6 +2,7 @@ id: WS_AP_SM_DeviceBinding_010c
 title: Sign the jwt proof with the first attested key of its key attestation.
 source:
   path: SecurityMechanisms/DeviceBinding/WS_AP_SM_DeviceBinding_010c.md
+  previous_path: SecurityMechanisms/DeviceBinding/WS_AP_SM_DeviceBinding_010c.md
 suite:
   sut: wallet_solution
   role: attestation_provider

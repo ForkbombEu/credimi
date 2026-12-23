@@ -1,0 +1,46 @@
+id: WS_AP_IA_ProtocolFlow_010f_UF
+title: The Wallet aborts the transaction, when the Wallet supports the `attestation` Proof Type for Credential
+  Request for issuance and the.
+source:
+  path: Interaction/ProtocolFlow/WS_AP_IA_ProtocolFlow_010f_UF.md
+suite:
+  sut: wallet_solution
+  role: attestation_provider
+  section: interaction.protocol_flow
+applicability:
+  profile: EUDI_generic
+  issuance_flow: authorization_code
+normative_references:
+- title: Commission Implementing Regulation (EU) 2024/2982, as amended
+  section: Article 4(1), 4(3)(b)
+- title: Commission Implementing Regulation (EU) 2024/2979, as amended
+  section: Article 6(2)
+- title: Commission Implementing Regulation (EU) 2024/2979, as amended
+  section: annex Ib TR_KA-3
+- title: Commission Implementing Regulation (EU) 2024/2982, as amended
+  section: Annex I CRED-REQ-4.6.1.1-01, CRED-REQ-4.6.1.1-02
+- title: ETSI TS 119 472-3
+  section: 4.6.1 CRED-REQ-4.6.1.1-01, CRED-REQ-4.6.1.1-02
+- title: OpenID4VC High Assurance Interoperability Profile 1.0
+  section: 4.5.1
+  url: https://openid.net/specs/openid4vc-high-assurance-interoperability-profile-1_0.html
+- title: OpenID for Verifiable Credential Issuance 1.0
+  section: 8.2, 12.2.4
+  url: https://openid.net/specs/openid-4-verifiable-credential-issuance-1_0.html
+evidence:
+  issuance_exchange:
+    from: pipeline.ap.proof-type-policies.outputs.jwt_proof_only_exchange
+assertions:
+# eu-pid-jwt-proof-only advertises only the jwt proof type. The Wallet must engage and abort without
+# a Credential Request. The source applies to a Wallet that uses attestation and not jwt, read from
+# the profile control issuance; a Wallet that uses jwt issues from this issuer and is not applicable.
+- id: wallet_aborts_without_a_credential_request
+  validator: oid4vci.no_credential_request
+  input: evidence.issuance_exchange
+  params:
+    advertised:
+    - jwt
+    profile: attestation
+    observe_seconds: 15
+verdict:
+  pass_when: all_assertions_pass

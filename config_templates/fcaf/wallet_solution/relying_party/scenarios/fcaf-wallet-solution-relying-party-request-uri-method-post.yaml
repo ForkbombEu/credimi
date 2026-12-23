@@ -63,6 +63,8 @@ steps:
         - WS_RP_MS_ProtocolMessages__031
         - WS_RP_IA_ProtocolFlow__002b
         - WS_RP_SM_RpIntegrity__013a
+        - WS_RP_SM_RpIntegrity_CryptographicSignature_007
+        - WS_RP_MS_ProtocolMessages__004
       suite: wallet_solution/relying_party
       pipeline_outputs:
         pipeline.wallet.protocol.request-uri-method-post:

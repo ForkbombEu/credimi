@@ -6,7 +6,9 @@ Verify that the Wallet can handle an correct response when submitting a Pushed A
 
 ## References
 
-- [ETSI TS 119 472-3] section 4.1
+- [CIR 2024/2982 amended] Article 4(1)
+- [CIR 2024/2982 amended] Annex I GEN-REQ-4.1-01, GEN-REQ-4.1-03
+- [ETSI TS 119 472-3] section 4.1 GEN-REQ-4.1-01, GEN-REQ-4.1-03
 - [HAIP] section 4
 - [OpenID4VCI] section 5.1.4
 - [RFC9126] section 2
@@ -42,4 +44,4 @@ Credential Issuance using the Authorization Code Flow.
 
 ## Expected results
 
-1. The subsequent Authorization Request sent through the User-agent contains the exact `request_uri` value returned by the Authorization Server.
+1. Wallet sends an Authorization Request to the Authorization Server's Authorization Endpoint.

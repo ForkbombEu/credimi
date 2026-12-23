@@ -2,6 +2,7 @@ id: WS_AP_IA_Engagement_007a
 title: Be invoked through a Credential Offer link with the haip-vci:// custom URL scheme.
 source:
   path: Interaction/Engagement/WS_AP_IA_Engagement_007a.md
+  previous_path: Interaction/Engagement/WS_AP_IA_Engagement_007a.md
 suite:
   sut: wallet_solution
   role: attestation_provider

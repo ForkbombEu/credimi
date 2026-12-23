@@ -1,7 +1,8 @@
 id: WS_RP_SM_SessionEncryption__007
 title: Encrypt the response content with A128GCM.
 source:
-  path: SecurityMechanisms/SessionEncryption/WS_RP_SM_SessionEncryption__007.md
+  path: SecurityMechanisms/SessionEncryption/WS_RP_SM_SessionEncryption_007.md
+  previous_path: SecurityMechanisms/SessionEncryption/WS_RP_SM_SessionEncryption__007.md
 suite:
   sut: wallet_solution
   role: relying_party
@@ -29,13 +30,17 @@ assertions:
   validator: oid4vp.presentation_response_http
   input: evidence.capture_session
   params: {method: POST, require_response_parameter: true}
-- id: only_a128gcm_is_offered_and_used
+- id: verifier_metadata_offers_both_gcm_lengths
   validator: oid4vp.response_encryption
   input: evidence.encryption_evidence
   params:
-    metadata_enc_values_supported: [A128GCM]
+    metadata_enc_values_supported: [A128GCM, A256GCM]
     metadata_enc_values_exclusive: true
-    expected_enc: A128GCM
+- id: response_content_encryption_is_a128gcm
+  validator: oid4vp.response_encryption
+  input: evidence.encryption_evidence
+  # The source applies to a Wallet without A256GCM.
+  params: {expected_enc: A128GCM, not_applicable_enc: A256GCM}
 - id: wallet_processing_has_visual_evidence
   validator: evidence.screenshot_named
   input: evidence.visual_evidence

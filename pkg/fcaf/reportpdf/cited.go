@@ -88,7 +88,8 @@ func citedScreenshots(
 		return nil
 	}
 	switch assertion.Validator {
-	case "evidence.screenshot_named", "evidence.non_empty", "evidence.minimum_items":
+	case "evidence.screenshot_named", "evidence.screenshot_shows",
+		"evidence.non_empty", "evidence.minimum_items":
 		if !engine.ScreenshotEvidenceInput(assertion.Validator, name) {
 			return nil
 		}
@@ -105,7 +106,7 @@ func citedScreenshots(
 	}
 
 	switch assertion.Validator {
-	case "evidence.screenshot_named":
+	case "evidence.screenshot_named", "evidence.screenshot_shows":
 		params, err := validators.DecodeParams[struct {
 			Name string `json:"name"`
 		}](assertion.Params)

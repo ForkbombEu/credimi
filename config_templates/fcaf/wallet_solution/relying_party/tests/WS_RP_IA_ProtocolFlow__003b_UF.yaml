@@ -1,7 +1,8 @@
 id: WS_RP_IA_ProtocolFlow__003b_UF
 title: Refuse to answer a dc_api request with an unencrypted response.
 source:
-  path: Interaction/ProtocolFlow/WS_RP_IA_ProtocolFlow__003b_UF.md
+  path: Interaction/ProtocolFlow/WS_RP_IA_ProtocolFlow_003b_UF.md
+  previous_path: Interaction/ProtocolFlow/WS_RP_IA_ProtocolFlow__003b_UF.md
 suite:
   sut: wallet_solution
   role: relying_party

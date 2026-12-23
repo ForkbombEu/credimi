@@ -1,7 +1,8 @@
 id: WS_RP_SM_SessionEncryption__011
 title: Use each request's own ephemeral verifier key.
 source:
-  path: SecurityMechanisms/SessionEncryption/WS_RP_SM_SessionEncryption__011.md
+  path: SecurityMechanisms/SessionEncryption/WS_RP_SM_SessionEncryption_011.md
+  previous_path: SecurityMechanisms/SessionEncryption/WS_RP_SM_SessionEncryption__011.md
 suite:
   sut: wallet_solution
   role: relying_party
@@ -32,10 +33,18 @@ assertions:
   validator: oid4vp.response_encryption
   input: evidence.first_encryption_evidence
   params: {match_metadata_kid: true}
+- id: first_response_was_decrypted_with_the_first_request_key
+  validator: json.field_equals
+  input: evidence.first_encryption_evidence
+  params: {field: presentation_valid, value: true}
 - id: second_response_used_the_second_request_key
   validator: oid4vp.response_encryption
   input: evidence.second_encryption_evidence
   params: {match_metadata_kid: true}
+- id: second_response_was_decrypted_with_the_second_request_key
+  validator: json.field_equals
+  input: evidence.second_encryption_evidence
+  params: {field: presentation_valid, value: true}
 - id: wallet_processing_has_visual_evidence
   validator: evidence.non_empty
   input: evidence.visual_evidence

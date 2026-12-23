@@ -2,6 +2,7 @@ id: WS_AP_MS_ProtocolMessages_037c
 title: Type the Wallet Instance Attestation oauth-client-attestation+jwt.
 source:
   path: MessageStructure/ProtocolMessages/WS_AP_MS_ProtocolMessages_037c.md
+  previous_path: MessageStructure/ProtocolMessages/WS_AP_MS_ProtocolMessages_037c.md
 suite:
   sut: wallet_solution
   role: attestation_provider

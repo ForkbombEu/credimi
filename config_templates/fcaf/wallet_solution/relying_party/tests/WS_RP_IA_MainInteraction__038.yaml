@@ -1,7 +1,8 @@
 id: WS_RP_IA_MainInteraction__038
 title: VP token entries are presentation arrays
 source:
-  path: Interaction/MainInteraction/WS_RP_IA_MainInteraction__038.md
+  path: Interaction/MainInteraction/WS_RP_IA_MainInteraction_038.md
+  previous_path: Interaction/MainInteraction/WS_RP_IA_MainInteraction__038.md
 suite:
   sut: wallet_solution
   role: relying_party

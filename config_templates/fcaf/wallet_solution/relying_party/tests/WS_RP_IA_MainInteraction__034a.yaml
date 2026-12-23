@@ -1,7 +1,8 @@
 id: WS_RP_IA_MainInteraction__034a
 title: Disclose two requested SD-JWT VC claims only.
 source:
-  path: Interaction/MainInteraction/WS_RP_IA_MainInteraction__034a.md
+  path: Interaction/MainInteraction/WS_RP_IA_MainInteraction_034a.md
+  previous_path: Interaction/MainInteraction/WS_RP_IA_MainInteraction__034a.md
 suite:
   sut: wallet_solution
   role: relying_party

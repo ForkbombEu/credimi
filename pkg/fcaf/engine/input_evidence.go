@@ -43,7 +43,7 @@ func evidenceInputName(input string) (string, bool) {
 // `visual_evidence` or `screenshot(s)` naming (for example `visual_evidence`,
 // `zero_visual_evidence`, `numeric_issuance_screenshots`).
 func ScreenshotEvidenceInput(validatorID, evidenceName string) bool {
-	if validatorID == "evidence.screenshot_named" {
+	if validatorID == "evidence.screenshot_named" || validatorID == "evidence.screenshot_shows" {
 		return true
 	}
 	name := strings.ToLower(evidenceName)

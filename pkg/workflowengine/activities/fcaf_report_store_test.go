@@ -19,6 +19,7 @@ import (
 	"github.com/forkbombeu/credimi/pkg/fcaf/reportgeneration"
 	"github.com/forkbombeu/credimi/pkg/internal/errorcodes"
 	pipelineresults "github.com/forkbombeu/credimi/pkg/internal/pipeline_results"
+	"github.com/forkbombeu/credimi/pkg/workflowengine"
 	"github.com/pocketbase/pocketbase/core"
 	"github.com/pocketbase/pocketbase/tools/filesystem"
 	"github.com/stretchr/testify/require"
@@ -44,6 +45,22 @@ func attachFCAFTestScreenshot(t *testing.T, app core.App, record *core.Record, n
 	filenames := record.GetStringSlice("maestro_screenshots")
 	require.Len(t, filenames, 1)
 	return filenames[0]
+}
+
+func TestFCAFScreenshotReaderReadsOnlyTheRunsScreenshots(t *testing.T) {
+	app, record := newFCAFReportStoreTestApp(t, "workflow-fcaf-shot", "run-fcaf-shot")
+	name := attachFCAFTestScreenshot(t, app, record, "credential-added.png")
+	read := NewFCAFValidationActivity(app, nil).screenshotReader(map[string]string{
+		workflowengine.TelemetryRootWorkflowIDKey: "workflow-fcaf-shot",
+		workflowengine.TelemetryRootRunIDKey:      "run-fcaf-shot",
+	})
+
+	data, err := read(t.Context(), "https://attacker.example/api/files/x/"+name+"?token=1")
+	require.NoError(t, err)
+	require.Equal(t, "\x89PNG", string(data[:4]))
+
+	_, err = read(t.Context(), "https://attacker.example/api/files/x/other.png")
+	require.ErrorContains(t, err, "is not a screenshot of this run")
 }
 
 func TestStoreFCAFReportStoresJSONAndPDF(t *testing.T) {

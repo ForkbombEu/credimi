@@ -2,6 +2,7 @@ id: WS_AP_SM_DeviceBinding_001b
 title: Serialize the Client Attestation PoP as a compact signed JWT.
 source:
   path: SecurityMechanisms/DeviceBinding/WS_AP_SM_DeviceBinding_001b.md
+  previous_path: SecurityMechanisms/DeviceBinding/WS_AP_SM_DeviceBinding_001b.md
 suite:
   sut: wallet_solution
   role: attestation_provider
@@ -27,9 +28,8 @@ evidence:
   issuance_exchange:
     from: pipeline.ap.authorization-code-issuance.outputs.issuance_exchange
 assertions:
-# DEVIATION: the source applies Shared_JWT_JWE to the Client Attestation PoP, which its
-# objective defines as a signed JWT. It is validated with Shared_JWT_JWS
-# (pkg/fcaf/TEST-AUTHOR-FEEDBACK.md).
+# The submitted source requires every Shared_JWT_JWS case on the Client Attestation PoP
+# header value, a compact signed JWT.
 - id: client_attestation_pop_passes_shared_jwt_jws
   validator: shared.jwt_jws
   input: evidence.issuance_exchange

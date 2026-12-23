@@ -1,0 +1,196 @@
+# SPDX-FileCopyrightText: 2026 Forkbomb BV
+#
+# SPDX-License-Identifier: AGPL-3.0-or-later
+
+name: FCAF DC API multi-signed request with a misplaced parameter
+runtime:
+  fixture:
+    issuer_url: https://test-issuer-verifier.credimi.io
+    verifier_url: https://test-issuer-verifier.credimi.io
+    log_checker: capture-wallet
+  global_device_id: fcaf-1/usb/device
+  temporal:
+    activity_options:
+      schedule_to_close_timeout: 50m
+      start_to_close_timeout: 50m
+      retry_policy:
+        maximum_attempts: 1
+steps:
+- id: create-control
+  use: http-request
+  with:
+    method: POST
+    url: ${fixture.verifier_url}/openid4vp/sessions
+    expected_status: 201
+    headers:
+      Content-Type: application/json
+    body:
+      response_mode: dc_api.jwt
+      request_delivery: multisigned
+      response_type: vp_token
+      presentation_request:
+        nonce: multisigned-control
+        dcql_query:
+          credentials:
+          - id: pid
+            format: dc+sd-jwt
+            meta:
+              vct_values:
+              - urn:eudi:pid:1
+            claims:
+            - path:
+              - given_name
+- id: invoke-control
+  use: mobile-automation
+  with:
+    action_id: fcaf-1/eudiw-beta-wallet/fcaf-dc-api-present
+    version_id: installed_from_external_source
+    parameters:
+      presentation_url: ${{ create-control.outputs.body.deeplink }}
+- id: fetch-control
+  use: http-request
+  with:
+    method: GET
+    url: ${fixture.verifier_url}/openid4vp/sessions/${{ create-control.outputs.body.session_id }}
+    expected_status: 200
+- id: create-179
+  use: http-request
+  with:
+    method: POST
+    url: ${fixture.verifier_url}/openid4vp/sessions
+    expected_status: 201
+    headers:
+      Content-Type: application/json
+    body:
+      response_mode: dc_api.jwt
+      request_delivery: multisigned
+      response_type: vp_token
+      presentation_request:
+        nonce: client-id-in-payload
+        dcql_query:
+          credentials:
+          - id: pid
+            format: dc+sd-jwt
+            meta:
+              vct_values:
+              - urn:eudi:pid:1
+            claims:
+            - path:
+              - given_name
+      request_behavior:
+        multisigned_placement:
+          client_id: payload
+- id: invoke-179
+  use: mobile-automation
+  with:
+    action_id: fcaf-1/eudiw-beta-wallet/fcaf-dc-api-expect-rejected
+    version_id: installed_from_external_source
+    parameters:
+      presentation_url: ${{ create-179.outputs.body.deeplink }}
+- id: fetch-179
+  use: http-request
+  with:
+    method: GET
+    url: ${fixture.verifier_url}/openid4vp/sessions/${{ create-179.outputs.body.session_id }}
+    expected_status: 200
+- id: create-180
+  use: http-request
+  with:
+    method: POST
+    url: ${fixture.verifier_url}/openid4vp/sessions
+    expected_status: 201
+    headers:
+      Content-Type: application/json
+    body:
+      response_mode: dc_api.jwt
+      request_delivery: multisigned
+      response_type: vp_token
+      presentation_request:
+        nonce: verifier-info-in-payload
+        dcql_query:
+          credentials:
+          - id: pid
+            format: dc+sd-jwt
+            meta:
+              vct_values:
+              - urn:eudi:pid:1
+            claims:
+            - path:
+              - given_name
+        verifier_info:
+        - format: jwt
+          data: fcaf.verifier.info
+      request_behavior:
+        multisigned_placement:
+          verifier_info: payload
+- id: invoke-180
+  use: mobile-automation
+  with:
+    action_id: fcaf-1/eudiw-beta-wallet/fcaf-dc-api-expect-rejected
+    version_id: installed_from_external_source
+    parameters:
+      presentation_url: ${{ create-180.outputs.body.deeplink }}
+- id: fetch-180
+  use: http-request
+  with:
+    method: GET
+    url: ${fixture.verifier_url}/openid4vp/sessions/${{ create-180.outputs.body.session_id }}
+    expected_status: 200
+- id: create-182
+  use: http-request
+  with:
+    method: POST
+    url: ${fixture.verifier_url}/openid4vp/sessions
+    expected_status: 201
+    headers:
+      Content-Type: application/json
+    body:
+      response_mode: dc_api.jwt
+      request_delivery: multisigned
+      response_type: vp_token
+      presentation_request:
+        nonce: nonce-in-protected-header
+        dcql_query:
+          credentials:
+          - id: pid
+            format: dc+sd-jwt
+            meta:
+              vct_values:
+              - urn:eudi:pid:1
+            claims:
+            - path:
+              - given_name
+      request_behavior:
+        multisigned_placement:
+          nonce: protected_header
+- id: invoke-182
+  use: mobile-automation
+  with:
+    action_id: fcaf-1/eudiw-beta-wallet/fcaf-dc-api-expect-rejected
+    version_id: installed_from_external_source
+    parameters:
+      presentation_url: ${{ create-182.outputs.body.deeplink }}
+- id: fetch-182
+  use: http-request
+  with:
+    method: GET
+    url: ${fixture.verifier_url}/openid4vp/sessions/${{ create-182.outputs.body.session_id }}
+    expected_status: 200
+- id: run-fcaf-validators
+  use: fcaf-validation
+  with:
+    suite: wallet_solution/relying_party
+    test_ids:
+    - WS_RP_MS_ProtocolMessages_179
+    - WS_RP_MS_ProtocolMessages_180
+    - WS_RP_MS_ProtocolMessages_182
+    pipeline_outputs:
+      pipeline.dc-api.multisigned-placement:
+        output:
+          control: ${{ fetch-control.outputs.body.raw.presentation_response_decrypted | optional }}
+          session_179: ${{ fetch-179.outputs.body }}
+          visual_179: ${{ invoke-179.outputs.flow_output.maestro_screenshot_urls | optional }}
+          session_180: ${{ fetch-180.outputs.body }}
+          visual_180: ${{ invoke-180.outputs.flow_output.maestro_screenshot_urls | optional }}
+          session_182: ${{ fetch-182.outputs.body }}
+          visual_182: ${{ invoke-182.outputs.flow_output.maestro_screenshot_urls | optional }}

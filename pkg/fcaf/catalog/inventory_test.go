@@ -7,7 +7,6 @@ package catalog
 import (
 	"encoding/csv"
 	"os"
-	"path"
 	"path/filepath"
 	"regexp"
 	"sort"
@@ -17,20 +16,28 @@ import (
 	"github.com/stretchr/testify/require"
 )
 
-// The Test ID cell is =HYPERLINK("<upstream page>", "<label>"); the page file
-// name is the catalog test ID, while the label drops the double underscore.
+// The Test ID cell links to the source file; catalog IDs may differ from
+// source filenames after an upstream rename.
 var inventoryHyperlink = regexp.MustCompile(`^=HYPERLINK\("([^"]+)","[^"]*"\)$`)
 
 func TestImplementationInventoryMatchesCatalog(t *testing.T) {
 	suites, err := filepath.Glob("../../../config_templates/fcaf/wallet_solution/*/tests")
 	require.NoError(t, err)
 	require.NotEmpty(t, suites)
-	implemented := map[string]bool{}
+	implemented := map[string]string{}
 	for _, dir := range suites {
 		tests, err := LoadTests(dir)
 		require.NoError(t, err)
-		for id := range tests {
-			implemented[id] = true
+		for id, test := range tests {
+			source := filepath.ToSlash(
+				filepath.Join(
+					"wallet_solution",
+					filepath.Base(filepath.Dir(dir)),
+					test.Source.Path,
+				),
+			)
+			require.NotContains(t, implemented, source, "duplicate catalog source")
+			implemented[source] = id
 		}
 	}
 
@@ -48,22 +55,22 @@ func TestImplementationInventoryMatchesCatalog(t *testing.T) {
 	}
 	require.GreaterOrEqual(t, column, 0, "inventory has no Test ID column")
 
-	rowsByID := map[string]int{}
+	rowsBySource := map[string]int{}
 	var problems []string
 	for _, record := range records[1:] {
-		id := inventoryTestID(record[column])
-		rowsByID[id]++
-		if !implemented[id] {
-			problems = append(problems, "row names no catalog test: "+id)
+		source := inventorySourcePath(record[column])
+		rowsBySource[source]++
+		if _, ok := implemented[source]; !ok {
+			problems = append(problems, "row names no catalog source: "+source)
 		}
 	}
-	for id, count := range rowsByID {
+	for source, count := range rowsBySource {
 		if count > 1 {
-			problems = append(problems, "test has more than one row: "+id)
+			problems = append(problems, "source has more than one row: "+source)
 		}
 	}
-	for id := range implemented {
-		if rowsByID[id] == 0 {
+	for source, id := range implemented {
+		if rowsBySource[source] == 0 {
 			problems = append(problems, "catalog test has no row: "+id)
 		}
 	}
@@ -71,10 +78,14 @@ func TestImplementationInventoryMatchesCatalog(t *testing.T) {
 	require.Empty(t, problems, strings.Join(problems, "\n"))
 }
 
-func inventoryTestID(cell string) string {
+func inventorySourcePath(cell string) string {
 	match := inventoryHyperlink.FindStringSubmatch(cell)
 	if match == nil {
 		return cell
 	}
-	return strings.TrimSuffix(path.Base(match[1]), ".md")
+	_, source, found := strings.Cut(match[1], "/wallet_solution/")
+	if !found {
+		return cell
+	}
+	return "wallet_solution/" + source
 }

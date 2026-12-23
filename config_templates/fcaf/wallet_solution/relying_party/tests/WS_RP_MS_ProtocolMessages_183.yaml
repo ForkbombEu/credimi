@@ -1,0 +1,41 @@
+id: WS_RP_MS_ProtocolMessages_183
+title: Reject transaction_data whose data element is unauthorized for the mdoc Credential.
+source:
+  path: MessageStructure/ProtocolMessages/WS_RP_MS_ProtocolMessages_183.md
+suite:
+  sut: wallet_solution
+  role: relying_party
+  section: message_structure.protocol_messages
+applicability:
+  profile: EUDI_generic
+  presentation_flow: redirects
+  credential_format: iso_mdoc
+normative_references:
+- title: Commission Implementing Regulation (EU) 2024/2982, as amended
+  section: Article 3(3), 5(2)
+- title: Commission Implementing Regulation (EU) 2024/2982, as amended
+  section: Annex II OIDFVP-HAIP-GEN-04
+- title: OpenID for Verifiable Presentations 1.0
+  section: 5.1, 8.4, 8.5
+  url: https://openid.net/specs/openid-4-verifiable-presentations-1_0.html
+- title: OpenID for Verifiable Presentations 1.0
+  section: Appendix B.2.1
+  url: https://openid.net/specs/openid-4-verifiable-presentations-1_0.html
+evidence:
+  dcql_exchange:
+    from: pipeline.dcql.protocol-messages-221.outputs.dcql_exchange
+  request_object:
+    from: pipeline.dcql.protocol-messages-221.outputs.request_object
+  visual_evidence:
+    from: pipeline.dcql.protocol-messages-221.outputs.visual_evidence
+assertions:
+- id: unauthorized_data_element_is_rejected
+  validator: fcaf.skipped
+  input: evidence.dcql_exchange
+  params:
+    reason: needs a transaction_data type supported by the Wallet's ICS and a field of that type
+      identifying a data element outside the mdoc's KeyAuthorizations. Capture can issue the
+      KeyAuthorizations fixture, but the Wallet's supported transaction data types are not available
+      as evidence; an unsupported type would not isolate the required defect
+verdict:
+  pass_when: all_assertions_pass

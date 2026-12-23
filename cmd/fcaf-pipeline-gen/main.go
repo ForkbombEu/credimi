@@ -78,7 +78,6 @@ var demoTestIDs = []string{
 	"WS_RP_DM_IdentifyingData_Givenname_PID_IETF-sd-jwt-vc_002",
 	"WS_RP_IA_Engagement__001",
 	"WS_RP_SM_DeviceBinding__007",
-	"WS_RP_SM_IssuerIntegrity__013",
 }
 
 // happyFlowScenarioNames keeps the happy flow to the shared-evidence

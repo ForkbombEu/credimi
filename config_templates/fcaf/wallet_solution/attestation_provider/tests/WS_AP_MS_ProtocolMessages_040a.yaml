@@ -2,6 +2,7 @@ id: WS_AP_MS_ProtocolMessages_040a
 title: Send the required parameters in the Pushed Authorization Request.
 source:
   path: MessageStructure/ProtocolMessages/WS_AP_MS_ProtocolMessages_040a.md
+  previous_path: MessageStructure/ProtocolMessages/WS_AP_MS_ProtocolMessages_040a.md
 suite:
   sut: wallet_solution
   role: attestation_provider
@@ -11,7 +12,7 @@ applicability:
   issuance_flow: authorization_code
 normative_references:
 - title: ETSI TS 119 472-3
-  section: '4.4'
+  section: '4.1'
 - title: OpenID4VC High Assurance Interoperability Profile 1.0
   section: '4.3'
   url: https://openid.net/specs/openid4vc-high-assurance-interoperability-profile-1_0.html

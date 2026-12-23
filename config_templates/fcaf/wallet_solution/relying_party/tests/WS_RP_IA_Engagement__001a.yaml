@@ -1,6 +1,6 @@
 id: WS_RP_IA_Engagement__001a
 title: Invoke the Wallet using the haip-vp custom URL scheme.
-source: { path: Interaction/Engagement/WS_RP_IA_Engagement__001a.md }
+source: { path: Interaction/Engagement/WS_RP_IA_Engagement_001a.md, previous_path: Interaction/Engagement/WS_RP_IA_Engagement__001a.md }
 suite: { sut: wallet_solution, role: relying_party, section: interaction.engagement }
 applicability: { profile: EUDI_generic, presentation_flow: redirects }
 normative_references:

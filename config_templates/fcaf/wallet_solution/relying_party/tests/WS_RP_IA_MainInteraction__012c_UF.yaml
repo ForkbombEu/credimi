@@ -1,7 +1,8 @@
 id: WS_RP_IA_MainInteraction__012c_UF
 title: Reject an unavailable SD-JWT VC claim.
 source:
-  path: Interaction/MainInteraction/WS_RP_IA_MainInteraction__012c_UF.md
+  path: Interaction/MainInteraction/WS_RP_IA_MainInteraction_012c_UF.md
+  previous_path: Interaction/MainInteraction/WS_RP_IA_MainInteraction__012c_UF.md
 suite:
   sut: wallet_solution
   role: relying_party

@@ -30,6 +30,16 @@ Do not treat an entry here as approved policy until a human maintainer resolves 
 
 ## Open Questions
 
+### 2026-12-15 - Which FCAF sources should historical reports use after a mirror refresh?
+
+- status: resolved (user decision)
+- owner: human maintainer
+- context: The submitted FCAF snapshot changes or removes 202 sources linked by current definitions. Regenerating a report resolves the test ID through today's YAML, not a stored source revision.
+- question: Should reports keep the original requirements for changed tests or follow the updated wording for retained IDs?
+- options considered: archive only withdrawn cases and migrate retained paths; version the report sources to preserve the original wording as well.
+- default risk: a regenerated PDF can pair a verdict with requirements that did not apply when the test ran.
+- decision: keep the original wording and revision-pinned links for affected historical tests. Record `source_revision` on new reports. Keep retired cases on the archived sources until their definitions are reconciled.
+
 ### 2026-09-24 - CatalogSurface rename vs TemplateSurface
 
 - status: resolved (agent during PR #1404 review fixes)

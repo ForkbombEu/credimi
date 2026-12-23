@@ -17,6 +17,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/forkbombeu/credimi/pkg/fcaf/evidence"
 	"github.com/stretchr/testify/require"
 )
 
@@ -197,4 +198,16 @@ func buildSDJWTPresentation(t *testing.T, issuerCertDER []byte) string {
 		return base64.RawURLEncoding.EncodeToString(raw)
 	}
 	return encode(header) + "." + encode(payload) + ".c2lnbmF0dXJl~"
+}
+
+func TestSDJWTMatchesAKIOfAnyCertificateInTheChain(t *testing.T) {
+	leaf, _ := testX509CertWithAKI(t)
+	intermediate, aki := testX509CertWithAKI(t)
+	presentation := &evidence.SDJWTPresentation{ProtectedHeaders: map[string]any{"x5c": []any{
+		base64.StdEncoding.EncodeToString(leaf),
+		base64.StdEncoding.EncodeToString(intermediate),
+	}}}
+
+	require.True(t, sdjwtMatchesAKI(presentation, []any{aki}))
+	require.False(t, sdjwtMatchesAKI(presentation, []any{"AAAA"}))
 }

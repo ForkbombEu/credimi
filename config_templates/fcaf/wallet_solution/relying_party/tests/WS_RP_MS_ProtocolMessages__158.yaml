@@ -1,7 +1,8 @@
 id: WS_RP_MS_ProtocolMessages__158
 title: Return invalid_transaction_data for transaction_data credential_ids that do not match the DCQL query.
 source:
-  path: MessageStructure/ProtocolMessages/WS_RP_MS_ProtocolMessages__158.md
+  path: MessageStructure/ProtocolMessages/WS_RP_MS_ProtocolMessages_158.md
+  previous_path: MessageStructure/ProtocolMessages/WS_RP_MS_ProtocolMessages__158.md
 suite:
   sut: wallet_solution
   role: relying_party
@@ -29,11 +30,10 @@ assertions:
 - id: ws_rp_ms_protocolmessages__158_transaction_data_credential_ids_mismatch
   validator: oid4vp.transaction_data_credential_ids_mismatch_dcql
   input: evidence.request_object
-- id: ws_rp_ms_protocolmessages__158_returns_invalid_transaction_data
-  validator: dcql.response_satisfies_constraints
+- id: mismatched_transaction_data_is_rejected_without_a_presentation
+  validator: oid4vp.request_rejected
   input: evidence.dcql_exchange
-  params:
-    mode: transaction_data_error_required
+  params: { allowed_errors: [invalid_transaction_data] }
 - id: ws_rp_ms_protocolmessages__158_visual_evidence_stored
   validator: evidence.screenshot_named
   input: evidence.visual_evidence

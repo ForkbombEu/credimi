@@ -1,0 +1,78 @@
+# SPDX-FileCopyrightText: 2026 Forkbomb BV
+#
+# SPDX-License-Identifier: AGPL-3.0-or-later
+
+name: FCAF attestation provider SD-JWT VC format
+runtime:
+  fixture:
+    issuer_url: https://test-issuer-verifier.credimi.io
+    verifier_url: https://test-issuer-verifier.credimi.io
+    log_checker: capture-wallet
+  temporal:
+    activity_options:
+      schedule_to_close_timeout: 50m
+      start_to_close_timeout: 50m
+      retry_policy:
+        maximum_attempts: 1
+steps:
+  # One PID SD-JWT VC issuance for the credential-format, metadata, issuer
+  # integrity and provisioning tests. The default credential satisfies the cases
+  # that only need a well-formed, validly signed SD-JWT VC to be accepted
+  # (Metadata_009, IssuerIntegrity_003a, UC_Provisioning_001). The other
+  # tests of these families either have their own scenarios (credential-defects,
+  # claim-edits) or are skip-defined, because they need Type Metadata, JWT VC
+  # Issuer Metadata or an oversized claim the default PID cannot carry.
+  - id: create-issuance-session
+    use: http-request
+    with:
+      method: POST
+      url: ${fixture.issuer_url}/sessions
+      expected_status: 201
+      headers:
+        Content-Type: application/json
+      body:
+        issuer_configuration_id: eu-pid-device-bound
+        credential_configuration_id: urn:eu.europa.ec.eudi:pid:1.sd-jwt.key-attestation-required
+        flow: authorization_code
+        evidence_mode: full
+        fixture_id: pid_default
+
+  - id: obtain-credential
+    use: mobile-automation
+    with:
+      action_id: fcaf-1/eudiw-beta-wallet/getcredential-generic-credential-without-authentication
+      version_id: installed_from_external_source
+      parameters:
+        deeplink: ${{ create-issuance-session.outputs.body.deeplink }}
+
+  - id: fetch-issuance-session
+    use: http-request
+    with:
+      method: GET
+      url: ${fixture.issuer_url}/sessions/${{ create-issuance-session.outputs.body.session_id }}
+      expected_status: 200
+
+  - id: run-fcaf-validators
+    use: fcaf-validation
+    with:
+      suite: wallet_solution/attestation_provider
+      test_ids:
+        - WS_AP_MS_Metadata_009
+        - WS_AP_SM_IssuerIntegrity_003a
+        - WS_AP_SM_IssuerIntegrity_012
+        - WS_AP_MS_Metadata_108
+        - WS_AP_UC_Provisioning_001
+        - WS_AP_IA_MetadataExchange_006
+        - WS_AP_IA_MetadataExchange_010
+        - WS_AP_IA_MetadataExchange_037
+        - WS_AP_IA_MetadataExchange_038
+        - WS_AP_MS_Metadata_082
+        - WS_AP_MS_Metadata_083
+        - WS_AP_MS_Metadata_084
+        - WS_AP_MS_Metadata_089
+      pipeline_outputs:
+        pipeline.ap.sd-jwt-vc-format:
+          output:
+            issuance_acceptance:
+              issuer_session: ${{ fetch-issuance-session.outputs.body }}
+              wallet_screenshots: ${{ obtain-credential.outputs.flow_output.maestro_screenshot_urls }}

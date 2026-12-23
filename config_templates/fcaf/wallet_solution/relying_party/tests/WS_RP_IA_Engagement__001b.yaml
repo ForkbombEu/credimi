@@ -1,7 +1,8 @@
 id: WS_RP_IA_Engagement__001b
 title: Invoke the Wallet through the eu-eaap custom URL scheme.
 source:
-  path: Interaction/Engagement/WS_RP_IA_Engagement__001b.md
+  path: Interaction/Engagement/WS_RP_IA_Engagement_001b.md
+  previous_path: Interaction/Engagement/WS_RP_IA_Engagement__001b.md
 suite:
   sut: wallet_solution
   role: relying_party

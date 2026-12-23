@@ -59,8 +59,7 @@ func EnrichReportJSON(
 	return enriched, &report, nil
 }
 
-// attachSourceURLs sets each executed test's link to its FCAF source test, built
-// from the source heading as the PDF does, on both the typed report and the raw
+// attachSourceURLs sets the PDF's revision-aware source links on the typed report and the raw
 // JSON root, whose executed_tests entries are in the same order.
 func attachSourceURLs(root map[string]any, report *engine.Report) {
 	rawTests, _ := root["executed_tests"].([]any)
@@ -71,10 +70,10 @@ func attachSourceURLs(root map[string]any, report *engine.Report) {
 	for _, test := range report.ExecutedTests {
 		testIDs = append(testIDs, test.TestID)
 	}
-	_, sources, _ := reportpdf.LoadMaterials(report.Suite, testIDs)
+	_, sources, _ := reportpdf.LoadMaterials(report.Suite, report.SourceRevision, testIDs)
 	for index := range report.ExecutedTests {
 		test := &report.ExecutedTests[index]
-		sourceURL := reportpdf.SourceURL(report.Suite, sources[test.TestID].Title)
+		sourceURL := sources[test.TestID].URL
 		rawTest, ok := rawTests[index].(map[string]any)
 		if sourceURL == "" || !ok {
 			continue
@@ -105,7 +104,11 @@ func GeneratePipelineFCAFReportPDF(
 			testIDs = append(testIDs, test.TestID)
 		}
 	}
-	definitions, sources, warnings := reportpdf.LoadMaterials(report.Suite, testIDs)
+	definitions, sources, warnings := reportpdf.LoadMaterials(
+		report.Suite,
+		report.SourceRevision,
+		testIDs,
+	)
 	cited := reportpdf.CitedScreenshots(report, definitions, StoredScreenshotNames(record))
 	needed := map[string]bool{}
 	for _, filenames := range cited {

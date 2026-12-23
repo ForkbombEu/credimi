@@ -1,0 +1,33 @@
+id: WS_AP_IA_MetadataExchange_005
+title: 'The Wallet retrieves the Type Metadata again for a second SD-JWT VC of the same type after the
+  `Cache-Control: max-age` duration has expired.'
+source:
+  path: Interaction/MetadataExchange/WS_AP_IA_MetadataExchange_005.md
+suite:
+  sut: wallet_solution
+  role: attestation_provider
+  section: interaction.metadata_exchange
+applicability:
+  profile: EUDI_generic
+  issuance_flow: authorization_code
+normative_references:
+- title: Commission Implementing Regulation (EU) 2024/2979, as amended
+  section: Article 8
+- title: Commission Implementing Regulation (EU) 2024/2979, as amended
+  section: Annex II EAA-5.2.1.2-01, EAA-5.2.1.2-02, EAA-5.2.1.2-03
+- title: ETSI TS 119 472-1
+  section: clause 5.2.1.2 EAA-5.2.1.2-01, EAA-5.2.1.2-02, EAA-5.2.1.2-03
+- title: SD-JWT-based Verifiable Credentials
+  section: 6.3.4
+  url: https://datatracker.ietf.org/doc/draft-ietf-oauth-sd-jwt-vc/
+evidence:
+  refetch:
+    from: pipeline.ap.type-metadata-ia-005.outputs.refetch
+assertions:
+# Cache-Control: max-age=60. The second GET must come at least 60 s after the first, else the test is blocked rather than crediting or blaming the Wallet.
+- id: wallet_requests_the_type_metadata_for_both_credentials
+  validator: oid4vci.type_metadata_refetch
+  input: evidence.refetch
+  params: { test_id: WS_AP_IA_MetadataExchange_005, min_gap_seconds: 60 }
+verdict:
+  pass_when: all_assertions_pass

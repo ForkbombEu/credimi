@@ -2,6 +2,7 @@ id: WS_AP_IA_MainInteraction_010a
 title: Send the Authorization Request to the authorization endpoint after pushing it.
 source:
   path: Interaction/MainInteraction/WS_AP_IA_MainInteraction_010a.md
+  previous_path: Interaction/MainInteraction/WS_AP_IA_MainInteraction_010a.md
 suite:
   sut: wallet_solution
   role: attestation_provider

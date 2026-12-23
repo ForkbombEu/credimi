@@ -31,6 +31,8 @@ type Input struct {
 	Params  map[string]any
 	Runtime map[string]any
 	Suite   dsl.Suite
+	// ReadScreenshot returns the image behind a screenshot URL of the evidence.
+	ReadScreenshot func(ctx context.Context, url string) ([]byte, error)
 }
 
 type Result struct {

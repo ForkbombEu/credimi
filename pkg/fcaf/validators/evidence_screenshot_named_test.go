@@ -60,6 +60,12 @@ func TestEvidenceScreenshotNamedValidator(t *testing.T) {
 			wantStatus: StatusPass,
 		},
 		{
+			name:       "a screenshot nobody reads is not a pass",
+			params:     map[string]any{"name": "expect-no-matching-document", "for_review": true},
+			value:      []any{noMatchTerminalURL},
+			wantStatus: StatusInconclusive,
+		},
+		{
 			name:       "ignores a query string",
 			params:     map[string]any{"name": "expect-no-matching-document"},
 			value:      []any{noMatchTerminalQueryURL},

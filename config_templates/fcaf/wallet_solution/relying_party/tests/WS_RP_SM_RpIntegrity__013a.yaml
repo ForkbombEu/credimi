@@ -1,10 +1,10 @@
 id: WS_RP_SM_RpIntegrity__013a
 title: Accept a valid signed Request Object delivered by reference.
-source: { path: SecurityMechanisms/RpIntegrity/WS_RP_SM_RpIntegrity__013a.md }
+source: { path: SecurityMechanisms/RpIntegrity/WS_RP_SM_RpIntegrity_013a.md, previous_path: SecurityMechanisms/RpIntegrity/WS_RP_SM_RpIntegrity__013a.md }
 suite: { sut: wallet_solution, role: relying_party, section: security_mechanisms.rp_integrity }
 applicability: { profile: EUDI_generic, presentation_flow: redirects }
 normative_references:
-  - { title: OpenID for Verifiable Presentations 1.0, section: "5", url: https://openid.net/specs/openid-4-verifiable-presentations-1_0.html }
+  - { title: OpenID for Verifiable Presentations 1.0, section: "5", url: "https://openid.net/specs/openid-4-verifiable-presentations-1_0.html" }
 evidence:
   signed_request_object: { from: pipeline.wallet.protocol.request-uri-method-post.outputs.signed_request_object }
   session_checks: { from: pipeline.wallet.protocol.request-uri-method-post.outputs.session_checks }

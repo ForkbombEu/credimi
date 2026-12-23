@@ -1,0 +1,38 @@
+id: WS_AP_IA_MainInteraction_030c
+title: Send an encrypted Credential Request when the issuer requires encryption.
+source:
+  path: Interaction/MainInteraction/WS_AP_IA_MainInteraction_030c.md
+suite:
+  sut: wallet_solution
+  role: attestation_provider
+  section: interaction.main_interaction
+applicability:
+  profile: EUDI_generic
+  issuance_flow: authorization_code
+normative_references:
+- title: Commission Implementing Regulation (EU) 2024/2982, as amended
+  section: Article 4(1)
+- title: Commission Implementing Regulation (EU) 2024/2982, as amended
+  section: Annex I GEN-REQ-4.1-01
+- title: ETSI TS 119 472-3
+  section: 4.1 GEN-REQ-4.1-01
+- title: OpenID4VC High Assurance Interoperability Profile 1.0
+  section: '4'
+  url: https://openid.net/specs/openid4vc-high-assurance-interoperability-profile-1_0.html
+- title: OpenID for Verifiable Credential Issuance 1.0
+  section: 8.2, 10
+  url: https://openid.net/specs/openid-4-verifiable-credential-issuance-1_0.html
+evidence:
+  issuance_exchange:
+    from: pipeline.ap.issuer-configurations.outputs.request_encryption_required_exchange
+assertions:
+# The source applies only to an issuer whose metadata sets credential_request_encryption.encryption_required
+# to true, so the issuance is made on eu-pid-request-encryption-required, which also refuses a plain
+# Credential Request with invalid_encryption_parameters.
+- id: credential_request_is_encrypted_as_required
+  validator: oid4vci.credential_request_encryption
+  input: evidence.issuance_exchange
+  params:
+    mode: required
+verdict:
+  pass_when: all_assertions_pass

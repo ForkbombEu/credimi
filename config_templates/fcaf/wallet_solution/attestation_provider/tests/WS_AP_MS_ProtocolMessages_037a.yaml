@@ -2,6 +2,7 @@ id: WS_AP_MS_ProtocolMessages_037a
 title: Carry the required claims in the Wallet Instance Attestation.
 source:
   path: MessageStructure/ProtocolMessages/WS_AP_MS_ProtocolMessages_037a.md
+  previous_path: MessageStructure/ProtocolMessages/WS_AP_MS_ProtocolMessages_037a.md
 suite:
   sut: wallet_solution
   role: attestation_provider

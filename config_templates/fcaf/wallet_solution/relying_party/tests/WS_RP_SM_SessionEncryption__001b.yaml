@@ -1,7 +1,8 @@
 id: WS_RP_SM_SessionEncryption__001b
 title: Use an appropriate content-encryption algorithm for an Authorization Response.
 source:
-  path: SecurityMechanisms/SessionEncryption/WS_RP_SM_SessionEncryption__001b.md
+  path: SecurityMechanisms/SessionEncryption/WS_RP_SM_SessionEncryption_001b.md
+  previous_path: SecurityMechanisms/SessionEncryption/WS_RP_SM_SessionEncryption__001b.md
 suite:
   sut: wallet_solution
   role: relying_party
@@ -20,7 +21,16 @@ normative_references:
 evidence:
   encrypted_response:
     from: pipeline.dcql.session-encryption.outputs.encrypted_response
+  encryption_evidence:
+    from: pipeline.dcql.session-encryption.outputs.encryption_evidence
 assertions:
+- id: verifier_metadata_offers_both_gcm_lengths
+  validator: oid4vp.response_encryption
+  input: evidence.encryption_evidence
+  params:
+    metadata_enc_values_supported:
+    - A128GCM
+    - A256GCM
 - id: content_encryption_is_a256gcm_or_a128gcm
   validator: jose.jwe_protected_header
   input: evidence.encrypted_response

@@ -1,0 +1,118 @@
+# SPDX-FileCopyrightText: 2026 Forkbomb BV
+#
+# SPDX-License-Identifier: AGPL-3.0-or-later
+
+name: FCAF mandatory type metadata claim
+runtime:
+  fixture:
+    issuer_url: https://test-issuer-verifier.credimi.io
+    log_checker: capture-wallet
+  temporal:
+    activity_options:
+      schedule_to_close_timeout: 50m
+      start_to_close_timeout: 50m
+      retry_policy:
+        maximum_attempts: 1
+steps:
+  - id: create-issuance
+    use: http-request
+    with:
+      method: POST
+      url: ${fixture.issuer_url}/sessions
+      expected_status: 201
+      headers:
+        Content-Type: application/json
+      body:
+        issuer_configuration_id: eu-pid-device-bound
+        credential_configuration_id: urn:credimi:degree:1.sd-jwt.key-attestation-required
+        evidence_mode: full
+        fixture_id: fcaf_metadata_e
+        status_list_enabled: true
+        claim_edits:
+          set:
+            - name: attribute_A
+              value: FCAF mandatory
+              sd: false
+        type_metadata:
+          vct: base
+          vct_integrity: valid
+          documents:
+            base:
+              body:
+                vct: '{{url:base}}'
+                display:
+                  - locale: en-US
+                    name: FCAF mandatory claim
+                claims:
+                  - path: [attribute_A]
+                    mandatory: true
+                    sd: never
+  - id: obtain-credential
+    use: mobile-automation
+    with:
+      action_id: fcaf-1/eudiw-beta-wallet/getcredential-generic-credential-without-authentication
+      version_id: installed_from_external_source
+      parameters:
+        deeplink: ${{ create-issuance.outputs.body.deeplink }}
+  - id: fetch-issuance
+    use: http-request
+    with:
+      method: GET
+      url: ${fixture.issuer_url}/sessions/${{ create-issuance.outputs.body.session_id }}
+      expected_status: 200
+  - id: fetch-type-metadata
+    use: http-request
+    with:
+      method: GET
+      url: ${{ fetch-issuance.outputs.body.type_metadata.vct }}
+      expected_status: 200
+  - id: create-presentation
+    use: http-request
+    with:
+      method: POST
+      url: ${fixture.verifier_url}/openid4vp/sessions
+      expected_status: 201
+      headers:
+        Content-Type: application/json
+      body:
+        scheme: haip-vp://
+        request_delivery: by_reference
+        request_uri_method: post
+        response_type: vp_token
+        response_mode: direct_post.jwt
+        presentation_request:
+          nonce: fcaf-mandatory-claim
+          dcql_query:
+            credentials:
+              - id: degree
+                format: dc+sd-jwt
+                meta:
+                  vct_values: ['${{ fetch-issuance.outputs.body.type_metadata.vct }}']
+  - id: present-credential
+    use: mobile-automation
+    with:
+      action_id: fcaf-1/eudiw-beta-wallet/fcaf-engagement-haip-vp
+      version_id: installed_from_external_source
+      parameters:
+        deeplink: ${{ create-presentation.outputs.body.deeplink }}
+  - id: fetch-presentation
+    use: http-request
+    with:
+      method: GET
+      url: ${fixture.verifier_url}/openid4vp/sessions/${{ create-presentation.outputs.body.session_id }}
+      expected_status: 200
+  - id: run-fcaf-validators
+    use: fcaf-validation
+    with:
+      suite: wallet_solution/relying_party
+      test_ids: [WS_RP_MS_Metadata_067]
+      pipeline_outputs:
+        pipeline.credential-formats.mandatory-type-claim:
+          output:
+            issuance:
+              issuer_session: ${{ fetch-issuance.outputs.body | optional }}
+              wallet_screenshots: ${{ obtain-credential.outputs.flow_output.maestro_screenshot_urls | optional }}
+            metadata: ${{ fetch-type-metadata.outputs.body | optional }}
+            presentation: ${{ fetch-presentation.outputs.body.raw.presentation_response_decrypted.vp_token | optional }}
+            checks: ${{ fetch-presentation.outputs.body.checks | optional }}
+            visual: ${{ present-credential.outputs.flow_output.maestro_screenshot_urls | optional }}

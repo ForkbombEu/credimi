@@ -1,6 +1,6 @@
 id: WS_RP_IA_MainInteraction__012b
 title: Disclose a requested single mdoc data element.
-source: { path: Interaction/MainInteraction/WS_RP_IA_MainInteraction__012b.md }
+source: { path: Interaction/MainInteraction/WS_RP_IA_MainInteraction_012b.md, previous_path: Interaction/MainInteraction/WS_RP_IA_MainInteraction__012b.md }
 suite: { sut: wallet_solution, role: relying_party, section: interaction.main_interaction }
 applicability: { profile: EUDI_generic, presentation_flow: redirects, credential_format: iso_mdoc }
 normative_references:

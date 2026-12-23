@@ -1,0 +1,37 @@
+id: WS_AP_IA_MetadataExchange_038
+title: The Wallet accepts the SD-JWT VC without retrieving its Type Metadata from the `vct` URL.
+source:
+  path: Interaction/MetadataExchange/WS_AP_IA_MetadataExchange_038.md
+suite:
+  sut: wallet_solution
+  role: attestation_provider
+  section: interaction.metadata_exchange
+applicability:
+  profile: EUDI_generic
+  issuance_flow: authorization_code
+normative_references:
+- title: Commission Implementing Regulation (EU) 2024/2979, as amended
+  section: Article 8
+- title: Commission Implementing Regulation (EU) 2024/2979, as amended
+  section: Annex II EAA-5.2.1.2-01, EAA-5.2.1.2-02
+- title: ETSI TS 119 472-1
+  section: clause 5.2.1.2 EAA-5.2.1.2-01, EAA-5.2.1.2-02
+- title: SD-JWT-based Verifiable Credentials
+  section: 6.3.1
+  url: https://datatracker.ietf.org/doc/draft-ietf-oauth-sd-jwt-vc/
+- title: SD-JWT-based Verifiable Credentials
+  section: '12.1'
+  url: https://datatracker.ietf.org/doc/draft-ietf-oauth-sd-jwt-vc/
+evidence:
+  issuance_acceptance:
+    from: pipeline.ap.sd-jwt-vc-format.outputs.issuance_acceptance
+assertions:
+- id: the_wallet_accepts_the_sd_jwt_vc_without_retrieving_its_type_metadata_
+  validator: fcaf.skipped
+  input: evidence.issuance_acceptance
+  params:
+    reason: 'needs a Wallet profile that uses neither the vct URL nor an alternative way to obtain Type
+      Metadata, set up outside Capture; Capture serves the credential (type_metadata) but the Wallet
+      configuration is the tester''s'
+verdict:
+  pass_when: all_assertions_pass

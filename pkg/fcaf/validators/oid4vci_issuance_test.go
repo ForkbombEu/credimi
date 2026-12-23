@@ -108,6 +108,7 @@ func testExchange(sessionRequests []any) map[string]any {
 		},
 		"issuer_metadata": map[string]any{
 			"credential_endpoint": testIssuerBase + "/credential",
+			"nonce_endpoint":      testIssuerBase + "/nonce",
 			"credential_configurations_supported": map[string]any{
 				testSDJWTConfig: map[string]any{"scope": testSDJWTConfig},
 				testMdocConfig:  map[string]any{"scope": testMdocConfig},

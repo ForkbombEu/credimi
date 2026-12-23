@@ -102,7 +102,7 @@ steps:
 - id: fetch-unsupported-prefix
   use: http-request
   with: { method: GET, url: "${fixture.verifier_url}/openid4vp/sessions/${{ create-unsupported-prefix.outputs.body.session_id }}", expected_status: 200 }
-- id: create-unsigned-https
+- id: create-unsigned-x509-hash
   use: http-request
   with:
     method: POST
@@ -110,28 +110,24 @@ steps:
     expected_status: 201
     headers: { Content-Type: application/json }
     body:
+      # The default x509_hash Client Identifier sent as unsigned URL parameters.
       request_delivery: plain
-      client_id_scheme: redirect_uri
       response_type: vp_token
       response_mode: direct_post.jwt
       presentation_request:
-        nonce: unsigned-https-client-id
+        nonce: unsigned-x509-hash-client-id
         dcql_query:
           credentials: [{ id: pid, format: dc+sd-jwt, meta: { vct_values: ["urn:eudi:pid:1"] }, claims: [{ path: [given_name] }] }]
-      request_mutation:
-        outer_request:
-          set: { /client_id: "${fixture.verifier_url}" }
-        verification_applies: false
-- id: reject-unsigned-https
+- id: reject-unsigned-x509-hash
   use: mobile-automation
   with:
     action_id: fcaf-1/eudiw-beta-wallet/fcaf-expect-request-rejected
     version_id: installed_from_external_source
     parameters:
-      deeplink: "${{ create-unsigned-https.outputs.body.deeplink }}"
-- id: fetch-unsigned-https
+      deeplink: "${{ create-unsigned-x509-hash.outputs.body.deeplink }}"
+- id: fetch-unsigned-x509-hash
   use: http-request
-  with: { method: GET, url: "${fixture.verifier_url}/openid4vp/sessions/${{ create-unsigned-https.outputs.body.session_id }}", expected_status: 200 }
+  with: { method: GET, url: "${fixture.verifier_url}/openid4vp/sessions/${{ create-unsigned-x509-hash.outputs.body.session_id }}", expected_status: 200 }
 - id: run-fcaf-validators
   use: fcaf-validation
   with:
@@ -149,9 +145,8 @@ steps:
           origin_outside_dc_api_outer_request: ${{ fetch-origin-outside-dc-api.outputs.body.raw.outer_request_delivered }}
           origin_outside_dc_api_visual_evidence: ${{ reject-origin-outside-dc-api.outputs.flow_output.maestro_screenshot_urls }}
           unsupported_prefix_session: ${{ fetch-unsupported-prefix.outputs.body }}
-          unsupported_prefix_delivered_request: ${{ fetch-unsupported-prefix.outputs.body.raw.authorization_request_delivered }}
           unsupported_prefix_outer_request: ${{ fetch-unsupported-prefix.outputs.body.raw.outer_request_delivered }}
           unsupported_prefix_visual_evidence: ${{ reject-unsupported-prefix.outputs.flow_output.maestro_screenshot_urls }}
-          unsigned_https_session: ${{ fetch-unsigned-https.outputs.body }}
-          unsigned_https_outer_request: ${{ fetch-unsigned-https.outputs.body.raw.outer_request_delivered }}
-          unsigned_https_visual_evidence: ${{ reject-unsigned-https.outputs.flow_output.maestro_screenshot_urls }}
+          unsigned_x509_hash_session: ${{ fetch-unsigned-x509-hash.outputs.body }}
+          unsigned_x509_hash_outer_request: ${{ fetch-unsigned-x509-hash.outputs.body.raw.outer_request_delivered }}
+          unsigned_x509_hash_visual_evidence: ${{ reject-unsigned-x509-hash.outputs.flow_output.maestro_screenshot_urls }}
