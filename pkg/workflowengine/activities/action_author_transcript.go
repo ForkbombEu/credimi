@@ -38,6 +38,9 @@ const (
 	// TranscriptMaxArguments caps a tool call's pretty-printed arguments, in characters.
 	TranscriptMaxArguments = 4000
 
+	// ActionAuthorAskMessage is the type of the agent's chat message handler.
+	ActionAuthorAskMessage = "ask"
+
 	actionAuthorMessageUpdate  = "send_agent_message"
 	actionAuthorCallbackUpdate = "provide_callback_result"
 	actionAuthorModelActivity  = "invoke_model_activity"
@@ -133,6 +136,14 @@ type transcriptReader struct {
 	dc    converter.DataConverter
 }
 
+// transcriptMessage is a message to one of the agent's handlers.
+type transcriptMessage struct {
+	Type    string `json:"type"`
+	Payload struct {
+		Text string `json:"text"`
+	} `json:"payload"`
+}
+
 type transcriptModelResponse struct {
 	Output []struct {
 		Type      string `json:"type"`
@@ -148,6 +159,15 @@ type transcriptModelResponse struct {
 func (t *transcriptReader) apply(event *historypb.HistoryEvent) {
 	at := event.GetEventTime().AsTime().UTC().Format(time.RFC3339)
 	switch event.GetEventType() {
+	case enumspb.EVENT_TYPE_WORKFLOW_EXECUTION_STARTED:
+		// An FCAF campaign's first message is in its config; a chat has none.
+		var config struct {
+			InitialMessage *transcriptMessage `json:"initial_message"`
+		}
+		input := event.GetWorkflowExecutionStartedEventAttributes().GetInput()
+		if t.decode(input, &config) && config.InitialMessage != nil {
+			t.ask(at, *config.InitialMessage)
+		}
 	case enumspb.EVENT_TYPE_WORKFLOW_EXECUTION_UPDATE_ACCEPTED:
 		input := event.GetWorkflowExecutionUpdateAcceptedEventAttributes().
 			GetAcceptedRequest().GetInput()
@@ -206,17 +226,17 @@ func (t *transcriptReader) apply(event *historypb.HistoryEvent) {
 }
 
 func (t *transcriptReader) userMessage(at string, args *commonpb.Payloads) {
-	var message struct {
-		Type    string `json:"type"`
-		Payload struct {
-			Text string `json:"text"`
-		} `json:"payload"`
-	}
+	var message transcriptMessage
 	if !t.decode(args, &message) {
 		t.unavailable(at)
 		return
 	}
-	if message.Type != "ask" {
+	t.ask(at, message)
+}
+
+// ask adds the user's chat message; messages to other handlers add nothing.
+func (t *transcriptReader) ask(at string, message transcriptMessage) {
+	if message.Type != ActionAuthorAskMessage {
 		return
 	}
 	t.entries = append(t.entries, TranscriptEntry{

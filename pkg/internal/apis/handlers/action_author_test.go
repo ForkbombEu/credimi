@@ -441,7 +441,8 @@ func TestActionAuthorStartQueuesFCAFSession(t *testing.T) {
 		URL:    "/api/action-author/sessions",
 		Body: strings.NewReader(
 			`{"device_id":"` + deviceID + `","wallet_version_identifier":"` +
-				authoringAndroidVersion + `","mode":"fcaf"}`,
+				authoringAndroidVersion + `","mode":"fcaf",` +
+				`"fcaf_guidance":"  Double tap the PIN pad  "}`,
 		),
 		Headers:         map[string]string{"Authorization": "Bearer " + token},
 		ExpectedStatus:  http.StatusAccepted,
@@ -482,6 +483,47 @@ func TestActionAuthorStartQueuesFCAFSession(t *testing.T) {
 	}).Test(t)
 	require.Equal(t, actionauthor.SessionModeFCAF, enqueued.ActionAuthor["mode"])
 	require.Equal(t, actionauthor.FCAFRelyingPartySuite, enqueued.ActionAuthor["fcaf_suite"])
+	require.Equal(t, "Double tap the PIN pad", enqueued.ActionAuthor["fcaf_guidance"])
+}
+
+func TestActionAuthorStartRefusesInvalidFCAFGuidance(t *testing.T) {
+	token := authoringToken(t, "userA")
+	enqueued := stubActionAuthorQueue(t, true)
+	for _, scenario := range []struct {
+		name     string
+		mode     string
+		guidance string
+		content  []string
+	}{
+		{
+			name:     "guidance for a chat",
+			mode:     "chat",
+			guidance: "Double tap the PIN pad",
+			content:  []string{`"invalid_request"`, "fcaf_guidance needs mode fcaf"},
+		},
+		{
+			name:     "guidance over 2000 characters",
+			mode:     actionauthor.SessionModeFCAF,
+			guidance: strings.Repeat("é", 2001),
+			content:  []string{"FCAFGuidance", "max"},
+		},
+	} {
+		(&tests.ApiScenario{
+			Name:   scenario.name,
+			Method: http.MethodPost,
+			URL:    "/api/action-author/sessions",
+			Body: strings.NewReader(
+				`{"device_id":"` + authoringAdminRunner + `/android-emulator",` +
+					`"wallet_version_identifier":"` + authoringAndroidVersion + `",` +
+					`"mode":"` + scenario.mode + `","fcaf_guidance":"` + scenario.guidance + `"}`,
+			),
+			Headers:         map[string]string{"Authorization": "Bearer " + token},
+			ExpectedStatus:  http.StatusBadRequest,
+			ExpectedContent: scenario.content,
+			TestAppFactory:  setupActionAuthorApp,
+		}).Test(t)
+	}
+	require.Empty(t, enqueued.TicketID)
 }
 
 func TestActionAuthorStartQueuesSessionWithDevicePlatform(t *testing.T) {

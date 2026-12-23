@@ -14,11 +14,9 @@ SPDX-License-Identifier: AGPL-3.0-or-later
 		endOnExit,
 		getReplayable,
 		getSession,
-		sendFirstMessage,
 		ticketOf,
 		type Session
 	} from '$lib/action-author/api';
-	import { fcafGuidance } from '$lib/action-author/fcaf';
 	import FcafProgress from '$lib/action-author/fcaf-progress.svelte';
 	import Transcript from '$lib/action-author/transcript.svelte';
 	import BackButton from '$lib/layout/back-button.svelte';
@@ -55,9 +53,6 @@ SPDX-License-Identifier: AGPL-3.0-or-later
 	let queueCancellable = $state(false);
 	let stoppedMessage = $state('');
 	let pollError = $state('');
-	let firstMessageError = $state('');
-	// Whether the page sent the FCAF campaign's first message; plain, so the effect never reruns on it.
-	let firstMessageSent = false;
 	let pollNow = $state<() => void>(() => {});
 
 	const settledReviews = new SvelteSet<string>();
@@ -83,8 +78,6 @@ SPDX-License-Identifier: AGPL-3.0-or-later
 		queueCancellable = false;
 		stoppedMessage = '';
 		pollError = '';
-		firstMessageError = '';
-		firstMessageSent = false;
 		settledReviews.clear();
 
 		/** Reads the session or its ticket; returns whether to poll again. */
@@ -220,16 +213,14 @@ SPDX-License-Identifier: AGPL-3.0-or-later
 
 	/* Leaving the page ends a chat session */
 
-	// The queued ticket or the running chat holds a device until it ends; once the chat has
-	// ended the session only releases the device. Leaving an FCAF session before its chat is
-	// ready ends it: only this page sends the first message. Afterwards the campaign runs on
+	// A chat holds its device for the user, so leaving ends it, or cancels its queued ticket; once
+	// the chat has ended the session only releases the device. An FCAF campaign starts and runs on
 	// its own.
+	const fcaf = $derived(session ? session.mode === 'fcaf' : data.fcaf);
 	const guardActive = $derived(
-		(!!queue && !stoppedMessage) ||
-			(session?.status === 'Running' &&
-				(session.mode === 'fcaf'
-					? !session.chat_ready
-					: !session.chat_ready || session.chat_running))
+		!fcaf &&
+			((!!queue && !stoppedMessage) ||
+				(session?.status === 'Running' && (!session.chat_ready || session.chat_running)))
 	);
 	let exitConfirmed = false;
 
@@ -275,44 +266,6 @@ SPDX-License-Identifier: AGPL-3.0-or-later
 		};
 	});
 
-	/* FCAF first message */
-
-	// An FCAF campaign starts without the user typing: the page sends the first message once,
-	// with the guidance typed in the start dialog. The harness ignores a repeated send.
-	$effect(() => {
-		if (
-			session?.mode !== 'fcaf' ||
-			session.status !== 'Running' ||
-			!session.chat_ready ||
-			!session.chat_running ||
-			session.fcaf_progress?.roles.length ||
-			firstMessageSent
-		)
-			return;
-		firstMessageSent = true;
-		const id = session.session_id;
-		const chatId = session.chat_workflow_id;
-		let guidance = '';
-		try {
-			guidance = fcafGuidance(id).getData()?.text ?? '';
-		} catch {
-			guidance = '';
-		}
-		void sendFirstMessage(id, chatId, guidance || m.Fcaf_default_first_message()).then(
-			(res) => {
-				if (res.isOk) {
-					try {
-						fcafGuidance(id).end();
-					} catch {
-						// Outside the browser there is no guidance to drop.
-					}
-				} else if (res.error.status !== 409) {
-					firstMessageError = m.Fcaf_first_message_failed();
-				}
-			}
-		);
-	});
-
 	/* Idle warning */
 
 	let now = $state(Date.now());
@@ -328,11 +281,11 @@ SPDX-License-Identifier: AGPL-3.0-or-later
 		return seconds >= 0 && seconds < 60 ? seconds : undefined;
 	});
 
-	/* Embedded harness chat */
+	/* Embedded chat */
 
 	const running = $derived(session?.status === 'Running');
 
-	// The harness UI behind Credimi's session-scoped proxy (pkg/internal/actionauthorui), which
+	// The Agent Kit UI behind Credimi's session-scoped proxy (pkg/internal/actionauthorui), which
 	// authenticates the `pb_auth` cookie and scopes every call to this session's chat.
 	const chatUrl = $derived.by(() => {
 		if (!session) return undefined;
@@ -344,9 +297,9 @@ SPDX-License-Identifier: AGPL-3.0-or-later
 	let loadedChatUrl = $state<string>();
 	const isChatLoading = $derived(loadedChatUrl !== chatUrl);
 
-	// The harness UI keeps showing a chat that ends while it is open. For a chat that had ended
-	// before, Credimi asks once whether the runner's agent can replay it (the UI's
-	// action-embed.js then attaches to it); otherwise it shows the transcript from history.
+	// The Agent Kit UI keeps showing a chat that ends while it is open. For a chat that had ended
+	// before, Credimi asks once whether the runner's agent can replay it in that UI; otherwise it
+	// shows the transcript from history.
 	let liveChatSession = $state<string>();
 	let replay = $state<{ sessionId: string; replayable: boolean }>();
 	const endedChatSession = $derived(
@@ -440,16 +393,11 @@ SPDX-License-Identifier: AGPL-3.0-or-later
 			</div>
 		</div>
 
-		{#if pollError || firstMessageError || idleSeconds !== undefined}
+		{#if pollError || idleSeconds !== undefined}
 			<div class="padding-x space-y-2 pb-3">
 				{#if pollError}
 					<Alert variant="destructive" class="block border border-destructive p-3!">
 						{pollError}
-					</Alert>
-				{/if}
-				{#if firstMessageError}
-					<Alert variant="destructive" class="block border border-destructive p-3!">
-						{firstMessageError}
 					</Alert>
 				{/if}
 				{#if idleSeconds !== undefined}

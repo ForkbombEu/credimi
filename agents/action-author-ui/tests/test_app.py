@@ -17,17 +17,17 @@ import httpx
 import jwt
 import pytest
 from cryptography.hazmat.primitives.asymmetric import ec
-from temporal_agent_harness.harness import agent
-from temporal_agent_harness.harness.agent_client import AgentClient
-from temporal_agent_harness.harness.agent_protocol import (
+from temporal_agent_kit import agent
+from temporal_agent_kit.agent_client import AgentClient
+from temporal_agent_kit.agent_protocol import (
     AgentConfig,
     TextMessage,
     TextReply,
     ToolApprovalPolicy,
 )
-from temporal_agent_harness.harness.agent_workflow import AgentWorkflowRunner
-from temporal_agent_harness.plugin import AgentHarnessPlugin
-from temporal_agent_harness.web.task_queue_status import RegistryWorkers, TaskQueueWorkers
+from temporal_agent_kit.agent_workflow import AgentWorkflowRunner
+from temporal_agent_kit.plugin import AgentKitPlugin
+from temporal_agent_kit.web.task_queue_status import RegistryWorkers, TaskQueueWorkers
 from temporalio.client import Client, WorkflowExecutionStatus
 from temporalio.contrib.workflow_streams import WorkflowStream
 from temporalio.service import RPCError, RPCStatusCode
@@ -115,6 +115,10 @@ class _ChatTemporal:
             status = temporal.status
             start_time = STARTED
             task_queue = temporal.task_queue
+            workflow_type = "ActionAuthor"
+
+            async def memo_value(self, _key, default=None, type_hint=None):
+                return default
 
         class Handle:
             async def describe(self):
@@ -122,10 +126,6 @@ class _ChatTemporal:
                 if temporal.status is None or workflow_id != temporal.workflow_id:
                     raise RPCError("workflow not found", RPCStatusCode.NOT_FOUND, b"")
                 return Description()
-
-            async def fetch_history_events(self, **_kwargs):
-                return
-                yield
 
         return Handle()
 
@@ -380,6 +380,12 @@ OTHER = CHAT.replace("abcd-author", "dcba-author")
         ("POST", "/api/approve", {"json": {"session_id": CHAT}}, "approvals_disabled"),
         ("POST", "/api/files/view", {"json": {"path": "/etc/passwd"}}, "files_disabled"),
         ("GET", "/api/files/x", {}, "files_disabled"),
+        ("GET", f"/api/status/{CHAT}/x", {}, "other_chat"),
+        ("GET", f"/api/sessions/{CHAT}", {}, "route_disabled"),
+        ("GET", f"/api/sessions/{CHAT}/close", {}, "route_disabled"),
+        ("GET", "/api/eval-suites", {}, "route_disabled"),
+        ("GET", "/api/experiments", {}, "route_disabled"),
+        ("POST", "/api/agents", {}, "route_disabled"),
     ],
 )
 async def test_requests_for_another_chat_are_refused(method, path, kwargs, error):
@@ -420,7 +426,7 @@ def test_the_ui_port_follows_its_setting(monkeypatch):
     assert served == [{"host": "0.0.0.0", "port": 9123}, {"host": "0.0.0.0", "port": 8080}]
 
 
-async def test_harness_cannot_start_sessions_with_caller_supplied_actor():
+async def test_the_kit_cannot_start_sessions_with_caller_supplied_actor():
     async with ui_client() as client:
         response = await client.post(
             "/api/sessions",
@@ -441,31 +447,28 @@ async def test_chat_page_is_embeddable_by_credimi_only():
     async with ui_client() as client:
         page = await client.get("/", params={"s": CHAT})
         css = await client.get("/action-embed.css")
-        script = await client.get("/action-embed.js")
     assert page.status_code == 200
     assert page.headers["x-frame-options"] == "SAMEORIGIN"
     assert page.headers["content-security-policy"] == HTML_CSP
     assert "frame-ancestors 'self'" in HTML_CSP
     assert page.headers["cache-control"] == "no-store"
-    assert (
-        '<link rel="stylesheet" href="./action-embed.css">'
-        '<script src="./action-embed.js"></script></head>'
-    ) in page.text
-    # The harness ships its page dark; Credimi has no dark mode.
+    assert '<link rel="stylesheet" href="./action-embed.css"></head>' in page.text
+    # Agent Kit ships its page dark; Credimi has no dark mode.
     assert 'data-theme="light"' in page.text
     assert 'data-theme="dark"' not in page.text
     assert css.status_code == 200
     assert css.headers["content-type"].startswith("text/css")
     assert css.headers["x-frame-options"] == "SAMEORIGIN"
     assert "button.session-new, button.start-new, section.session-manager" in css.text
-    # The harness's own pending-response indicators for the review callback (its queue with the
+    assert "button.brand-home, nav.crumbs { display: none !important; }" in css.text
+    # Agent Kit's own pending-response indicators for the review callback (its queue with the
     # card and chip, the header state, the feed step); Credimi shows the review.
     assert '.pending-banners .queue:has([aria-label="Response: review_wallet_actions"])' in css.text
     assert (
         '.session-anchor:is([aria-label$=" response needed"], [aria-label$=" responses needed"])'
         " > :is(.session-glyph, .session-state)"
     ) in css.text
-    assert ".activity-list .trace-row.glyph-approval" in css.text
+    assert ".activity-list .trace-row.glyph-callback" in css.text
     # ...and its "needs you" tick colour and the flow graph's "waiting on client" review node.
     needs_you_tick = 'button[data-pane-tick][aria-label*=" · needs you"] > .mark'
     assert f"{needs_you_tick} {{ --live: var(--text-3); }}" in css.text
@@ -477,12 +480,6 @@ async def test_chat_page_is_embeddable_by_credimi_only():
     assert "a.session-temporal { display: none !important; }" in css.text
     assert "color-scheme: light" in css.text
     assert ".svelte-flow.dark" in css.text
-    # The replay hides the composer; the script attaches the harness to a closed chat once.
-    assert ".credimi-replay .composer" in css.text
-    assert script.status_code == 200
-    assert script.headers["content-type"].startswith("text/javascript")
-    assert script.headers["x-frame-options"] == "SAMEORIGIN"
-    assert "credimi-replay" in script.text
 
 
 def test_registry_uses_the_chat_task_queue():
@@ -500,28 +497,31 @@ async def test_sessions_lists_only_the_scoped_chat():
         response = await client.get("/api/sessions")
     assert response.status_code == 200
     assert response.headers["cache-control"] == "no-store"
-    assert response.json() == [
-        {
-            "workflow_id": CHAT,
-            "created_at": STARTED.timestamp(),
-            "label": "Credimi action author",
-            "agent_workflow_type": "ActionAuthor",
-            "is_discovered": True,
-            "execution_status": "RUNNING",
-            "closed": False,
-        }
-    ]
+    session = {
+        "workflow_id": CHAT,
+        "agent_workflow_type": "ActionAuthor",
+        "label": "Credimi action author",
+        "created_at": STARTED.timestamp(),
+        "execution_status": "RUNNING",
+        "closed": False,
+        "title": None,
+    }
+    assert response.json() == {"sessions": [session], "next_page_token": None}
 
     closed = _ChatTemporal(WorkflowExecutionStatus.COMPLETED)
     async with ui_client(create_app(connect=_connecting(closed)[1])) as client:
         response = await client.get("/api/sessions")
-    assert [(s["workflow_id"], s["execution_status"], s["closed"]) for s in response.json()] == [
-        (CHAT, "COMPLETED", True)
-    ]
+    assert response.json() == {
+        "sessions": [{**session, "execution_status": "COMPLETED", "closed": True}],
+        "next_page_token": None,
+    }
 
     async with ui_client(create_app(connect=_connecting(_ChatTemporal(None))[1])) as client:
         response = await client.get("/api/sessions")
-    assert (response.status_code, response.json()) == (200, [])
+    assert (response.status_code, response.json()) == (
+        200,
+        {"sessions": [], "next_page_token": None},
+    )
 
 
 async def test_agents_lists_the_chat_task_queue(monkeypatch):
@@ -575,7 +575,7 @@ async def test_temporal_errors_answer_503_without_a_traceback(status, path, capl
 
 @agent.defn(name="ActionAuthor")
 class EchoAgent:
-    """A harness agent that answers without a model, like the starter template's ``ping``."""
+    """An Agent Kit agent that answers without a model, like the starter template's ``ping``."""
 
     @agent.init
     def __init__(self, config: AgentConfig) -> None:
@@ -601,7 +601,7 @@ def _sse_events(body: str) -> list[dict]:
 
 
 @pytest.mark.skipif(shutil.which("temporal") is None, reason="needs the temporal CLI")
-async def test_closed_chat_replays_through_the_harness_attach():
+async def test_closed_chat_replays_through_the_kit_attach():
     async with await WorkflowEnvironment.start_local(
         namespace="org-a",
         dev_server_extra_args=["--namespace", "org-b"],
@@ -610,7 +610,7 @@ async def test_closed_chat_replays_through_the_harness_attach():
         target = env.client.service_client.config.target_host
 
         async def connect(namespace, _token=""):
-            return await Client.connect(target, namespace=namespace, plugins=[AgentHarnessPlugin()])
+            return await Client.connect(target, namespace=namespace, plugins=[AgentKitPlugin()])
 
         org_b = await connect("org-b")
         chat = f"ActionAuthorSession-testrunner00001-{uuid.uuid4()}-author"
@@ -634,11 +634,13 @@ async def test_closed_chat_replays_through_the_harness_attach():
 
             async with ui_client(create_app(connect=connect), _scope("org-b", chat)) as client:
                 elsewhere = await client.get("/api/sessions", headers=_scope("org-a", chat))
-                assert (elsewhere.status_code, elsewhere.json()) == (200, [])
+                assert (elsewhere.status_code, elsewhere.json()["sessions"]) == (200, [])
 
                 sessions = await client.get("/api/sessions")
                 assert sessions.status_code == 200
-                assert [(s["workflow_id"], s["closed"]) for s in sessions.json()] == [(chat, True)]
+                assert [(s["workflow_id"], s["closed"]) for s in sessions.json()["sessions"]] == [
+                    (chat, True)
+                ]
 
                 attached = await client.get("/api/attach", params={"session_id": chat})
                 assert attached.status_code == 200

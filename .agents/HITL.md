@@ -1132,3 +1132,14 @@ Do not treat an entry here as approved policy until a human maintainer resolves 
 - decision: keep the exception: an unhandled openLink is reached.
 - default risk: a link that no app handles because of a harness or device problem, not the wallet, fails the tests reading that step instead of blocking them.
 - follow-up: none.
+
+### 2026-12-23 - FCAF sessions start from Credimi and outlive the session page
+
+- status: accepted
+- owner: human maintainer (decided by the user)
+- context: the session page sent an FCAF campaign's first message, with the guidance kept in the browser's session storage, so closing the page before the chat was ready left the campaign without a message, and leaving it ended the session or cancelled its queued ticket. Temporal Agent Kit 0.17.0, the successor of the discontinued `temporal-agent-harness`, starts an agent from an `initial_message` in its config.
+- question: should Credimi send the first message, which needs the guidance in `POST /api/action-author/sessions`, and should leaving the page still end an FCAF session?
+- options considered: keep the page sending the message and ending the session; add `fcaf_guidance` to the start request and let the session set `initial_message`. For runners still on 0.11.0: check the version and warn or fall back; or rely on upgrading the runners by hand right after the release.
+- decision: `POST /api/action-author/sessions` takes `fcaf_guidance` (only with `mode: "fcaf"`, at most 2000 characters), the campaign's first message; without it a default one is sent. Leaving the page no longer ends an FCAF session or cancels its queued ticket; chat sessions still end. No version check, warning or fallback for older runners. Chats that ended before the upgrade may lose their full replay, as long as their transcript stays readable.
+- default risk: until a runner is upgraded, its FCAF campaigns do not start (the session closes after 5 idle minutes) and its chats do not load in the new chat UI. A queued FCAF session is not listed under "Authoring sessions" until it starts, so only its own URL can cancel it.
+- follow-up: release and upgrade the runners first, then deploy Credimi.

@@ -14,6 +14,7 @@ import (
 	"regexp"
 	"slices"
 	"sort"
+	"strings"
 	"time"
 
 	"github.com/forkbombeu/credimi/pkg/internal/actionauthor"
@@ -73,7 +74,7 @@ var ActionAuthorRoutes = routing.RouteGroup{
 			Handler:        HandleActionAuthorStart,
 			OperationID:    "actionAuthor.startSession",
 			Summary:        "Queue a wallet-action authoring session on a runner device",
-			Description:    "Queue an authoring session for a member of an organization (the user's first organization, as for pipeline runs) on the selected device through the mobile-device semaphore. The session runs in the device runner's namespace, runner-<runner record id>. The device type decides the platform (Android devices: android, iOS simulators: ios). wallet_version_identifier is organization/wallet/version for an uploaded installer of that platform of a wallet of the caller's organization or a published wallet of another organization (downloadable versions only), or, on an Android device only, organization/wallet for its wallet installed from the Play Store at session start (the device needs the Play Store with a signed-in account; otherwise the agent reports the failure in the chat and closes the session); GET /api/action-author/wallet-versions lists both. Saved actions are owned by the caller's organization. The iOS simulator has no App Store: organization/wallet on an iOS simulator answers 400 invalid_request before anything is queued. An unpublished wallet of another organization, or a non-downloadable version of one, answers 403 forbidden. The device must belong to an enabled, online runner of the caller's organization, or to a published runner of another organization that offers the agent to other organizations; any other device answers 404 device_not_found, and a disabled runner answers like an offline one (503). A caller who is not a member of any organization answers 403 forbidden. A runner whose action author has not polled <runner_id>-ActionAuthor in the runner's namespace in the last two minutes answers 503 agent_unavailable. The agent sets each action's plan in the chat and Credimi checks it on every call that uses it; the session can save several actions. mode fcaf (Android devices only, else 422 fcaf_not_supported) authors the wallet's FCAF actions of the relying-party suite; fcaf_fix_roles (only with mode fcaf, else 400 invalid_request) lists the roles the session fixes, each a role of the suite given once (else 400 invalid_request) whose state is failed in the wallet's coverage, or that is edited by hand with code problems (else 422 fcaf_nothing_to_fix); the session starts from their saved actions and replays them on the requests they failed on. An FCAF session saves the actions of its campaign without a review, notifies the session's starter and closes. The runner owner sets two daily limits of model tokens (UTC day) in the runner's configuration: one for sessions of the runner's own organization (0: no limit) and one shared by every other organization (0: the agent is not offered to them). A start after the day's tokens of the caller's pool reach its limit answers 429 quota_exceeded. Poll GET /api/pipeline/queue/{ticket_id}?device_ids=<device_id>: once running, its workflow_id is the session and <workflow_id>-author is the chat workflow. This endpoint does not save an action: in a chat session the session's user accepts or refuses each candidate through POST /api/action-author/reviews.",
+			Description:    "Queue an authoring session for a member of an organization (the user's first organization, as for pipeline runs) on the selected device through the mobile-device semaphore. The session runs in the device runner's namespace, runner-<runner record id>. The device type decides the platform (Android devices: android, iOS simulators: ios). wallet_version_identifier is organization/wallet/version for an uploaded installer of that platform of a wallet of the caller's organization or a published wallet of another organization (downloadable versions only), or, on an Android device only, organization/wallet for its wallet installed from the Play Store at session start (the device needs the Play Store with a signed-in account; otherwise the agent reports the failure in the chat and closes the session); GET /api/action-author/wallet-versions lists both. Saved actions are owned by the caller's organization. The iOS simulator has no App Store: organization/wallet on an iOS simulator answers 400 invalid_request before anything is queued. An unpublished wallet of another organization, or a non-downloadable version of one, answers 403 forbidden. The device must belong to an enabled, online runner of the caller's organization, or to a published runner of another organization that offers the agent to other organizations; any other device answers 404 device_not_found, and a disabled runner answers like an offline one (503). A caller who is not a member of any organization answers 403 forbidden. A runner whose action author has not polled <runner_id>-ActionAuthor in the runner's namespace in the last two minutes answers 503 agent_unavailable. The agent sets each action's plan in the chat and Credimi checks it on every call that uses it; the session can save several actions. mode fcaf (Android devices only, else 422 fcaf_not_supported) authors the wallet's FCAF actions of the relying-party suite; fcaf_fix_roles (only with mode fcaf, else 400 invalid_request) lists the roles the session fixes, each a role of the suite given once (else 400 invalid_request) whose state is failed in the wallet's coverage, or that is edited by hand with code problems (else 422 fcaf_nothing_to_fix); the session starts from their saved actions and replays them on the requests they failed on. fcaf_guidance (only with mode fcaf, else 400 invalid_request; at most 2000 characters) is what the agent should know about the wallet, sent as the campaign's first message; without it the campaign starts from a default one. An FCAF session starts by itself, saves the actions of its campaign without a review, notifies the session's starter and closes. The runner owner sets two daily limits of model tokens (UTC day) in the runner's configuration: one for sessions of the runner's own organization (0: no limit) and one shared by every other organization (0: the agent is not offered to them). A start after the day's tokens of the caller's pool reach its limit answers 429 quota_exceeded. Poll GET /api/pipeline/queue/{ticket_id}?device_ids=<device_id>: once running, its workflow_id is the session and <workflow_id>-author is the chat workflow. This endpoint does not save an action: in a chat session the session's user accepts or refuses each candidate through POST /api/action-author/reviews.",
 			ResponseStatus: http.StatusAccepted,
 			RequestSchema:  ActionAuthorStartRequest{},
 			ResponseSchema: ActionAuthorStartResponse{},
@@ -337,6 +338,9 @@ type ActionAuthorStartRequest struct {
 	// roles, each of which must have failed in the wallet's last FCAF
 	// pipeline run.
 	FCAFFixRoles []string `json:"fcaf_fix_roles"`
+	// FCAFGuidance, only with mode fcaf, is what the agent should know about
+	// the wallet; the campaign's first message.
+	FCAFGuidance string `json:"fcaf_guidance" validate:"omitempty,max=2000"`
 }
 
 // ActionAuthorStartResponse identifies the queued session ticket.
@@ -527,6 +531,12 @@ func HandleActionAuthorStart() func(*core.RequestEvent) error {
 				"%w: fcaf_fix_roles needs mode fcaf", actionauthor.ErrInvalid,
 			))
 		}
+		guidance := strings.TrimSpace(input.FCAFGuidance)
+		if guidance != "" && !fcaf {
+			return authoringAPIError(e, fmt.Errorf(
+				"%w: fcaf_guidance needs mode fcaf", actionauthor.ErrInvalid,
+			))
+		}
 		if fcaf && platform != actionauthor.PlatformAndroid {
 			return apierror.New(
 				http.StatusUnprocessableEntity,
@@ -584,6 +594,7 @@ func HandleActionAuthorStart() func(*core.RequestEvent) error {
 			sessionInput.Mode = actionauthor.SessionModeFCAF
 			sessionInput.FCAFSuite = actionauthor.FCAFRelyingPartySuite
 			sessionInput.FCAFFixRoles = input.FCAFFixRoles
+			sessionInput.FCAFGuidance = guidance
 		}
 		sessionInput.TicketGrant, err = actionauthor.SignTicket(e.App, actionauthor.SessionGrant{
 			SessionWorkflowID:       actionauthor.SessionWorkflowID(runner.Id, ticketID),
@@ -724,7 +735,7 @@ func rollbackActionAuthorTicket(e *core.RequestEvent, deviceID, ticketID, namesp
 	}
 }
 
-// Agent chat workflow queries and signal of the Temporal Agent Harness that
+// Agent chat workflow queries and signal of the Temporal Agent Kit that
 // the session page reads and sends.
 const (
 	actionAuthorIdleStateQuery    = "idle_state"
@@ -1647,7 +1658,7 @@ func HandleActionAuthorSessionClose() func(*core.RequestEvent) error {
 	}
 }
 
-// signalChatClose sends the harness close signal without input: the agent's
+// signalChatClose sends Agent Kit's close signal without input: the agent's
 // handler takes no argument, and client.SignalWorkflow always sends one.
 var signalChatClose = func(ctx context.Context, c client.Client, namespace, chatID string) error {
 	_, err := c.WorkflowService().SignalWorkflowExecution(ctx, chatCloseRequest(namespace, chatID))

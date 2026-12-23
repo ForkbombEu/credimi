@@ -4,22 +4,24 @@
  * SPDX-License-Identifier: AGPL-3.0-or-later
  */
 
-/* Credimi starts and lists sessions and shows the review of the actions on its session page. */
-button.session-new, button.start-new, section.session-manager { display: none !important; }
+/* Credimi starts and lists sessions and shows the review of the actions on its session page. The
+   header's Home button and "Temporal Agent Kit / agents / evals" breadcrumbs lead out of the chat. */
+button.session-new, button.start-new, section.session-manager, button.session-drawer-trigger,
+button.brand-home, nav.crumbs { display: none !important; }
 
-/* Credimi answers the review_wallet_actions callback on its session page, so the harness's own
+/* Credimi answers the review_wallet_actions callback on its session page, so Agent Kit's own
    pending-response indicators are hidden: the queue holding the callback's card (the card and its
    "1 needs you · 1 response" chip), the "N response(s) needed" state of the session header, and the
    chat feed's "review_wallet_actions — waiting on client" step. Only the queue can be told apart
-   per tool: the header and the feed step hide every pending response and every tool awaiting
-   approval. The agent asks for no other client callback and no approval (harness 0.11.0). */
+   per tool: the header and the feed step hide every pending response. The agent asks for no
+   other client callback and no approval (Agent Kit 0.17.0). */
 .pending-banners .queue:has([aria-label="Response: review_wallet_actions"]),
 .session-anchor:is([aria-label$=" response needed"], [aria-label$=" responses needed"]) > :is(.session-glyph, .session-state),
-.activity-list .trace-row.glyph-approval { display: none !important; }
+.activity-list .trace-row.glyph-callback { display: none !important; }
 
 /* The chat pane's minimap tick is painted with --live while the callback is pending (its label says
    "needs you", the only status that colour stands for): the mark takes back the colour it would
-   have without it, per the harness's tick states (default, folded or behind, current, hovered). */
+   have without it, per Agent Kit's tick states (default, folded or behind, current, hovered). */
 button[data-pane-tick][aria-label*=" · needs you"] > .mark { --live: var(--text-3); }
 button[data-pane-tick][aria-label*=" · needs you"]:is(.folded, .behind) > .mark { --live: var(--text-4); }
 button[data-pane-tick][aria-label*=" · needs you"][aria-current] > .mark { --live: var(--text-1); }
@@ -31,7 +33,7 @@ button[data-pane-tick][aria-label*=" · needs you"][aria-current] > .mark { --li
    client" subtitle and with the tool colour in place of --live, on the node and on the edge flowing
    into it. Hiding the node would leave that edge pointing at nothing: edges name nodes by tool call
    id ("Edge from model:… to tool:<call id>"), never by tool name, so CSS can't pick them per tool.
-   No other node waits while the review does: the agent asks for no approval (harness 0.11.0). */
+   No other node waits while the review does: the agent asks for no approval (Agent Kit 0.17.0). */
 .svelte-flow__node-agentState[aria-label^="review_wallet_actions, awaiting"] { --live: var(--tool); }
 .svelte-flow__node-agentState[aria-label^="review_wallet_actions, awaiting"] .kind { display: none !important; }
 .svelte-flow:has(.svelte-flow__node-agentState[aria-label^="review_wallet_actions, awaiting"]) .svelte-flow__edges { --live: var(--edge-main); }
@@ -40,17 +42,14 @@ button[data-pane-tick][aria-label*=" · needs you"][aria-current] > .mark { --li
 a.session-temporal { display: none !important; }
 
 /* The agent never asks for a tool approval and mounts no Code Mode files, so the Approval
-   decisions and VFS File Mounts panes stay empty. They are the harness's only opt-in kinds:
+   decisions and VFS File Mounts panes stay empty. They are Agent Kit's only opt-in kinds:
    the last two entries of the "Open a view" menu, after its divider, and of the empty rail's
-   buttons (harness 0.11.0). Re-check on harness bumps. */
+   buttons (Agent Kit 0.17.0). Re-check on Agent Kit bumps. */
 [data-pane="decisions"], [data-pane="files"],
 .launch-menu .launch-divider, .launch-menu .launch-divider ~ [role="menuitemcheckbox"],
 .rail-empty .empty-actions > :nth-last-child(-n+2) { display: none !important; }
 
-/* No messages to a closed chat while its events replay (embed.js). */
-.credimi-replay .composer { display: none !important; }
-
-/* Credimi's palette over the harness's light theme. */
+/* Credimi's palette over Agent Kit's light theme. */
 :root {
   color-scheme: light;
   --surface-0: #f8fafc; --surface-1: #ffffff; --surface-2: #f1f5f9; --surface-3: #e2e8f0;
@@ -70,8 +69,8 @@ a.session-temporal { display: none !important; }
   --shadow-dropdown: var(--shadow-popover); --shadow-floating: var(--shadow-popover); --shadow-modal: var(--shadow-popover);
 }
 
-/* The harness builds its flow graph in xyflow's dark mode: xyflow's light defaults, copied from
-   the harness's .svelte-flow rule. */
+/* Agent Kit builds its flow graph in xyflow's dark mode: xyflow's light defaults, copied from
+   Agent Kit's .svelte-flow rule. */
 .svelte-flow.dark {
   --xy-edge-stroke-default: #b1b1b7;
   --xy-edge-stroke-width-default: 1;
@@ -112,8 +111,8 @@ a.session-temporal { display: none !important; }
   --xy-resize-background-color-default: #3367d9;
 }
 
-/* Long replies are never collapsed. The harness's "Show all"/"Show less" toggle calls the chat
+/* Long replies are never collapsed. Agent Kit's "Show all"/"Show less" toggle calls the chat
    list's measure(), which forgets every row's measured height: rows whose size didn't change
-   fall back to the 180 px estimate and the next message is drawn over them (harness 0.8.0 to 0.11.0).
-   Remove this once the harness re-measures only the toggled row. */
+   fall back to the 180 px estimate and the next message is drawn over them (Agent Kit 0.17.0).
+   Remove this once Agent Kit re-measures only the toggled row. */
 :root { --long-content-max-lines: 1000000; }

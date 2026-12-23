@@ -46,7 +46,7 @@ SPDX-License-Identifier: AGPL-3.0-or-later
 		walletBuilds,
 		walletPath
 	} from './builds';
-	import { fcafGuidance, fixRoleReason, modePlatforms } from './fcaf';
+	import { fixRoleReason, modePlatforms } from './fcaf';
 
 	//
 
@@ -190,7 +190,8 @@ SPDX-License-Identifier: AGPL-3.0-or-later
 			selectedDevice.path,
 			selectedBuild,
 			mode,
-			choice === 'fix' ? fixRoles : []
+			choice === 'fix' ? fixRoles : [],
+			mode === 'fcaf' ? guidance.trim() : ''
 		);
 		starting = false;
 		if (res.isErr) {
@@ -198,15 +199,12 @@ SPDX-License-Identifier: AGPL-3.0-or-later
 			return;
 		}
 		const { session_id, device_id } = res.value;
-		if (mode === 'fcaf') {
-			try {
-				fcafGuidance(session_id).start({ text: guidance.trim() });
-			} catch {
-				/* storage unavailable: the page sends the default first message */
-			}
-		}
 		open = false;
-		await goto(`/my/action-author/${session_id}?device=${encodeURIComponent(device_id)}`);
+		// The session page does not know the mode while the ticket is queued.
+		await goto(
+			`/my/action-author/${session_id}?device=${encodeURIComponent(device_id)}` +
+				(mode === 'fcaf' ? '&mode=fcaf' : '')
+		);
 	}
 </script>
 
