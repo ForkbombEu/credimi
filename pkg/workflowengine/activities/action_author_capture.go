@@ -36,16 +36,15 @@ type ReadActionAuthorCaptureSessionInput struct {
 }
 
 // ReadActionAuthorCaptureSessionOutput is the Capture session of a
-// fixture's session fetch (captureSessionPath): Status the session's status,
-// Wallet what Capture recorded the wallet doing
-// (validators.DescribeCaptureSession; empty when Capture cannot tell) and
-// Reached whether the wallet received the request
-// (actionauthor.FCAFWalletReached). All are zero for a fixture without that
-// fetch.
+// fixture's session fetch (captureSessionPath): Wallet what Capture recorded
+// the wallet doing (validators.DescribeCaptureSession; empty when Capture
+// cannot tell), Reached whether the wallet received the request
+// (actionauthor.FCAFWalletReached) and Record what Capture wrote about the
+// exchange (captureRecord). All are empty for a fixture without that fetch.
 type ReadActionAuthorCaptureSessionOutput struct {
-	Status  string `json:"status"`
-	Wallet  string `json:"wallet"`
-	Reached bool   `json:"reached"`
+	Wallet  string         `json:"wallet"`
+	Reached bool           `json:"reached"`
+	Record  map[string]any `json:"record"`
 }
 
 // ReadActionAuthorCaptureSessionActivity reads the Capture session of a
@@ -130,7 +129,7 @@ func (a *ReadActionAuthorCaptureSessionActivity) readSession(
 	if err != nil {
 		return ReadActionAuthorCaptureSessionOutput{}, err
 	}
-	output := ReadActionAuthorCaptureSessionOutput{}
+	output := ReadActionAuthorCaptureSessionOutput{Record: map[string]any{}}
 	fetch, ok := captureSessionFetch(fixture)
 	if !ok {
 		return output, nil
@@ -144,10 +143,43 @@ func (a *ReadActionAuthorCaptureSessionActivity) readSession(
 		return ReadActionAuthorCaptureSessionOutput{}, err
 	}
 	body, _ := response["body"].(map[string]any)
-	output.Status, _ = body["status"].(string)
 	output.Wallet = string(validators.DescribeCaptureSession(body).Wallet)
+	output.Record = captureRecord(body)
 	output.Reached = actionauthor.FCAFWalletReached(output.Wallet)
 	return output, nil
+}
+
+// captureRecord copies, as Capture wrote them, the members of a session that
+// explain how the exchange went: its status, events and checks, a Digital
+// Credentials API invocation, and each request to the issuer with the
+// response it got (a refusal shows nowhere else). The rest of a session
+// repeats the exchange's payloads, credentials included, many times over.
+func captureRecord(session map[string]any) map[string]any {
+	record := map[string]any{}
+	for _, key := range []string{"status", "events", "checks"} {
+		if value, ok := session[key]; ok {
+			record[key] = value
+		}
+	}
+	dcAPI, _ := session["dc_api"].(map[string]any)
+	if invocation, ok := dcAPI["invocation"]; ok {
+		record["dc_api_invocation"] = invocation
+	}
+	raw, _ := session["raw"].(map[string]any)
+	requests, _ := raw["oid4vci_requests"].([]any)
+	exchanges := make([]any, 0, len(requests))
+	for _, value := range requests {
+		request, _ := value.(map[string]any)
+		exchanges = append(exchanges, map[string]any{
+			"method":   request["method"],
+			"path":     request["path"],
+			"response": request["response"],
+		})
+	}
+	if len(exchanges) > 0 {
+		record["issuer_requests"] = exchanges
+	}
+	return record
 }
 
 // captureSessionFetch returns the first fetch of a fixture whose URL ends

@@ -71,36 +71,61 @@ func TestReadActionAuthorCaptureSession(t *testing.T) {
 		Captures: map[string]string{"session_id": "s1"},
 	}
 
-	// The output is the Capture session's status and what Capture recorded
-	// the wallet doing, as recorded, and whether the wallet received the request.
-	for sessionID, want := range map[string]ReadActionAuthorCaptureSessionOutput{
-		"s1":        {Status: "request_retrieved", Wallet: "silent", Reached: true},
-		"created":   {Status: "created", Wallet: "not_received"},
-		"answered":  {Status: "request_retrieved", Wallet: "declined", Reached: true},
-		"validated": {Status: "presentation_validated", Wallet: "completed", Reached: true},
-		"dcapi":     {Status: "created", Wallet: "not_received"},
+	// The output is what Capture recorded the wallet doing, as recorded,
+	// whether the wallet received the request, and Capture's record.
+	for sessionID, want := range map[string]struct {
+		status, wallet string
+		reached        bool
+	}{
+		"s1":        {"request_retrieved", "silent", true},
+		"created":   {"created", "not_received", false},
+		"answered":  {"request_retrieved", "declined", true},
+		"validated": {"presentation_validated", "completed", true},
+		"dcapi":     {"created", "not_received", false},
 	} {
 		in := valid
 		in.Captures = map[string]string{"session_id": sessionID}
-		fetched.Store("")
 		output, err := read(in)
 		require.NoError(t, err)
-		require.Contains(t, fetched.Load(), "GET /openid4vp/sessions/"+sessionID)
-		require.Equal(t, want, output, sessionID)
+		require.Equal(t, "GET /openid4vp/sessions/"+sessionID, fetched.Load())
+		require.Equal(t, want.wallet, output.Wallet, sessionID)
+		require.Equal(t, want.reached, output.Reached, sessionID)
+		require.Equal(t, want.status, output.Record["status"], sessionID)
+		require.NotEmpty(t, output.Record["events"], sessionID)
 	}
 
-	// A fixture that fetches nothing has no session to read, and nothing is
-	// fetched.
-	fetched.Store("")
+	// A PID issuance replay reads its issuer session back.
 	pid, err := describeFCAFRole(t.Context(), scope, "fcaf-issue-pid", "")
 	require.NoError(t, err)
 	require.NotEmpty(t, pid.Fixtures)
-	unfetched, err := read(ReadActionAuthorCaptureSessionInput{
-		Plan:    withStarts(pid.Fixtures[0].Plan, pid.StartsFrom),
-		Fixture: pid.Fixtures[0].ID,
+	fetched.Store("")
+	issued, err := read(ReadActionAuthorCaptureSessionInput{
+		Plan:     withStarts(pid.Fixtures[0].Plan, pid.StartsFrom),
+		Fixture:  pid.Fixtures[0].ID,
+		Captures: map[string]string{"session_id": "pid"},
 	})
 	require.NoError(t, err)
-	require.Equal(t, ReadActionAuthorCaptureSessionOutput{}, unfetched)
+	require.Equal(t, "GET /sessions/pid", fetched.Load())
+	require.NotEmpty(t, issued.Record)
+
+	// A fixture that fetches nothing (a stored credential's offer) has no
+	// session to read, and nothing is fetched.
+	const offerRole = "getcredential-generic-credential-without-authentication"
+	offers, err := describeFCAFRole(t.Context(), scope, offerRole, "")
+	require.NoError(t, err)
+	fixtures, err := scope.Contract.Fixtures(fcafTemplatesRoot(), scope.Suite, offerRole)
+	require.NoError(t, err)
+	index := slices.IndexFunc(fixtures, func(fixture walletroles.Fixture) bool {
+		return fixture.Offer != nil
+	})
+	require.GreaterOrEqual(t, index, 0, "a stored credential's offer")
+	fetched.Store("")
+	unfetched, err := read(ReadActionAuthorCaptureSessionInput{
+		Plan:    withStarts(offers.Fixtures[0].Plan, offers.StartsFrom),
+		Fixture: fixtures[index].ID,
+	})
+	require.NoError(t, err)
+	require.Equal(t, ReadActionAuthorCaptureSessionOutput{Record: map[string]any{}}, unfetched)
 	require.Empty(t, fetched.Load())
 
 	for name, tc := range map[string]struct {
@@ -203,21 +228,59 @@ func TestReadActionAuthorCaptureSessionReadsIssuerSessions(t *testing.T) {
 	}
 	output := read(ReadActionAuthorCaptureSessionInput{})
 	require.Equal(t, "GET /sessions/s1", fetched.Load())
-	require.Equal(t, ReadActionAuthorCaptureSessionOutput{
-		Status:  "credential_issued",
-		Wallet:  "completed",
-		Reached: true,
-	}, output)
+	require.Equal(t, "completed", output.Wallet)
+	require.True(t, output.Reached)
+	require.Equal(t, "credential_issued", output.Record["status"])
 
 	// An issued credential without a notification is reported as recorded.
 	issued := read(ReadActionAuthorCaptureSessionInput{
 		Captures: map[string]string{"session_id": "issued"},
 	})
-	require.Equal(t, ReadActionAuthorCaptureSessionOutput{
-		Status:  "credential_issued",
-		Wallet:  "issued",
-		Reached: true,
-	}, issued)
+	require.Equal(t, "issued", issued.Wallet)
+	require.True(t, issued.Reached)
+}
+
+// The record keeps what explains the exchange exactly as Capture wrote it, and
+// leaves out the payloads.
+func TestCaptureRecord(t *testing.T) {
+	events := []any{map[string]any{
+		"at": "2026-12-21T16:28:16Z", "type": "vp_x", "detail": map[string]any{"new": "field"},
+	}}
+	checks := map[string]any{
+		"errors":         []any{"\t- pid[0]: Invalid sd_hash\n{}"},
+		"nonce_verified": false,
+	}
+	invocation := map[string]any{"outcome": "rejected", "error_message": "user dismissed"}
+	require.Equal(t, map[string]any{
+		"status":            "presentation_invalid",
+		"events":            events,
+		"checks":            checks,
+		"dc_api_invocation": invocation,
+	}, captureRecord(map[string]any{
+		"session_id": "s1",
+		"status":     "presentation_invalid",
+		"events":     events,
+		"checks":     checks,
+		"dc_api":     map[string]any{"invocation": invocation, "origin": "https://x"},
+		"raw":        map[string]any{"presentation_response_decrypted": "vp_token"},
+		"observed":   map[string]any{"wallet_response": "vp_token"},
+	}))
+
+	refusal := map[string]any{
+		"status": float64(400), "body": map[string]any{"error": "invalid_dpop_proof"},
+	}
+	require.Equal(t, map[string]any{
+		"status": "created",
+		"issuer_requests": []any{map[string]any{
+			"method": "POST", "path": "/issuers/x/token", "response": refusal,
+		}},
+	}, captureRecord(map[string]any{
+		"status": "created",
+		"raw": map[string]any{"oid4vci_requests": []any{map[string]any{
+			"method": "POST", "path": "/issuers/x/token", "response": refusal,
+			"headers": map[string]any{"dpop": "secret"}, "body": "code=secret",
+		}}},
+	}))
 }
 
 func TestCaptureSessionFetch(t *testing.T) {

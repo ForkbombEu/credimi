@@ -54,14 +54,12 @@ describe('credimi-headless-wallet step config', () => {
 			deeplink: 'openid-credential-offer://?x=2',
 			encrypt: false,
 			authorization_details: false,
-			federation: true,
-			strict_areas: ['trust']
+			federation: true
 		},
 		{
 			operation: 'present',
 			deeplink: 'openid4vp://?request_uri=y',
-			notify_verifier: false,
-			strict_areas: []
+			notify_verifier: false
 		}
 	])('round-trips a $operation step', async (data) => {
 		const formData = await headlessWalletStepConfig.deserialize(data);

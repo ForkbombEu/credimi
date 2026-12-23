@@ -134,7 +134,10 @@ func TestRepositoryFixturesOfTheInjectedIssuance(t *testing.T) {
 				"credential_configuration_id": tc.configurationID,
 			}, request.Body)
 			assert.Equal(t, "https://test-issuer-verifier.credimi.io/sessions", request.URL)
-			assert.Empty(t, fixture.Fetches)
+			assert.Equal(t, []FixtureFetch{{
+				StepID: "fetch-pid-issuance",
+				URL:    "https://test-issuer-verifier.credimi.io/sessions/${session_id}",
+			}}, fixture.Fetches)
 			assert.Empty(t, fixture.TestIDs)
 			assert.True(t, fixture.Complete)
 		})

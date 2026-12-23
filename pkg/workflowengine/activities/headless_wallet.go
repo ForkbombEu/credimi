@@ -50,8 +50,9 @@ const (
 )
 
 var (
-	headlessWalletStrictAreas = []string{"status", "trust", "issuance", "presentation"}
-	headlessWalletErrorCodes  = []string{
+	// headlessWalletFindingAreas are the areas of the CLI's findings.
+	headlessWalletFindingAreas = []string{"status", "trust", "issuance", "presentation"}
+	headlessWalletErrorCodes   = []string{
 		"access_denied",
 		"invalid_request",
 		"invalid_request_object",
@@ -103,7 +104,7 @@ type HeadlessWalletActivityPayload struct {
 }
 
 // headlessWalletFieldOperations names the operation that uses each
-// operation-specific field; the others (strict_areas) apply to every operation.
+// operation-specific field; the others (omit_images) apply to every operation.
 var headlessWalletFieldOperations = map[string]string{
 	"tx_code":                   "receive",
 	"proof_type":                "receive",
@@ -172,20 +173,8 @@ func ApplyHeadlessWalletDefaults(
 	return nil
 }
 
-// strictConfig returns the wallet's config.json: strict mode on the payload's
-// areas, all of them when it names none.
-func (p HeadlessWalletActivityPayload) strictConfig() ([]byte, error) {
-	areas := headlessWalletStrictAreas
-	if p.StrictAreas != nil {
-		areas = *p.StrictAreas
-	}
-	return json.Marshal(map[string]any{
-		"strict": map[string]any{"enabled": len(areas) > 0, "areas": areas},
-	})
-}
-
 // optionProblem refuses a credential configuration the CLI would read as an
-// option, such as --no-strict: --config takes a list, which ends at the first
+// option, such as --insecure-http: --config takes a list, which ends at the first
 // value starting with "-". Every other value follows an option that takes
 // exactly one value, or comes after "--".
 func (p HeadlessWalletActivityPayload) optionProblem() string {
@@ -314,7 +303,7 @@ func (a *HeadlessWalletActivity) Execute(
 	if err != nil {
 		return result, err
 	}
-	cli, err := a.prepareCLI(payload, walletID)
+	cli, err := a.prepareCLI(walletID)
 	if err != nil {
 		return result, err
 	}
@@ -434,12 +423,8 @@ func (a *HeadlessWalletActivity) checkInput(
 	return payload, walletID, nil
 }
 
-// prepareCLI prepares the wallet directory and its strict-mode config, and
-// opens the CLI on it.
-func (a *HeadlessWalletActivity) prepareCLI(
-	payload HeadlessWalletActivityPayload,
-	walletID string,
-) (*medusaCLI, error) {
+// prepareCLI prepares the wallet directory and opens the CLI on it.
+func (a *HeadlessWalletActivity) prepareCLI(walletID string) (*medusaCLI, error) {
 	dir := a.dir(walletID)
 	if err := os.MkdirAll(dir, 0o700); err != nil {
 		errCode := errorcodes.Codes[errorcodes.MkdirFailed]
@@ -449,17 +434,9 @@ func (a *HeadlessWalletActivity) prepareCLI(
 			Message: err.Error(),
 		})
 	}
-	walletConfig, err := payload.strictConfig()
-	if err != nil {
-		return nil, a.NewActivityError(commandFailure(err.Error(), nil))
-	}
-	// Written by every step, since each sets its own strict areas; touching
-	// the directory keeps the wallet from looking stale.
+	// Touching the directory keeps the wallet from looking stale.
 	now := time.Now()
-	if err := errors.Join(
-		os.WriteFile(filepath.Join(dir, "config.json"), walletConfig, 0o600),
-		os.Chtimes(dir, now, now),
-	); err != nil {
+	if err := os.Chtimes(dir, now, now); err != nil {
 		errCode := errorcodes.Codes[errorcodes.WriteFileFailed]
 		return nil, a.NewActivityError(workflowengine.ActivityError{
 			Code:    errCode.Code,
@@ -501,8 +478,6 @@ type medusaCLI struct {
 }
 
 // run runs one command; a non-zero exit is reported as exitCode, not err.
-// The line the CLI prints when it reads the wallet's config.json is dropped:
-// it names a path on the Credimi host, and stderr reaches the run output.
 func (c *medusaCLI) run(
 	ctx context.Context,
 	args ...string,
@@ -513,15 +488,11 @@ func (c *medusaCLI) run(
 	cmd.Stdout = &stdoutBuf
 	cmd.Stderr = &stderrBuf
 	err = workflowengine.RunCommandWithCancellation(ctx, cmd, 2*time.Second)
-	stderr = bytes.TrimPrefix(
-		stderrBuf.Bytes(),
-		[]byte("config: "+filepath.Join(c.dir, "config.json")+"\n"),
-	)
 	var exitErr *exec.ExitError
 	if errors.As(err, &exitErr) {
-		return stdoutBuf.Bytes(), stderr, exitErr.ExitCode(), nil
+		return stdoutBuf.Bytes(), stderrBuf.Bytes(), exitErr.ExitCode(), nil
 	}
-	return stdoutBuf.Bytes(), stderr, 0, err
+	return stdoutBuf.Bytes(), stderrBuf.Bytes(), 0, err
 }
 
 // listExchanges returns the wallet's exchange IDs, newest first.
@@ -575,11 +546,14 @@ func (c *medusaCLI) newExchanges(ctx context.Context, before []string) ([]any, e
 	return exchanges, nil
 }
 
-// headlessWalletErrorMessage returns the CLI's first "error:" line, else its
-// trimmed stderr cut to maxHeadlessWalletMessageBytes.
+// headlessWalletErrorMessage returns the CLI's first "error:" line that is not a
+// finding ("error: <area>: ...", printed before the failure), else its trimmed
+// stderr cut to maxHeadlessWalletMessageBytes.
 func headlessWalletErrorMessage(stderr string) string {
 	for line := range strings.SplitSeq(stderr, "\n") {
-		if strings.HasPrefix(line, "error:") {
+		rest, isError := strings.CutPrefix(line, "error: ")
+		area, _, _ := strings.Cut(rest, ":")
+		if isError && !slices.Contains(headlessWalletFindingAreas, area) {
 			return strings.TrimRight(line, "\r")
 		}
 	}
