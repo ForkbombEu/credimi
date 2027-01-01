@@ -91,7 +91,7 @@ jobs:
           govulncheck -C . -format sarif ./... > govulncheck.sarif || true
 
       - name: Upload govulncheck SARIF
-        uses: github/codeql-action/upload-sarif@v4.39.0
+        uses: github/codeql-action/upload-sarif@v4.39.7
         with:
           sarif_file: govulncheck.sarif
 
@@ -132,7 +132,7 @@ jobs:
           echo
           echo "✅ No reachable vulnerabilities found"
 
-      - uses: golangci/golangci-lint-action@v9
+      - uses: golangci/golangci-lint-action@v10
         with:
           version: latest
           args: --fix=false
